@@ -11,7 +11,7 @@ from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QPushButton, QSplitter, QVBoxLayout, QWidget)
 
-from .common import heading
+from .common import card, page, page_header
 
 
 def read_work_dir(pipeline_folder: Path) -> Path | None:
@@ -72,6 +72,7 @@ class PipelineTab(QWidget):
         self.out = QPlainTextEdit()
         self.out.setReadOnly(True)
         self.out.setMaximumBlockCount(5000)
+        self.out.setObjectName("log")
         self.preview = QLabel("Nog geen resultaat gevonden")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumWidth(260)
@@ -87,8 +88,10 @@ class PipelineTab(QWidget):
         split.addWidget(pv)
         split.setSizes([600, 340])
 
-        lay = QVBoxLayout(self)
-        lay.addWidget(heading("Pipeline"))
+        lay = page()
+        self.setLayout(lay)
+        head, _sub = page_header("Pipeline", "Sorteren, kalibreren, stacken en mailen met Siril")
+        lay.addLayout(head)
         lay.addLayout(row1)
         lay.addLayout(row2)
         lay.addWidget(split, 1)

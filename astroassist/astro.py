@@ -63,6 +63,7 @@ class Night:
     moon_alt: list = field(default_factory=list)  # [(tijd, hoogte)]
     dark_hours: float = 0.0
     moonless_dark_hours: float = 0.0
+    moon_waxing: bool = True
 
 
 def _next_event(o: ephem.Observer, body, horizon: str, rising: bool, start: datetime,
@@ -94,6 +95,8 @@ def night_for(lat: float, lon: float, elevation: float, day: datetime) -> Night:
     o.date = _to_ephem(sunset + (sunrise - sunset) / 2)
     moon.compute(o)
     illum = float(moon.phase)
+    mid = sunset + (sunrise - sunset) / 2
+    waxing = _to_dt(ephem.next_full_moon(_to_ephem(mid))) < _to_dt(ephem.next_new_moon(_to_ephem(mid)))
     moonrise = _next_event(o, moon, "0", True, sunset)
     moonset = _next_event(o, moon, "0", False, sunset)
 
@@ -112,7 +115,7 @@ def night_for(lat: float, lon: float, elevation: float, day: datetime) -> Night:
             if dark_start <= t0 < dark_end and alt < -0.5:
                 moonless += 10 / 60
     return Night(sunset, sunrise, dark_start, dark_end, illum, moonrise, moonset, samples,
-                 dark_h, moonless)
+                 dark_h, moonless, waxing)
 
 
 @dataclass

@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
-from .common import heading
+from .common import label, page, page_header
 
 ITEMS = {
     "Overdag": [
@@ -64,12 +64,12 @@ class ChecklistTab(QWidget):
         self.progress = QLabel()
         b_reset = QPushButton("Alles uitvinken")
         b_reset.clicked.connect(self.reset)
-        top = QHBoxLayout()
-        top.addWidget(heading(f"Checklist voor de nacht van {self.key}"))
-        top.addStretch()
+        top, _sub = page_header("Checklist", f"Voor de nacht van {self.key} · wordt per nacht bewaard")
+        self.progress.setObjectName("pill")
         top.addWidget(self.progress)
         top.addWidget(b_reset)
-        lay = QVBoxLayout(self)
+        lay = page()
+        self.setLayout(lay)
         lay.addLayout(top)
         lay.addWidget(self.tree, 1)
         self._build()

@@ -5,11 +5,12 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QSplitter, QTextBrowser, QVBoxLayout, QWidget
 
 from .. import astro
-from .common import heading
+from . import theme
+from .common import Kpi, card, page, page_header
 
 GUIDE = """
 <h3>Pooluitlijning met de iOptron CEM25P</h3>
@@ -52,12 +53,15 @@ class Reticle(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor("#000"))
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(self.rect()), 12, 12)
+        p.setClipPath(clip)
+        p.fillRect(self.rect(), theme.q("night"))
         side = min(self.width(), self.height()) - 20
         c = QPointF(self.width() / 2, self.height() / 2)
         R = side / 2
         ring = R * 0.62
-        red = QColor("#d32f2f")
+        red = theme.q("critical")
         p.setPen(QPen(red, 1.5))
         p.drawEllipse(c, R, R)
         p.drawEllipse(c, ring, ring)
@@ -68,19 +72,19 @@ class Reticle(QWidget):
         p.setFont(f)
         for h in range(1, 13):
             a = math.radians(90 - h * 30)
-            q = QPointF(c.x() + math.cos(a) * (ring + 14), c.y() - math.sin(a) * (ring + 14))
+            q = QPointF(c.x() + math.cos(a) * (ring - 16), c.y() - math.sin(a) * (ring - 16))
             p.drawText(QRectF(q.x() - 10, q.y() - 8, 20, 16), Qt.AlignCenter, str(h))
         if not self.pos:
             return
         clock = self.pos.clock_scope if self.inverted else self.pos.clock_sky
         a = math.radians(90 - clock * 30)
         star = QPointF(c.x() + math.cos(a) * ring, c.y() - math.sin(a) * ring)
-        p.setPen(QPen(QColor("#ffca28"), 2))
-        p.setBrush(QColor("#ffca28"))
+        p.setPen(QPen(theme.q("warning"), 2))
+        p.setBrush(theme.q("warning"))
         p.drawEllipse(star, 6, 6)
         p.setBrush(Qt.NoBrush)
         p.drawEllipse(star, 12, 12)
-        p.setPen(QColor("#ffca28"))
+        p.setPen(theme.q("warning"))
         p.drawText(QRectF(star.x() + 14, star.y() - 8, 80, 16), Qt.AlignLeft, "Polaris")
 
 
@@ -92,33 +96,41 @@ class PolarTab(QWidget):
         guide.setHtml(GUIDE)
 
         self.reticle = Reticle()
-        self.big = QLabel()
-        self.big.setObjectName("big")
-        self.big.setAlignment(Qt.AlignCenter)
-        self.small = QLabel()
-        self.small.setAlignment(Qt.AlignCenter)
-        self.small.setWordWrap(True)
         self.inv = QCheckBox("Omkerend beeld (zoals door de poolzoeker)")
         self.inv.setChecked(settings["polar"].get("inverted_view", True))
         self.inv.toggled.connect(self._inv)
 
+        head, _sub = page_header("Pooluitlijning", "iOptron CEM25P · grof met de poolzoeker, fijn met TPPA in NINA")
+        head.addWidget(self.inv)
+
+        self.k_clock = Kpi("Polaris in de poolzoeker")
+        self.k_ha = Kpi("Uurhoek Polaris")
+        self.k_dist = Kpi("Afstand tot de pool")
+        kp = QHBoxLayout()
+        kp.setSpacing(14)
+        for k in (self.k_clock, self.k_ha, self.k_dist):
+            kp.addWidget(k)
+
+        ret_card = card()
+        rcl = QVBoxLayout(ret_card)
+        rcl.setContentsMargins(12, 12, 12, 12)
+        rcl.addWidget(self.reticle)
+
         right = QWidget()
         rl = QVBoxLayout(right)
-        rl.addWidget(self.reticle, 1)
-        rl.addWidget(self.big)
-        rl.addWidget(self.small)
-        row = QHBoxLayout()
-        row.addStretch()
-        row.addWidget(self.inv)
-        row.addStretch()
-        rl.addLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(14)
+        rl.addLayout(kp)
+        rl.addWidget(ret_card, 1)
 
         split = QSplitter()
+        split.setHandleWidth(14)
         split.addWidget(guide)
         split.addWidget(right)
-        split.setSizes([450, 450])
-        lay = QVBoxLayout(self)
-        lay.addWidget(heading("Pooluitlijning"))
+        split.setSizes([480, 680])
+        lay = page()
+        self.setLayout(lay)
+        lay.addLayout(head)
         lay.addWidget(split, 1)
 
         self.timer = QTimer(self)
@@ -137,8 +149,8 @@ class PolarTab(QWidget):
         inv = self.inv.isChecked()
         clock = pos.clock_scope if inv else pos.clock_sky
         self.reticle.set_pos(pos, inv)
-        self.big.setText(f"Polaris op {astro.clock_str(clock)} uur")
         h = int(pos.hour_angle_h)
         m = int((pos.hour_angle_h - h) * 60)
-        self.small.setText(f"Uurhoek {h:02d}:{m:02d} · afstand tot de pool {pos.distance_deg * 60:.1f}′ · "
-                           f"locatie {loc['lat']:.2f}°N {loc['lon']:.2f}°O")
+        self.k_clock.set(f"{astro.clock_str(clock)} uur", "omkerend beeld" if inv else "zoals met het blote oog")
+        self.k_ha.set(f"{h:02d}:{m:02d}", f"locatie {loc['lat']:.2f}° N {loc['lon']:.2f}° O")
+        self.k_dist.set(f"{pos.distance_deg * 60:.1f}′", "Polaris staat op deze cirkel om de pool")

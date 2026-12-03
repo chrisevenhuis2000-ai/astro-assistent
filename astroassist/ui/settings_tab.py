@@ -9,10 +9,10 @@ from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
-                               QTextBrowser, QVBoxLayout, QWidget, QCheckBox)
+                               QTextBrowser, QVBoxLayout, QWidget, QCheckBox, QScrollArea)
 
 from .. import __version__, updater
-from .common import heading, run_bg
+from .common import page, page_header, run_bg
 
 
 def _dspin(lo, hi, val, dec=4, suffix=""):
@@ -51,8 +51,11 @@ class SettingsTab(QWidget):
 
         hz = QGroupBox("Balkonhorizon")
         hl = QVBoxLayout(hz)
-        hl.addWidget(QLabel("Per regel: azimut (0 = noord, 90 = oost) en minimale hoogte in graden. "
-                            "Bijvoorbeeld '200 35' als het dak van de buren in het zuidwesten tot 35° komt."))
+        hz_help = QLabel("Per regel: azimut (0 = noord, 90 = oost) en minimale hoogte in graden. "
+                         "Bijvoorbeeld '200 35' als het dak van de buren in het zuidwesten tot 35° komt.")
+        hz_help.setWordWrap(True)
+        hz_help.setObjectName("muted")
+        hl.addWidget(hz_help)
         self.horizon = QPlainTextEdit("\n".join(f"{a:g} {h:g}" for a, h in s["horizon"]))
         self.horizon.setMaximumHeight(120)
         hl.addWidget(self.horizon)
@@ -103,14 +106,14 @@ class SettingsTab(QWidget):
         self.auto.setChecked(s["update"]["check_on_start"])
         self.b_check = QPushButton("Zoek naar update")
         self.b_check.clicked.connect(lambda: self.check(silent=False))
-        self.b_install = QPushButton("Downloaden en installeren")
+        self.b_install = QPushButton("Installeren")
         self.b_install.setObjectName("primary")
         self.b_install.setEnabled(False)
         self.b_install.clicked.connect(self.install)
         self.b_restart = QPushButton("Nu herstarten")
         self.b_restart.setVisible(False)
         self.b_restart.clicked.connect(restart_app)
-        self.b_back = QPushButton("Terug naar vorige versie")
+        self.b_back = QPushButton("Vorige versie")
         self.b_back.clicked.connect(self.rollback)
         self.bar = QProgressBar()
         self.bar.setVisible(False)
@@ -136,11 +139,21 @@ class SettingsTab(QWidget):
         ul.addWidget(QLabel("Wat is er nieuw:"))
         ul.addWidget(self.notes, 1)
 
+        left_w = QWidget()
+        left_w.setLayout(left)
+        left.setContentsMargins(0, 0, 8, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setWidget(left_w)
         cols = QHBoxLayout()
-        cols.addLayout(left, 1)
+        cols.setSpacing(18)
+        cols.addWidget(scroll, 1)
         cols.addWidget(up, 1)
-        lay = QVBoxLayout(self)
-        lay.addWidget(heading("Instellingen & updates"))
+        lay = page()
+        self.setLayout(lay)
+        head, _sub = page_header("Instellingen & updates", "Locatie, balkonhorizon, apparatuur en nieuwe versies")
+        lay.addLayout(head)
         lay.addLayout(cols, 1)
 
     # --- instellingen -------------------------------------------------------------------

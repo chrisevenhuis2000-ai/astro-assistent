@@ -7,7 +7,9 @@ from datetime import datetime
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QFrame, QLabel
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
+
+from . import theme
 
 _alive: set = set()
 
@@ -68,11 +70,7 @@ def local(dt: datetime | None, fmt: str = "%H:%M") -> str:
 
 
 def score_color(score: float) -> QColor:
-    if score >= 70:
-        return QColor("#2e7d32")
-    if score >= 40:
-        return QColor("#f9a825")
-    return QColor("#c62828")
+    return theme.q(theme.status(score)[0])
 
 
 def heading(text: str) -> QLabel:
@@ -81,30 +79,66 @@ def heading(text: str) -> QLabel:
     return lab
 
 
-def card() -> QFrame:
+def label(text: str, name: str, wrap: bool = False) -> QLabel:
+    lab = QLabel(text)
+    lab.setObjectName(name)
+    lab.setWordWrap(wrap)
+    return lab
+
+
+def card(padding: int = 16) -> QFrame:
     f = QFrame()
     f.setObjectName("card")
+    f.setContentsMargins(0, 0, 0, 0)
+    f.setProperty("pad", padding)
     return f
 
 
-# Rood-vriendelijk donker thema: houdt je ogen donker-geadapteerd buiten.
-DARK_QSS = """
-QWidget { background: #14161a; color: #e6e6e6; font-size: 10.5pt; }
-QTabWidget::pane { border: 1px solid #2a2e35; }
-QTabBar::tab { background: #1c1f24; padding: 8px 14px; border: 1px solid #2a2e35; }
-QTabBar::tab:selected { background: #2a2e35; color: #ffffff; }
-QPushButton { background: #2a2e35; border: 1px solid #3a3f47; padding: 6px 12px; border-radius: 4px; }
-QPushButton:hover { background: #343943; }
-QPushButton:disabled { color: #777; }
-QPushButton#primary { background: #8e2b2b; border-color: #a33; }
-QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextBrowser, QTableWidget, QListWidget {
-  background: #1c1f24; border: 1px solid #2a2e35; selection-background-color: #5a2a2a; }
-QHeaderView::section { background: #22252b; padding: 4px; border: none; }
-QLabel#heading { font-size: 14pt; font-weight: bold; padding: 4px 0; }
-QLabel#big { font-size: 22pt; font-weight: bold; }
-QFrame#card { background: #1a1d22; border: 1px solid #2a2e35; border-radius: 6px; }
-QProgressBar { border: 1px solid #3a3f47; text-align: center; }
-QProgressBar::chunk { background: #8e2b2b; }
-"""
+def page_header(title: str, subtitle: str = "") -> tuple[QHBoxLayout, QLabel]:
+    """Paginakop: grote titel, grijze ondertitel; rechts ruimte voor knoppen."""
+    row = QHBoxLayout()
+    col = QVBoxLayout()
+    col.setSpacing(2)
+    col.addWidget(label(title, "title"))
+    sub = label(subtitle, "subtitle")
+    col.addWidget(sub)
+    row.addLayout(col)
+    row.addStretch()
+    return row, sub
 
-RED_QSS = DARK_QSS.replace("#e6e6e6", "#ff5555").replace("#ffffff", "#ff7777").replace("#2e7d32", "#aa2222")
+
+class Kpi(QFrame):
+    """Kaartje met een kerncijfer: LABEL / waarde / toelichting, plus een gekleurde stip."""
+
+    def __init__(self, title: str):
+        super().__init__()
+        self.setObjectName("card")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(4)
+        top = QHBoxLayout()
+        self.dot = QLabel("●")
+        self.dot.setVisible(False)
+        top.addWidget(label(title.upper(), "kpilabel"))
+        top.addStretch()
+        top.addWidget(self.dot)
+        lay.addLayout(top)
+        self.value = label("–", "kpi")
+        self.sub = label("", "kpisub", wrap=True)
+        lay.addWidget(self.value)
+        lay.addWidget(self.sub)
+        lay.addStretch()
+
+    def set(self, value: str, sub: str = "", status_token: str | None = None):
+        self.value.setText(value)
+        self.sub.setText(sub)
+        self.dot.setVisible(bool(status_token))
+        if status_token:
+            self.dot.setStyleSheet(f"color: {theme.C[status_token]}; font-size: 12pt;")
+
+
+def page(margins: int = 24) -> QVBoxLayout:
+    lay = QVBoxLayout()
+    lay.setContentsMargins(margins, margins - 4, margins, margins - 8)
+    lay.setSpacing(14)
+    return lay

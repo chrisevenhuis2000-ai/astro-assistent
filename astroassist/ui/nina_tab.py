@@ -10,9 +10,10 @@ from PySide6.QtWidgets import (QCheckBox, QGridLayout, QHBoxLayout, QLabel, QMes
                                QVBoxLayout, QWidget)
 
 from ..nina import NinaClient, describe
-from .common import card, heading, run_bg
+from .common import card, label as mklabel, page, page_header, run_bg
+from . import theme
 
-HELP = ("<b>Eenmalig instellen:</b> open NINA &gt; Plugins &gt; Available, installeer <b>Advanced API</b>, "
+HELP = ("Open NINA &gt; Plugins &gt; Available, installeer <b>Advanced API</b>, "
         "herstart NINA en zet in Plugins &gt; Installed &gt; Advanced API de schakelaar <i>API enabled</i> aan "
         "(poort 1888). Draait de app op een andere computer dan NINA, vul dan in Instellingen het IP-adres "
         "van de laptop in.")
@@ -30,9 +31,7 @@ class NinaTab(QWidget):
         self.auto.toggled.connect(lambda on: self.timer.start(5000) if on else self.timer.stop())
         b_ref = QPushButton("Nu verversen")
         b_ref.clicked.connect(self.refresh)
-        top = QHBoxLayout()
-        top.addWidget(heading("NINA"))
-        top.addStretch()
+        top, self.sub = page_header("NINA", "Live status via de Advanced API-plugin")
         top.addWidget(self.auto)
         top.addWidget(b_ref)
 
@@ -58,14 +57,20 @@ class NinaTab(QWidget):
         self.log = QLabel("")
         self.log.setWordWrap(True)
 
-        lay = QVBoxLayout(self)
+        lay = page()
+        self.setLayout(lay)
         lay.addLayout(top)
         lay.addWidget(self.conn)
         lay.addWidget(self.status_card)
         lay.addWidget(actions)
         lay.addWidget(self.log)
         lay.addStretch()
-        lay.addWidget(help_lbl)
+        help_card = card()
+        hl = QVBoxLayout(help_card)
+        hl.setContentsMargins(16, 14, 16, 14)
+        hl.addWidget(mklabel("EENMALIG INSTELLEN", "section"))
+        hl.addWidget(help_lbl)
+        lay.addWidget(help_card)
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
@@ -99,11 +104,11 @@ class NinaTab(QWidget):
     def _ok(self, st):
         self.busy = False
         self.conn.setText(f"Verbonden met NINA · bijgewerkt {datetime.now():%H:%M:%S}")
-        self.conn.setStyleSheet("color: #4caf50")
+        self.conn.setStyleSheet(f"color: {theme.C['good_text']}")
         self._clear()
         for r, (name, text, ok) in enumerate(describe(st)):
             dot = QLabel("●")
-            dot.setStyleSheet(f"color: {'#4caf50' if ok else '#e53935'}")
+            dot.setStyleSheet(f"color: {theme.C['good'] if ok else theme.C['critical']}")
             self.grid.addWidget(dot, r, 0)
             self.grid.addWidget(QLabel(f"<b>{name}</b>"), r, 1)
             t = QLabel(text)
@@ -114,7 +119,7 @@ class NinaTab(QWidget):
     def _fail(self, msg):
         self.busy = False
         self.conn.setText(msg)
-        self.conn.setStyleSheet("color: #e53935")
+        self.conn.setStyleSheet(f"color: {theme.C['warning']}")
 
     def _act(self, method, label, confirm):
         if confirm and QMessageBox.question(self, "NINA", f"{label}?") != QMessageBox.Yes:

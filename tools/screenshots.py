@@ -31,12 +31,16 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from astroassist import app as appmod, collimation  # noqa: E402
 from astroassist.settings import Settings  # noqa: E402
-from astroassist.ui.common import DARK_QSS  # noqa: E402
+from astroassist.ui import theme  # noqa: E402
 
 qa = QApplication(sys.argv[:1])
-qa.setStyleSheet(DARK_QSS)
+qa.setFont(theme.app_font())
+theme.apply(qa)
+if len(sys.argv) > 2 and sys.argv[2] == 'red':
+    theme.set_mode('red')
+    theme.apply(qa)
 win = appmod.MainWindow(Settings())
-win.resize(1280, 820)
+win.resize(1320, 860)
 win.show()
 
 
@@ -45,8 +49,8 @@ def prep():
 
 
 def shoot():
-    for i in range(win.tabs.count()):
-        win.tabs.setCurrentIndex(i)
+    for i in range(win.stack.count()):
+        win.nav.setCurrentRow(i)
         for _ in range(20):
             qa.processEvents()
         win.grab().save(f"{sys.argv[1]}_{i}.png")

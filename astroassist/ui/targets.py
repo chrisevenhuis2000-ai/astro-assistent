@@ -2,116 +2,150 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QSplitter,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtGui import QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QMessageBox, QPushButton, QSplitter, QTableWidget,
+                               QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
 from .. import astro
 from ..catalog import TARGETS
 from ..nina import NinaClient
-from .common import heading, local, run_bg
+from . import theme
+from .common import Kpi, card, label, local, page, page_header, run_bg
 
 
 class AltitudeChart(QWidget):
+    """Hoogte van het doel door de nacht, met balkonhorizon, maan en meridian flip."""
+
     def __init__(self):
         super().__init__()
         self.setMinimumHeight(220)
+        self.setMouseTracking(True)
         self.plan: astro.TargetPlan | None = None
         self.night: astro.Night | None = None
         self.horizon = []
+        self._r = QRectF()
 
     def set_data(self, plan, night, horizon):
         self.plan, self.night, self.horizon = plan, night, horizon
         self.update()
 
+    def _x(self, t: datetime) -> float:
+        r = self._r
+        t0, t1 = self.night.sunset.timestamp(), self.night.sunrise.timestamp()
+        return r.left() + (t.timestamp() - t0) / (t1 - t0) * r.width()
+
+    def _y(self, alt: float) -> float:
+        r = self._r
+        return r.bottom() - max(0, min(90, alt)) / 90 * r.height()
+
+    def _line(self, p, pts, pen):
+        path = QPainterPath()
+        for i, pt in enumerate(pts):
+            path.moveTo(pt) if i == 0 else path.lineTo(pt)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(path)
+
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor("#101216"))
+        f = QFont(self.font())
+        f.setPointSizeF(8)
+        p.setFont(f)
         if not self.plan or not self.night:
-            p.setPen(QColor("#888"))
+            p.setPen(theme.q("muted"))
             p.drawText(self.rect(), Qt.AlignCenter, "Kies een doel")
             return
         n = self.night
-        m = 40
-        r = QRectF(m, 10, self.width() - m - 10, self.height() - 40)
-        t0, t1 = n.sunset.timestamp(), n.sunrise.timestamp()
+        left, top, bottom = 40, 8, 44
+        self._r = r = QRectF(left, top, self.width() - left - 8, self.height() - top - bottom)
 
-        def x(t: datetime):
-            return r.left() + (t.timestamp() - t0) / (t1 - t0) * r.width()
-
-        def y(alt):
-            return r.bottom() - max(0, min(90, alt)) / 90 * r.height()
-
-        # schemering grijs, donker zwart
-        p.fillRect(r, QColor("#2a2d33"))
+        p.setPen(Qt.NoPen)
+        p.setBrush(theme.q("twilight"))
+        p.drawRoundedRect(r, 8, 8)
         if n.dark_start:
-            p.fillRect(QRectF(x(n.dark_start), r.top(), x(n.dark_end) - x(n.dark_start), r.height()),
-                       QColor("#0b0c0f"))
-        # rasterlijnen
-        p.setPen(QPen(QColor("#33363d"), 1))
-        for a in (15, 30, 45, 60, 75):
-            p.drawLine(QPointF(r.left(), y(a)), QPointF(r.right(), y(a)))
-            p.setPen(QColor("#777"))
-            p.drawText(QRectF(0, y(a) - 8, m - 4, 16), Qt.AlignRight | Qt.AlignVCenter, f"{a}°")
-            p.setPen(QPen(QColor("#33363d"), 1))
-        # uren
-        start = n.sunset.replace(minute=0, second=0, microsecond=0)
-        t = start
-        from datetime import timedelta
-        while t <= n.sunrise:
-            if t >= n.sunset:
-                xx = x(t)
-                p.setPen(QPen(QColor("#33363d"), 1))
-                p.drawLine(QPointF(xx, r.top()), QPointF(xx, r.bottom()))
-                p.setPen(QColor("#999"))
-                p.drawText(QRectF(xx - 20, r.bottom() + 4, 40, 16), Qt.AlignCenter, local(t, "%H"))
+            p.setBrush(theme.q("night"))
+            p.drawRect(QRectF(self._x(n.dark_start), r.top(), self._x(n.dark_end) - self._x(n.dark_start), r.height()))
+
+        for a in (0, 30, 60, 90):
+            y = self._y(a)
+            p.setPen(QPen(theme.q("grid"), 1))
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+            p.setPen(theme.q("muted"))
+            p.drawText(QRectF(0, y - 8, left - 8, 16), Qt.AlignRight | Qt.AlignVCenter, f"{a}°")
+
+        t = n.sunset.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        while t < n.sunrise:
+            if t.astimezone().hour % 2 == 0:
+                p.setPen(theme.q("muted"))
+                p.drawText(QRectF(self._x(t) - 20, r.bottom() + 4, 40, 14), Qt.AlignCenter, local(t, "%H:%M"))
             t += timedelta(hours=1)
-        # balkonhorizon onder het doel
-        path = QPainterPath()
-        first = True
-        for (tt, alt, az) in self.plan.curve:
-            pt = QPointF(x(tt), y(astro.horizon_alt(self.horizon, az)))
-            path.moveTo(pt) if first else path.lineTo(pt)
-            first = False
-        p.setPen(QPen(QColor("#8d6e63"), 2, Qt.DashLine))
-        p.drawPath(path)
-        # maan
-        path = QPainterPath()
-        first = True
-        for (tt, alt) in n.moon_alt:
-            pt = QPointF(x(tt), y(alt))
-            path.moveTo(pt) if first else path.lineTo(pt)
-            first = False
-        p.setPen(QPen(QColor("#9e9e9e"), 1, Qt.DotLine))
-        p.drawPath(path)
-        # doel
-        path = QPainterPath()
-        first = True
-        for (tt, alt, az) in self.plan.curve:
-            pt = QPointF(x(tt), y(alt))
-            path.moveTo(pt) if first else path.lineTo(pt)
-            first = False
-        p.setPen(QPen(QColor("#ef5350"), 2.5))
-        p.drawPath(path)
-        # meridian flip
+
+        # balkonhorizon als gearceerd vlak onderin
+        hz = [QPointF(self._x(tt), self._y(astro.horizon_alt(self.horizon, az))) for (tt, _, az) in self.plan.curve]
+        if hz:
+            area = QPainterPath()
+            area.moveTo(QPointF(hz[0].x(), r.bottom()))
+            for pt in hz:
+                area.lineTo(pt)
+            area.lineTo(QPointF(hz[-1].x(), r.bottom()))
+            area.closeSubpath()
+            p.fillPath(area, theme.q("horizon", 40))
+            self._line(p, hz, QPen(theme.q("horizon"), 1.5, Qt.DashLine))
+
+        self._line(p, [QPointF(self._x(tt), self._y(a)) for (tt, a) in n.moon_alt if a > -1],
+                   QPen(theme.q("moon"), 1.5, Qt.DotLine))
+        self._line(p, [QPointF(self._x(tt), self._y(a)) for (tt, a, _) in self.plan.curve],
+                   QPen(theme.q("series1"), 2.5, Qt.SolidLine, Qt.RoundCap))
+
         if self.plan.transit and n.sunset <= self.plan.transit <= n.sunrise:
-            xx = x(self.plan.transit)
-            p.setPen(QPen(QColor("#ffca28"), 1.5, Qt.DashLine))
-            p.drawLine(QPointF(xx, r.top()), QPointF(xx, r.bottom()))
-            p.drawText(QRectF(xx + 4, r.top() + 20, 160, 16), Qt.AlignLeft,
-                       f"meridian flip {local(self.plan.transit)}")
-        p.setPen(QColor("#bbb"))
-        p.drawText(QRectF(r.left() + 6, r.top() + 2, 400, 16), Qt.AlignLeft,
-                   "rood = doel, bruin = balkonhorizon, stippel = maan")
+            x = self._x(self.plan.transit)
+            p.setPen(QPen(theme.q("flip"), 1.2, Qt.DashLine))
+            p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
+            y = self._y(self.plan.transit_alt)
+            p.setPen(QPen(theme.q("surface"), 2))
+            p.setBrush(theme.q("flip"))
+            p.drawEllipse(QPointF(x, y), 5, 5)
+            txt = f"flip {local(self.plan.transit)}"
+            w = p.fontMetrics().horizontalAdvance(txt) + 12
+            bx = min(x + 8, r.right() - w)
+            p.setPen(Qt.NoPen)
+            p.setBrush(theme.q("surface3"))
+            p.drawRoundedRect(QRectF(bx, r.top() + 6, w, 18), 6, 6)
+            p.setPen(theme.q("ink"))
+            p.drawText(QRectF(bx, r.top() + 6, w, 18), Qt.AlignCenter, txt)
+
+        # legenda
+        lx, ly = r.left(), self.height() - 12
+        for tok, word, style in (("series1", self.plan.target.name, Qt.SolidLine),
+                                 ("horizon", "Balkonhorizon", Qt.DashLine), ("moon", "Maan", Qt.DotLine),
+                                 ("flip", "Meridian flip", Qt.DashLine)):
+            p.setPen(QPen(theme.q(tok), 2, style))
+            p.drawLine(QPointF(lx, ly), QPointF(lx + 16, ly))
+            p.setPen(theme.q("muted"))
+            w = p.fontMetrics().horizontalAdvance(word)
+            p.drawText(QRectF(lx + 22, ly - 8, w + 4, 16), Qt.AlignLeft | Qt.AlignVCenter, word)
+            lx += w + 46
+
+    def mouseMoveEvent(self, e):
+        if not self.plan or self._r.isEmpty():
+            return
+        x = e.position().x()
+        best = min(self.plan.curve, key=lambda c: abs(self._x(c[0]) - x), default=None)
+        if best and self._r.contains(e.position()):
+            tt, alt, az = best
+            QToolTip.showText(e.globalPosition().toPoint(),
+                              f"<b>{local(tt)}</b> · hoogte {alt:.0f}° · azimut {az:.0f}°<br>"
+                              f"balkonhorizon daar: {astro.horizon_alt(self.horizon, az):.0f}°", self)
+        else:
+            QToolTip.hideText()
 
 
 class TargetsTab(QWidget):
-    COLS = ["Doel", "Soort", "Bruikbaar", "Venster", "Meridian flip", "Max hoogte", "Maan-afstand",
-            "Vult beeld"]
+    COLS = ["Doel", "Soort", "Bruikbaar", "Venster", "Meridian flip", "Max hoogte", "Maan-afstand", "In beeld"]
 
     def __init__(self, settings):
         super().__init__()
@@ -119,79 +153,108 @@ class TargetsTab(QWidget):
         self.night = None
         self.plans: list[astro.TargetPlan] = []
 
-        self.info = QLabel()
-        self.table = QTableWidget(0, len(self.COLS))
-        self.table.setHorizontalHeaderLabels(self.COLS)
-        self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.table.setSortingEnabled(True)
-        self.table.itemSelectionChanged.connect(self._select)
-        self.chart = AltitudeChart()
-
-        self.to_nina = QPushButton("Zet als doel in NINA-sequence")
+        head, self.sub = page_header("Doelen")
+        self.to_nina = QPushButton("Zet in NINA-sequence")
+        self.to_nina.setObjectName("primary")
         self.to_nina.setToolTip("Vult naam en coördinaten in van de eerste target-container in de "
                                 "geladen Advanced Sequence")
         self.to_nina.clicked.connect(self._send_to_nina)
-        self.detail = QLabel()
-        self.detail.setWordWrap(True)
+        head.addWidget(self.to_nina)
 
-        split = QSplitter(Qt.Vertical)
-        split.addWidget(self.table)
+        self.table = QTableWidget(0, len(self.COLS))
+        self.table.setHorizontalHeaderLabels(self.COLS)
+        self.table.verticalHeader().setVisible(False)
+        hh = self.table.horizontalHeader()
+        hh.setSectionResizeMode(QHeaderView.Stretch)
+        hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SingleSelection)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setShowGrid(False)
+        self.table.setSortingEnabled(True)
+        self.table.itemSelectionChanged.connect(self._select)
+
+        # detail: kerncijfers + grafiek
+        self.k_name = Kpi("Doel")
+        self.k_win = Kpi("Bruikbaar")
+        self.k_flip = Kpi("Meridian flip")
+        self.k_fov = Kpi("In beeld")
+        kpis = QHBoxLayout()
+        kpis.setSpacing(14)
+        for k in (self.k_name, self.k_win, self.k_flip, self.k_fov):
+            kpis.addWidget(k)
+        self.chart = AltitudeChart()
+        chart_card = card()
+        cl = QVBoxLayout(chart_card)
+        cl.setContentsMargins(18, 14, 18, 10)
+        cl.addWidget(label("HOOGTE DOOR DE NACHT", "section"))
+        cl.addWidget(self.chart, 1)
+        self.tips = label("", "muted", wrap=True)
+        cl.addWidget(self.tips)
+
         bottom = QWidget()
         bl = QVBoxLayout(bottom)
         bl.setContentsMargins(0, 0, 0, 0)
-        bl.addWidget(self.chart, 1)
-        row = QHBoxLayout()
-        row.addWidget(self.detail, 1)
-        row.addWidget(self.to_nina)
-        bl.addLayout(row)
-        split.addWidget(bottom)
-        split.setSizes([300, 260])
+        bl.setSpacing(14)
+        bl.addLayout(kpis)
+        bl.addWidget(chart_card, 1)
 
-        lay = QVBoxLayout(self)
-        lay.addWidget(heading("Doelen"))
-        lay.addWidget(self.info)
+        split = QSplitter(Qt.Vertical)
+        split.setHandleWidth(14)
+        split.addWidget(self.table)
+        split.addWidget(bottom)
+        split.setSizes([300, 420])
+
+        lay = page()
+        self.setLayout(lay)
+        lay.addLayout(head)
         lay.addWidget(split, 1)
 
     def set_night(self, night):
         self.night = night
         loc, opt = self.settings["location"], self.settings["optics"]
         fw, fh = astro.fov_deg(opt)
-        self.info.setText(f"Beeldveld {fw:.2f}° × {fh:.2f}° ({astro.pixel_scale(opt):.2f}\"/pixel). "
-                          "Bruikbaar = in het donker en boven je balkonhorizon.")
+        self.sub.setText(f"Beeldveld {fw:.2f}° × {fh:.2f}° · {astro.pixel_scale(opt):.2f}\"/pixel · "
+                         "bruikbaar = in het donker en boven je balkonhorizon")
+        current = self._current()
+        current_name = current.target.name if current else None
         self.plans = [astro.plan_target(t, loc["lat"], loc["lon"], loc["elevation"], night,
                                         self.settings["horizon"], opt) for t in TARGETS]
-        self.plans.sort(key=lambda p: -p.usable_hours)
         self.table.setSortingEnabled(False)
         self.table.setRowCount(len(self.plans))
         for r, pl in enumerate(self.plans):
             fill = pl.fov_fill
-            fill_txt = "te groot (mozaïek)" if fill > 1 else ("klein" if fill < 0.15 else f"{fill * 100:.0f}%")
+            fill_txt = "te groot" if fill > 1 else ("klein" if fill < 0.15 else f"{fill * 100:.0f}%")
+            in_night = pl.transit and night.sunset <= pl.transit <= night.sunrise
             vals = [
                 (pl.target.label, None), (pl.target.kind, None),
                 (f"{pl.usable_hours:.1f} u", pl.usable_hours),
                 (f"{local(pl.usable_from)} – {local(pl.usable_to)}" if pl.usable_from else "–", None),
-                (local(pl.transit) if pl.transit and night.sunset <= pl.transit <= night.sunrise else "–", None),
+                (local(pl.transit) if in_night else "–", None),
                 (f"{pl.max_alt:.0f}°", pl.max_alt), (f"{pl.moon_sep:.0f}°", pl.moon_sep), (fill_txt, fill),
             ]
             for c, (txt, num) in enumerate(vals):
                 it = _SortItem(txt, num)
                 it.setData(Qt.UserRole, r)
                 if c == 2:
-                    it.setForeground(QColor("#4caf50") if pl.usable_hours >= 3 else
-                                     QColor("#f9a825") if pl.usable_hours >= 1 else QColor("#777"))
+                    tok = "good_text" if pl.usable_hours >= 3 else ("warning" if pl.usable_hours >= 1 else "faint")
+                    it.setForeground(theme.q(tok))
+                if c != 0:
+                    it.setTextAlignment(Qt.AlignCenter)
                 self.table.setItem(r, c, it)
         self.table.setSortingEnabled(True)
         self.table.sortItems(2, Qt.DescendingOrder)
+        row = 0
+        if current_name:
+            for i in range(self.table.rowCount()):
+                if self.plans[self.table.item(i, 0).data(Qt.UserRole)].target.name == current_name:
+                    row = i
         if self.plans:
-            self.table.selectRow(0)
+            self.table.selectRow(row)
 
     def _current(self):
         items = self.table.selectedItems()
-        if not items:
+        if not items or not self.plans:
             return None
         return self.plans[items[0].data(Qt.UserRole)]
 
@@ -199,19 +262,32 @@ class TargetsTab(QWidget):
         pl = self._current()
         if not pl:
             return
-        self.chart.set_data(pl, self.night, self.settings["horizon"])
+        n = self.night
+        self.chart.set_data(pl, n, self.settings["horizon"])
         t = pl.target
+        self.k_name.set(t.name, f"{t.common + ' · ' if t.common else ''}{t.kind} · mag. {t.mag}")
+        if pl.usable_from:
+            tok = "good" if pl.usable_hours >= 3 else "warning"
+            self.k_win.set(f"{pl.usable_hours:.1f} uur", f"{local(pl.usable_from)} – {local(pl.usable_to)}", tok)
+        else:
+            self.k_win.set("Niet", "Komt vannacht niet boven je horizon in het donker", "critical")
+        if pl.transit and n.sunset <= pl.transit <= n.sunrise:
+            self.k_flip.set(local(pl.transit), f"Hoogste punt {pl.transit_alt:.0f}°")
+        else:
+            self.k_flip.set("Geen", "Geen meridiaandoorgang in de nacht")
+        fw, fh = astro.fov_deg(self.settings["optics"])
+        self.k_fov.set(f"{t.size_w:g}′ × {t.size_h:g}′",
+                       "Groter dan je beeld: mozaïek" if pl.fov_fill > 1 else
+                       "Klein: later uitsnijden" if pl.fov_fill < 0.15 else
+                       f"Vult {pl.fov_fill * 100:.0f}% van {fw:.1f}° × {fh:.1f}°")
         tips = []
-        if pl.fov_fill > 1:
-            tips.append("Groter dan je beeldveld: maak een mozaïek of kies een uitsnede.")
-        elif pl.fov_fill < 0.15:
-            tips.append("Klein op 731 mm: uitsnijden achteraf, korte belichtingen helpen tegen seeing.")
-        if pl.moon_sep < 40 and self.night.moon_illum > 40:
+        if pl.moon_sep < 40 and n.moon_illum > 40:
             tips.append("Dicht bij een heldere maan: meer gradiënt, liefst een andere nacht.")
-        if pl.transit and self.night.sunset <= pl.transit <= self.night.sunrise:
-            tips.append(f"NINA flipt rond {local(pl.transit)}; houd daar rekening mee met kabels.")
-        self.detail.setText(f"<b>{t.label}</b> · mag. {t.mag} · {t.size_w:g}′ × {t.size_h:g}′ · "
-                            f"RA {t.ra_h:.2f} u, Dec {t.dec_d:+.1f}°<br>" + " ".join(tips))
+        if pl.transit and n.sunset <= pl.transit <= n.sunrise and pl.usable_from \
+                and pl.usable_from <= pl.transit <= pl.usable_to:
+            tips.append(f"NINA flipt rond {local(pl.transit)}: laat de kabels genoeg speling.")
+        self.tips.setText(" ".join(tips))
+        self.tips.setVisible(bool(tips))
 
     def _send_to_nina(self):
         pl = self._current()
