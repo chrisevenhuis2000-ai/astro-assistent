@@ -1,0 +1,92 @@
+name: Release
+
+# Maak een release door een tag te pushen, bijvoorbeeld:  git tag v0.1.1 && git push origin v0.1.1
+# De workflow bouwt het update-pakket (voor de updateknop), de Windows-installer en een Linux-versie.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests
+
+  payload:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versie moet bij de tag passen
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          V=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('astroassist/__init__.py').read()).group(1))")
+          test "v$V" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} past niet bij versie $V"; exit 1; }
+      - run: python tools/build_payload.py dist
+      - uses: actions/upload-artifact@v4
+        with: { name: payload, path: dist/* }
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/astroassistent.spec
+      - name: Versie
+        id: v
+        shell: bash
+        run: echo "v=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('astroassist/__init__.py').read()).group(1))")" >> $GITHUB_OUTPUT
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.v }}" packaging/installer.iss
+      - name: Draagbare zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/AstroAssistent -DestinationPath "dist/AstroAssistent-windows-${{ steps.v.outputs.v }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/AstroAssistent-Setup-*.exe
+            dist/AstroAssistent-windows-*.zip
+
+  linux:
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/astroassistent.spec
+      - run: |
+          V=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('astroassist/__init__.py').read()).group(1))")
+          tar -C dist -czf dist/AstroAssistent-linux-$V.tar.gz AstroAssistent
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: "dist/AstroAssistent-linux-*.tar.gz" }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [payload, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true
