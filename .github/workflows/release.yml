@@ -1,17 +1,36 @@
 name: Release
 
-# Maak een release door een tag te pushen, bijvoorbeeld:  git tag v0.1.1 && git push origin v0.1.1
-# De workflow bouwt het update-pakket (voor de updateknop), de Windows-installer en een Linux-versie.
+# Een nieuwe release komt vanzelf zodra __version__ in astroassist/__init__.py omhoog gaat op main
+# (of met de hand via "Run workflow"). De workflow bouwt het update-pakket (voor de updateknop),
+# de Windows-installer en een Linux-versie, en maakt de tag v<versie> plus de release aan.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["astroassist/__init__.py", ".github/workflows/release.yml"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+      exists: ${{ steps.v.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('astroassist/__init__.py').read()).group(1))")
+          echo "v=$V" >> $GITHUB_OUTPUT
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "exists=true" >> $GITHUB_OUTPUT; else echo "exists=false" >> $GITHUB_OUTPUT; fi
+
   test:
+    needs: version
+    if: needs.version.outputs.exists == 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +44,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Versie moet bij de tag passen
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          V=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('astroassist/__init__.py').read()).group(1))")
-          test "v$V" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} past niet bij versie $V"; exit 1; }
       - run: python tools/build_payload.py dist
       - uses: actions/upload-artifact@v4
         with: { name: payload, path: dist/* }
@@ -80,13 +94,15 @@ jobs:
         with: { name: linux, path: "dist/AstroAssistent-linux-*.tar.gz" }
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [payload, windows, linux]
+    needs: [version, payload, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ needs.version.outputs.v }}
+          name: Astro-assistent ${{ needs.version.outputs.v }}
+          target_commitish: ${{ github.sha }}
           files: out/*
           generate_release_notes: true

@@ -57,9 +57,10 @@ zegt de app dat er een nieuwe installer nodig is.
 ## Een nieuwe versie uitbrengen
 
 1. Verhoog `__version__` in `astroassist/__init__.py`.
-2. Commit en push, dan een tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. GitHub Actions test alles, bouwt het update-pakket, de Windows-installer en de Linux-versie
-   en zet ze in een release. De app ziet de update daarna vanzelf.
+2. Commit en push naar `main`.
+3. GitHub Actions ziet het nieuwe versienummer, test alles, bouwt het update-pakket, de
+   Windows-installer en de Linux-versie en maakt de tag en release `v<versie>` aan.
+   De app ziet de update daarna vanzelf.
 
 ## Ontwikkelen
 
