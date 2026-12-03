@@ -149,7 +149,7 @@ def test_weather_parse_and_score():
 
 def test_sky_projection_and_polar_orientation():
     from astroassist import skyimages as sky
-    from astroassist.ui.skyview import orientation
+    from astroassist.skyimages import orientation
     m = sky.SkyImage(b"", *sky.POLARIS, fov=4.4, width=900, height=900, credit="")
     # beeldmidden
     x, y = m.project(*sky.POLARIS)
@@ -165,7 +165,7 @@ def test_sky_projection_and_polar_orientation():
         pole_px, rot, sep = orientation(m, (0, 90), clock)
         sx, sy = m.project(*sky.POLARIS)
         a = math.radians(rot)
-        dx, dy = sx - pole_px.x(), sy - pole_px.y()
+        dx, dy = sx - pole_px[0], sy - pole_px[1]
         rx, ry = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
         got = (90 - math.degrees(math.atan2(-ry, rx))) / 30 % 12
         assert min(abs(got - clock), 12 - abs(got - clock)) < 1e-6

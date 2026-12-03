@@ -175,6 +175,17 @@ def wiki_photo(name: str, size: int = 900, timeout: float = 30) -> WikiPhoto:
     return WikiPhoto(_cached(src, fetch_img), real_title, file, url)
 
 
+def orientation(meta: SkyImage, pole: tuple[float, float], clock: float):
+    """((pool-x, pool-y), draaiing in graden met de klok mee, afstand pool–Polaris in beeldpixels)
+
+    Draait het beeld zo dat Polaris vanaf de pool op de gegeven klokstand staat.
+    """
+    px, py = meta.project(*pole)
+    sx, sy = meta.project(*POLARIS)
+    ang_img = math.degrees(math.atan2(-(sy - py), sx - px))
+    return (px, py), ang_img - (90 - clock * 30), math.hypot(sx - px, sy - py)
+
+
 # --- Poolgebied ---------------------------------------------------------------------------
 
 def pole_of_date_j2000(when=None) -> tuple[float, float]:

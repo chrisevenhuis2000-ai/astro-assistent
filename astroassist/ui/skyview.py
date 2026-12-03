@@ -126,16 +126,9 @@ class ImagePanel(QWidget):
         p.drawText(QRectF(o.x() - 42, o.y() - 7, 14, 14), Qt.AlignCenter, "O")
 
 
-def orientation(meta: sky.SkyImage, pole: tuple[float, float], clock: float):
-    """(poolpixel, draaiing in graden met de klok mee, afstand pool–Polaris in beeldpixels)
-
-    Draait het beeld zo dat Polaris vanaf de pool op de gegeven klokstand staat.
-    """
-    px, py = meta.project(*pole)
-    sx, sy = meta.project(*sky.POLARIS)
-    ang_img = math.degrees(math.atan2(-(sy - py), sx - px))
-    ang_want = 90 - clock * 30
-    return QPointF(px, py), ang_img - ang_want, math.hypot(sx - px, sy - py)
+def orientation(meta: sky.SkyImage, pole, clock: float):
+    (px, py), rot, sep = sky.orientation(meta, pole, clock)
+    return QPointF(px, py), rot, sep
 
 
 class PoleFinder(QWidget):
