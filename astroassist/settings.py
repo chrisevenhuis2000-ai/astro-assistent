@@ -50,6 +50,7 @@ DEFAULTS: dict = {
         "repo": "chrisevenhuis2000-ai/astro-assistent",
         "check_on_start": True,
     },
+    "sky": {"survey": "dss"},
     "polar": {"inverted_view": True},
     "checklist": {},
 }

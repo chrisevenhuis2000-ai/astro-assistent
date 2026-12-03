@@ -6,11 +6,14 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QSplitter, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QHBoxLayout, QLabel, QPushButton, QSplitter,
+                               QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from .. import astro
+from .. import skyimages as sky
 from . import theme
-from .common import Kpi, card, page, page_header
+from .common import Kpi, card, label, page, page_header, run_bg
+from .skyview import PoleFinder, _Cached, draw_polar_sky, to_qimage
 
 GUIDE = """
 <h3>Pooluitlijning met de iOptron CEM25P</h3>
@@ -45,6 +48,14 @@ class Reticle(QWidget):
         self.setMinimumSize(300, 300)
         self.pos: astro.PolarisPosition | None = None
         self.inverted = True
+        self.sky = _Cached()
+        self.sky_meta: sky.SkyImage | None = None
+        self.pole = sky.POLARIS
+
+    def set_sky(self, meta, pole):
+        self.sky_meta, self.pole = meta, pole
+        self.sky.set(to_qimage(meta.data))
+        self.update()
 
     def set_pos(self, pos, inverted):
         self.pos, self.inverted = pos, inverted
@@ -61,6 +72,9 @@ class Reticle(QWidget):
         c = QPointF(self.width() / 2, self.height() / 2)
         R = side / 2
         ring = R * 0.62
+        if self.pos and self.sky_meta:
+            clock = self.pos.clock_scope if self.inverted else self.pos.clock_sky
+            draw_polar_sky(p, self.sky, self.sky_meta, self.pole, clock, c, ring, R)
         red = theme.q("critical")
         p.setPen(QPen(red, 1.5))
         p.drawEllipse(c, R, R)
@@ -81,7 +95,8 @@ class Reticle(QWidget):
         star = QPointF(c.x() + math.cos(a) * ring, c.y() - math.sin(a) * ring)
         p.setPen(QPen(theme.q("warning"), 2))
         p.setBrush(theme.q("warning"))
-        p.drawEllipse(star, 6, 6)
+        if self.sky_meta is None:
+            p.drawEllipse(star, 6, 6)
         p.setBrush(Qt.NoBrush)
         p.drawEllipse(star, 12, 12)
         p.setPen(theme.q("warning"))
@@ -111,10 +126,33 @@ class PolarTab(QWidget):
         for k in (self.k_clock, self.k_ha, self.k_dist):
             kp.addWidget(k)
 
+        self.finder = PoleFinder()
+        self.views = QStackedWidget()
+        self.views.addWidget(self.reticle)
+        self.views.addWidget(self.finder)
+        switch = QHBoxLayout()
+        switch.setSpacing(6)
+        group = QButtonGroup(self)
+        for i, name in enumerate(("Poolzoeker", "Zoekkaart (blote oog)")):
+            b = QPushButton(name)
+            b.setCheckable(True)
+            b.setChecked(i == 0)
+            group.addButton(b, i)
+            switch.addWidget(b)
+        group.idClicked.connect(self._view)
+        switch.addStretch(1)
+        self.view_hint = label("", "muted", wrap=True)
+        self.credit = label("", "muted", wrap=True)
+        self.credit.setStyleSheet("font-size: 8pt;")
+
         ret_card = card()
         rcl = QVBoxLayout(ret_card)
-        rcl.setContentsMargins(12, 12, 12, 12)
-        rcl.addWidget(self.reticle)
+        rcl.setContentsMargins(14, 12, 14, 10)
+        rcl.setSpacing(8)
+        rcl.addLayout(switch)
+        rcl.addWidget(self.view_hint)
+        rcl.addWidget(self.views, 1)
+        rcl.addWidget(self.credit)
 
         right = QWidget()
         rl = QVBoxLayout(right)
@@ -136,7 +174,33 @@ class PolarTab(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(1000)
+        self.pole = sky.pole_of_date_j2000()
+        self.reticle.pole = self.pole
+        self._view(0)
         self.tick()
+        self._load_images()
+
+    def _view(self, i):
+        self.views.setCurrentIndex(i)
+        self.view_hint.setText(
+            "Zo zie je het door de poolzoeker, met de echte sterren eromheen. Zet Polaris in het rondje."
+            if i == 0 else
+            "Kijk naar het noorden. Volg vanaf de Grote Beer de lijn Merak → Dubhe ongeveer vijf keer "
+            "zo ver door, dan kom je bij Polaris. Cassiopeia staat aan de andere kant.")
+        self._credit()
+
+    def _credit(self):
+        i = self.views.currentIndex()
+        meta = self.reticle.sky_meta if i == 0 else (self.finder.img.src is not None and self.finder.meta)
+        self.credit.setText(meta.credit if meta else
+                            "Sterrenbeeld wordt online opgehaald (één keer, daarna bewaard)…")
+
+    def _load_images(self):
+        pole = self.pole
+        run_bg(sky.polar_scope_image, on_done=lambda m: (self.reticle.set_sky(m, pole), self._credit()),
+               on_fail=lambda e: self.credit.setText(f"Poolzoekerbeeld niet geladen: {e}"))
+        run_bg(sky.pole_finder_image, on_done=lambda m: (self.finder.set_image(m), self._credit()),
+               on_fail=lambda e: None)
 
     def _inv(self, on):
         self.settings["polar"]["inverted_view"] = on
@@ -149,6 +213,8 @@ class PolarTab(QWidget):
         inv = self.inv.isChecked()
         clock = pos.clock_scope if inv else pos.clock_sky
         self.reticle.set_pos(pos, inv)
+        if self.finder.isVisible() or self.finder.clock is None:
+            self.finder.set_clock(pos.clock_sky, self.pole)
         h = int(pos.hour_angle_h)
         m = int((pos.hour_angle_h - h) * 60)
         self.k_clock.set(f"{astro.clock_str(clock)} uur", "omkerend beeld" if inv else "zoals met het blote oog")

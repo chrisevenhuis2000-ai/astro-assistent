@@ -1,3 +1,4 @@
+import math
 import os
 import sys
 import zipfile
@@ -144,3 +145,36 @@ def test_weather_parse_and_score():
                        "wind_gusts_10m": [20], "precipitation_probability": [0]}}
     hours = weather.parse(data)
     assert hours[0].score() == 100
+
+
+def test_sky_projection_and_polar_orientation():
+    from astroassist import skyimages as sky
+    from astroassist.ui.skyview import orientation
+    m = sky.SkyImage(b"", *sky.POLARIS, fov=4.4, width=900, height=900, credit="")
+    # beeldmidden
+    x, y = m.project(*sky.POLARIS)
+    assert abs(x - 450) < 1e-6 and abs(y - 450) < 1e-6
+    # de pool ligt recht boven Polaris (noord boven), op ~0.74°
+    px, py = m.project(0, 90)
+    assert abs(px - 450) < 1 and 450 - py == pytest.approx(0.736 * m.px_per_deg, rel=0.02)
+    # oost staat links: een ster iets oostelijker (grotere RA) op dezelfde dec heeft kleinere x
+    m2 = sky.SkyImage(b"", 83.8, -5.4, 2, 600, 400, "")
+    assert m2.project(84.3, -5.4)[0] < 300
+    # draaiing: Polaris komt op de gevraagde klokstand
+    for clock in (0, 3, 6, 9.5):
+        pole_px, rot, sep = orientation(m, (0, 90), clock)
+        sx, sy = m.project(*sky.POLARIS)
+        a = math.radians(rot)
+        dx, dy = sx - pole_px.x(), sy - pole_px.y()
+        rx, ry = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
+        got = (90 - math.degrees(math.atan2(-ry, rx))) / 30 % 12
+        assert min(abs(got - clock), 12 - abs(got - clock)) < 1e-6
+    ra, dec = sky.pole_of_date_j2000()
+    assert 89.7 < dec < 90
+
+
+def test_wiki_titles():
+    from astroassist.skyimages import wiki_title
+    assert wiki_title("M42") == "Messier 42"
+    assert wiki_title("NGC 7000") == "NGC 7000"
+    assert wiki_title("M65/M66") == "Leo Triplet"

@@ -6,14 +6,16 @@ from datetime import datetime, timedelta
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QMessageBox, QPushButton, QSplitter, QTableWidget,
-                               QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QHeaderView, QMessageBox, QPushButton,
+                               QSplitter, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
 from .. import astro
+from .. import skyimages as sky
 from ..catalog import TARGETS
 from ..nina import NinaClient
 from . import theme
 from .common import Kpi, card, label, local, page, page_header, run_bg
+from .skyview import ImagePanel
 
 
 class AltitudeChart(QWidget):
@@ -152,6 +154,7 @@ class TargetsTab(QWidget):
         self.settings = settings
         self.night = None
         self.plans: list[astro.TargetPlan] = []
+        self._img_token = None
 
         head, self.sub = page_header("Doelen")
         self.to_nina = QPushButton("Zet in NINA-sequence")
@@ -192,12 +195,53 @@ class TargetsTab(QWidget):
         self.tips = label("", "muted", wrap=True)
         cl.addWidget(self.tips)
 
+        # beeld: survey-opname met je camerakader, of een foto van Wikipedia
+        self.image = ImagePanel()
+        self.img_mode = 0
+        modes = QHBoxLayout()
+        modes.setSpacing(6)
+        group = QButtonGroup(self)
+        for i, name in enumerate(("In je 6D", "Foto")):
+            b = QPushButton(name)
+            b.setCheckable(True)
+            b.setChecked(i == 0)
+            b.setToolTip("Survey-opname met het kader van je camera erop" if i == 0 else
+                         "De foto uit het Wikipedia-artikel over dit object")
+            group.addButton(b, i)
+            modes.addWidget(b)
+        group.idClicked.connect(self._img_mode)
+        modes.addStretch(1)
+        self.survey = QComboBox()
+        for key, (_h, name, _c) in sky.SURVEYS.items():
+            if key != "mellinger":
+                self.survey.addItem(name, key)
+        idx = self.survey.findData(settings["sky"]["survey"])
+        self.survey.setCurrentIndex(max(0, idx))
+        self.survey.setToolTip("DSS2 werkt overal; Pan-STARRS is scherper maar alleen boven declinatie −30°")
+        self.survey.currentIndexChanged.connect(self._survey_changed)
+        modes.addWidget(self.survey)
+        self.credit = label("", "muted", wrap=True)
+        self.credit.setStyleSheet("font-size: 8pt;")
+        self.credit.setOpenExternalLinks(True)
+        img_card = card()
+        il = QVBoxLayout(img_card)
+        il.setContentsMargins(14, 12, 14, 10)
+        il.setSpacing(8)
+        il.addLayout(modes)
+        il.addWidget(self.image, 1)
+        il.addWidget(self.credit)
+
+        row = QHBoxLayout()
+        row.setSpacing(14)
+        row.addWidget(chart_card, 3)
+        row.addWidget(img_card, 2)
+
         bottom = QWidget()
         bl = QVBoxLayout(bottom)
         bl.setContentsMargins(0, 0, 0, 0)
         bl.setSpacing(14)
         bl.addLayout(kpis)
-        bl.addWidget(chart_card, 1)
+        bl.addLayout(row, 1)
 
         split = QSplitter(Qt.Vertical)
         split.setHandleWidth(14)
@@ -251,6 +295,72 @@ class TargetsTab(QWidget):
                     row = i
         if self.plans:
             self.table.selectRow(row)
+        if not getattr(self, "_prefetched", False):
+            self._prefetched = True
+            self._prefetch()
+
+    # --- beelden
+    def _img_mode(self, i):
+        self.img_mode = i
+        self.survey.setVisible(i == 0)
+        self._load_image()
+
+    def _survey_changed(self):
+        self.settings["sky"]["survey"] = self.survey.currentData()
+        self.settings.save()
+        self._load_image()
+
+    def _survey_args(self, t):
+        fw, fh = astro.fov_deg(self.settings["optics"])
+        fov = max(fw, t.size_w / 60, t.size_h / 60 * 1.5) * 1.25
+        survey = self.survey.currentData() or "dss"
+        if survey == "panstarrs" and t.dec_d < -29:
+            survey = "dss"
+        return survey, t.ra_h * 15, t.dec_d, round(fov, 3)
+
+    def _load_image(self):
+        pl = self._current()
+        if not pl:
+            return
+        t = pl.target
+        token = self._img_token = (t.name, self.img_mode, self.survey.currentData())
+        self.image.show_message(f"{t.name} wordt opgehaald…")
+        self.credit.setText("")
+
+        def ok(res):
+            if token != self._img_token:
+                return
+            if self.img_mode == 0:
+                self.image.show_survey(res, astro.fov_deg(self.settings["optics"]), (t.size_w, t.size_h))
+                self.credit.setText(res.credit)
+            else:
+                self.image.show_photo(res.data)
+                self.credit.setText(f'<a href="{res.file_url}" style="color:{theme.C["muted"]}">'
+                                    f'Foto: Wikimedia Commons</a> · '
+                                    f'<a href="{res.page_url}" style="color:{theme.C["muted"]}">{res.title}</a>'
+                                    " · maker en licentie staan op de bestandspagina")
+
+        def fail(msg):
+            if token == self._img_token:
+                self.image.show_message(f"Geen beeld: {msg}")
+
+        if self.img_mode == 0:
+            run_bg(sky.survey_image, *self._survey_args(t), on_done=ok, on_fail=fail)
+        else:
+            run_bg(sky.wiki_photo, t.name, on_done=ok, on_fail=fail)
+
+    def _prefetch(self):
+        """Beelden van de doelen van vannacht alvast binnenhalen, voor als het balkon geen wifi heeft."""
+        todo = [self._survey_args(p.target) for p in self.plans if p.usable_hours > 0]
+
+        def work():
+            for args in todo:
+                try:
+                    sky.survey_image(*args)
+                except Exception:  # noqa: BLE001 - zonder internet gewoon stoppen
+                    return
+
+        run_bg(work)
 
     def _current(self):
         items = self.table.selectedItems()
@@ -288,6 +398,7 @@ class TargetsTab(QWidget):
             tips.append(f"NINA flipt rond {local(pl.transit)}: laat de kabels genoeg speling.")
         self.tips.setText(" ".join(tips))
         self.tips.setVisible(bool(tips))
+        self._load_image()
 
     def _send_to_nina(self):
         pl = self._current()
