@@ -1,4 +1,4 @@
-"""Launcher van Astro-assistent.
+"""Launcher van Nachtwacht.
 
 Dit is het enige deel dat in de installer zit en (bijna) nooit verandert. Het kiest welke
 versie van de app gestart wordt:

@@ -1,4 +1,6 @@
-# Astro-assistent
+# Nachtwacht
+
+_Waakt over je nacht, van planning tot foto._
 
 Eén app voor de hele astrofoto-avond met de Canon 6D, de Explore Scientific 152 Mak-Newton en de
 iOptron CEM25P. Werkt op Windows en Linux en werkt zichzelf bij zonder opnieuw te installeren.
@@ -18,12 +20,12 @@ iOptron CEM25P. Werkt op Windows en Linux en werkt zichzelf bij zonder opnieuw t
 
 ## Installeren
 
-**Windows:** download `AstroAssistent-Setup-<versie>.exe` van de
+**Windows:** download `Nachtwacht-Setup-<versie>.exe` van de
 [releasepagina](https://github.com/chrisevenhuis2000-ai/astro-assistent/releases/latest) en start hem.
 Er zijn geen beheerdersrechten nodig. Windows SmartScreen kan waarschuwen omdat de app niet
 ondertekend is: kies *Meer info > Toch uitvoeren*.
 
-**Linux:** download `AstroAssistent-linux-<versie>.tar.gz`, uitpakken en `AstroAssistent/AstroAssistent`
+**Linux:** download `Nachtwacht-linux-<versie>.tar.gz`, uitpakken en `Nachtwacht/Nachtwacht`
 starten. Of vanuit de broncode:
 
 ```

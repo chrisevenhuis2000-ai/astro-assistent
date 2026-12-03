@@ -10,18 +10,18 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase
 
 # Donker "deep space": rustig, weinig licht, hoog contrast voor tekst.
 DARK = {
-    "page": "#0a0d14",
-    "sidebar": "#0d111a",
-    "surface": "#121826",
-    "surface2": "#182033",
-    "surface3": "#1f2840",
-    "border": "#222b40",
+    "page": "#080b16",
+    "sidebar": "#0b1020",
+    "surface": "#10172b",
+    "surface2": "#161f38",
+    "surface3": "#1e2846",
+    "border": "#212b4a",
     "ink": "#e8ecf4",
     "muted": "#8b93a7",
     "faint": "#5b6377",
-    "accent": "#9887ef",  # violet
-    "accent2": "#338ced",  # blauw
-    "accent_soft": "#262447",
+    "accent": "#ffc46b",  # amber (ogen van de uil)
+    "accent2": "#f29a3a",
+    "accent_soft": "#2e2817",
     "grid": "#20283a",
     "axis": "#3a4357",
     # status (vast; altijd met tekst/icoon erbij)
@@ -101,7 +101,7 @@ QToolTip {{ background: {c['surface3']}; color: {c['ink']}; border: 1px solid {c
 /* zijbalk */
 QFrame#sidebar {{ background: {c['sidebar']}; border-right: 1px solid {c['border']}; }}
 QFrame#sidebar QWidget {{ background: transparent; }}
-QLabel#brand {{ font-size: 13pt; font-weight: 600; color: {c['ink']}; padding: 2px 4px; }}
+QLabel#brand {{ font-size: 14pt; font-weight: 600; font-family: Georgia, 'Young Serif', serif; color: {c['ink']}; padding: 2px 4px; }}
 QLabel#brandsub {{ color: {c['muted']}; font-size: 8.5pt; padding: 0 4px; }}
 QListWidget#nav {{ border: none; background: transparent; font-size: 10.5pt; }}
 QListWidget#nav::item {{ padding: 9px 12px; margin: 2px 0; border-radius: 8px; color: {c['muted']}; }}

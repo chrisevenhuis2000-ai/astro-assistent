@@ -1,5 +1,5 @@
 # PyInstaller-bestand: bouwt de launcher met alle bibliotheken en de app als losse map "payload".
-# Bouwen:  pyinstaller packaging/astroassistent.spec
+# Bouwen:  pyinstaller packaging/nachtwacht.spec
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
@@ -22,5 +22,6 @@ a = Analysis(
     excludes=["tkinter", "matplotlib", "PySide6.QtWebEngineCore", "PySide6.Qt3DCore"],
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="AstroAssistent", console=False)
-coll = COLLECT(exe, a.binaries, a.datas, name="AstroAssistent")
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Nachtwacht", console=False,
+          icon=str(ROOT / "packaging" / "nachtwacht.ico"))
+coll = COLLECT(exe, a.binaries, a.datas, name="Nachtwacht")

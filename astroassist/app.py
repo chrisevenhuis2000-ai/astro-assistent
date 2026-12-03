@@ -1,16 +1,18 @@
-"""Hoofdvenster van Astro-assistent: zijbalk met navigatie, pagina's rechts."""
+"""Hoofdvenster van Nachtwacht: zijbalk met navigatie, pagina's rechts."""
 
 from __future__ import annotations
 
 import os
 import sys
 
-from PySide6.QtCore import QSize, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtCore import QSize, Qt, QTimer
+from pathlib import Path
+
+from PySide6.QtGui import QAction, QColor, QIcon, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import APP_NAME, __version__, updater
+from . import APP_NAME, TAGLINE, __version__, updater
 from .settings import Settings
 from .ui import theme
 from .ui.checklist import ChecklistTab
@@ -21,6 +23,8 @@ from .ui.polar import PolarTab
 from .ui.settings_tab import SettingsTab
 from .ui.targets import TargetsTab
 from .ui.tonight import TonightTab
+
+ASSETS = Path(__file__).resolve().parent / "assets"
 
 PAGES = [
     ("☾", "Vannacht"), ("✦", "Doelen"), ("✓", "Checklist"), ("✧", "Pooluitlijning"),
@@ -58,12 +62,22 @@ class MainWindow(QMainWindow):
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 20, 14, 14)
         sl.setSpacing(4)
-        brand = QLabel("✦  Astro-assistent")
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+        logo = self.logo = QLabel()
+        logo.setFixedSize(40, 40)
+        self._set_logo()
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        brand = QLabel(APP_NAME)
         brand.setObjectName("brand")
-        sub = QLabel("ES 152 Mak-Newt · 6D · CEM25P")
+        sub = QLabel("ES 152 · 6D · CEM25P")
         sub.setObjectName("brandsub")
-        sl.addWidget(brand)
-        sl.addWidget(sub)
+        names.addWidget(brand)
+        names.addWidget(sub)
+        brand_row.addWidget(logo)
+        brand_row.addLayout(names, 1)
+        sl.addLayout(brand_row)
         sl.addSpacing(18)
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
@@ -114,9 +128,23 @@ class MainWindow(QMainWindow):
         # De launcher valt terug op de vorige versie als deze versie niet goed start.
         QTimer.singleShot(5000, updater.mark_boot_ok)
 
+    def _set_logo(self):
+        img = QImage(str(ASSETS / "mark-128.png")).convertToFormat(QImage.Format_ARGB32)
+        if theme.mode == "red":
+            # alleen rood licht in de nachtmodus: helderheid behouden, kleur naar rood
+            for y in range(img.height()):
+                for x in range(img.width()):
+                    c = img.pixelColor(x, y)
+                    v = max(c.red(), c.green(), c.blue())
+                    img.setPixelColor(x, y, QColor(v, 0, 0, c.alpha()))
+        pm = QPixmap.fromImage(img).scaled(80, 80, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        pm.setDevicePixelRatio(2)
+        self.logo.setPixmap(pm)
+
     def set_red(self, on: bool):
         theme.set_mode("red" if on else "dark")
         theme.apply(QApplication.instance())
+        self._set_logo()
         # opnieuw tekenen met de nieuwe kleuren (zonder opnieuw weer op te halen)
         if self.tonight.night:
             self.tonight._show_night()
@@ -135,6 +163,11 @@ class MainWindow(QMainWindow):
 def run(argv=None) -> int:
     app = QApplication(argv or sys.argv)
     app.setApplicationName(APP_NAME)
+    app.setApplicationDisplayName(APP_NAME)
+    icon = QIcon()
+    for n in (16, 32, 48, 64, 128, 256):
+        icon.addFile(str(ASSETS / f"icon-{n}.png"), QSize(n, n))
+    app.setWindowIcon(icon)
     app.setFont(theme.app_font())
     theme.apply(app)
     win = MainWindow(Settings())

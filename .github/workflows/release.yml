@@ -56,7 +56,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt pyinstaller
-      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/astroassistent.spec
+      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/nachtwacht.spec
       - name: Versie
         id: v
         shell: bash
@@ -70,13 +70,13 @@ jobs:
           & $iscc "/DAppVersion=${{ steps.v.outputs.v }}" packaging/installer.iss
       - name: Draagbare zip
         shell: pwsh
-        run: Compress-Archive -Path dist/AstroAssistent -DestinationPath "dist/AstroAssistent-windows-${{ steps.v.outputs.v }}.zip"
+        run: Compress-Archive -Path dist/Nachtwacht -DestinationPath "dist/Nachtwacht-windows-${{ steps.v.outputs.v }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
-            dist/AstroAssistent-Setup-*.exe
-            dist/AstroAssistent-windows-*.zip
+            dist/Nachtwacht-Setup-*.exe
+            dist/Nachtwacht-windows-*.zip
 
   linux:
     needs: test
@@ -86,12 +86,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt pyinstaller
-      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/astroassistent.spec
+      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/nachtwacht.spec
       - run: |
           V=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('astroassist/__init__.py').read()).group(1))")
-          tar -C dist -czf dist/AstroAssistent-linux-$V.tar.gz AstroAssistent
+          tar -C dist -czf dist/Nachtwacht-linux-$V.tar.gz Nachtwacht
       - uses: actions/upload-artifact@v4
-        with: { name: linux, path: "dist/AstroAssistent-linux-*.tar.gz" }
+        with: { name: linux, path: "dist/Nachtwacht-linux-*.tar.gz" }
 
   release:
     needs: [version, payload, windows, linux]
@@ -102,7 +102,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.version.outputs.v }}
-          name: Astro-assistent ${{ needs.version.outputs.v }}
+          name: Nachtwacht ${{ needs.version.outputs.v }}
           target_commitish: ${{ github.sha }}
           files: out/*
           generate_release_notes: true
