@@ -99,6 +99,7 @@ def prep():
 
 
 def shoot():
+    win.targets.image.set_framing((0.35, -0.15), 25)
     for i in range(win.stack.count()):
         win.nav.setCurrentRow(i)
         for _ in range(20):

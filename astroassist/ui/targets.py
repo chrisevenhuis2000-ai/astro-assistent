@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QHeaderView, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDoubleSpinBox, QHBoxLayout, QHeaderView, QMessageBox, QPushButton,
                                QSplitter, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
 from .. import astro
@@ -220,6 +220,26 @@ class TargetsTab(QWidget):
         self.survey.setToolTip("DSS2 werkt overal; Pan-STARRS is scherper maar alleen boven declinatie −30°")
         self.survey.currentIndexChanged.connect(self._survey_changed)
         modes.addWidget(self.survey)
+        self.rot_box = QDoubleSpinBox()
+        self.rot_box.setRange(-180, 180)
+        self.rot_box.setDecimals(0)
+        self.rot_box.setSuffix("°")
+        self.rot_box.setWrapping(True)
+        self.rot_box.setFixedWidth(64)
+        self.rot_box.setToolTip("Draaiing van de camera (positiehoek, tegen de klok in vanaf noord)")
+        self.rot_box.valueChanged.connect(lambda v: self.image.set_framing(self.image.offset, v))
+        self.reset_btn = QPushButton("Midden")
+        self.reset_btn.setToolTip("Kader terug op het object, zonder draaiing")
+        self.reset_btn.clicked.connect(lambda: self.image.set_framing((0.0, 0.0), 0.0))
+        modes.addWidget(self.rot_box)
+        modes.addWidget(self.reset_btn)
+        self.image.framing_changed.connect(self._framing_changed)
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(600)
+        self._save_timer.timeout.connect(self.settings.save)
+        self.frame_info = label("", "muted", wrap=True)
+        self.frame_info.setStyleSheet("font-size: 8.5pt;")
         self.credit = label("", "muted", wrap=True)
         self.credit.setStyleSheet("font-size: 8pt;")
         self.credit.setOpenExternalLinks(True)
@@ -229,6 +249,7 @@ class TargetsTab(QWidget):
         il.setSpacing(8)
         il.addLayout(modes)
         il.addWidget(self.image, 1)
+        il.addWidget(self.frame_info)
         il.addWidget(self.credit)
 
         row = QHBoxLayout()
@@ -302,7 +323,8 @@ class TargetsTab(QWidget):
     # --- beelden
     def _img_mode(self, i):
         self.img_mode = i
-        self.survey.setVisible(i == 0)
+        for w in (self.survey, self.rot_box, self.reset_btn, self.frame_info):
+            w.setVisible(i == 0)
         self._load_image()
 
     def _survey_changed(self):
@@ -312,7 +334,7 @@ class TargetsTab(QWidget):
 
     def _survey_args(self, t):
         fw, fh = astro.fov_deg(self.settings["optics"])
-        fov = max(fw, t.size_w / 60, t.size_h / 60 * 1.5) * 1.25
+        fov = max(fw, t.size_w / 60, t.size_h / 60 * 1.5) * 1.6  # ruimte om het kader te verschuiven
         survey = self.survey.currentData() or "dss"
         if survey == "panstarrs" and t.dec_d < -29:
             survey = "dss"
@@ -331,7 +353,10 @@ class TargetsTab(QWidget):
             if token != self._img_token:
                 return
             if self.img_mode == 0:
-                self.image.show_survey(res, astro.fov_deg(self.settings["optics"]), (t.size_w, t.size_h))
+                xi, eta, rot = self._framing(t)
+                self.image.show_survey(res, astro.fov_deg(self.settings["optics"]), (t.size_w, t.size_h),
+                                       (xi, eta), rot)
+                self._show_framing(t)
                 self.credit.setText(res.credit)
             else:
                 self.image.show_photo(res.data)
@@ -348,6 +373,39 @@ class TargetsTab(QWidget):
             run_bg(sky.survey_image, *self._survey_args(t), on_done=ok, on_fail=fail)
         else:
             run_bg(sky.wiki_photo, t.name, on_done=ok, on_fail=fail)
+
+    # --- kader (uitsnede) per doel
+    def _framing(self, t):
+        return tuple(self.settings["framing"].get(t.name, (0.0, 0.0, 0.0)))
+
+    def framed_center(self, t):
+        """(ra, dec, rotatie) van het kadermidden, in graden."""
+        xi, eta, rot = self._framing(t)
+        ra, dec = sky.deproject(t.ra_h * 15, t.dec_d, xi, eta)
+        return ra, dec, rot
+
+    def _framing_changed(self, xi, eta, rot):
+        pl = self._current()
+        if not pl:
+            return
+        fr = self.settings["framing"]
+        if abs(xi) < 1e-4 and abs(eta) < 1e-4 and abs(rot) < 0.5:
+            fr.pop(pl.target.name, None)
+        else:
+            fr[pl.target.name] = [round(xi, 5), round(eta, 5), round(rot, 1)]
+        self._save_timer.start()
+        self._show_framing(pl.target)
+
+    def _show_framing(self, t):
+        ra, dec, rot = self.framed_center(t)
+        self.rot_box.blockSignals(True)
+        self.rot_box.setValue(rot)
+        self.rot_box.blockSignals(False)
+        moved = t.name in self.settings["framing"]
+        self.frame_info.setText(
+            (f"Kadermidden {_ra_str(ra)}, {_dec_str(dec)} · draaiing {rot:+.0f}°. " if moved else
+             "Kader staat midden op het object. ")
+            + "Sleep het kader, draai met het muiswiel (Shift = 5°), dubbelklik = terug.")
 
     def _prefetch(self):
         """Beelden van de doelen van vannacht alvast binnenhalen, voor als het balkon geen wifi heeft."""
@@ -407,9 +465,30 @@ class TargetsTab(QWidget):
         n = self.settings["nina"]
         cli = NinaClient(n["host"], n["port"])
         t = pl.target
-        run_bg(cli.set_sequence_target, t.name, t.ra_h * 15, t.dec_d,
-               on_done=lambda r: QMessageBox.information(self, "NINA", f"{t.name} staat in de sequence."),
+        ra, dec, rot = self.framed_center(t)
+        extra = ""
+        if t.name in self.settings["framing"]:
+            extra = (f"\n\nMet jouw uitsnede: {_ra_str(ra)}, {_dec_str(dec)}, draaiing {rot:+.0f}°."
+                     "\nZonder rotator draai je de camera zelf; NINA kan na een plate solve laten zien "
+                     "hoeveel je nog moet draaien.")
+        run_bg(cli.set_sequence_target, t.name, ra, dec, 0, rot,
+               on_done=lambda r: QMessageBox.information(self, "NINA", f"{t.name} staat in de sequence.{extra}"),
                on_fail=lambda m: QMessageBox.warning(self, "NINA", m))
+
+
+def _ra_str(ra_deg: float) -> str:
+    h = ra_deg / 15
+    hh, mm = int(h), int((h - int(h)) * 60)
+    ss = ((h - hh) * 60 - mm) * 60
+    return f"RA {hh:02d}h{mm:02d}m{ss:04.1f}s"
+
+
+def _dec_str(dec: float) -> str:
+    sign = "−" if dec < 0 else "+"
+    d = abs(dec)
+    dd, mm = int(d), int((d - int(d)) * 60)
+    ss = ((d - dd) * 60 - mm) * 60
+    return f"Dec {sign}{dd:02d}°{mm:02d}′{ss:02.0f}″"
 
 
 class _SortItem(QTableWidgetItem):

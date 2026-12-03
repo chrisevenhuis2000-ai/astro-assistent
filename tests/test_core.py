@@ -178,3 +178,11 @@ def test_wiki_titles():
     assert wiki_title("M42") == "Messier 42"
     assert wiki_title("NGC 7000") == "NGC 7000"
     assert wiki_title("M65/M66") == "Leo Triplet"
+
+
+def test_deproject_roundtrip():
+    from astroassist.skyimages import deproject, gnomonic
+    for ra0, dec0, ra, dec in ((83.8, -5.4, 84.3, -5.0), (10.7, 41.3, 9.9, 42.0), (37.95, 89.26, 200, 88.9)):
+        xi, eta = gnomonic(ra0, dec0, ra, dec)
+        r2, d2 = deproject(ra0, dec0, xi, eta)
+        assert abs(((r2 - ra + 180) % 360) - 180) < 1e-7 and abs(d2 - dec) < 1e-7

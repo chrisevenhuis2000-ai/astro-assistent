@@ -66,6 +66,19 @@ def gnomonic(ra0: float, dec0: float, ra: float, dec: float) -> tuple[float, flo
     return math.degrees(xi), math.degrees(eta)
 
 
+def deproject(ra0: float, dec0: float, xi: float, eta: float) -> tuple[float, float]:
+    """Omgekeerde TAN-projectie: vlakcoördinaten (graden, xi oost, eta noord) → ra, dec in graden."""
+    a0, d0 = math.radians(ra0), math.radians(dec0)
+    x, y = math.radians(xi), math.radians(eta)
+    rho = math.hypot(x, y)
+    if rho == 0:
+        return ra0, dec0
+    c = math.atan(rho)
+    dec = math.asin(math.cos(c) * math.sin(d0) + y * math.sin(c) * math.cos(d0) / rho)
+    ra = a0 + math.atan2(x * math.sin(c), rho * math.cos(d0) * math.cos(c) - y * math.sin(d0) * math.sin(c))
+    return math.degrees(ra) % 360, math.degrees(dec)
+
+
 def cache_dir() -> Path:
     p = data_dir() / "cache" / "sky"
     p.mkdir(parents=True, exist_ok=True)

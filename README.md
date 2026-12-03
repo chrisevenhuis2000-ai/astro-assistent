@@ -8,7 +8,7 @@ iOptron CEM25P. Werkt op Windows en Linux en werkt zichzelf bij zonder opnieuw t
 | Tabblad | Wat het doet |
 |---|---|
 | **Vannacht** | Bewolking (laag/midden/hoog), temperatuur, dauwpunt en wind per uur (Open-Meteo), wanneer het echt donker is, de maan, en een GO / Misschien / Nee. |
-| **Doelen** | Alle mooie doelen gesorteerd op bruikbare uren boven je balkonhorizon, met hoogtecurve, tijd van de meridian flip, afstand tot de maan en hoe groot het in je beeld staat. Bij elk doel een echte opname (DSS2 of Pan-STARRS) met het kader van je 6D erop, of de foto van Wikipedia. Met één knop als doel in je NINA-sequence. |
+| **Doelen** | Alle mooie doelen gesorteerd op bruikbare uren boven je balkonhorizon, met hoogtecurve, tijd van de meridian flip, afstand tot de maan en hoe groot het in je beeld staat. Bij elk doel een echte opname (DSS2 of Pan-STARRS) met het kader van je 6D erop, of de foto van Wikipedia. Het kader kun je verslepen en draaien (muiswiel); die uitsnede gaat met de knop ook zo naar NINA en wordt per doel onthouden. Met één knop als doel in je NINA-sequence. |
 | **Checklist** | Opbouw, uitlijnen, sequence en afbouw. Wordt per nacht bewaard. |
 | **Pooluitlijning** | Waar Polaris in de poolzoeker moet staan (live klokstand) met de echte sterren eromheen, een zoekkaart voor het blote oog (Grote Beer, Cassiopeia), plus de stappen voor TPPA in NINA. |
 | **Collimatie** | Stappenplan voor de Mak-Newton en een meting van een onscherpe ster: de app maakt een opname via NINA, meet hoe ver de schaduw van de vangspiegel uit het midden zit en houdt bij of je schroefdraai het beter of slechter maakte. Ook in een live-lus. |

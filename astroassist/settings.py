@@ -51,6 +51,7 @@ DEFAULTS: dict = {
         "check_on_start": True,
     },
     "sky": {"survey": "dss"},
+    "framing": {},
     "polar": {"inverted_view": True},
     "checklist": {},
 }

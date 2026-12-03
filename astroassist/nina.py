@@ -66,10 +66,13 @@ class NinaClient:
     def sequence_stop(self) -> str:
         return str(self._get("/sequence/stop"))
 
-    def set_sequence_target(self, name: str, ra_deg: float, dec_deg: float, index: int = 0) -> str:
-        """Zet het doel in de (eerste) target-container van de geladen sequence."""
+    def set_sequence_target(self, name: str, ra_deg: float, dec_deg: float, index: int = 0,
+                            rotation: float = 0) -> str:
+        """Zet het doel in de (eerste) target-container van de geladen sequence.
+
+        rotation = positiehoek van het beeld in graden (tegen de klok in vanaf noord, zoals NINA)."""
         return str(self._get("/sequence/set-target", name=name, ra=ra_deg, dec=dec_deg,
-                             rotation=0, index=index))
+                             rotation=round(rotation % 360, 1), index=index))
 
     def framing_set(self, ra_deg: float, dec_deg: float) -> str:
         return str(self._get("/framing/set-coordinates", RAangle=ra_deg, DecAngle=dec_deg))

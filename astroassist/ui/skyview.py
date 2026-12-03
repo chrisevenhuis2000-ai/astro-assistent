@@ -58,31 +58,85 @@ def _message(p: QPainter, rect: QRectF, text: str):
 
 
 class ImagePanel(QWidget):
-    """Doelbeeld. In surveymodus komt het kader van je camera erop."""
+    """Doelbeeld. In surveymodus komt het kader van je camera erop; dat kun je verslepen en draaien.
+
+    offset = verschuiving van het kadermidden in graden (xi oost, eta noord),
+    rot = positiehoek in graden, tegen de klok in vanaf noord (zoals NINA).
+    """
+
+    framing_changed = Signal(float, float, float)
 
     def __init__(self):
         super().__init__()
         self.setMinimumSize(260, 180)
+        self.setMouseTracking(True)
         self.img = _Cached()
         self.meta: sky.SkyImage | None = None
         self.frame: tuple[float, float] | None = None  # beeldveld (b, h) in graden
         self.size_arcmin: tuple[float, float] | None = None
         self.text = ""
+        self.offset = (0.0, 0.0)
+        self.rot = 0.0
+        self._drag = None
+        self._geom = None  # (dst-rect, schermpixels per graad)
 
     def show_message(self, text: str):
         self.img.set(None)
         self.meta, self.text = None, text
         self.update()
 
-    def show_survey(self, meta: sky.SkyImage, frame, size_arcmin):
+    def show_survey(self, meta: sky.SkyImage, frame, size_arcmin, offset=(0.0, 0.0), rot=0.0):
         self.meta, self.frame, self.size_arcmin, self.text = meta, frame, size_arcmin, ""
+        self.offset, self.rot = tuple(offset), float(rot)
         self.img.set(to_qimage(meta.data))
+        self.setCursor(Qt.OpenHandCursor)
         self.update()
 
     def show_photo(self, data: bytes):
         self.meta, self.frame, self.text = None, None, ""
         self.img.set(to_qimage(data))
+        self.unsetCursor()
         self.update()
+
+    def set_framing(self, offset, rot, emit=True):
+        if not self.meta:
+            return
+        lim = self.meta.fov / 2
+        limh = lim * self.meta.height / self.meta.width
+        self.offset = (max(-lim, min(lim, offset[0])), max(-limh, min(limh, offset[1])))
+        self.rot = ((rot + 180) % 360) - 180
+        self.update()
+        if emit:
+            self.framing_changed.emit(self.offset[0], self.offset[1], self.rot)
+
+    # --- muis: slepen = verschuiven, wiel = draaien, dubbelklik = terug naar het midden
+    def mousePressEvent(self, e):
+        if self.meta and self.frame and e.button() == Qt.LeftButton:
+            self._drag = (e.position(), self.offset)
+            self.setCursor(Qt.ClosedHandCursor)
+
+    def mouseMoveEvent(self, e):
+        if self._drag and self._geom:
+            start, off = self._drag
+            k = self._geom[1]
+            d = e.position() - start
+            self.set_framing((off[0] - d.x() / k, off[1] - d.y() / k), self.rot)
+
+    def mouseReleaseEvent(self, e):
+        if self._drag:
+            self._drag = None
+            self.setCursor(Qt.OpenHandCursor)
+
+    def mouseDoubleClickEvent(self, e):
+        if self.meta and self.frame:
+            self.set_framing((0.0, 0.0), 0.0)
+
+    def wheelEvent(self, e):
+        if not (self.meta and self.frame):
+            return
+        step = 5 if e.modifiers() & Qt.ShiftModifier else 1
+        notches = e.angleDelta().y() / 120
+        self.set_framing(self.offset, self.rot + notches * step)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -104,23 +158,41 @@ class ImagePanel(QWidget):
         if not (self.meta and self.frame):
             return
         k = s * self.meta.px_per_deg  # schermpixels per graad
+        self._geom = (dst, k)
         fw, fh = self.frame[0] * k, self.frame[1] * k
-        c = dst.center()
-        p.setPen(QPen(theme.q("accent"), 1.6))
+        c0 = dst.center()
+        # het object zelf: klein kruisje als ijkpunt
+        p.setPen(QPen(theme.q("ink", 120), 1))
+        for dx, dy in ((-6, 0), (6, 0), (0, -6), (0, 6)):
+            p.drawLine(c0 + QPointF(dx * 0.4, dy * 0.4), c0 + QPointF(dx, dy))
+        c = c0 + QPointF(-self.offset[0] * k, -self.offset[1] * k)
+        accent = theme.q("accent")
+        p.save()
+        p.translate(c)
+        p.rotate(-self.rot)
+        p.setPen(QPen(accent, 1.6))
         p.setBrush(Qt.NoBrush)
-        p.drawRect(QRectF(c.x() - fw / 2, c.y() - fh / 2, fw, fh))
+        p.drawRect(QRectF(-fw / 2, -fh / 2, fw, fh))
+        p.drawLine(QPointF(0, -fh / 2), QPointF(0, -fh / 2 - 8))  # 'boven' van de sensor
+        p.setPen(QPen(accent, 1, Qt.DotLine))
+        p.drawLine(QPointF(-8, 0), QPointF(8, 0))
+        p.drawLine(QPointF(0, -8), QPointF(0, 8))
         f = QFont()
         f.setPointSizeF(8.5)
         f.setBold(True)
         p.setFont(f)
-        p.drawText(QRectF(c.x() - fw / 2 + 6, c.y() - fh / 2 + 4, fw, 16), Qt.AlignLeft,
-                   f"6D · {self.frame[0]:.2f}° × {self.frame[1]:.2f}°")
+        p.setPen(accent)
+        p.drawText(QRectF(-fw / 2 + 6, -fh / 2 + 4, fw, 16), Qt.AlignLeft,
+                   f"6D · {self.frame[0]:.2f}° × {self.frame[1]:.2f}°"
+                   + (f" · {self.rot:+.0f}°" if abs(self.rot) >= 0.5 else ""))
+        p.restore()
         # noord/oost-pijltjes
         p.setPen(QPen(theme.q("ink", 180), 1.2))
         o = QPointF(dst.right() - 18, dst.bottom() - 18)
         p.drawLine(o, o + QPointF(0, -26))
         p.drawLine(o, o + QPointF(-26, 0))
-        f.setBold(False)
+        f = QFont()
+        f.setPointSizeF(8.5)
         p.setFont(f)
         p.drawText(QRectF(o.x() - 6, o.y() - 42, 12, 14), Qt.AlignCenter, "N")
         p.drawText(QRectF(o.x() - 42, o.y() - 7, 14, 14), Qt.AlignCenter, "O")
