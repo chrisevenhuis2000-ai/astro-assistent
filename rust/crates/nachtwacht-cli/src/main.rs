@@ -4,7 +4,7 @@
 use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
-use nachtwacht_imaging::{background, collimation, color, fits, gradient, stretch};
+use nachtwacht_imaging::{background, collimation, color, fits, gradient, lines, stretch};
 use std::process::ExitCode;
 
 const HELP: &str = "Nachtwacht (Rust-voorproef)
@@ -23,6 +23,21 @@ Gebruik:
       [--k 0.2 | --k R,G,B]            schaal van T2 (zoek de beste waarde door te proberen)
       [--lagen N]                      schaal 2^N pixels (standaard 8)
   nachtwacht collimatie BEELD.fits     meet de schaduw in een onscherpe ster (donut)
+
+  Defecte kolommen/rijen en banding (methode van Vicent Peris):
+  nachtwacht lijnen referentie REF.fits SUB1.fits SUB2.fits ...
+                                       gemiddelde van NIET uitgelijnde subframes
+  nachtwacht lijnen zoek REF.fits TABEL.txt
+                                       defecte lijnen zoeken; tabel zoals CosmeticCorrection
+      [--deels N]                      ook deels defecte lijnen, verschuiving N pixels (50..100)
+      [--drempel S] [--deels-drempel S] drempel in sigma (standaard 4 en 4)
+  nachtwacht lijnen corrigeer IN.fits UIT.fits
+      [--tabel TABEL.txt]              alleen deze lijnstukken
+      [--alles]                        alle lijnen (bv. banding); met --tabel per stuk
+      [--globaal S | --globaal uit]    heldere nevels weggooien boven S sigma (standaard 5)
+  nachtwacht banding IN.fits UIT.fits  kort voor: lijnen corrigeer --rijen --alles
+  Gemeenschappelijk: [--rijen] (rijen in plaats van kolommen) [--lagen N] (standaard 9)
+      [--afwijzen S] (sterren per lijn boven S sigma, standaard 2)
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -210,6 +225,13 @@ fn run(args: &[String]) -> Result<(), String> {
                 opt.k, opt.layers
             );
         }
+        Some("lijnen") => lines_cmd(&args[1..])?,
+        Some("banding") => {
+            let mut a: Vec<String> = vec!["corrigeer".into()];
+            a.extend(args[1..].iter().cloned());
+            a.extend(["--rijen".into(), "--alles".into()]);
+            lines_cmd(&a)?
+        }
         Some("collimatie") => {
             let path = args.get(1).ok_or_else(|| HELP.to_string())?;
             let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
@@ -229,6 +251,134 @@ fn run(args: &[String]) -> Result<(), String> {
                 );
             }
             println!("{}", r.message);
+        }
+        _ => return Err(HELP.into()),
+    }
+    Ok(())
+}
+
+fn stem(path: &str) -> String {
+    let p = std::path::Path::new(path);
+    match p.extension() {
+        Some(_) => p.with_extension("").to_string_lossy().into_owned(),
+        None => path.to_string(),
+    }
+}
+
+/// `nachtwacht lijnen ...`: referentie, zoek, corrigeer.
+fn lines_cmd(args: &[String]) -> Result<(), String> {
+    let sub = args.first().map(String::as_str);
+    if sub == Some("referentie") {
+        let out = args.get(1).ok_or_else(|| HELP.to_string())?;
+        let ins = &args[2..];
+        if ins.len() < 2 {
+            return Err("geef minstens twee subframes".into());
+        }
+        let mut frames = vec![];
+        let mut header = None;
+        for f in ins {
+            let (img, h) = fits::read(f).map_err(|e| format!("{f}: {e}"))?;
+            header.get_or_insert(h);
+            frames.push(img);
+        }
+        let reff = lines::integrate_mean(&frames)?;
+        fits::write(out, &reff, header.as_ref()).map_err(|e| e.to_string())?;
+        println!("Referentie van {} subframes: {out}", frames.len());
+        return Ok(());
+    }
+    let (a, b) = match (args.get(1), args.get(2)) {
+        (Some(a), Some(b)) => (a, b),
+        _ => return Err(HELP.into()),
+    };
+    let mut o = lines::Options::default();
+    let (mut thr, mut pthr, mut shift, mut table_path, mut all) =
+        (4.0f32, 4.0f32, None, None, false);
+    let mut i = 3;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        match flag {
+            "--rijen" => {
+                o.axis = lines::Axis::Rows;
+                i += 1;
+                continue;
+            }
+            "--alles" => {
+                all = true;
+                i += 1;
+                continue;
+            }
+            _ => {}
+        }
+        let v = args
+            .get(i + 1)
+            .ok_or(format!("waarde ontbreekt na {flag}"))?;
+        let num = |v: &str| v.parse::<f32>().map_err(|_| format!("{flag}: geen getal"));
+        match flag {
+            "--lagen" => o.layers = v.parse().map_err(|_| "--lagen N")?,
+            "--afwijzen" => o.reject = num(v)?,
+            "--globaal" => o.global_reject = if v == "uit" { None } else { Some(num(v)?) },
+            "--drempel" => thr = num(v)?,
+            "--deels-drempel" => pthr = num(v)?,
+            "--deels" => shift = Some(v.parse::<usize>().map_err(|_| "--deels N")?),
+            "--tabel" => table_path = Some(v.clone()),
+            _ => return Err(format!("onbekende optie {flag}")),
+        }
+        i += 2;
+    }
+    match sub {
+        Some("zoek") => {
+            let (img, _) = fits::read(a).map_err(|e| e.to_string())?;
+            // kleurbeeld: op de som van de kanalen zoeken
+            let mut plane = vec![0.0f32; img.plane_len()];
+            for c in 0..img.channels {
+                for (p, v) in plane.iter_mut().zip(img.plane(c)) {
+                    *p += *v;
+                }
+            }
+            let (w, h) = (img.width, img.height);
+            let e = lines::detect_entire(&plane, w, h, &o, thr);
+            let pd = shift.map(|s| lines::detect_partial(&plane, w, h, &o, s, pthr));
+            let len = if o.axis == lines::Axis::Rows { w } else { h };
+            let table = lines::defect_table(&e, pd.as_ref(), &o, len);
+            std::fs::write(b, lines::format_table(&table)).map_err(|e| e.to_string())?;
+            // lijnmodel als beeld: elke lijn zijn mediaan
+            let mut model = nachtwacht_imaging::Image::new(w, h, 1);
+            for y in 0..h {
+                for x in 0..w {
+                    let k = if o.axis == lines::Axis::Rows { y } else { x };
+                    model.data[y * w + x] = e.line_median[k];
+                }
+            }
+            let mp = stem(b) + "-lijnmodel.fits";
+            fits::write(&mp, &model, None).map_err(|e| e.to_string())?;
+            println!(
+                "{} defecte lijnstukken ({} hele lijnen{}) -> {b} (lijnmodel: {mp})",
+                table.len(),
+                e.defects.len(),
+                pd.map(|p| format!(", {} begin/eindpunten", p.origins.len()))
+                    .unwrap_or_default()
+            );
+        }
+        Some("corrigeer") => {
+            let table = match &table_path {
+                Some(t) => lines::parse_table(
+                    &std::fs::read_to_string(t).map_err(|e| format!("{t}: {e}"))?,
+                ),
+                None => vec![],
+            };
+            if table.is_empty() && !all {
+                return Err("geef --tabel of --alles".into());
+            }
+            let (mut img, header) = fits::read(a).map_err(|e| e.to_string())?;
+            let before = lines::line_noise(img.plane(0), img.width, img.height, o.axis);
+            let pattern = lines::correct(&mut img, &o, &table, all);
+            let after = lines::line_noise(img.plane(0), img.width, img.height, o.axis);
+            fits::write(b, &img, Some(&header)).map_err(|e| e.to_string())?;
+            let pp = stem(b) + "-patroon.fits";
+            fits::write(&pp, &pattern, None).map_err(|e| e.to_string())?;
+            println!(
+                "Klaar: {b} (patroon: {pp}); spreiding van de lijnen {before:.6} -> {after:.6}"
+            );
         }
         _ => return Err(HELP.into()),
     }

@@ -12,6 +12,7 @@ pub mod color;
 pub mod fits;
 pub mod gradient;
 pub mod image;
+pub mod lines;
 pub mod stats;
 pub mod stretch;
 

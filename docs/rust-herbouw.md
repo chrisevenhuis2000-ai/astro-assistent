@@ -49,6 +49,17 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
    referentie voor de gradiënten, ook achter grote nevels waar een polynoommodel faalt
    (`nachtwacht-cli gradient T1.fits T2.fits uit.fits --k 0.2 --lagen 8`). T2 moet nu nog
    vooraf op T1 uitgelijnd zijn; de registratie uit deze stap maakt dat automatisch.
+   Ook klaar: **defecte kolommen en rijen** naar het idee van Peris' LinearDefectDetection
+   en LinearPatternSubtraction (eigen implementatie, geen PixInsight-code). Uit een
+   gemiddelde van ruwe subframes (`nachtwacht-cli lijnen referentie`) zoekt
+   `lijnen zoek ref.fits tabel.txt --deels 150` hele en deels defecte lijnen en schrijft
+   een defectentabel (`Col x y0 y1`, CosmeticCorrection-formaat). `lijnen corrigeer` haalt
+   die lijnen per subframe weg, elk stuk ten opzichte van de buurlijnen, zodat sterren en
+   nevels blijven staan. Voor de 6D gaat het vooral om **rij-banding**:
+   `nachtwacht-cli banding sub.fits uit.fits` corrigeert alle rijen (op 6D-formaat
+   een paar seconden per frame; in de test zakt de rijspreiding van 0,0032 naar 0,0006).
+   Bij een drempel van 4σ zijn er op 5472 kolommen een paar valse lijnen; die kosten niets,
+   want de correctie trekt alleen het verschil met de buren af.
 5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
    is. Let op: elke Rust-update is een nieuw `.exe`, dus ESET LiveGuard kan die net als de
    installer even vasthouden voor analyse.
