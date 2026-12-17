@@ -1498,6 +1498,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1750,7 +1752,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "eframe",
@@ -1765,7 +1767,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "nachtwacht-core",
@@ -1774,18 +1776,19 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "ureq",
 ]
 
 [[package]]
 name = "nachtwacht-imaging"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",
@@ -1793,7 +1796,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-update"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "nachtwacht-core",
  "serde",

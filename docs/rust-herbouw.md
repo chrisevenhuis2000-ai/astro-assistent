@@ -34,13 +34,19 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
    GO-meter, dauw, wind, de nacht in één grafiek, weer per uur), Doelen (sorteerbare lijst,
    hoogtecurve met balkonhorizon, maan en flip, schematisch beeldveld) en Instellingen
    (locatie, updates). Updates via GitHub Releases: zie hieronder.
-3. **Bediening.** NINA (status, sequence, parkeren, guiding, doel met uitsnede), Pooluitlijning
-   met sterkaart, Collimatie met de donutmeting, hemelbeelden (hips2fits + cache), Checklist,
-   Pipeline-tab.
+3. **Bediening.** Klaar: NINA (live status, sequence, parkeren, guiding, doel met uitsnede
+   vanuit Doelen), Pooluitlijning (klokstand Polaris in het dradenkruis, stappenplan), Checklist
+   en Pipeline-tab. Nog te doen: Collimatie met de donutmeting en de hemelbeelden
+   (hips2fits + cache, met de echte sterren in de poolzoeker en de uitsnede verslepen).
 4. **Beeldbewerking compleet.** Master bias/dark/flat, debayeren (RGGB van de 6D), sterren
    vinden, registratie (driehoeken + affiene transformatie), stapelen (sigma-clipping,
    gewicht op FWHM/ruis), kleurkalibratie, ruisonderdrukking (wavelets). Daarna kan de
    pipeline zonder Siril (Siril blijft als terugval).
+   Al klaar: **Multiscale Gradient Correction** naar de methode van Vicent Peris (2020):
+   een groothoekopname van hetzelfde veld (bv. de 6D met een gewoon objectief) als
+   referentie voor de gradiënten, ook achter grote nevels waar een polynoommodel faalt
+   (`nachtwacht-cli gradient T1.fits T2.fits uit.fits --k 0.2 --lagen 8`). T2 moet nu nog
+   vooraf op T1 uitgelijnd zijn; de registratie uit deze stap maakt dat automatisch.
 5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
    is. Let op: elke Rust-update is een nieuw `.exe`, dus ESET LiveGuard kan die net als de
    installer even vasthouden voor analyse.
