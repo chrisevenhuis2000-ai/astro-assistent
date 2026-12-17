@@ -1,0 +1,15 @@
+[package]
+name = "nachtwacht-cli"
+description = "Nachtwacht vanaf de commandoregel (tussenstap op weg naar de Rust-app)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "nachtwacht"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+nachtwacht-core = { path = "../nachtwacht-core" }
+nachtwacht-imaging = { path = "../nachtwacht-imaging" }

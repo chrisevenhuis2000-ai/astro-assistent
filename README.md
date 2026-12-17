@@ -18,6 +18,11 @@ iOptron CEM25P. Werkt op Windows en Linux en werkt zichzelf bij zonder opnieuw t
 
 `Ctrl+R` zet de rode nachtmodus aan.
 
+## Rust-versie in aanbouw
+
+In `rust/` wordt Nachtwacht opnieuw gebouwd in Rust; zie [docs/rust-herbouw.md](docs/rust-herbouw.md).
+De Python-app hieronder blijft de gewone app tot de Rust-versie alles kan.
+
 ## Installeren
 
 **Windows:** download `Nachtwacht-Setup-<versie>.exe` van de
