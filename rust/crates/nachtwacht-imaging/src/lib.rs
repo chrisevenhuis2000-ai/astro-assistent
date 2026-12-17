@@ -7,11 +7,14 @@
 //! module staat welke bron gebruikt is.
 
 pub mod background;
+pub mod calibrate;
 pub mod collimation;
 pub mod color;
+pub mod debayer;
 pub mod fits;
 pub mod gradient;
 pub mod image;
+pub mod integrate;
 pub mod lines;
 pub mod stats;
 pub mod stretch;
