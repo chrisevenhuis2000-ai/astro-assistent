@@ -1,0 +1,83 @@
+name: Rust-release
+
+# Bouwt een voorproef-release van de Rust-versie zodra de versie in rust/Cargo.toml omhoog gaat
+# op main (of met de hand via "Run workflow"). Tag: rust-v<versie>, gemarkeerd als pre-release
+# en nooit als "latest", zodat de updater van de Python-app er niets van merkt. De Rust-app
+# vindt hem via nachtwacht-rs-<versie>-<platform>.zip (+ .sha256).
+on:
+  push:
+    branches: [main]
+    paths: ["rust/Cargo.toml", ".github/workflows/rust-release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+      exists: ${{ steps.v.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' rust/Cargo.toml)
+          echo "v=$V" >> $GITHUB_OUTPUT
+          if gh release view "rust-v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "exists=true" >> $GITHUB_OUTPUT; else echo "exists=false" >> $GITHUB_OUTPUT; fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.exists == 'false'
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, platform: windows-x64, ext: ".exe" }
+          - { os: ubuntu-22.04, platform: linux-x64, ext: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - working-directory: rust
+        run: cargo test --workspace
+      - working-directory: rust
+        run: cargo build --release -p nachtwacht-app -p nachtwacht-cli
+      - name: Pakket en controlegetal
+        shell: bash
+        run: |
+          V=${{ needs.version.outputs.v }}
+          NAME=nachtwacht-rs-$V-${{ matrix.platform }}.zip
+          mkdir -p pkg out
+          cp rust/target/release/nachtwacht${{ matrix.ext }} rust/target/release/nachtwacht-cli${{ matrix.ext }} pkg/
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            (cd pkg && 7z a -tzip ../out/$NAME . >/dev/null)
+          else
+            (cd pkg && zip -q -r ../out/$NAME .)
+          fi
+          (cd out && sha256sum $NAME > $NAME.sha256 && cat $NAME.sha256)
+      - uses: actions/upload-artifact@v4
+        with: { name: "rs-${{ matrix.platform }}", path: "out/*" }
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rust-v${{ needs.version.outputs.v }}
+          name: Nachtwacht ${{ needs.version.outputs.v }} (Rust-voorproef)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: "false"
+          files: out/*
+          body: |
+            Voorproef van de Rust-versie van Nachtwacht. Pak de zip uit en start `nachtwacht`.
+            Hij gebruikt dezelfde instellingen als de gewone app en werkt zichzelf bij via deze releases.
+            De gewone Nachtwacht (Python) blijft de standaard-app tot de Rust-versie alles kan.

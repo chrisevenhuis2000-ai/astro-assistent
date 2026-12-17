@@ -1,0 +1,18 @@
+[package]
+name = "nachtwacht-update"
+description = "Updates voor de Rust-versie van Nachtwacht via GitHub Releases"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nachtwacht-core = { path = "../nachtwacht-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+ureq = "3"
+
+[dev-dependencies]
+tempfile = "3"
