@@ -4,7 +4,9 @@
 use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
-use nachtwacht_imaging::{background, collimation, color, fits, gradient, lines, stretch};
+use nachtwacht_imaging::{
+    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, stretch,
+};
 use std::process::ExitCode;
 
 const HELP: &str = "Nachtwacht (Rust-voorproef)
@@ -38,6 +40,17 @@ Gebruik:
   nachtwacht banding IN.fits UIT.fits  kort voor: lijnen corrigeer --rijen --alles
   Gemeenschappelijk: [--rijen] (rijen in plaats van kolommen) [--lagen N] (standaard 9)
       [--afwijzen S] (sterren per lijn boven S sigma, standaard 2)
+
+  Kalibratie (methode van Vicent Peris, Master Calibration Frames):
+  nachtwacht master bias|dark|flat UIT.fits FRAMES... (bestanden of een map)
+      [--bias MB.fits] [--dark MD.fits] voor flats: bias en geschaalde dark eraf
+      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+                                       standaard winsor 3/3; flats < 15 stuks percentiel 0.1/0.02
+  nachtwacht kalibreer UITMAP LIGHTS... (bestanden of een map)
+      [--bias MB.fits] [--dark MD.fits] [--flat MF.fits]
+      [--geen-optimalisatie]           dark niet schalen (k = 1)
+      [--debayer [mhc|bilineair|superpixel]] meteen naar RGB (standaard mhc)
+  nachtwacht debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -226,6 +239,9 @@ fn run(args: &[String]) -> Result<(), String> {
             );
         }
         Some("lijnen") => lines_cmd(&args[1..])?,
+        Some("master") => master_cmd(&args[1..])?,
+        Some("kalibreer") => calibrate_cmd(&args[1..])?,
+        Some("debayer") => debayer_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -382,6 +398,209 @@ fn lines_cmd(args: &[String]) -> Result<(), String> {
         }
         _ => return Err(HELP.into()),
     }
+    Ok(())
+}
+
+/// Losse argumenten en `--vlag waarde` scheiden. `flags` zonder waarde staan in `bare`.
+fn split_flags(
+    args: &[String],
+    bare: &[&str],
+    optional_value: &[&str],
+) -> Result<(Vec<String>, std::collections::HashMap<String, String>), String> {
+    let mut pos = vec![];
+    let mut fl = std::collections::HashMap::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if let Some(name) = a.strip_prefix("--") {
+            let next = args.get(i + 1).filter(|v| !v.starts_with("--"));
+            if bare.contains(&name) {
+                fl.insert(name.to_string(), String::new());
+            } else if optional_value.contains(&name) {
+                match next {
+                    Some(v) if debayer::Method::parse(v).is_some() => {
+                        fl.insert(name.to_string(), v.clone());
+                        i += 1;
+                    }
+                    _ => {
+                        fl.insert(name.to_string(), String::new());
+                    }
+                }
+            } else {
+                let v = next.ok_or_else(|| format!("--{name} mist een waarde"))?;
+                fl.insert(name.to_string(), v.clone());
+                i += 1;
+            }
+        } else {
+            pos.push(a.clone());
+        }
+        i += 1;
+    }
+    Ok((pos, fl))
+}
+
+fn fnum(fl: &std::collections::HashMap<String, String>, k: &str) -> Result<Option<f32>, String> {
+    fl.get(k)
+        .map(|v| {
+            v.parse::<f32>()
+                .map_err(|_| format!("--{k}: geen getal: {v}"))
+        })
+        .transpose()
+}
+
+/// `nachtwacht master bias|dark|flat UIT.fits FRAMES...`
+fn master_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let kind = match pos.first().map(String::as_str) {
+        Some("bias") => calibrate::Kind::Bias,
+        Some("dark") => calibrate::Kind::Dark,
+        Some("flat") => calibrate::Kind::Flat,
+        _ => return Err("gebruik: master bias|dark|flat UIT.fits FRAMES...".into()),
+    };
+    let out = pos.get(1).ok_or("UIT.fits ontbreekt")?;
+    let paths = integrate::expand_paths(&pos[2..]).map_err(|e| e.to_string())?;
+    if paths.len() < 2 {
+        return Err("minstens twee frames nodig".into());
+    }
+    let mut rej = calibrate::default_rejection(kind, paths.len());
+    let (lo, hi) = (fnum(&fl, "laag")?, fnum(&fl, "hoog")?);
+    use integrate::Rejection as R;
+    if let Some(a) = fl.get("afwijzen") {
+        rej = match a.as_str() {
+            "winsor" => R::Winsorized {
+                low: 3.0,
+                high: 3.0,
+            },
+            "sigma" => R::Sigma {
+                low: 3.0,
+                high: 3.0,
+            },
+            "percentiel" => R::Percentile {
+                low: 0.1,
+                high: 0.02,
+            },
+            "geen" => R::None,
+            x => return Err(format!("onbekende afwijzing: {x}")),
+        };
+    }
+    rej = match rej {
+        R::Winsorized { low, high } => R::Winsorized {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::Sigma { low, high } => R::Sigma {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::Percentile { low, high } => R::Percentile {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::None => R::None,
+    };
+    let masters = calibrate::Masters::load(
+        fl.get("bias").map(String::as_str),
+        fl.get("dark").map(String::as_str),
+        None,
+        true,
+    )
+    .map_err(|e| e.to_string())?;
+    if kind != calibrate::Kind::Flat && (masters.bias.is_some() || masters.dark.is_some()) {
+        return Err(
+            "--bias/--dark horen alleen bij flats; bias en dark blijven met pedestal".into(),
+        );
+    }
+    println!("{} frames, afwijzing {rej:?}", paths.len());
+    let (res, header, ks) =
+        calibrate::make_master(kind, &paths, rej, &masters, |m| eprint!("\r{m:<40}"))
+            .map_err(|e| e.to_string())?;
+    eprintln!();
+    fits::write(out, &res.image, Some(&header)).map_err(|e| e.to_string())?;
+    if kind == calibrate::Kind::Flat && masters.dark.is_some() {
+        let ks: Vec<String> = ks.iter().map(|k| format!("{k:.4}")).collect();
+        println!("dark-schaling per flat: {}", ks.join(" "));
+    }
+    let (m, mad) = nachtwacht_imaging::stats::median_mad(&res.image.data);
+    println!(
+        "Klaar: {out}; mediaan {m:.5}, ruis {:.5}; afgewezen {:.2}% laag, {:.2}% hoog",
+        1.4826 * mad,
+        100.0 * res.rejected_low,
+        100.0 * res.rejected_high
+    );
+    Ok(())
+}
+
+/// `nachtwacht kalibreer UITMAP LIGHTS...`
+fn calibrate_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &["geen-optimalisatie"], &["debayer"])?;
+    let dir = std::path::PathBuf::from(pos.first().ok_or("UITMAP ontbreekt")?);
+    let paths = integrate::expand_paths(&pos[1..]).map_err(|e| e.to_string())?;
+    if paths.is_empty() {
+        return Err("geen lights opgegeven".into());
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let masters = calibrate::Masters::load(
+        fl.get("bias").map(String::as_str),
+        fl.get("dark").map(String::as_str),
+        fl.get("flat").map(String::as_str),
+        !fl.contains_key("geen-optimalisatie"),
+    )
+    .map_err(|e| e.to_string())?;
+    let method = match fl.get("debayer").map(String::as_str) {
+        None => None,
+        Some("") => Some(debayer::Method::Mhc),
+        Some(m) => Some(debayer::Method::parse(m).ok_or(format!("onbekende methode {m}"))?),
+    };
+    for p in &paths {
+        let (mut img, mut hdr) = fits::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let ks = masters
+            .calibrate(&mut img)
+            .map_err(|e| format!("{}: {e}", p.display()))?;
+        if let Some(m) = method {
+            let b = debayer::Bayer::from_header(&hdr)
+                .ok_or(format!("{}: geen BAYERPAT in de header", p.display()))?;
+            img = debayer::debayer(&img.data, img.width, img.height, b, m);
+            debayer::strip_bayer_keys(&mut hdr);
+        }
+        hdr.set("CALSTAT", "BDF");
+        let name = p.file_stem().unwrap_or_default().to_string_lossy();
+        let out = dir.join(format!("{name}_c.fits"));
+        fits::write(&out, &img, Some(&hdr)).map_err(|e| e.to_string())?;
+        let ks: Vec<String> = ks.iter().map(|k| format!("{k:.3}")).collect();
+        println!("{} (dark k = {})", out.display(), ks.join(","));
+    }
+    Ok(())
+}
+
+/// `nachtwacht debayer IN.fits UIT.fits`
+fn debayer_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: debayer IN.fits UIT.fits".into()),
+    };
+    let (img, mut hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    if img.channels != 1 {
+        return Err("dit beeld heeft al kleur".into());
+    }
+    let b = match fl.get("patroon") {
+        Some(p) => debayer::Bayer::parse(p).ok_or(format!("ongeldig patroon {p}"))?,
+        None => debayer::Bayer::from_header(&hdr)
+            .ok_or("geen BAYERPAT in de header; geef --patroon RGGB")?,
+    };
+    let m = match fl.get("methode") {
+        Some(m) => debayer::Method::parse(m).ok_or(format!("onbekende methode {m}"))?,
+        None => debayer::Method::Mhc,
+    };
+    let rgb = debayer::debayer(&img.data, img.width, img.height, b, m);
+    debayer::strip_bayer_keys(&mut hdr);
+    fits::write(out, &rgb, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!(
+        "Klaar: {out} ({}, {m:?}, {}×{})",
+        b.name(),
+        rgb.width,
+        rgb.height
+    );
     Ok(())
 }
 

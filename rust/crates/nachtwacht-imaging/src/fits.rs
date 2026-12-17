@@ -83,14 +83,39 @@ pub fn read(path: impl AsRef<Path>) -> Result<(Image, Header), FitsError> {
 }
 
 pub fn parse(bytes: &[u8]) -> Result<(Image, Header), FitsError> {
+    let (header, pos) =
+        parse_header(|i| bytes.get(i * BLOCK..(i + 1) * BLOCK).map(<[u8]>::to_vec))?;
+    let layout = Layout::from_header(&header)?;
+    let n = layout.w * layout.h * layout.c;
+    let data = bytes
+        .get(pos..pos + n * layout.bpp)
+        .ok_or_else(|| FitsError::Invalid("te weinig beeldgegevens".into()))?;
+    let out = layout.decode(data)?;
+    // FITS slaat rij 1 onderaan op; wij houden de volgorde van het bestand aan (zoals Siril/NINA).
+    Ok((
+        Image {
+            width: layout.w,
+            height: layout.h,
+            channels: layout.c,
+            data: out,
+        },
+        header,
+    ))
+}
+
+/// Header lezen, blok voor blok (`block(i)` geeft blok i). Geeft ook de positie van de data.
+fn parse_header(
+    mut block: impl FnMut(usize) -> Option<Vec<u8>>,
+) -> Result<(Header, usize), FitsError> {
     let mut header = Header::default();
-    let mut pos = 0;
+    let mut i = 0;
     let mut ended = false;
     while !ended {
-        let block = bytes
-            .get(pos..pos + BLOCK)
-            .ok_or_else(|| FitsError::Invalid("header zonder END".into()))?;
-        for card in block.chunks(CARD) {
+        let b = block(i).ok_or_else(|| FitsError::Invalid("header zonder END".into()))?;
+        if b.len() < BLOCK {
+            return Err(FitsError::Invalid("header zonder END".into()));
+        }
+        for card in b.chunks(CARD) {
             let card = String::from_utf8_lossy(card);
             if card.starts_with("END") && card[3..].trim().is_empty() {
                 ended = true;
@@ -100,73 +125,145 @@ pub fn parse(bytes: &[u8]) -> Result<(Image, Header), FitsError> {
                 header.cards.push(c);
             }
         }
-        pos += BLOCK;
+        i += 1;
     }
     if header.get("SIMPLE") != Some("T") {
         return Err(FitsError::Invalid("SIMPLE = T ontbreekt".into()));
     }
-    let num = |k: &str| {
-        header
-            .get_f64(k)
-            .ok_or_else(|| FitsError::Invalid(format!("{k} ontbreekt")))
-    };
-    let bitpix = num("BITPIX")? as i32;
-    let naxis = num("NAXIS")? as usize;
-    if !(2..=3).contains(&naxis) {
-        return Err(FitsError::Invalid(format!(
-            "NAXIS = {naxis} wordt niet ondersteund"
-        )));
-    }
-    let w = num("NAXIS1")? as usize;
-    let h = num("NAXIS2")? as usize;
-    let c = if naxis == 3 {
-        num("NAXIS3")? as usize
-    } else {
-        1
-    };
-    let bzero = header.get_f64("BZERO").unwrap_or(0.0);
-    let bscale = header.get_f64("BSCALE").unwrap_or(1.0);
-    let bpp = (bitpix.unsigned_abs() / 8) as usize;
-    let n = w * h * c;
-    let data = bytes
-        .get(pos..pos + n * bpp)
-        .ok_or_else(|| FitsError::Invalid("te weinig beeldgegevens".into()))?;
+    Ok((header, i * BLOCK))
+}
 
-    // Gehele getallen schalen naar 0..1 over hun volle bereik; drijvende komma blijft zoals hij is.
-    let (lo, range) = match (bitpix, bzero) {
-        (8, _) => (0.0, 255.0),
-        (16, z) if (z - 32768.0).abs() < 0.5 => (0.0, 65535.0),
-        (16, _) => (0.0, 32767.0),
-        (32, z) if (z - 2147483648.0).abs() < 0.5 => (0.0, 4294967295.0),
-        (32, _) => (0.0, 2147483647.0),
-        _ => (0.0, 1.0),
-    };
-    let mut out = Vec::with_capacity(n);
-    for chunk in data.chunks_exact(bpp) {
-        let raw = match bitpix {
-            8 => chunk[0] as f64,
-            16 => i16::from_be_bytes([chunk[0], chunk[1]]) as f64,
-            32 => i32::from_be_bytes(chunk.try_into().unwrap()) as f64,
-            -32 => f32::from_be_bytes(chunk.try_into().unwrap()) as f64,
-            -64 => f64::from_be_bytes(chunk.try_into().unwrap()),
-            b => {
-                return Err(FitsError::Invalid(format!(
-                    "BITPIX = {b} wordt niet ondersteund"
-                )))
-            }
+/// Vorm en codering van de beeldgegevens.
+#[derive(Debug, Clone, Copy)]
+struct Layout {
+    w: usize,
+    h: usize,
+    c: usize,
+    bitpix: i32,
+    bpp: usize,
+    bzero: f64,
+    bscale: f64,
+    lo: f64,
+    range: f64,
+}
+
+impl Layout {
+    fn from_header(header: &Header) -> Result<Self, FitsError> {
+        let num = |k: &str| {
+            header
+                .get_f64(k)
+                .ok_or_else(|| FitsError::Invalid(format!("{k} ontbreekt")))
         };
-        out.push(((bzero + bscale * raw - lo) / range) as f32);
+        let bitpix = num("BITPIX")? as i32;
+        let naxis = num("NAXIS")? as usize;
+        if !(2..=3).contains(&naxis) {
+            return Err(FitsError::Invalid(format!(
+                "NAXIS = {naxis} wordt niet ondersteund"
+            )));
+        }
+        if ![8, 16, 32, -32, -64].contains(&bitpix) {
+            return Err(FitsError::Invalid(format!(
+                "BITPIX = {bitpix} wordt niet ondersteund"
+            )));
+        }
+        let w = num("NAXIS1")? as usize;
+        let h = num("NAXIS2")? as usize;
+        let c = if naxis == 3 {
+            num("NAXIS3")? as usize
+        } else {
+            1
+        };
+        let bzero = header.get_f64("BZERO").unwrap_or(0.0);
+        let bscale = header.get_f64("BSCALE").unwrap_or(1.0);
+        // Gehele getallen schalen naar 0..1 over hun volle bereik; drijvende komma blijft zoals hij is.
+        let (lo, range) = match (bitpix, bzero) {
+            (8, _) => (0.0, 255.0),
+            (16, z) if (z - 32768.0).abs() < 0.5 => (0.0, 65535.0),
+            (16, _) => (0.0, 32767.0),
+            (32, z) if (z - 2147483648.0).abs() < 0.5 => (0.0, 4294967295.0),
+            (32, _) => (0.0, 2147483647.0),
+            _ => (0.0, 1.0),
+        };
+        Ok(Self {
+            w,
+            h,
+            c,
+            bitpix,
+            bpp: (bitpix.unsigned_abs() / 8) as usize,
+            bzero,
+            bscale,
+            lo,
+            range,
+        })
     }
-    // FITS slaat rij 1 onderaan op; wij houden de volgorde van het bestand aan (zoals Siril/NINA).
-    Ok((
-        Image {
-            width: w,
-            height: h,
-            channels: c,
-            data: out,
-        },
-        header,
-    ))
+
+    fn decode(&self, data: &[u8]) -> Result<Vec<f32>, FitsError> {
+        let mut out = Vec::with_capacity(data.len() / self.bpp);
+        for chunk in data.chunks_exact(self.bpp) {
+            let raw = match self.bitpix {
+                8 => chunk[0] as f64,
+                16 => i16::from_be_bytes([chunk[0], chunk[1]]) as f64,
+                32 => i32::from_be_bytes(chunk.try_into().unwrap()) as f64,
+                -32 => f32::from_be_bytes(chunk.try_into().unwrap()) as f64,
+                _ => f64::from_be_bytes(chunk.try_into().unwrap()),
+            };
+            out.push(((self.bzero + self.bscale * raw - self.lo) / self.range) as f32);
+        }
+        Ok(out)
+    }
+}
+
+/// Een FITS-bestand rij voor rij lezen, zonder het hele beeld in het geheugen te laden.
+/// Handig bij het stapelen van tientallen frames van 20 MP.
+pub struct RowReader {
+    file: std::fs::File,
+    data_start: u64,
+    layout: Layout,
+    pub header: Header,
+}
+
+impl RowReader {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, FitsError> {
+        use std::io::{Seek, SeekFrom};
+        let mut file = std::fs::File::open(path)?;
+        let (header, pos) = parse_header(|i| {
+            let mut b = vec![0u8; BLOCK];
+            file.seek(SeekFrom::Start((i * BLOCK) as u64)).ok()?;
+            file.read_exact(&mut b).ok()?;
+            Some(b)
+        })?;
+        let layout = Layout::from_header(&header)?;
+        Ok(Self {
+            file,
+            data_start: pos as u64,
+            layout,
+            header,
+        })
+    }
+
+    pub fn width(&self) -> usize {
+        self.layout.w
+    }
+    pub fn height(&self) -> usize {
+        self.layout.h
+    }
+    pub fn channels(&self) -> usize {
+        self.layout.c
+    }
+
+    /// Rijen `y0..y0+n` van kanaal `c`, als 0..1.
+    pub fn rows(&mut self, c: usize, y0: usize, n: usize) -> Result<Vec<f32>, FitsError> {
+        use std::io::{Seek, SeekFrom};
+        let l = self.layout;
+        if c >= l.c || y0 + n > l.h {
+            return Err(FitsError::Invalid("rijen buiten het beeld".into()));
+        }
+        let off = ((c * l.h + y0) * l.w * l.bpp) as u64;
+        self.file.seek(SeekFrom::Start(self.data_start + off))?;
+        let mut buf = vec![0u8; n * l.w * l.bpp];
+        self.file.read_exact(&mut buf)?;
+        l.decode(&buf)
+    }
 }
 
 fn card(key: &str, value: &str) -> String {
@@ -265,5 +362,18 @@ mod tests {
         bytes.resize(2 * BLOCK, 0);
         let (img, _) = parse(&bytes).unwrap();
         assert_eq!(img.data, vec![0.0, 1.0]);
+    }
+
+    #[test]
+    fn row_reader_matches_full_read() {
+        let img = Image::from_fn(9, 7, 3, |x, y, c| (x * 7 + y * 3 + c * 50) as f32 / 300.0);
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("r.fits");
+        write(&p, &img, None).unwrap();
+        let mut r = RowReader::open(&p).unwrap();
+        assert_eq!((r.width(), r.height(), r.channels()), (9, 7, 3));
+        let rows = r.rows(2, 3, 2).unwrap();
+        assert_eq!(rows, img.plane(2)[3 * 9..5 * 9].to_vec());
+        assert!(r.rows(0, 6, 2).is_err());
     }
 }

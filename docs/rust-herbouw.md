@@ -60,6 +60,21 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
    een paar seconden per frame; in de test zakt de rijspreiding van 0,0032 naar 0,0006).
    Bij een drempel van 4σ zijn er op 5472 kolommen een paar valse lijnen; die kosten niets,
    want de correctie trekt alleen het verschil met de buren af.
+
+   Volgorde van de rest (op basis van Crix' PixInsight-specs, gekozen 17-12-2026):
+   1. **Kalibratie en debayeren** (klaar, v0.6.0): master bias/dark/flat zoals in Peris'
+      *Master Calibration Frames* (Winsorized sigma-clipping zonder normalisatie, zodat het
+      pedestal blijft; flats multiplicatief met percentile clipping tegen sterren in
+      sky-flats; master flat per Bayer-positie op 1). De dark wordt per frame geschaald
+      (k met kleinste kwadraten op de fijnste schaal), handig voor de ongekoelde 6D.
+      Debayeren met Malvar-He-Cutler (standaard), bilineair of superpixel. Frames worden in
+      stroken gelezen, dus ook vijftig subs van 20 MP passen in het geheugen.
+      `nachtwacht-cli master bias|dark|flat`, `kalibreer`, `debayer`.
+   2. Registratie en stapelen (sterren, polygoon-/driehoekmatch, distorsie, integratie).
+   3. Preview met stretch-sliders in de app (STF via lookup-tabellen).
+   4. Ruisreductie en verscherpen met de multiscale median transform.
+   5. Fotometrische kleurkalibratie (plate solving + catalogus; test op de laptop).
+   6. Extra's: HDR/lokaal contrast, Hα + RGB.
 5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
    is. Let op: elke Rust-update is een nieuw `.exe`, dus ESET LiveGuard kan die net als de
    installer even vasthouden voor analyse.
