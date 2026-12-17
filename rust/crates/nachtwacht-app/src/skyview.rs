@@ -61,7 +61,9 @@ pub fn decode(data: &[u8]) -> Result<(ColorImage, ColorImage), String> {
     let color = ColorImage::from_rgba_unmultiplied(size, img.as_raw());
     let red: Vec<u8> = img
         .as_raw()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|p| [p[0].max(p[1]).max(p[2]), 0, 0, 255])
         .collect();
     Ok((color, ColorImage::from_rgba_unmultiplied(size, &red)))
