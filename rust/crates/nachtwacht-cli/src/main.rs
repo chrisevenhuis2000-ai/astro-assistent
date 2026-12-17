@@ -5,7 +5,8 @@ use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
 use nachtwacht_imaging::{
-    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, stretch,
+    background, calibrate, collimation, color, debayer, fits, gradient, hdr, integrate, lines, mmt,
+    narrowband, pcc, stack, stretch, workflow,
 };
 use std::process::ExitCode;
 
@@ -51,6 +52,47 @@ Gebruik:
       [--geen-optimalisatie]           dark niet schalen (k = 1)
       [--debayer [mhc|bilineair|superpixel]] meteen naar RGB (standaard mhc)
   nachtwacht debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
+
+  Stapelen:
+  nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
+      [--referentie N]                 dit frame (vanaf 1) als referentie; anders automatisch
+      [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
+      [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
+      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+
+  Ruis en scherpte (multiscale median transform, lineair of gestretcht):
+  nachtwacht ruis IN.fits UIT.fits     helderheid en kleurruis apart
+      [--drempels 3,2.5,2,1.5,1]       per laag in σ (laag 1 = fijnste)
+      [--kleur 5,4,3.5,3,2.5 | --kleur uit]
+      [--sterkte 0.95]                 1 = ruis helemaal weg
+      [--geen-bescherming]             ook sterren en nevelkern volle sterkte
+  nachtwacht verscherp IN.fits UIT.fits [--versterking 0,0.3,0.2,0]
+                                       per laag; alleen waar signaal is
+
+  Kleur (fotometrische kleurkalibratie met APASS-sterren, lineair beeld):
+  nachtwacht kleur IN.fits UIT.fits    beeldmidden en schaal uit de NINA-header
+      [--ra GRADEN --dec GRADEN]       als de header ze niet heeft
+      [--schaal BOOGSEC/PX]            standaard uit FOCALLEN/XPIXSZ, anders 1,845 (731 mm, 6D)
+      [--catalogus apass.tsv]          eigen VizieR-TSV in plaats van downloaden
+      [--wit zon | B-V,r-V]            witreferentie (standaard de zon, G2V)
+      [--verzadiging 0.9]              sterren met hogere piek tellen niet mee
+
+  Dynamisch bereik (lineair in, gestretcht uit):
+  nachtwacht hdr IN.fits UIT.fits      masked stretch + kleine schalen, CLAHE, deringing
+      [--iteraties 40] [--mediaan 0.25] [--herhalingen 5]
+      [--clahe 1.7 | --clahe uit] [--straal 64] [--hoeveelheid 0.5]
+      [--deringing 0.15]
+
+  Hα + RGB (lineair, geregistreerd; Hα mag het rode kanaal van een dualbandopname zijn):
+  nachtwacht ha RGB.fits HA.fits UIT.fits
+      [--k 4]                          Hα-versterking (1 = zoals breedband-rood)
+      [--iteraties 2]                  rondes voor het synthetische rood
+      [--achtergrond 0.2]              gezamenlijke stretch
+      [--lineair HARGB.fits]           ook het lineaire HaRGB opslaan
+
+  Werkstroom (bewaard in het tabblad Bewerken):
+  nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json
+                                       dezelfde stappen op het volle beeld; ook een PNG
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -242,6 +284,13 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("master") => master_cmd(&args[1..])?,
         Some("kalibreer") => calibrate_cmd(&args[1..])?,
         Some("debayer") => debayer_cmd(&args[1..])?,
+        Some("stapel") => stack_cmd(&args[1..])?,
+        Some("ruis") => denoise_cmd(&args[1..])?,
+        Some("verscherp") => sharpen_cmd(&args[1..])?,
+        Some("kleur") => pcc_cmd(&args[1..])?,
+        Some("hdr") => hdr_cmd(&args[1..])?,
+        Some("ha") => ha_cmd(&args[1..])?,
+        Some("werkstroom") => workflow_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -462,42 +511,7 @@ fn master_cmd(args: &[String]) -> Result<(), String> {
     if paths.len() < 2 {
         return Err("minstens twee frames nodig".into());
     }
-    let mut rej = calibrate::default_rejection(kind, paths.len());
-    let (lo, hi) = (fnum(&fl, "laag")?, fnum(&fl, "hoog")?);
-    use integrate::Rejection as R;
-    if let Some(a) = fl.get("afwijzen") {
-        rej = match a.as_str() {
-            "winsor" => R::Winsorized {
-                low: 3.0,
-                high: 3.0,
-            },
-            "sigma" => R::Sigma {
-                low: 3.0,
-                high: 3.0,
-            },
-            "percentiel" => R::Percentile {
-                low: 0.1,
-                high: 0.02,
-            },
-            "geen" => R::None,
-            x => return Err(format!("onbekende afwijzing: {x}")),
-        };
-    }
-    rej = match rej {
-        R::Winsorized { low, high } => R::Winsorized {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::Sigma { low, high } => R::Sigma {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::Percentile { low, high } => R::Percentile {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::None => R::None,
-    };
+    let rej = rejection_from(&fl, calibrate::default_rejection(kind, paths.len()))?;
     let masters = calibrate::Masters::load(
         fl.get("bias").map(String::as_str),
         fl.get("dark").map(String::as_str),
@@ -572,6 +586,462 @@ fn calibrate_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Afwijzing uit `--afwijzen`, `--laag`, `--hoog`.
+fn rejection_from(
+    fl: &std::collections::HashMap<String, String>,
+    default: integrate::Rejection,
+) -> Result<integrate::Rejection, String> {
+    use integrate::Rejection as R;
+    let mut rej = default;
+    if let Some(a) = fl.get("afwijzen") {
+        rej = match a.as_str() {
+            "winsor" => R::Winsorized {
+                low: 3.0,
+                high: 3.0,
+            },
+            "sigma" => R::Sigma {
+                low: 3.0,
+                high: 3.0,
+            },
+            "percentiel" => R::Percentile {
+                low: 0.1,
+                high: 0.02,
+            },
+            "geen" => R::None,
+            x => return Err(format!("onbekende afwijzing: {x}")),
+        };
+    }
+    let (lo, hi) = (fnum(fl, "laag")?, fnum(fl, "hoog")?);
+    Ok(match rej {
+        R::Winsorized { low, high } => R::Winsorized {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::Sigma { low, high } => R::Sigma {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::Percentile { low, high } => R::Percentile {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::None => R::None,
+    })
+}
+
+/// `nachtwacht stapel UIT.fits LIGHTS...`
+fn stack_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let out = pos.first().ok_or("UIT.fits ontbreekt")?;
+    let paths = integrate::expand_paths(&pos[1..]).map_err(|e| e.to_string())?;
+    let mut o = stack::StackOptions::default();
+    o.rejection = rejection_from(&fl, o.rejection)?;
+    o.weighting = match fl.get("gewicht").map(String::as_str) {
+        None | Some("ruis") => stack::Weighting::Noise,
+        Some("fwhm") => stack::Weighting::Fwhm,
+        Some("geen") => stack::Weighting::None,
+        Some(x) => return Err(format!("onbekende weging: {x}")),
+    };
+    o.reference = match fl.get("referentie") {
+        Some(v) => Some(
+            v.parse::<usize>()
+                .ok()
+                .filter(|n| *n >= 1)
+                .ok_or("--referentie: frame vanaf 1")?
+                - 1,
+        ),
+        None => None,
+    };
+    o.max_fwhm_ratio = fnum(&fl, "max-fwhm")?;
+    let started = std::time::Instant::now();
+    let r = stack::stack(&paths, &o, |m| eprint!("\r{m:<40}")).map_err(|e| e.to_string())?;
+    eprintln!();
+    println!(
+        "{:>3}  {:<28} {:>6} {:>6} {:>8} {:>7} {:>8} {:>6}",
+        "#", "frame", "sterren", "FWHM", "dx,dy", "draai", "rest px", "gewicht"
+    );
+    for (k, f) in r.frames.iter().enumerate() {
+        let name = f.path.file_name().unwrap_or_default().to_string_lossy();
+        let mark = if k == r.reference { "*" } else { " " };
+        match (&f.registration, &f.skipped) {
+            (_, Some(why)) => println!(
+                "{:>2}{mark}  {name:<28} {:>6} {:>6.2}  overgeslagen: {why}",
+                k + 1,
+                f.stars,
+                f.fwhm
+            ),
+            (Some(reg), None) => {
+                let t = reg.transform;
+                println!(
+                    "{:>2}{mark}  {name:<28} {:>6} {:>6.2} {:>4.0},{:<4.0} {:>6.2}° {:>8.2} {:>6.2}",
+                    k + 1, f.stars, f.fwhm, t.c, t.f, t.rotation_deg(), reg.rms, f.weight
+                );
+            }
+            (None, None) => {}
+        }
+    }
+    fits::write(out, &r.integration.image, Some(&r.header)).map_err(|e| e.to_string())?;
+    let used = r.frames.iter().filter(|f| f.skipped.is_none()).count();
+    println!(
+        "Klaar: {out}; {used} van {} frames, referentie {} (*); afgewezen {:.2}% laag, {:.2}% hoog; {:.0} s",
+        r.frames.len(),
+        r.reference + 1,
+        100.0 * r.integration.rejected_low,
+        100.0 * r.integration.rejected_high,
+        started.elapsed().as_secs_f32()
+    );
+    Ok(())
+}
+
+fn list(v: &str) -> Result<Vec<f32>, String> {
+    v.split(',')
+        .map(|x| {
+            x.trim()
+                .parse::<f32>()
+                .map_err(|_| format!("geen getal: {x}"))
+        })
+        .collect()
+}
+
+/// `nachtwacht ruis IN.fits UIT.fits`
+fn denoise_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &["geen-bescherming"], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: ruis IN.fits UIT.fits".into()),
+    };
+    let amount = fnum(&fl, "sterkte")?.unwrap_or(0.95);
+    let mut lum = mmt::default_luminance();
+    if let Some(v) = fl.get("drempels") {
+        lum = list(v)?
+            .into_iter()
+            .map(|t| mmt::Layer {
+                threshold: t,
+                amount,
+                bias: 0.0,
+            })
+            .collect();
+    }
+    lum.iter_mut().for_each(|l| l.amount = amount);
+    let chroma = match fl.get("kleur").map(String::as_str) {
+        Some("uit") => vec![],
+        Some(v) => list(v)?
+            .into_iter()
+            .map(|t| mmt::Layer {
+                threshold: t,
+                amount: 1.0,
+                bias: 0.0,
+            })
+            .collect(),
+        None => mmt::default_chrominance(),
+    };
+    let (img, hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    let den = mmt::denoise(&img, &lum, &chroma, !fl.contains_key("geen-bescherming"));
+    let noise = |im: &nachtwacht_imaging::Image| {
+        stack::fine_noise(
+            &nachtwacht_imaging::stars::luminance(im),
+            im.width,
+            im.height,
+        )
+    };
+    fits::write(out, &den, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!(
+        "Klaar: {out}; ruis {:.6} -> {:.6} ({:.1} s)",
+        noise(&img),
+        noise(&den),
+        t.elapsed().as_secs_f32()
+    );
+    Ok(())
+}
+
+/// `nachtwacht verscherp IN.fits UIT.fits`
+fn sharpen_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: verscherp IN.fits UIT.fits".into()),
+    };
+    let gains = match fl.get("versterking") {
+        Some(v) => list(v)?,
+        None => vec![0.0, 0.3, 0.2, 0.0],
+    };
+    let (img, hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    let sharp = mmt::sharpen(&img, &gains);
+    fits::write(out, &sharp, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!("Klaar: {out} ({:.1} s)", t.elapsed().as_secs_f32());
+    Ok(())
+}
+
+/// "05 35 17.3" of "-05 23 28" (ook met : of h/m/s) → getal in eenheden van het eerste veld.
+fn sexagesimal(v: &str) -> Option<f64> {
+    let t: String = v
+        .trim()
+        .trim_matches('\'')
+        .chars()
+        .map(|c| {
+            if c.is_ascii_digit() || c == '.' || c == '-' || c == '+' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let parts: Vec<f64> = t
+        .split_whitespace()
+        .filter_map(|x| x.parse().ok())
+        .collect();
+    let first = *parts.first()?;
+    let neg = v.trim().trim_matches('\'').trim().starts_with('-');
+    let mag =
+        first.abs() + parts.get(1).unwrap_or(&0.0) / 60.0 + parts.get(2).unwrap_or(&0.0) / 3600.0;
+    Some(if neg { -mag } else { mag })
+}
+
+/// Beeldmidden (graden) uit de header: RA/DEC in graden, anders OBJCTRA/OBJCTDEC.
+fn header_center(hdr: &fits::Header) -> Option<(f64, f64)> {
+    if let (Some(ra), Some(dec)) = (hdr.get_f64("RA"), hdr.get_f64("DEC")) {
+        return Some((ra, dec));
+    }
+    let ra = sexagesimal(hdr.get("OBJCTRA")?)? * 15.0;
+    let dec = sexagesimal(hdr.get("OBJCTDEC")?)?;
+    Some((ra, dec))
+}
+
+/// Pixelschaal in boogseconden: 206,265 · pixel (µm) / brandpunt (mm) × binning.
+fn header_scale(hdr: &fits::Header) -> f64 {
+    let focal = hdr
+        .get_f64("FOCALLEN")
+        .filter(|f| *f > 0.0)
+        .unwrap_or(731.0);
+    // XPIXSZ van NINA is al inclusief binning; de 6D-standaard (6,54 µm) nog niet
+    let pix = hdr
+        .get_f64("XPIXSZ")
+        .filter(|p| *p > 0.0)
+        .unwrap_or_else(|| 6.54 * hdr.get_f64("XBINNING").filter(|b| *b >= 1.0).unwrap_or(1.0));
+    206.265 * pix / focal
+}
+
+/// `nachtwacht kleur IN.fits UIT.fits`
+fn pcc_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: kleur IN.fits UIT.fits".into()),
+    };
+    let (mut img, mut hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    let (ra, dec) = match (fnum(&fl, "ra")?, fnum(&fl, "dec")?) {
+        (Some(r), Some(d)) => (r as f64, d as f64),
+        _ => header_center(&hdr).ok_or("geen RA/DEC in de header; geef --ra en --dec in graden")?,
+    };
+    let scale = fnum(&fl, "schaal")?
+        .map(|s| s as f64)
+        .unwrap_or_else(|| header_scale(&hdr));
+    let mut o = pcc::PccOptions::default();
+    if let Some(s) = fnum(&fl, "verzadiging")? {
+        o.saturation = s;
+    }
+    match fl.get("wit").map(String::as_str) {
+        None | Some("zon") => {}
+        Some(v) => {
+            let w = list(v)?;
+            if w.len() != 2 {
+                return Err("--wit: geef B-V,r-V (twee getallen) of zon".into());
+            }
+            o.white = (w[0] as f64, w[1] as f64);
+        }
+    }
+    let diag = ((img.width.pow(2) + img.height.pow(2)) as f64).sqrt();
+    let radius = diag / 2.0 * scale / 3600.0 * 1.2;
+    let apass = match fl.get("catalogus") {
+        Some(p) => {
+            let t = std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?;
+            nachtwacht_core::apass::parse_tsv(&t)
+        }
+        None => {
+            println!("APASS-sterren ophalen rond {ra:.3}°, {dec:.3}° (straal {radius:.2}°)...");
+            nachtwacht_core::apass::fetch(ra, dec, radius, 15.0)?
+        }
+    };
+    let cat: Vec<pcc::CatStar> = apass
+        .iter()
+        .map(|s| pcc::CatStar {
+            ra: s.ra,
+            dec: s.dec,
+            v: s.v,
+            bv: s.b - s.v,
+            rv: s.r - s.v,
+        })
+        .collect();
+    if cat.len() < 10 {
+        return Err(format!("te weinig catalogussterren ({})", cat.len()));
+    }
+    let t = std::time::Instant::now();
+    let field = pcc::Field { ra, dec, scale };
+    let c = pcc::calibrate(&img, &cat, &field, &o)?;
+    let s = &c.solution;
+    println!(
+        "Plate solve: {} sterren, {:.2}\"/px, draaiing {:.1}°{}, rms {:.2} px",
+        s.matched,
+        s.scale,
+        s.rotation,
+        if s.mirrored { ", gespiegeld" } else { "" },
+        s.rms_px
+    );
+    println!(
+        "Kleur: {} van {} sterren gebruikt; B−G = {:.3}·(B−V) {:+.3}, R−G = {:.3}·(r'−V) {:+.3}",
+        c.used,
+        c.points.len(),
+        c.fit_b.0,
+        c.fit_b.1,
+        c.fit_r.0,
+        c.fit_r.1
+    );
+    println!(
+        "Factoren R {:.3}  G {:.3}  B {:.3}",
+        c.factors[0], c.factors[1], c.factors[2]
+    );
+    pcc::apply(&mut img, c.factors);
+    for (k, f) in ["PCC_R", "PCC_G", "PCC_B"].iter().zip(c.factors) {
+        hdr.set(k, format!("{f:.5}"));
+    }
+    fits::write(out, &img, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!("Klaar: {out} ({:.1} s)", t.elapsed().as_secs_f32());
+    Ok(())
+}
+
+/// `nachtwacht hdr IN.fits UIT.fits`
+fn hdr_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: hdr IN.fits UIT.fits".into()),
+    };
+    let mut o = hdr::HdrOptions::default();
+    if let Some(v) = fnum(&fl, "iteraties")? {
+        o.stretch.iterations = v.max(1.0) as usize;
+    }
+    if let Some(v) = fnum(&fl, "mediaan")? {
+        o.stretch.target = v.clamp(0.02, 0.6);
+    }
+    if let Some(v) = fnum(&fl, "herhalingen")? {
+        o.repeats = v.max(1.0) as usize;
+    }
+    if let Some(v) = fnum(&fl, "deringing")? {
+        o.dering = v.max(0.0);
+    }
+    if fl.get("clahe").map(String::as_str) == Some("uit") {
+        o.clahe = None;
+    } else if let Some(c) = o.clahe.as_mut() {
+        if let Some(v) = fnum(&fl, "clahe")? {
+            c.clip = v.max(1.0);
+        }
+        if let Some(v) = fnum(&fl, "straal")? {
+            c.radius = v.max(4.0) as usize;
+        }
+        if let Some(v) = fnum(&fl, "hoeveelheid")? {
+            c.amount = v.clamp(0.0, 1.0);
+        }
+    }
+    let (img, hdr_) = fits::read(inp).map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    let r = hdr::hdr(&img, &o);
+    fits::write(out, &r.image, Some(&hdr_)).map_err(|e| e.to_string())?;
+    println!(
+        "Klaar: {out}; middentonen per ronde {:.5}, sterrandmasker gemiddeld {:.3} ({:.1} s)",
+        r.midtones,
+        r.mask_mean,
+        t.elapsed().as_secs_f32()
+    );
+    Ok(())
+}
+
+/// `nachtwacht ha RGB.fits HA.fits UIT.fits`
+fn ha_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (rgb_p, ha_p, out) = match pos.as_slice() {
+        [a, b, c] => (a, b, c),
+        _ => return Err("gebruik: ha RGB.fits HA.fits UIT.fits".into()),
+    };
+    let mut o = narrowband::HaRgbOptions::default();
+    if let Some(v) = fnum(&fl, "k")? {
+        o.k = v.max(0.0);
+    }
+    if let Some(v) = fnum(&fl, "iteraties")? {
+        o.synthetic.iterations = v.max(1.0) as usize;
+    }
+    if let Some(v) = fnum(&fl, "achtergrond")? {
+        o.target_bg = v.clamp(0.02, 0.6);
+    }
+    let (rgb, hdr_) = fits::read(rgb_p).map_err(|e| e.to_string())?;
+    let (ha, _) = fits::read(ha_p).map_err(|e| e.to_string())?;
+    if (ha.width, ha.height) != (rgb.width, rgb.height) {
+        return Err(format!(
+            "Hα is {}×{}, RGB {}×{}: eerst samen registreren (stapel met dezelfde referentie)",
+            ha.width, ha.height, rgb.width, rgb.height
+        ));
+    }
+    // dualbandopname in kleur: het rode kanaal is Hα
+    let n = ha.plane(0).to_vec();
+    let t = std::time::Instant::now();
+    let r = narrowband::combine(&rgb, &n, &o)?;
+    if let Some(p) = fl.get("lineair") {
+        fits::write(p, &r.harrgb, Some(&hdr_)).map_err(|e| e.to_string())?;
+    }
+    fits::write(out, &r.image, Some(&hdr_)).map_err(|e| e.to_string())?;
+    println!(
+        "Klaar: {out}; Hα→rood-schaal {:.3}, k = {} ({:.1} s)",
+        r.scale,
+        o.k,
+        t.elapsed().as_secs_f32()
+    );
+    Ok(())
+}
+
+/// `nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json`
+fn workflow_cmd(args: &[String]) -> Result<(), String> {
+    let (inp, out, steps) = match args {
+        [a, b, c] => (a, b, c),
+        _ => return Err("gebruik: werkstroom IN.fits UIT.fits STAPPEN.json".into()),
+    };
+    let text = std::fs::read_to_string(steps).map_err(|e| format!("{steps}: {e}"))?;
+    let wf = workflow::Workflow::from_json(&text)?;
+    let (img, mut hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    let img = match (img.channels == 1)
+        .then(|| debayer::Bayer::from_header(&hdr))
+        .flatten()
+    {
+        Some(b) => {
+            debayer::strip_bayer_keys(&mut hdr);
+            debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc)
+        }
+        None => img,
+    };
+    let t = std::time::Instant::now();
+    let (res, linear) = wf.run(&img, |i, n, s| {
+        println!("[{}/{}] {}", i + 1, n, s.summary());
+    })?;
+    fits::write(out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    let mut png = res.clone();
+    if linear {
+        stretch::auto_stretch(&mut png, false, 0.2);
+    }
+    let png_path = std::path::Path::new(out).with_extension("png");
+    write_png16(&png, &png_path)?;
+    println!(
+        "Klaar: {out} en {} ({:.1} s{})",
+        png_path.display(),
+        t.elapsed().as_secs_f32(),
+        if linear {
+            ", nog lineair: PNG automatisch gestretcht"
+        } else {
+            ""
+        }
+    );
+    Ok(())
+}
+
 /// `nachtwacht debayer IN.fits UIT.fits`
 fn debayer_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
@@ -613,4 +1083,20 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// 16-bit PNG (RGB; mono wordt grijs).
+fn write_png16(img: &nachtwacht_imaging::Image, path: &std::path::Path) -> Result<(), String> {
+    let n = img.plane_len();
+    let mut buf: Vec<u16> = Vec::with_capacity(n * 3);
+    for i in 0..n {
+        for c in 0..3 {
+            let ch = c.min(img.channels - 1);
+            buf.push((img.plane(ch)[i].clamp(0.0, 1.0) * 65535.0 + 0.5) as u16);
+        }
+    }
+    image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(img.width as u32, img.height as u32, buf)
+        .ok_or("kan het beeld niet maken")?
+        .save(path)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }

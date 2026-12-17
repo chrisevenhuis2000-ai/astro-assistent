@@ -13,10 +13,18 @@ pub mod color;
 pub mod debayer;
 pub mod fits;
 pub mod gradient;
+pub mod hdr;
 pub mod image;
 pub mod integrate;
 pub mod lines;
+pub mod mmt;
+pub mod narrowband;
+pub mod pcc;
+pub mod register;
+pub mod stack;
+pub mod stars;
 pub mod stats;
 pub mod stretch;
+pub mod workflow;
 
 pub use image::Image;

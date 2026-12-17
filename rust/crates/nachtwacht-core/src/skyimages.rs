@@ -147,7 +147,7 @@ pub fn cached(
 // --- Survey-opnames -------------------------------------------------------------------------
 
 /// Querystring zoals Python's `urlencode` hem maakt (voor gelijke cachesleutels).
-fn quote_plus(s: &str) -> String {
+pub(crate) fn quote_plus(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
@@ -187,7 +187,7 @@ pub fn hips_url(
     format!("{host}/hips-image-services/hips2fits?{}", qs.join("&"))
 }
 
-fn agent(timeout_s: u64) -> ureq::Agent {
+pub(crate) fn agent(timeout_s: u64) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(timeout_s)))
         .http_status_as_error(false)
@@ -195,7 +195,11 @@ fn agent(timeout_s: u64) -> ureq::Agent {
         .into()
 }
 
-fn get_bytes(agent: &ureq::Agent, url: &str, want_image: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn get_bytes(
+    agent: &ureq::Agent,
+    url: &str,
+    want_image: bool,
+) -> Result<Vec<u8>, String> {
     let mut r = agent
         .get(url)
         .header("User-Agent", &user_agent())

@@ -70,11 +70,71 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       Debayeren met Malvar-He-Cutler (standaard), bilineair of superpixel. Frames worden in
       stroken gelezen, dus ook vijftig subs van 20 MP passen in het geheugen.
       `nachtwacht-cli master bias|dark|flat`, `kalibreer`, `debayer`.
-   2. Registratie en stapelen (sterren, polygoon-/driehoekmatch, distorsie, integratie).
-   3. Preview met stretch-sliders in de app (STF via lookup-tabellen).
-   4. Ruisreductie en verscherpen met de multiscale median transform.
-   5. Fotometrische kleurkalibratie (plate solving + catalogus; test op de laptop).
-   6. Extra's: HDR/lokaal contrast, Hα + RGB.
+   2. **Registratie en stapelen** (klaar, v0.7.0): sterren vinden (zwaartepunt met
+      Gaussisch venster, FWHM, rondheid; hete pixels en strepen vallen af), koppelen met
+      vierhoek-descriptoren (zoals de polygonen van StarAlignment en de quads van
+      astrometry.net) plus RANSAC, dan een affiene fit op alle sterren. Ook een meridian
+      flip (180°) gaat goed. Stapelen leest per strook en interpoleert bicubisch tijdens het
+      integreren, dus er komen geen uitgelijnde tussenbestanden op schijf. Achtergrond
+      additief gelijkgetrokken, gewicht 1/ruis², Winsorized sigma-clipping (satellietsporen
+      weg), optioneel subs met te hoge FWHM overslaan.
+      `nachtwacht-cli stapel UIT.fits LIGHTS...` (op 6D-formaat 5 subs in 13 s).
+      Nog niet: distorsiecorrectie met splines (alleen nodig voor mozaïeken).
+   3. **Preview met stretch-sliders** (klaar, v0.8.0): nieuw tabblad *Beeld*. FITS openen
+      (pad of slepen; een mozaïek wordt voor de weergave per 2×2 samengevoegd), automatische
+      STF per kanaal of gekoppeld, sliders voor zwartpunt, middentonen en witpunt, een
+      histogram rond de achtergrond met de stretchcurve, FWHM in het midden van het beeld,
+      en opslaan als 16-bit PNG met dezelfde stretch. De opzoektabel is niet-uniform
+      (index over √x, 65 537 punten) zodat er ook bij een heel sterke stretch geen
+      bandvorming is (fout < ½ grijswaarde), zonder de 16 MB van een 24-bit tabel.
+      Designkeuring: series1 + horizon gevalideerd op de kaartkleur, legenda en labels in
+      tekstkleuren, geen overlap; in de rode modus verschillen staven en lijn in
+      helderheid en vorm.
+   4. **Ruisreductie en verscherpen** (klaar, v0.9.0): multiscale median transform
+      (Starck, Murtagh & Fadili 2010; Conejero's MMT-tutorials) met schijfvormige
+      mediaanfilters. Ruis per laag uit een eenmalige simulatie met witte ruis (de lagen
+      hebben zware staarten, dus MAD per laag onderschat de ruis), drempel met zachte
+      overgang, helderheid en kleurruis apart, heldere delen beschermd. Verscherpen
+      versterkt middelste lagen alleen waar signaal is; bij kleine details minder dan
+      half zoveel donkere ring als unsharp mask. Getest op de testbeelden uit
+      Conejero's vergelijking (dubbele gradiënt, nevel met sterren).
+      `nachtwacht-cli ruis` (20 MP RGB: ~23 s) en `verscherp` (~4 s).
+   5. **Fotometrische kleurkalibratie** (klaar, v0.10.0): werkwijze uit Peris & Conejero's
+      PCC-tutorial, eigen implementatie. Plate solve met de benaderde positie uit de
+      NINA-header (RA/DEC of OBJCTRA/OBJCTDEC) en de schaal uit FOCALLEN/XPIXSZ (anders
+      731 mm + 6D = 1,845"/px), via dezelfde vierhoek-koppeling als het stapelen, met
+      draaiing en spiegeling. Sterkleuren uit APASS DR9 via VizieR (gecachet), apertuur-
+      fotometrie met ringachtergrond, uitschieters weg met Qn op 3σ, robuuste lijnen
+      B−G/B−V en R−G/r'−V, wit = de zon (G2V). `nachtwacht-cli kleur IN UIT`
+      (`--catalogus` voor een eigen TSV). Synthetisch getest; VizieR is vanuit de
+      cloudomgeving niet bereikbaar, dus de download moet op de laptop getest worden.
+   6. **Extra's** (klaar, v0.11.0):
+      - *Dynamisch bereik* (Peris, NGC 7023-tutorial, stappen 2–5 en 7): masked stretch
+        (bisectie op de middentonen per ronde, op een verkleinde kopie), sterrandmasker,
+        kleine schalen uit de masked stretch en grote uit de gewone stretch (MMT-residu),
+        CLAHE (Zuiderveld 1994) met sterren beschermd, en deringing die alleen donkere
+        ringen opvult tot de lokale achtergrond. Achtergrond eerst neutraal per kanaal.
+        Op een testnevel: 1721 → 4 verzadigde pixels, sterren compact, kern niet
+        uitgebeten. `nachtwacht-cli hdr IN UIT` (20 MP: ~45 s). Stap 1 (HDR-wavelets) en
+        8 (gradiëntdomein) nog niet.
+      - *Hα + RGB* (Peris, narrowband-tutorial): synthetisch rood `B' = N·glad(B/N)`
+        (MMT-drempel, sterren blijven), dan L* uit `Ha(k)GB` en a*b* uit `HaRGB` met
+        lineaire Lab (gamma 1,0). Voor de 6D met dualbandfilter: het rode kanaal van die
+        opname is Hα. `nachtwacht-cli ha RGB HA UIT [--k 4]`.
+   7. **Tabblad Bewerken** (klaar, v0.12.0): een PixInsight-achtige werkwijze in
+      Nachtwachts eigen stijl (niet hun uiterlijk). Links de processen (rijbanding,
+      achtergrond, kleurbalans, ruis, verscherpen, stretch automatisch/masked/HDR, lokaal
+      contrast, verzadiging), in het midden voor/na met een versleepbare scheiding, rechts
+      de instellingen met presets, de historie (ongedaan maken/opnieuw, Ctrl+Z/Ctrl+Y,
+      terugspringen naar elke stap) en werkstromen. Het voorbeeld rekent op een werkbeeld
+      van max. 1200 px, 250 ms na de laatste schuifbeweging; schaalgevoelige stappen laten
+      daar de fijnste lagen weg. "Opslaan op volle resolutie" draait de stappen op het hele
+      beeld en schrijft `.bewerkt.fits`, `.bewerkt.png` (16 bit) en `.werkstroom.json`.
+      Diezelfde JSON draait zonder venster met `nachtwacht-cli werkstroom IN UIT JSON`
+      (bv. vanuit de pipeline). Presets en werkstromen staan in de instellingen onder
+      `bewerken`. Designkeuring: tekst in tekstkleuren, waarschuwing met bolletje plus
+      tekst, "Voor"/"Na" verdwijnen bij de rand zodat ze niet botsen; geen nieuwe
+      datakleuren (de scheidingslijn is de accentkleur, contrast ≥ 3:1).
 5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
    is. Let op: elke Rust-update is een nieuw `.exe`, dus ESET LiveGuard kan die net als de
    installer even vasthouden voor analyse.
