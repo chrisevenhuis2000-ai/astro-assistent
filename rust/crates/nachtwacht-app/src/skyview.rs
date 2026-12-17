@@ -351,9 +351,7 @@ pub fn pole_finder(
         painter.circle_filled(q, rad, col);
     }
     let inside = |q: Pos2| q.distance(c) < big_r - 4.0;
-    for name in [
-        "Dubhe", "Merak", "Kochab", "Schedar", "Capella", "Vega", "Deneb",
-    ] {
+    for name in ["Dubhe", "Merak", "Capella", "Vega", "Deneb"] {
         let q = pos(name);
         if inside(q) {
             painter.text(
@@ -368,8 +366,10 @@ pub fn pole_finder(
     for (title, star) in sky::CONSTELLATIONS {
         let q = pos(star);
         if inside(q) {
+            // naam buiten het sterrenbeeld, van de pool af
+            let out = (q - c).normalized();
             painter.text(
-                q + vec2(0.0, 18.0),
+                q + out * 38.0,
                 Align2::CENTER_CENTER,
                 title,
                 FontId::proportional(12.5),
@@ -386,20 +386,16 @@ pub fn pole_finder(
         p.ink,
     );
     painter.circle_stroke(c, big_r, Stroke::new(1.5, p.border));
-    painter.text(
-        rect.center_top() + vec2(0.0, 10.0),
-        Align2::CENTER_CENTER,
-        "zenit (boven)",
-        FontId::proportional(11.0),
-        p.faint,
-    );
-    painter.text(
-        rect.center_bottom() - vec2(0.0, 10.0),
-        Align2::CENTER_CENTER,
-        "horizon (noorden)",
-        FontId::proportional(11.0),
-        p.faint,
-    );
+    for (at, text) in [
+        (rect.center_top() + vec2(0.0, 10.0), "zenit (boven)"),
+        (rect.center_bottom() - vec2(0.0, 10.0), "horizon (noorden)"),
+    ] {
+        // eigen achtergrondje, zodat sterren op de rand de tekst niet raken
+        let g = painter.layout_no_wrap(text.into(), FontId::proportional(11.0), p.muted);
+        let r = Align2::CENTER_CENTER.anchor_size(at, g.size());
+        painter.rect_filled(r.expand(3.0), CornerRadius::same(4), p.night);
+        painter.galley(r.min, g, p.muted);
+    }
 }
 
 /// Wat het doelbeeld met de muis deed.
