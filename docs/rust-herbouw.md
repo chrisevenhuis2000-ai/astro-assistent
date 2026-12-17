@@ -80,7 +80,16 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       weg), optioneel subs met te hoge FWHM overslaan.
       `nachtwacht-cli stapel UIT.fits LIGHTS...` (op 6D-formaat 5 subs in 13 s).
       Nog niet: distorsiecorrectie met splines (alleen nodig voor mozaïeken).
-   3. Preview met stretch-sliders in de app (STF via lookup-tabellen).
+   3. **Preview met stretch-sliders** (klaar, v0.8.0): nieuw tabblad *Beeld*. FITS openen
+      (pad of slepen; een mozaïek wordt voor de weergave per 2×2 samengevoegd), automatische
+      STF per kanaal of gekoppeld, sliders voor zwartpunt, middentonen en witpunt, een
+      histogram rond de achtergrond met de stretchcurve, FWHM in het midden van het beeld,
+      en opslaan als 16-bit PNG met dezelfde stretch. De opzoektabel is niet-uniform
+      (index over √x, 65 537 punten) zodat er ook bij een heel sterke stretch geen
+      bandvorming is (fout < ½ grijswaarde), zonder de 16 MB van een 24-bit tabel.
+      Designkeuring: series1 + horizon gevalideerd op de kaartkleur, legenda en labels in
+      tekstkleuren, geen overlap; in de rode modus verschillen staven en lijn in
+      helderheid en vorm.
    4. Ruisreductie en verscherpen met de multiscale median transform.
    5. Fotometrische kleurkalibratie (plate solving + catalogus; test op de laptop).
    6. Extra's: HDR/lokaal contrast, Hα + RGB.

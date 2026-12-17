@@ -161,6 +161,57 @@ impl Ghs {
     }
 }
 
+/// Opzoektabel voor de schermstretch (STF) van één kanaal.
+///
+/// Juan Conejero's tutorial *24-bit STF* laat zien dat een tabel met 16 bit ingang bij een
+/// sterke stretch bandvorming geeft in de donkere achtergrond, juist waar de data zit. In
+/// plaats van 24 bit (16 MB per kanaal) gebruiken we een niet-uniforme tabel, zoals de
+/// tutorialsamenvatting als alternatief noemt: de index loopt over `u = √x'`, dus dicht
+/// bemonsterd bij nul, met lineaire interpolatie. 65 537 punten, 256 KB per kanaal.
+pub struct StfLut {
+    shadows: f32,
+    inv_range: f32,
+    table: Vec<f32>,
+}
+
+impl StfLut {
+    const N: usize = 65536;
+
+    pub fn new(p: StfParams) -> Self {
+        let table = (0..=Self::N)
+            .map(|i| {
+                let u = i as f32 / Self::N as f32;
+                mtf(p.midtones, u * u)
+            })
+            .collect();
+        Self {
+            shadows: p.shadows,
+            inv_range: 1.0 / (p.highlights - p.shadows).max(1e-6),
+            table,
+        }
+    }
+
+    /// Gestretchte waarde (0..1) van een lineaire waarde.
+    #[inline]
+    pub fn get(&self, x: f32) -> f32 {
+        let xc = ((x - self.shadows) * self.inv_range).clamp(0.0, 1.0);
+        let t = xc.sqrt() * Self::N as f32;
+        let i = (t as usize).min(Self::N - 1);
+        let f = t - i as f32;
+        self.table[i] + f * (self.table[i + 1] - self.table[i])
+    }
+}
+
+/// Gekoppelde parameters: gemiddelde van de kanalen.
+pub fn linked(params: &[StfParams]) -> StfParams {
+    let n = params.len().max(1) as f32;
+    StfParams {
+        shadows: params.iter().map(|p| p.shadows).sum::<f32>() / n,
+        midtones: params.iter().map(|p| p.midtones).sum::<f32>() / n,
+        highlights: params.iter().map(|p| p.highlights).sum::<f32>() / n,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +278,47 @@ mod tests {
         for (a, b) in img.data.iter().zip(&before.data) {
             assert!((a - b).abs() < 1e-5);
         }
+    }
+
+    #[test]
+    fn stf_lut_matches_exact_mtf_even_for_strong_stretch() {
+        for p in [
+            StfParams {
+                shadows: 0.0,
+                midtones: 0.5,
+                highlights: 1.0,
+            },
+            StfParams {
+                shadows: 0.0012,
+                midtones: 0.0008,
+                highlights: 1.0,
+            },
+            StfParams {
+                shadows: 0.05,
+                midtones: 0.02,
+                highlights: 0.8,
+            },
+        ] {
+            let lut = StfLut::new(p);
+            let mut worst = 0f32;
+            for k in 0..200_000 {
+                let x = (k as f32 / 200_000.0).powi(3);
+                let exact = mtf(
+                    p.midtones,
+                    ((x - p.shadows) / (p.highlights - p.shadows)).clamp(0.0, 1.0),
+                );
+                worst = worst.max((lut.get(x) - exact).abs());
+            }
+            assert!(worst < 0.5 / 255.0, "{p:?}: {worst}");
+        }
+        assert_eq!(
+            StfLut::new(StfParams {
+                shadows: 0.0,
+                midtones: 0.5,
+                highlights: 1.0
+            })
+            .get(0.25),
+            0.25
+        );
     }
 }

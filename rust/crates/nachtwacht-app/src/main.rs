@@ -3,6 +3,7 @@
 
 mod checklist_page;
 mod collimation_page;
+mod image_page;
 mod nina_page;
 mod pipeline_page;
 mod polar_page;
@@ -29,17 +30,19 @@ enum Page {
     Checklist,
     Polar,
     Collimation,
+    Image,
     Nina,
     Pipeline,
     Settings,
 }
 
-const PAGES: [(Page, &str); 8] = [
+const PAGES: [(Page, &str); 9] = [
     (Page::Tonight, "Vannacht"),
     (Page::Targets, "Doelen"),
     (Page::Checklist, "Checklist"),
     (Page::Polar, "Pooluitlijning"),
     (Page::Collimation, "Collimatie"),
+    (Page::Image, "Beeld"),
     (Page::Nina, "NINA"),
     (Page::Pipeline, "Pipeline"),
     (Page::Settings, "Instellingen"),
@@ -93,6 +96,8 @@ pub enum Msg {
     PipelineDone(i32),
     Sky(String, Result<skyview::Loaded, String>),
     Donut(Result<collimation_page::Analysed, String>),
+    ImageLoaded(Result<image_page::Loaded, String>),
+    ImageSaved(Result<String, String>),
 }
 
 #[derive(Default)]
@@ -128,6 +133,7 @@ pub struct Shared {
     /// Pooluitlijning: 0 = poolzoeker, 1 = zoekkaart
     pub polar_view: u8,
     pub coll: collimation_page::CollState,
+    pub image: image_page::ImageState,
     pub tx: Sender<Msg>,
 }
 
@@ -349,6 +355,7 @@ impl App {
             img_mode: 0,
             polar_view: 0,
             coll: Default::default(),
+            image: Default::default(),
             tx,
         };
         sh.recompute();
@@ -357,6 +364,10 @@ impl App {
         if let Ok(f) = std::env::var("NACHTWACHT_DONUT_FILE") {
             sh.coll.path = f;
             collimation_page::open_path(&mut sh, &cc.egui_ctx);
+        }
+        if let Ok(f) = std::env::var("NACHTWACHT_IMAGE_FILE") {
+            sh.image.path = f;
+            sh.image_open(&cc.egui_ctx);
         }
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
@@ -387,6 +398,7 @@ impl App {
             Ok("checklist") => Page::Checklist,
             Ok("pipeline") => Page::Pipeline,
             Ok("collimatie") => Page::Collimation,
+            Ok("beeld") => Page::Image,
             _ => Page::Tonight,
         };
         let red = std::env::var_os("NACHTWACHT_RED").is_some();
@@ -458,6 +470,14 @@ impl eframe::App for App {
                 }
                 Msg::Sky(key, res) => self.sh.sky_loaded(ctx, key, res),
                 Msg::Donut(res) => self.sh.coll_done(ctx, res),
+                Msg::ImageLoaded(res) => self.sh.image_loaded(res),
+                Msg::ImageSaved(res) => {
+                    self.sh.image.busy = false;
+                    self.sh.image.message = Some(match res {
+                        Ok(p) => (format!("Opgeslagen: {p}"), false),
+                        Err(e) => (e, true),
+                    });
+                }
                 Msg::PipelineDone(code) => {
                     self.sh
                         .pipeline
@@ -587,6 +607,7 @@ impl eframe::App for App {
                         Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
                         Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
                         Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
+                        Page::Image => image_page::show(ui, &p, &mut self.sh),
                     });
             });
     }
