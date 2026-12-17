@@ -51,17 +51,29 @@ fn sort(plans: &mut [TargetPlan], key: SortKey, desc: bool) {
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let optics = sh.settings.optics();
     let fov = fov_deg(&optics);
-    page_header(
-        ui,
-        p,
-        "Doelen",
-        &format!(
-            "Beeldveld {:.2}° × {:.2}° · {:.2}\"/pixel · bruikbaar = in het donker en boven je balkonhorizon",
-            fov.0,
-            fov.1,
-            pixel_scale(&optics)
-        ),
-    );
+    let mut send = false;
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            page_header(
+                ui,
+                p,
+                "Doelen",
+                &format!(
+                    "Beeldveld {:.2}° × {:.2}° · {:.2}\"/pixel · bruikbaar = in het donker en boven je balkonhorizon",
+                    fov.0,
+                    fov.1,
+                    pixel_scale(&optics)
+                ),
+            );
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let b = egui::Button::new(RichText::new("Zet in NINA-sequence").strong().color(egui::Color32::from_rgb(11, 11, 20))).fill(p.accent);
+            send = ui.add(b).on_hover_text("Zet het gekozen doel (met je uitsnede) in de eerste target-container van de geladen sequence").clicked();
+        });
+    });
+    if let Some(m) = &sh.target_msg {
+        ui.label(RichText::new(m).color(p.muted));
+    }
     let (key, desc) = (sh.sort_key, sh.sort_desc);
     sort(&mut sh.plans, key, desc);
     if sh.selected.is_none() {

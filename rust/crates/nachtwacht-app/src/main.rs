@@ -1,6 +1,10 @@
 //! Nachtwacht: het venster (Rust-versie, in aanbouw).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod checklist_page;
+mod nina_page;
+mod pipeline_page;
+mod polar_page;
 mod settings_page;
 mod targets;
 mod theme;
@@ -10,6 +14,7 @@ mod widgets;
 use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use eframe::egui::{self, RichText};
 use nachtwacht_core::astro::{night_for, plan_target, Night, TargetPlan};
+use nachtwacht_core::nina::{Action, NinaClient, NinaStatus};
 use nachtwacht_core::settings::Settings;
 use nachtwacht_core::weather::{self, Hour};
 use nachtwacht_update::{ReleaseInfo, Store};
@@ -76,9 +81,26 @@ pub struct UpdateState {
     pub phase: UpdatePhase,
 }
 
-enum Msg {
+pub enum Msg {
     Weather(Result<Vec<Hour>, String>),
     Update(UpdatePhase),
+    Nina(Result<NinaStatus, String>),
+    NinaAction(String),
+    TargetSent(String),
+    PipelineLine(String),
+    PipelineDone(i32),
+}
+
+#[derive(Default)]
+pub struct NinaState {
+    pub status: Option<NinaStatus>,
+    pub error: Option<String>,
+    pub busy: bool,
+    pub auto: bool,
+    pub last: Option<std::time::Instant>,
+    pub updated: String,
+    pub log: String,
+    pub confirm: Option<Action>,
 }
 
 /// Alles wat de schermen delen.
@@ -92,7 +114,11 @@ pub struct Shared {
     pub sort_desc: bool,
     pub weather: WeatherState,
     pub update: UpdateState,
-    tx: Sender<Msg>,
+    pub nina: NinaState,
+    pub pipeline: pipeline_page::PipelineState,
+    /// Uitkomst van "Zet in NINA-sequence" op het tabblad Doelen.
+    pub target_msg: Option<String>,
+    pub tx: Sender<Msg>,
 }
 
 /// Middag van de dag waarop de nacht begint (voor 12 uur 's middags: de nacht van gisteren).
@@ -142,6 +168,67 @@ impl Shared {
             let res = fetch_weather(loc.lat, loc.lon);
             let _ = tx.send(Msg::Weather(res));
             ctx.request_repaint();
+        });
+    }
+
+    pub fn nina_client(&self) -> NinaClient {
+        let n = &self.settings.data["nina"];
+        NinaClient::new(
+            n["host"].as_str().unwrap_or("localhost"),
+            n["port"].as_u64().unwrap_or(1888) as u16,
+        )
+    }
+
+    fn spawn(&self, ctx: &egui::Context, job: impl FnOnce() -> Msg + Send + 'static) {
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(job());
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn refresh_nina(&mut self, ctx: &egui::Context) {
+        self.nina.busy = true;
+        self.nina.last = Some(std::time::Instant::now());
+        let cli = self.nina_client();
+        self.spawn(ctx, move || Msg::Nina(cli.status().map_err(|e| e.0)));
+    }
+
+    pub fn nina_action(&mut self, ctx: &egui::Context, a: Action) {
+        let cli = self.nina_client();
+        self.nina.log = format!("{}…", a.label());
+        self.spawn(ctx, move || {
+            Msg::NinaAction(match cli.action(a) {
+                Ok(r) => format!("{}: {r}", a.label()),
+                Err(e) => format!("{} mislukt: {e}", a.label()),
+            })
+        });
+    }
+
+    /// Zet het doel (met de bewaarde uitsnede) in de sequence van NINA.
+    pub fn send_target(&mut self, ctx: &egui::Context, t: &nachtwacht_core::catalog::Target) {
+        let fr = &self.settings.data["framing"][&t.name];
+        let (xi, eta, rot) = (
+            fr[0].as_f64().unwrap_or(0.0),
+            fr[1].as_f64().unwrap_or(0.0),
+            fr[2].as_f64().unwrap_or(0.0),
+        );
+        let framed = !fr.is_null();
+        let (ra, dec) = nachtwacht_core::sky::deproject(t.ra_h * 15.0, t.dec_d, xi, eta);
+        let cli = self.nina_client();
+        let name = t.name.clone();
+        self.target_msg = Some(format!("{name} naar NINA sturen…"));
+        self.spawn(ctx, move || {
+            Msg::TargetSent(match cli.set_sequence_target(&name, ra, dec, 0, rot) {
+                Ok(_) if framed => format!(
+                    "{name} staat in de sequence, met jouw uitsnede: {}, {}, draaiing {rot:+.0}°. Zonder rotator draai je de camera zelf.",
+                    nachtwacht_core::sky::ra_str(ra),
+                    nachtwacht_core::sky::dec_str(dec)
+                ),
+                Ok(_) => format!("{name} staat in de sequence."),
+                Err(e) => e.0,
+            })
         });
     }
 
@@ -242,6 +329,12 @@ impl App {
             update: UpdateState {
                 phase: UpdatePhase::Idle,
             },
+            nina: NinaState {
+                auto: true,
+                ..Default::default()
+            },
+            pipeline: Default::default(),
+            target_msg: None,
             tx,
         };
         sh.recompute();
@@ -267,6 +360,10 @@ impl App {
         let page = match std::env::var("NACHTWACHT_PAGE").as_deref() {
             Ok("doelen") => Page::Targets,
             Ok("instellingen") => Page::Settings,
+            Ok("nina") => Page::Nina,
+            Ok("pool") => Page::Polar,
+            Ok("checklist") => Page::Checklist,
+            Ok("pipeline") => Page::Pipeline,
             _ => Page::Tonight,
         };
         let red = std::env::var_os("NACHTWACHT_RED").is_some();
@@ -305,6 +402,45 @@ impl eframe::App for App {
                     };
                 }
                 Msg::Update(p) => self.sh.update.phase = p,
+                Msg::Nina(r) => {
+                    self.sh.nina.busy = false;
+                    match r {
+                        Ok(st) => {
+                            self.sh.nina.status = Some(st);
+                            self.sh.nina.error = None;
+                            self.sh.nina.updated = Local::now().format("%H:%M:%S").to_string();
+                        }
+                        Err(e) => {
+                            self.sh.nina.status = None;
+                            self.sh.nina.error = Some(e);
+                        }
+                    }
+                }
+                Msg::NinaAction(t) => {
+                    self.sh.nina.log = t;
+                    self.sh.nina.last = None; // meteen verversen
+                }
+                Msg::TargetSent(t) => self.sh.target_msg = Some(t),
+                Msg::PipelineLine(l) => {
+                    let log = &mut self.sh.pipeline.log;
+                    log.push_str(&l);
+                    log.push('\n');
+                    if log.len() > 400_000 {
+                        let cut = log.len() - 300_000;
+                        let cut = (cut..log.len())
+                            .find(|i| log.is_char_boundary(*i))
+                            .unwrap_or(cut);
+                        log.drain(..cut);
+                    }
+                }
+                Msg::PipelineDone(code) => {
+                    self.sh
+                        .pipeline
+                        .log
+                        .push_str(&format!("■ Klaar (code {code})\n"));
+                    self.sh.pipeline.child = None;
+                    self.sh.pipeline.checked = false;
+                }
             }
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::R)) {
@@ -415,6 +551,10 @@ impl eframe::App for App {
                     Page::Tonight => tonight::show(ui, &p, &mut self.sh),
                     Page::Targets => targets::show(ui, &p, &mut self.sh),
                     Page::Settings => settings_page::show(ui, &p, &mut self.sh),
+                    Page::Nina => nina_page::show(ui, &p, &mut self.sh),
+                    Page::Polar => polar_page::show(ui, &p, &mut self.sh),
+                    Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
+                    Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
                     other => {
                         let name = PAGES.iter().find(|x| x.0 == other).map(|x| x.1).unwrap_or("");
                         widgets::page_header(ui, &p, name, "Nog in aanbouw in de Rust-versie");

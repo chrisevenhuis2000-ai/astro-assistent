@@ -35,6 +35,28 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             });
             ui.label(RichText::new("De balkonhorizon en de optiek stel je voorlopig in de gewone Nachtwacht in; ze worden hier gewoon gebruikt.").size(11.5).color(p.muted));
         });
+        cols[0].add_space(8.0);
+        card(p).show(&mut cols[0], |ui| {
+            ui.set_width(ui.available_width());
+            section(ui, p, "NINA");
+            let mut host = sh.settings.data["nina"]["host"].as_str().unwrap_or("localhost").to_string();
+            let mut port = sh.settings.data["nina"]["port"].as_u64().unwrap_or(1888) as u32;
+            let mut nc = false;
+            egui::Grid::new("nina").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+                ui.label("Adres");
+                nc |= ui.text_edit_singleline(&mut host).changed();
+                ui.end_row();
+                ui.label("Poort");
+                nc |= ui.add(egui::DragValue::new(&mut port).range(1..=65535)).changed();
+                ui.end_row();
+            });
+            if nc {
+                sh.settings.section_mut("nina")["host"] = json!(host.trim());
+                sh.settings.section_mut("nina")["port"] = json!(port);
+                let _ = sh.settings.save();
+            }
+            ui.label(RichText::new("localhost als NINA op deze laptop draait, anders het IP-adres van de laptop.").size(11.5).color(p.muted));
+        });
         card(p).show(&mut cols[1], |ui| {
             ui.set_width(ui.available_width());
             section(ui, p, "UPDATES");

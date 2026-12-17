@@ -4,7 +4,7 @@
 use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
-use nachtwacht_imaging::{background, color, fits, stretch};
+use nachtwacht_imaging::{background, color, fits, gradient, stretch};
 use std::process::ExitCode;
 
 const HELP: &str = "Nachtwacht (Rust-voorproef)
@@ -16,6 +16,12 @@ Gebruik:
   nachtwacht bewerk IN.fits UIT.fits   achtergrond weg, kleur, groen weg, automatische stretch
       [--ghs D,b,SP]                   GHS in plaats van de automatische stretch
       [--graad N]                      graad van het achtergrondmodel (1..4, standaard 2)
+  nachtwacht gradient T1.fits T2.fits UIT.fits
+                                       Multiscale Gradient Correction (Vicent Peris): T2 is een
+                                       groothoekopname van hetzelfde veld, lineair en al op T1
+                                       uitgelijnd. Schrijft ook UIT-model.fits.
+      [--k 0.2 | --k R,G,B]            schaal van T2 (zoek de beste waarde door te proberen)
+      [--lagen N]                      schaal 2^N pixels (standaard 8)
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -161,6 +167,46 @@ fn run(args: &[String]) -> Result<(), String> {
             println!(
                 "Klaar: {out} ({}x{}, {} kanalen)",
                 img.width, img.height, img.channels
+            );
+        }
+        Some("gradient") => {
+            let (t1p, t2p, out) = match (args.get(1), args.get(2), args.get(3)) {
+                (Some(a), Some(b), Some(c)) => (a, b, c),
+                _ => return Err(HELP.into()),
+            };
+            let mut opt = gradient::MgcOptions::default();
+            let mut i = 4;
+            while i < args.len() {
+                let v = args
+                    .get(i + 1)
+                    .ok_or(format!("waarde ontbreekt na {}", args[i]))?;
+                match args[i].as_str() {
+                    "--k" => {
+                        let ks: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+                        opt.k = match ks.as_slice() {
+                            [k] => [*k; 3],
+                            [r, g, b] => [*r, *g, *b],
+                            _ => return Err("--k verwacht één getal of R,G,B".into()),
+                        };
+                    }
+                    "--lagen" => opt.layers = v.parse().map_err(|_| "--lagen N")?,
+                    o => return Err(format!("onbekende optie {o}")),
+                }
+                i += 2;
+            }
+            let (t1, header) = fits::read(t1p).map_err(|e| e.to_string())?;
+            let (t2, _) = fits::read(t2p).map_err(|e| e.to_string())?;
+            let (img, model) = gradient::correct(&t1, &t2, &opt)?;
+            fits::write(out, &img, Some(&header)).map_err(|e| e.to_string())?;
+            let model_path = out
+                .trim_end_matches(".fits")
+                .trim_end_matches(".fit")
+                .to_string()
+                + "-model.fits";
+            fits::write(&model_path, &model, None).map_err(|e| e.to_string())?;
+            println!(
+                "Klaar: {out} (model: {model_path}, k = {:?}, lagen = {})",
+                opt.k, opt.layers
             );
         }
         _ => return Err(HELP.into()),
