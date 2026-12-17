@@ -78,40 +78,60 @@ fn winsorized_sigma(sorted: &[f32], m: f32) -> f32 {
 
 /// Voeg de waarden van één pixel samen. `v` wordt gesorteerd (werkgeheugen).
 pub fn combine(v: &mut [f32], rej: Rejection) -> Combined {
-    v.sort_unstable_by(f32::total_cmp);
-    let n = v.len();
+    let mut pairs: Vec<(f32, f32)> = v.iter().map(|x| (*x, 1.0)).collect();
+    combine_weighted(&mut pairs, rej)
+}
+
+/// Als [`combine`], met een gewicht per waarde: (waarde, gewicht). NaN telt niet mee
+/// (bijvoorbeeld buiten de rand van een uitgelijnd frame).
+pub fn combine_weighted(v: &mut [(f32, f32)], rej: Rejection) -> Combined {
+    v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    // NaN sorteert achteraan (total_cmp): afknippen
+    let n = v.iter().take_while(|p| !p.0.is_nan()).count();
+    let v = &v[..n];
+    let wmean = |s: &[(f32, f32)]| {
+        let (num, den) = s.iter().fold((0f64, 0f64), |a, p| {
+            (a.0 + (p.0 * p.1) as f64, a.1 + p.1 as f64)
+        });
+        if den > 0.0 {
+            (num / den) as f32
+        } else {
+            s.iter().map(|p| p.0).sum::<f32>() / s.len().max(1) as f32
+        }
+    };
     if n == 0 {
         return Combined {
-            value: 0.0,
+            value: f32::NAN,
             low: 0,
             high: 0,
         };
     }
     if n < 3 || rej == Rejection::None {
         return Combined {
-            value: v.iter().sum::<f32>() / n as f32,
+            value: wmean(v),
             low: 0,
             high: 0,
         };
     }
-    // `v` blijft gesorteerd; we houden het venster [a, b) over
+    let vals: Vec<f32> = v.iter().map(|p| p.0).collect();
+    // `vals` is gesorteerd; we houden het venster [a, b) over
     let (mut a, mut b) = (0usize, n);
     match rej {
         Rejection::None => {}
         Rejection::Percentile { low, high } => {
-            let m = median_sorted(v);
+            let m = median_sorted(&vals);
             let base = m.abs().max(1e-12);
-            while a < b && (m - v[a]) > low * base {
+            while a < b && (m - vals[a]) > low * base {
                 a += 1;
             }
-            while b > a && (v[b - 1] - m) > high * base {
+            while b > a && (vals[b - 1] - m) > high * base {
                 b -= 1;
             }
         }
         Rejection::Sigma { low, high } | Rejection::Winsorized { low, high } => {
             let winsor = matches!(rej, Rejection::Winsorized { .. });
             loop {
-                let w = &v[a..b];
+                let w = &vals[a..b];
                 if w.len() < 3 {
                     break;
                 }
@@ -125,10 +145,10 @@ pub fn combine(v: &mut [f32], rej: Rejection) -> Combined {
                     break;
                 }
                 let (na, nb) = (a, b);
-                while a < b && v[a] < m - low * s {
+                while a < b && vals[a] < m - low * s {
                     a += 1;
                 }
-                while b > a && v[b - 1] > m + high * s {
+                while b > a && vals[b - 1] > m + high * s {
                     b -= 1;
                 }
                 if (a, b) == (na, nb) {
@@ -137,11 +157,10 @@ pub fn combine(v: &mut [f32], rej: Rejection) -> Combined {
             }
         }
     }
-    let keep = &v[a..b];
-    let value = if keep.is_empty() {
-        median_sorted(v)
+    let value = if a < b {
+        wmean(&v[a..b])
     } else {
-        keep.iter().sum::<f32>() / keep.len() as f32
+        median_sorted(&vals)
     };
     Combined {
         value,
@@ -169,7 +188,7 @@ pub fn integrate_files(
     rej: Rejection,
     scale: &[f32],
     prep: &Prep,
-    mut progress: impl FnMut(usize, usize),
+    progress: impl FnMut(usize, usize),
 ) -> Result<Integration, FitsError> {
     if paths.is_empty() {
         return Err(FitsError::Invalid("geen frames".into()));
@@ -192,8 +211,33 @@ pub fn integrate_files(
         ));
     }
     let n = readers.len();
+    let mut fetch = |i: usize, ch: usize, y0: usize, rows: usize| {
+        let mut d = readers[i].rows(ch, y0, rows)?;
+        prep(i, ch, y0, &mut d);
+        let s = scale.get(i).copied().unwrap_or(1.0);
+        if s != 1.0 {
+            d.iter_mut().for_each(|v| *v *= s);
+        }
+        Ok(d)
+    };
+    integrate_with(n, (w, h, c), &mut fetch, rej, &[], progress)
+}
+
+/// Haalt rijen van een frame op: `(frame, kanaal, eerste rij, rijen)`.
+pub type Fetch<'a> = dyn FnMut(usize, usize, usize, usize) -> Result<Vec<f32>, FitsError> + 'a;
+
+/// De kern van het integreren: `n` frames van `(w, h, kanalen)`, per strook opgehaald via
+/// `fetch`, per pixel samengevoegd met `rej` en `weights` (leeg = allemaal 1).
+pub fn integrate_with(
+    n: usize,
+    (w, h, c): (usize, usize, usize),
+    fetch: &mut Fetch,
+    rej: Rejection,
+    weights: &[f32],
+    mut progress: impl FnMut(usize, usize),
+) -> Result<Integration, FitsError> {
     let mut out = Image::new(w, h, c);
-    let (mut lo, mut hi) = (0u64, 0u64);
+    let (mut lo, mut hi, mut tot) = (0u64, 0u64, 0u64);
     // strook van ±32 MB aan invoer
     let strip = ((8 << 20) / (w * n).max(1)).clamp(1, h);
     let threads = std::thread::available_parallelism()
@@ -206,52 +250,48 @@ pub fn integrate_files(
         while y0 < h {
             let rows = strip.min(h - y0);
             let mut data = Vec::with_capacity(n);
-            for (i, r) in readers.iter_mut().enumerate() {
-                let mut d = r.rows(ch, y0, rows)?;
-                prep(i, ch, y0, &mut d);
-                let s = scale.get(i).copied().unwrap_or(1.0);
-                if s != 1.0 {
-                    d.iter_mut().for_each(|v| *v *= s);
-                }
-                data.push(d);
+            for i in 0..n {
+                data.push(fetch(i, ch, y0, rows)?);
             }
             let dst = &mut out.plane_mut(ch)[y0 * w..(y0 + rows) * w];
             let per = dst.len().div_ceil(threads).max(1);
-            let counts: Vec<(u64, u64)> = std::thread::scope(|sc| {
+            let counts: Vec<(u64, u64, u64)> = std::thread::scope(|sc| {
                 let handles: Vec<_> = dst
                     .chunks_mut(per)
                     .enumerate()
                     .map(|(t, part)| {
                         let data = &data;
                         sc.spawn(move || {
-                            let mut buf = vec![0f32; n];
-                            let (mut l, mut hh) = (0u64, 0u64);
+                            let mut buf = vec![(0f32, 1f32); n];
+                            let (mut l, mut hh, mut used) = (0u64, 0u64, 0u64);
                             for (j, o) in part.iter_mut().enumerate() {
                                 let idx = t * per + j;
-                                for (b, d) in buf.iter_mut().zip(data) {
-                                    *b = d[idx];
+                                for (k, (b, d)) in buf.iter_mut().zip(data).enumerate() {
+                                    *b = (d[idx], weights.get(k).copied().unwrap_or(1.0));
                                 }
-                                let r = combine(&mut buf, rej);
-                                *o = r.value;
+                                let r = combine_weighted(&mut buf, rej);
+                                *o = if r.value.is_nan() { 0.0 } else { r.value };
                                 l += r.low as u64;
                                 hh += r.high as u64;
+                                used += buf.iter().filter(|p| !p.0.is_nan()).count() as u64;
                             }
-                            (l, hh)
+                            (l, hh, used)
                         })
                     })
                     .collect();
                 handles.into_iter().map(|h| h.join().unwrap()).collect()
             });
-            for (l, hh) in counts {
+            for (l, hh, u) in counts {
                 lo += l;
                 hi += hh;
+                tot += u;
             }
             y0 += rows;
             done += 1;
             progress(done, total);
         }
     }
-    let tot = (w * h * c * n) as f64;
+    let tot = tot.max(1) as f64;
     Ok(Integration {
         image: out,
         rejected_low: lo as f64 / tot,

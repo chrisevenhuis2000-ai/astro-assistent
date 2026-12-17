@@ -70,7 +70,16 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       Debayeren met Malvar-He-Cutler (standaard), bilineair of superpixel. Frames worden in
       stroken gelezen, dus ook vijftig subs van 20 MP passen in het geheugen.
       `nachtwacht-cli master bias|dark|flat`, `kalibreer`, `debayer`.
-   2. Registratie en stapelen (sterren, polygoon-/driehoekmatch, distorsie, integratie).
+   2. **Registratie en stapelen** (klaar, v0.7.0): sterren vinden (zwaartepunt met
+      Gaussisch venster, FWHM, rondheid; hete pixels en strepen vallen af), koppelen met
+      vierhoek-descriptoren (zoals de polygonen van StarAlignment en de quads van
+      astrometry.net) plus RANSAC, dan een affiene fit op alle sterren. Ook een meridian
+      flip (180°) gaat goed. Stapelen leest per strook en interpoleert bicubisch tijdens het
+      integreren, dus er komen geen uitgelijnde tussenbestanden op schijf. Achtergrond
+      additief gelijkgetrokken, gewicht 1/ruis², Winsorized sigma-clipping (satellietsporen
+      weg), optioneel subs met te hoge FWHM overslaan.
+      `nachtwacht-cli stapel UIT.fits LIGHTS...` (op 6D-formaat 5 subs in 13 s).
+      Nog niet: distorsiecorrectie met splines (alleen nodig voor mozaïeken).
    3. Preview met stretch-sliders in de app (STF via lookup-tabellen).
    4. Ruisreductie en verscherpen met de multiscale median transform.
    5. Fotometrische kleurkalibratie (plate solving + catalogus; test op de laptop).

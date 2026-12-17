@@ -5,7 +5,8 @@ use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
 use nachtwacht_imaging::{
-    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, stretch,
+    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, stack,
+    stretch,
 };
 use std::process::ExitCode;
 
@@ -51,6 +52,13 @@ Gebruik:
       [--geen-optimalisatie]           dark niet schalen (k = 1)
       [--debayer [mhc|bilineair|superpixel]] meteen naar RGB (standaard mhc)
   nachtwacht debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
+
+  Stapelen:
+  nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
+      [--referentie N]                 dit frame (vanaf 1) als referentie; anders automatisch
+      [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
+      [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
+      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -242,6 +250,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("master") => master_cmd(&args[1..])?,
         Some("kalibreer") => calibrate_cmd(&args[1..])?,
         Some("debayer") => debayer_cmd(&args[1..])?,
+        Some("stapel") => stack_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -462,42 +471,7 @@ fn master_cmd(args: &[String]) -> Result<(), String> {
     if paths.len() < 2 {
         return Err("minstens twee frames nodig".into());
     }
-    let mut rej = calibrate::default_rejection(kind, paths.len());
-    let (lo, hi) = (fnum(&fl, "laag")?, fnum(&fl, "hoog")?);
-    use integrate::Rejection as R;
-    if let Some(a) = fl.get("afwijzen") {
-        rej = match a.as_str() {
-            "winsor" => R::Winsorized {
-                low: 3.0,
-                high: 3.0,
-            },
-            "sigma" => R::Sigma {
-                low: 3.0,
-                high: 3.0,
-            },
-            "percentiel" => R::Percentile {
-                low: 0.1,
-                high: 0.02,
-            },
-            "geen" => R::None,
-            x => return Err(format!("onbekende afwijzing: {x}")),
-        };
-    }
-    rej = match rej {
-        R::Winsorized { low, high } => R::Winsorized {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::Sigma { low, high } => R::Sigma {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::Percentile { low, high } => R::Percentile {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::None => R::None,
-    };
+    let rej = rejection_from(&fl, calibrate::default_rejection(kind, paths.len()))?;
     let masters = calibrate::Masters::load(
         fl.get("bias").map(String::as_str),
         fl.get("dark").map(String::as_str),
@@ -569,6 +543,113 @@ fn calibrate_cmd(args: &[String]) -> Result<(), String> {
         let ks: Vec<String> = ks.iter().map(|k| format!("{k:.3}")).collect();
         println!("{} (dark k = {})", out.display(), ks.join(","));
     }
+    Ok(())
+}
+
+/// Afwijzing uit `--afwijzen`, `--laag`, `--hoog`.
+fn rejection_from(
+    fl: &std::collections::HashMap<String, String>,
+    default: integrate::Rejection,
+) -> Result<integrate::Rejection, String> {
+    use integrate::Rejection as R;
+    let mut rej = default;
+    if let Some(a) = fl.get("afwijzen") {
+        rej = match a.as_str() {
+            "winsor" => R::Winsorized {
+                low: 3.0,
+                high: 3.0,
+            },
+            "sigma" => R::Sigma {
+                low: 3.0,
+                high: 3.0,
+            },
+            "percentiel" => R::Percentile {
+                low: 0.1,
+                high: 0.02,
+            },
+            "geen" => R::None,
+            x => return Err(format!("onbekende afwijzing: {x}")),
+        };
+    }
+    let (lo, hi) = (fnum(fl, "laag")?, fnum(fl, "hoog")?);
+    Ok(match rej {
+        R::Winsorized { low, high } => R::Winsorized {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::Sigma { low, high } => R::Sigma {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::Percentile { low, high } => R::Percentile {
+            low: lo.unwrap_or(low),
+            high: hi.unwrap_or(high),
+        },
+        R::None => R::None,
+    })
+}
+
+/// `nachtwacht stapel UIT.fits LIGHTS...`
+fn stack_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let out = pos.first().ok_or("UIT.fits ontbreekt")?;
+    let paths = integrate::expand_paths(&pos[1..]).map_err(|e| e.to_string())?;
+    let mut o = stack::StackOptions::default();
+    o.rejection = rejection_from(&fl, o.rejection)?;
+    o.weighting = match fl.get("gewicht").map(String::as_str) {
+        None | Some("ruis") => stack::Weighting::Noise,
+        Some("fwhm") => stack::Weighting::Fwhm,
+        Some("geen") => stack::Weighting::None,
+        Some(x) => return Err(format!("onbekende weging: {x}")),
+    };
+    o.reference = match fl.get("referentie") {
+        Some(v) => Some(
+            v.parse::<usize>()
+                .ok()
+                .filter(|n| *n >= 1)
+                .ok_or("--referentie: frame vanaf 1")?
+                - 1,
+        ),
+        None => None,
+    };
+    o.max_fwhm_ratio = fnum(&fl, "max-fwhm")?;
+    let started = std::time::Instant::now();
+    let r = stack::stack(&paths, &o, |m| eprint!("\r{m:<40}")).map_err(|e| e.to_string())?;
+    eprintln!();
+    println!(
+        "{:>3}  {:<28} {:>6} {:>6} {:>8} {:>7} {:>8} {:>6}",
+        "#", "frame", "sterren", "FWHM", "dx,dy", "draai", "rest px", "gewicht"
+    );
+    for (k, f) in r.frames.iter().enumerate() {
+        let name = f.path.file_name().unwrap_or_default().to_string_lossy();
+        let mark = if k == r.reference { "*" } else { " " };
+        match (&f.registration, &f.skipped) {
+            (_, Some(why)) => println!(
+                "{:>2}{mark}  {name:<28} {:>6} {:>6.2}  overgeslagen: {why}",
+                k + 1,
+                f.stars,
+                f.fwhm
+            ),
+            (Some(reg), None) => {
+                let t = reg.transform;
+                println!(
+                    "{:>2}{mark}  {name:<28} {:>6} {:>6.2} {:>4.0},{:<4.0} {:>6.2}° {:>8.2} {:>6.2}",
+                    k + 1, f.stars, f.fwhm, t.c, t.f, t.rotation_deg(), reg.rms, f.weight
+                );
+            }
+            (None, None) => {}
+        }
+    }
+    fits::write(out, &r.integration.image, Some(&r.header)).map_err(|e| e.to_string())?;
+    let used = r.frames.iter().filter(|f| f.skipped.is_none()).count();
+    println!(
+        "Klaar: {out}; {used} van {} frames, referentie {} (*); afgewezen {:.2}% laag, {:.2}% hoog; {:.0} s",
+        r.frames.len(),
+        r.reference + 1,
+        100.0 * r.integration.rejected_low,
+        100.0 * r.integration.rejected_high,
+        started.elapsed().as_secs_f32()
+    );
     Ok(())
 }
 
