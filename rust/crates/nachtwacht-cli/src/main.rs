@@ -5,8 +5,8 @@ use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
 use nachtwacht_imaging::{
-    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, stack,
-    stretch,
+    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, mmt,
+    stack, stretch,
 };
 use std::process::ExitCode;
 
@@ -59,6 +59,15 @@ Gebruik:
       [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
       [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
       [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+
+  Ruis en scherpte (multiscale median transform, lineair of gestretcht):
+  nachtwacht ruis IN.fits UIT.fits     helderheid en kleurruis apart
+      [--drempels 3,2.5,2,1.5,1]       per laag in σ (laag 1 = fijnste)
+      [--kleur 5,4,3.5,3,2.5 | --kleur uit]
+      [--sterkte 0.95]                 1 = ruis helemaal weg
+      [--geen-bescherming]             ook sterren en nevelkern volle sterkte
+  nachtwacht verscherp IN.fits UIT.fits [--versterking 0,0.3,0.2,0]
+                                       per laag; alleen waar signaal is
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -251,6 +260,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("kalibreer") => calibrate_cmd(&args[1..])?,
         Some("debayer") => debayer_cmd(&args[1..])?,
         Some("stapel") => stack_cmd(&args[1..])?,
+        Some("ruis") => denoise_cmd(&args[1..])?,
+        Some("verscherp") => sharpen_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -650,6 +661,87 @@ fn stack_cmd(args: &[String]) -> Result<(), String> {
         100.0 * r.integration.rejected_high,
         started.elapsed().as_secs_f32()
     );
+    Ok(())
+}
+
+fn list(v: &str) -> Result<Vec<f32>, String> {
+    v.split(',')
+        .map(|x| {
+            x.trim()
+                .parse::<f32>()
+                .map_err(|_| format!("geen getal: {x}"))
+        })
+        .collect()
+}
+
+/// `nachtwacht ruis IN.fits UIT.fits`
+fn denoise_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &["geen-bescherming"], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: ruis IN.fits UIT.fits".into()),
+    };
+    let amount = fnum(&fl, "sterkte")?.unwrap_or(0.95);
+    let mut lum = mmt::default_luminance();
+    if let Some(v) = fl.get("drempels") {
+        lum = list(v)?
+            .into_iter()
+            .map(|t| mmt::Layer {
+                threshold: t,
+                amount,
+                bias: 0.0,
+            })
+            .collect();
+    }
+    lum.iter_mut().for_each(|l| l.amount = amount);
+    let chroma = match fl.get("kleur").map(String::as_str) {
+        Some("uit") => vec![],
+        Some(v) => list(v)?
+            .into_iter()
+            .map(|t| mmt::Layer {
+                threshold: t,
+                amount: 1.0,
+                bias: 0.0,
+            })
+            .collect(),
+        None => mmt::default_chrominance(),
+    };
+    let (img, hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    let den = mmt::denoise(&img, &lum, &chroma, !fl.contains_key("geen-bescherming"));
+    let noise = |im: &nachtwacht_imaging::Image| {
+        stack::fine_noise(
+            &nachtwacht_imaging::stars::luminance(im),
+            im.width,
+            im.height,
+        )
+    };
+    fits::write(out, &den, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!(
+        "Klaar: {out}; ruis {:.6} -> {:.6} ({:.1} s)",
+        noise(&img),
+        noise(&den),
+        t.elapsed().as_secs_f32()
+    );
+    Ok(())
+}
+
+/// `nachtwacht verscherp IN.fits UIT.fits`
+fn sharpen_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: verscherp IN.fits UIT.fits".into()),
+    };
+    let gains = match fl.get("versterking") {
+        Some(v) => list(v)?,
+        None => vec![0.0, 0.3, 0.2, 0.0],
+    };
+    let (img, hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    let sharp = mmt::sharpen(&img, &gains);
+    fits::write(out, &sharp, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!("Klaar: {out} ({:.1} s)", t.elapsed().as_secs_f32());
     Ok(())
 }
 

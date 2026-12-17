@@ -16,6 +16,7 @@ pub mod gradient;
 pub mod image;
 pub mod integrate;
 pub mod lines;
+pub mod mmt;
 pub mod register;
 pub mod stack;
 pub mod stars;

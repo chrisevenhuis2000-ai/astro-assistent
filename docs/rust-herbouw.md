@@ -90,7 +90,15 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       Designkeuring: series1 + horizon gevalideerd op de kaartkleur, legenda en labels in
       tekstkleuren, geen overlap; in de rode modus verschillen staven en lijn in
       helderheid en vorm.
-   4. Ruisreductie en verscherpen met de multiscale median transform.
+   4. **Ruisreductie en verscherpen** (klaar, v0.9.0): multiscale median transform
+      (Starck, Murtagh & Fadili 2010; Conejero's MMT-tutorials) met schijfvormige
+      mediaanfilters. Ruis per laag uit een eenmalige simulatie met witte ruis (de lagen
+      hebben zware staarten, dus MAD per laag onderschat de ruis), drempel met zachte
+      overgang, helderheid en kleurruis apart, heldere delen beschermd. Verscherpen
+      versterkt middelste lagen alleen waar signaal is; bij kleine details minder dan
+      half zoveel donkere ring als unsharp mask. Getest op de testbeelden uit
+      Conejero's vergelijking (dubbele gradiënt, nevel met sterren).
+      `nachtwacht-cli ruis` (20 MP RGB: ~23 s) en `verscherp` (~4 s).
    5. Fotometrische kleurkalibratie (plate solving + catalogus; test op de laptop).
    6. Extra's: HDR/lokaal contrast, Hα + RGB.
 5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
