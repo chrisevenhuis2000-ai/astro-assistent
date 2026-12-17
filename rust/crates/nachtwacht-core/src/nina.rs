@@ -132,6 +132,75 @@ impl NinaClient {
             ],
         )?))
     }
+
+    /// Haal een beeld op (JPG). NINA stuurt bij een fout JSON met `Error`.
+    fn image(
+        &self,
+        path: &str,
+        params: &[(&str, String)],
+        timeout_s: u64,
+    ) -> Result<Vec<u8>, NinaError> {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(timeout_s)))
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let mut req = agent.get(format!("{}{path}", self.base));
+        for (k, v) in params {
+            req = req.query(*k, v);
+        }
+        let mut resp = req
+            .call()
+            .map_err(|e| NinaError(format!("NINA niet bereikbaar op {} ({e})", self.base)))?;
+        let status = resp.status().as_u16();
+        let ctype = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let body = resp
+            .body_mut()
+            .with_config()
+            .limit(200_000_000)
+            .read_to_vec()
+            .map_err(|e| NinaError(e.to_string()))?;
+        if status != 200 || !ctype.starts_with("image/") {
+            let err = serde_json::from_slice::<Value>(&body)
+                .ok()
+                .and_then(|v| v["Error"].as_str().map(String::from))
+                .filter(|e| !e.is_empty());
+            return Err(NinaError(
+                err.unwrap_or_else(|| "Geen beeld ontvangen van NINA".into()),
+            ));
+        }
+        Ok(body)
+    }
+
+    /// Maak een opname (niet opslaan) en geef het beeld direct terug als JPG.
+    pub fn capture_jpg(&self, seconds: f64, quality: u32) -> Result<Vec<u8>, NinaError> {
+        self.image(
+            "/equipment/camera/capture",
+            &[
+                ("duration", seconds.to_string()),
+                ("save", "false".into()),
+                ("waitForResult", "true".into()),
+                ("stream", "true".into()),
+                ("quality", quality.to_string()),
+                ("imageType", "snapshot".into()),
+            ],
+            seconds.ceil() as u64 + 60,
+        )
+    }
+
+    /// Het laatste beeld zoals NINA het toont, als JPG.
+    pub fn latest_image_jpg(&self, quality: u32) -> Result<Vec<u8>, NinaError> {
+        self.image(
+            "/prepared-image",
+            &[("stream", "true".into()), ("quality", quality.to_string())],
+            20,
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -27,6 +27,8 @@ pub struct Palette {
     pub night: Color32,
     pub twilight: Color32,
     pub flip: Color32,
+    /// Verlichte dradenkruis van de poolzoeker (geen statuskleur)
+    pub reticle: Color32,
 }
 
 const fn hex(v: u32) -> Color32 {
@@ -57,6 +59,7 @@ pub const DARK: Palette = Palette {
     night: hex(0x070a10),
     twilight: hex(0x1a2236),
     flip: hex(0xfbb315),
+    reticle: hex(0xeb6263),
 };
 
 pub const RED: Palette = Palette {
@@ -83,7 +86,13 @@ pub const RED: Palette = Palette {
     night: hex(0x000000),
     twilight: hex(0x0c0000),
     flip: hex(0xff6040),
+    reticle: hex(0xff2020),
 };
+
+/// Staat de rode nachtmodus aan?
+pub fn is_red(p: &Palette) -> bool {
+    p.page == RED.page && p.ink == RED.ink
+}
 
 /// (kleur, woord) voor een score 0..100.
 pub fn status(p: &Palette, score: f64) -> (Color32, &'static str) {

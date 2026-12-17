@@ -2,10 +2,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod checklist_page;
+mod collimation_page;
 mod nina_page;
 mod pipeline_page;
 mod polar_page;
 mod settings_page;
+mod skyview;
 mod targets;
 mod theme;
 mod tonight;
@@ -89,6 +91,8 @@ pub enum Msg {
     TargetSent(String),
     PipelineLine(String),
     PipelineDone(i32),
+    Sky(String, Result<skyview::Loaded, String>),
+    Donut(Result<collimation_page::Analysed, String>),
 }
 
 #[derive(Default)]
@@ -118,6 +122,12 @@ pub struct Shared {
     pub pipeline: pipeline_page::PipelineState,
     /// Uitkomst van "Zet in NINA-sequence" op het tabblad Doelen.
     pub target_msg: Option<String>,
+    pub sky: skyview::SkyState,
+    /// Doelen: 0 = survey met je 6D-kader, 1 = foto van Wikipedia
+    pub img_mode: u8,
+    /// Pooluitlijning: 0 = poolzoeker, 1 = zoekkaart
+    pub polar_view: u8,
+    pub coll: collimation_page::CollState,
     pub tx: Sender<Msg>,
 }
 
@@ -335,10 +345,22 @@ impl App {
             },
             pipeline: Default::default(),
             target_msg: None,
+            sky: Default::default(),
+            img_mode: 0,
+            polar_view: 0,
+            coll: Default::default(),
             tx,
         };
         sh.recompute();
         sh.refresh_weather(&cc.egui_ctx);
+        // Voor tests en schermafbeeldingen: een donut-beeld meteen meten, of een andere weergave.
+        if let Ok(f) = std::env::var("NACHTWACHT_DONUT_FILE") {
+            sh.coll.path = f;
+            collimation_page::open_path(&mut sh, &cc.egui_ctx);
+        }
+        if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
+            sh.polar_view = 1;
+        }
         if std::env::var_os("NACHTWACHT_OFFLINE").is_none()
             && sh.settings.data["update"]["check_on_start"]
                 .as_bool()
@@ -364,6 +386,7 @@ impl App {
             Ok("pool") => Page::Polar,
             Ok("checklist") => Page::Checklist,
             Ok("pipeline") => Page::Pipeline,
+            Ok("collimatie") => Page::Collimation,
             _ => Page::Tonight,
         };
         let red = std::env::var_os("NACHTWACHT_RED").is_some();
@@ -433,6 +456,8 @@ impl eframe::App for App {
                         log.drain(..cut);
                     }
                 }
+                Msg::Sky(key, res) => self.sh.sky_loaded(ctx, key, res),
+                Msg::Donut(res) => self.sh.coll_done(ctx, res),
                 Msg::PipelineDone(code) => {
                     self.sh
                         .pipeline
@@ -545,26 +570,24 @@ impl eframe::App for App {
             });
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(p.page).inner_margin(egui::Margin::symmetric(24, 18)))
+            .frame(
+                egui::Frame::new()
+                    .fill(p.page)
+                    .inner_margin(egui::Margin::symmetric(24, 18)),
+            )
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.page {
-                    Page::Tonight => tonight::show(ui, &p, &mut self.sh),
-                    Page::Targets => targets::show(ui, &p, &mut self.sh),
-                    Page::Settings => settings_page::show(ui, &p, &mut self.sh),
-                    Page::Nina => nina_page::show(ui, &p, &mut self.sh),
-                    Page::Polar => polar_page::show(ui, &p, &mut self.sh),
-                    Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
-                    Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
-                    other => {
-                        let name = PAGES.iter().find(|x| x.0 == other).map(|x| x.1).unwrap_or("");
-                        widgets::page_header(ui, &p, name, "Nog in aanbouw in de Rust-versie");
-                        widgets::card(&p).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(RichText::new("Dit scherm komt in de volgende stap naar de Rust-versie.").size(15.0));
-                            ui.label(RichText::new("Gebruik zolang de gewone Nachtwacht; die blijft gewoon werken en deelt je instellingen met deze versie.").color(p.muted));
-                        });
-                    }
-                });
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| match self.page {
+                        Page::Tonight => tonight::show(ui, &p, &mut self.sh),
+                        Page::Targets => targets::show(ui, &p, &mut self.sh),
+                        Page::Settings => settings_page::show(ui, &p, &mut self.sh),
+                        Page::Nina => nina_page::show(ui, &p, &mut self.sh),
+                        Page::Polar => polar_page::show(ui, &p, &mut self.sh),
+                        Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
+                        Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
+                        Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
+                    });
             });
     }
 }

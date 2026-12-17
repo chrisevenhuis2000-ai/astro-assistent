@@ -1,11 +1,15 @@
 //! Scherm "Doelen": alle doelen gesorteerd op bruikbare uren, met hoogtecurve en beeldveld.
 
+use crate::skyview::{self, Entry};
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
 use eframe::egui::{self, RichText, Ui};
 use egui_extras::{Column, TableBuilder};
 use nachtwacht_core::astro::{fov_deg, pixel_scale, TargetPlan};
+use nachtwacht_core::sky::{dec_str, deproject, ra_str};
+use nachtwacht_core::skyimages as sky;
+use serde_json::json;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey {
@@ -52,6 +56,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let optics = sh.settings.optics();
     let fov = fov_deg(&optics);
     let mut send = false;
+    sh.prefetch_sky(ui.ctx());
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             page_header(
@@ -263,16 +268,203 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 section(ui, p, "HOOGTE DOOR DE NACHT");
                 altitude_chart(ui, p, &n, &plan, &horizon, h - 70.0);
                 if let Some(tr) = plan.transit.filter(|x| *x >= n.sunset && *x <= n.sunrise) {
-                    ui.label(RichText::new(format!("NINA flipt rond {}: laat de kabels genoeg speling.", local(tr))).color(p.muted));
+                    ui.label(
+                        RichText::new(format!(
+                            "NINA flipt rond {}: laat de kabels genoeg speling.",
+                            local(tr)
+                        ))
+                        .color(p.muted),
+                    );
                 }
             });
         });
         ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), h), td, |ui| {
-            card(p).show(ui, |ui| {
-                section(ui, p, "IN JE 6D (SCHEMATISCH)");
-                fov_preview(ui, p, &plan, fov, h - 70.0);
-                ui.label(RichText::new("Echte hemelbeelden en het verslepen van de uitsnede komen in de volgende stap.").size(11.5).color(p.muted));
-            });
+            card(p).show(ui, |ui| sky_card(ui, p, sh, &plan, fov, h - 40.0));
         });
     });
+}
+
+/// Bewaarde uitsnede (xi, eta, draaiing) van een doel, in graden.
+pub fn framing(sh: &Shared, name: &str) -> (f64, f64, f64) {
+    let fr = &sh.settings.data["framing"][name];
+    (
+        fr[0].as_f64().unwrap_or(0.0),
+        fr[1].as_f64().unwrap_or(0.0),
+        fr[2].as_f64().unwrap_or(0.0),
+    )
+}
+
+fn set_framing(sh: &mut Shared, name: &str, (xi, eta, rot): (f64, f64, f64), save: bool) {
+    let fr = sh.settings.section_mut("framing");
+    if let Some(obj) = fr.as_object_mut() {
+        if xi.abs() < 1e-4 && eta.abs() < 1e-4 && rot.abs() < 0.5 {
+            obj.remove(name);
+        } else {
+            let r = |v: f64, n: f64| (v * n).round() / n;
+            obj.insert(
+                name.to_string(),
+                json!([r(xi, 1e5), r(eta, 1e5), r(rot, 10.0)]),
+            );
+        }
+    }
+    if save {
+        let _ = sh.settings.save();
+    }
+}
+
+/// Kaart met het hemelbeeld: survey-opname met je 6D-kader of de foto van Wikipedia.
+fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (f64, f64), h: f32) {
+    let t = &plan.target;
+    let (mut xi, mut eta, mut rot) = framing(sh, &t.name);
+    let mut new_framing: Option<((f64, f64, f64), bool)> = None;
+    ui.horizontal(|ui| {
+        for (i, name, tip) in [
+            (
+                0u8,
+                "In je 6D",
+                "Survey-opname met het kader van je camera erop",
+            ),
+            (
+                1u8,
+                "Foto",
+                "De foto uit het Wikipedia-artikel over dit object",
+            ),
+        ] {
+            if ui
+                .add(egui::Button::new(name).selected(sh.img_mode == i))
+                .on_hover_text(tip)
+                .clicked()
+            {
+                sh.img_mode = i;
+            }
+        }
+    });
+    if sh.img_mode == 0 {
+        ui.horizontal(|ui| {
+            let mut survey = sh.survey_key();
+            let before = survey.clone();
+            egui::ComboBox::from_id_salt("survey")
+                .selected_text(sky::survey_name(&survey))
+                .show_ui(ui, |ui| {
+                    for k in ["dss", "panstarrs"] {
+                        ui.selectable_value(&mut survey, k.to_string(), sky::survey_name(k));
+                    }
+                })
+                .response
+                .on_hover_text(
+                    "DSS2 werkt overal; Pan-STARRS is scherper maar alleen boven declinatie -30°",
+                );
+            if survey != before {
+                sh.settings.section_mut("sky")["survey"] = json!(survey);
+                let _ = sh.settings.save();
+            }
+            let r = ui
+                .add(
+                    egui::DragValue::new(&mut rot)
+                        .range(-180.0..=180.0)
+                        .speed(0.5)
+                        .max_decimals(0)
+                        .suffix("°"),
+                )
+                .on_hover_text(
+                    "Draaiing van de camera (positiehoek, tegen de klok in vanaf noord)",
+                );
+            if r.changed() {
+                new_framing = Some(((xi, eta, rot), false));
+            }
+            if r.drag_stopped() || r.lost_focus() {
+                new_framing = Some(((xi, eta, rot), true));
+            }
+            if ui
+                .button("Midden")
+                .on_hover_text("Kader terug op het object, zonder draaiing")
+                .clicked()
+            {
+                new_framing = Some(((0.0, 0.0, 0.0), true));
+            }
+        });
+    }
+    let ctx = ui.ctx().clone();
+    let key = if sh.img_mode == 0 {
+        let (s, ra, dec, f) = sky::target_survey_args(
+            &sh.survey_key(),
+            t.ra_h * 15.0,
+            t.dec_d,
+            t.size_w,
+            t.size_h,
+            fov.0,
+        );
+        let key = format!("survey:{s}:{ra:.5}:{dec:.5}:{f}");
+        sh.request_sky(&ctx, &key, skyview::survey_job(s, ra, dec, f, 900, 600));
+        key
+    } else {
+        let key = format!("wiki:{}", t.name);
+        sh.request_sky(&ctx, &key, skyview::wiki_job(t.name.clone()));
+        key
+    };
+    let img_h = (h - 125.0).max(200.0);
+    let mut ready = false;
+    match sh.sky.images.get(&key) {
+        Some(Entry::Ready(r)) => {
+            ready = true;
+            let frame = (sh.img_mode == 0).then_some(fov);
+            let edit = skyview::image_panel(ui, p, r, frame, (xi, eta, rot), img_h);
+            if let Some(f) = edit.changed {
+                new_framing = Some((f, edit.commit));
+            } else if edit.commit {
+                new_framing = Some(((xi, eta, rot), true));
+            }
+            skyview::credit(ui, p, r);
+        }
+        Some(Entry::Failed(e)) => {
+            let e = e.clone();
+            if sh.img_mode == 0 {
+                fov_preview(ui, p, plan, fov, img_h);
+            }
+            ui.label(
+                RichText::new(format!("Geen beeld: {e}"))
+                    .size(11.5)
+                    .color(p.warning),
+            );
+        }
+        _ => {
+            let (r, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), img_h),
+                egui::Sense::hover(),
+            );
+            ui.painter()
+                .rect_filled(r, egui::CornerRadius::same(10), p.night);
+            ui.painter().text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                format!("{} wordt opgehaald…", t.name),
+                egui::FontId::proportional(14.0),
+                p.muted,
+            );
+        }
+    }
+    if let Some((f, save)) = new_framing {
+        (xi, eta, rot) = f;
+        set_framing(sh, &t.name, f, save);
+    }
+    if sh.img_mode == 0 && ready {
+        let moved = !sh.settings.data["framing"][&t.name].is_null();
+        let (ra, dec) = deproject(t.ra_h * 15.0, t.dec_d, xi, eta);
+        let head = if moved {
+            format!(
+                "Kadermidden {}, {} · draaiing {rot:+.0}°. ",
+                ra_str(ra),
+                dec_str(dec)
+            )
+        } else {
+            "Kader staat midden op het object. ".into()
+        };
+        ui.label(
+            RichText::new(format!(
+                "{head}Sleep het kader, draai met het muiswiel (Shift = 5°), dubbelklik = terug."
+            ))
+            .size(11.5)
+            .color(p.muted),
+        );
+    }
 }

@@ -1,12 +1,14 @@
 //! Scherm "Pooluitlijning": waar Polaris in de poolzoeker van de CEM25P moet staan, plus het
 //! stappenplan (grof met de poolzoeker, fijn met TPPA in NINA).
 
+use crate::skyview::{self, Entry, Ready};
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
 use chrono::Utc;
 use eframe::egui::{self, pos2, vec2, Align2, FontId, RichText, Sense, Stroke, Ui};
 use nachtwacht_core::astro::{clock_str, polaris_position};
+use nachtwacht_core::skyimages::{self as sky, POLARIS};
 use serde_json::json;
 use std::f32::consts::PI;
 
@@ -60,7 +62,21 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     });
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs(1));
-    let pos = polaris_position(loc.lat, loc.lon, Utc::now());
+    let now = Utc::now();
+    let pos = polaris_position(loc.lat, loc.lon, now);
+    let pole = sky::pole_of_date_j2000(now);
+    let ctx = ui.ctx().clone();
+    let (ra, dec) = POLARIS;
+    sh.request_sky(
+        &ctx,
+        "poolzoeker",
+        skyview::survey_job("dss", ra, dec, 4.4, 900, 900),
+    );
+    sh.request_sky(
+        &ctx,
+        "zoekkaart",
+        skyview::survey_job("mellinger", ra, dec, 110.0, 900, 900),
+    );
     let clock = if inverted {
         pos.clock_scope
     } else {
@@ -99,24 +115,65 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(6.0);
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Zo zie je het door de poolzoeker. Zet Polaris in het rondje.").color(p.muted));
-                let side = ui.available_width().min(h - 190.0).max(260.0);
-                ui.vertical_centered(|ui| reticle(ui, p, clock, side));
-                ui.label(RichText::new("De echte sterren rond de pool en de zoekkaart voor het blote oog komen samen met de hemelbeelden.").size(11.5).color(p.muted));
+                ui.horizontal(|ui| {
+                    for (i, name) in [(0u8, "Poolzoeker"), (1u8, "Zoekkaart (blote oog)")] {
+                        if ui.add(egui::Button::new(name).selected(sh.polar_view == i)).clicked() {
+                            sh.polar_view = i;
+                        }
+                    }
+                });
+                let hint = if sh.polar_view == 0 {
+                    "Zo zie je het door de poolzoeker, met de echte sterren eromheen. Zet Polaris in het rondje."
+                } else {
+                    "Kijk naar het noorden. Volg vanaf de Grote Beer de lijn Merak - Dubhe ongeveer vijf keer zo ver door, dan kom je bij Polaris. Cassiopeia staat aan de andere kant."
+                };
+                ui.label(RichText::new(hint).color(p.muted));
+                let side = ui.available_width().min(h - 230.0).max(260.0);
+                let key = if sh.polar_view == 0 { "poolzoeker" } else { "zoekkaart" };
+                let img = match sh.sky.images.get(key) {
+                    Some(Entry::Ready(r)) => Some(r.as_ref()),
+                    _ => None,
+                };
+                if sh.polar_view == 0 {
+                    ui.vertical_centered(|ui| reticle(ui, p, clock, side, img, pole));
+                } else {
+                    // de zoekkaart is wat je met het blote oog ziet: niet omgekeerd
+                    ui.vertical_centered(|ui| skyview::pole_finder(ui, p, img, pole, pos.clock_sky, side));
+                }
+                match (img, sh.sky.images.get(key)) {
+                    (Some(r), _) => skyview::credit(ui, p, r),
+                    (None, Some(Entry::Failed(e))) if sh.polar_view == 0 => {
+                        ui.label(RichText::new(format!("Poolzoekerbeeld niet geladen: {e}")).size(11.5).color(p.muted));
+                    }
+                    (None, Some(Entry::Failed(_))) => {}
+                    _ => {
+                        ui.label(RichText::new("Sterrenbeeld wordt online opgehaald (één keer, daarna bewaard)…").size(11.5).color(p.muted));
+                    }
+                }
             });
         });
     });
 }
 
 /// Dradenkruis van de poolzoeker met klok en Polaris op de juiste klokstand.
-fn reticle(ui: &mut Ui, p: &Palette, clock: f64, side: f32) {
+fn reticle(
+    ui: &mut Ui,
+    p: &Palette,
+    clock: f64,
+    side: f32,
+    sky_img: Option<&Ready>,
+    pole: (f64, f64),
+) {
     let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, egui::CornerRadius::same(12), p.night);
     let c = rect.center();
     let r = side / 2.0 - 10.0;
     let ring = r * 0.62;
-    let red = Stroke::new(1.5, p.critical);
+    if let Some(img) = sky_img {
+        skyview::polar_sky(&painter, p, img, pole, clock, c, ring, r);
+    }
+    let red = Stroke::new(1.5, p.reticle);
     painter.circle_stroke(c, r, red);
     painter.circle_stroke(c, ring, red);
     painter.line_segment([c - vec2(r, 0.0), c + vec2(r, 0.0)], red);
@@ -129,18 +186,18 @@ fn reticle(ui: &mut Ui, p: &Palette, clock: f64, side: f32) {
             Align2::CENTER_CENTER,
             hr.to_string(),
             FontId::proportional(12.0),
-            p.critical,
+            p.muted,
         );
     }
     let a = (90.0 - clock as f32 * 30.0) * PI / 180.0;
     let star = c + vec2(a.cos(), -a.sin()) * ring;
-    painter.circle_filled(star, 6.0, p.warning);
-    painter.circle_stroke(star, 12.0, Stroke::new(2.0, p.warning));
+    painter.circle_filled(star, 6.0, p.accent);
+    painter.circle_stroke(star, 12.0, Stroke::new(2.0, p.accent));
     painter.text(
         pos2(star.x + 16.0, star.y),
         Align2::LEFT_CENTER,
         "Polaris",
         FontId::proportional(13.0),
-        p.warning,
+        p.ink,
     );
 }

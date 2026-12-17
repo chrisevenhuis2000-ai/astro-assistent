@@ -9,6 +9,7 @@ pub mod nina;
 pub mod pipeline;
 pub mod settings;
 pub mod sky;
+pub mod skyimages;
 pub mod version;
 pub mod weather;
 

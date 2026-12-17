@@ -7,6 +7,7 @@
 //! module staat welke bron gebruikt is.
 
 pub mod background;
+pub mod collimation;
 pub mod color;
 pub mod fits;
 pub mod gradient;

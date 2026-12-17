@@ -1752,13 +1752,14 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "eframe",
  "egui_extras",
  "image",
  "nachtwacht-core",
+ "nachtwacht-imaging",
  "nachtwacht-update",
  "serde_json",
  "ureq",
@@ -1767,7 +1768,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "nachtwacht-core",
@@ -1776,11 +1777,12 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "serde",
  "serde_json",
+ "sha1",
  "tempfile",
  "thiserror 2.0.21",
  "ureq",
@@ -1788,7 +1790,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-imaging"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",
@@ -1796,7 +1798,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-update"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "nachtwacht-core",
  "serde",
@@ -2252,7 +2254,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2764,6 +2766,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]
