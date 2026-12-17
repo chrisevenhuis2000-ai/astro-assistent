@@ -5,7 +5,7 @@ use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
 use nachtwacht_imaging::{
-    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, mmt,
+    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, mmt, pcc,
     stack, stretch,
 };
 use std::process::ExitCode;
@@ -68,6 +68,14 @@ Gebruik:
       [--geen-bescherming]             ook sterren en nevelkern volle sterkte
   nachtwacht verscherp IN.fits UIT.fits [--versterking 0,0.3,0.2,0]
                                        per laag; alleen waar signaal is
+
+  Kleur (fotometrische kleurkalibratie met APASS-sterren, lineair beeld):
+  nachtwacht kleur IN.fits UIT.fits    beeldmidden en schaal uit de NINA-header
+      [--ra GRADEN --dec GRADEN]       als de header ze niet heeft
+      [--schaal BOOGSEC/PX]            standaard uit FOCALLEN/XPIXSZ, anders 1,845 (731 mm, 6D)
+      [--catalogus apass.tsv]          eigen VizieR-TSV in plaats van downloaden
+      [--wit zon | B-V,r-V]            witreferentie (standaard de zon, G2V)
+      [--verzadiging 0.9]              sterren met hogere piek tellen niet mee
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -262,6 +270,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("stapel") => stack_cmd(&args[1..])?,
         Some("ruis") => denoise_cmd(&args[1..])?,
         Some("verscherp") => sharpen_cmd(&args[1..])?,
+        Some("kleur") => pcc_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -741,6 +750,143 @@ fn sharpen_cmd(args: &[String]) -> Result<(), String> {
     let t = std::time::Instant::now();
     let sharp = mmt::sharpen(&img, &gains);
     fits::write(out, &sharp, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!("Klaar: {out} ({:.1} s)", t.elapsed().as_secs_f32());
+    Ok(())
+}
+
+/// "05 35 17.3" of "-05 23 28" (ook met : of h/m/s) → getal in eenheden van het eerste veld.
+fn sexagesimal(v: &str) -> Option<f64> {
+    let t: String = v
+        .trim()
+        .trim_matches('\'')
+        .chars()
+        .map(|c| {
+            if c.is_ascii_digit() || c == '.' || c == '-' || c == '+' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let parts: Vec<f64> = t
+        .split_whitespace()
+        .filter_map(|x| x.parse().ok())
+        .collect();
+    let first = *parts.first()?;
+    let neg = v.trim().trim_matches('\'').trim().starts_with('-');
+    let mag =
+        first.abs() + parts.get(1).unwrap_or(&0.0) / 60.0 + parts.get(2).unwrap_or(&0.0) / 3600.0;
+    Some(if neg { -mag } else { mag })
+}
+
+/// Beeldmidden (graden) uit de header: RA/DEC in graden, anders OBJCTRA/OBJCTDEC.
+fn header_center(hdr: &fits::Header) -> Option<(f64, f64)> {
+    if let (Some(ra), Some(dec)) = (hdr.get_f64("RA"), hdr.get_f64("DEC")) {
+        return Some((ra, dec));
+    }
+    let ra = sexagesimal(hdr.get("OBJCTRA")?)? * 15.0;
+    let dec = sexagesimal(hdr.get("OBJCTDEC")?)?;
+    Some((ra, dec))
+}
+
+/// Pixelschaal in boogseconden: 206,265 · pixel (µm) / brandpunt (mm) × binning.
+fn header_scale(hdr: &fits::Header) -> f64 {
+    let focal = hdr
+        .get_f64("FOCALLEN")
+        .filter(|f| *f > 0.0)
+        .unwrap_or(731.0);
+    // XPIXSZ van NINA is al inclusief binning; de 6D-standaard (6,54 µm) nog niet
+    let pix = hdr
+        .get_f64("XPIXSZ")
+        .filter(|p| *p > 0.0)
+        .unwrap_or_else(|| 6.54 * hdr.get_f64("XBINNING").filter(|b| *b >= 1.0).unwrap_or(1.0));
+    206.265 * pix / focal
+}
+
+/// `nachtwacht kleur IN.fits UIT.fits`
+fn pcc_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: kleur IN.fits UIT.fits".into()),
+    };
+    let (mut img, mut hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    let (ra, dec) = match (fnum(&fl, "ra")?, fnum(&fl, "dec")?) {
+        (Some(r), Some(d)) => (r as f64, d as f64),
+        _ => header_center(&hdr).ok_or("geen RA/DEC in de header; geef --ra en --dec in graden")?,
+    };
+    let scale = fnum(&fl, "schaal")?
+        .map(|s| s as f64)
+        .unwrap_or_else(|| header_scale(&hdr));
+    let mut o = pcc::PccOptions::default();
+    if let Some(s) = fnum(&fl, "verzadiging")? {
+        o.saturation = s;
+    }
+    match fl.get("wit").map(String::as_str) {
+        None | Some("zon") => {}
+        Some(v) => {
+            let w = list(v)?;
+            if w.len() != 2 {
+                return Err("--wit: geef B-V,r-V (twee getallen) of zon".into());
+            }
+            o.white = (w[0] as f64, w[1] as f64);
+        }
+    }
+    let diag = ((img.width.pow(2) + img.height.pow(2)) as f64).sqrt();
+    let radius = diag / 2.0 * scale / 3600.0 * 1.2;
+    let apass = match fl.get("catalogus") {
+        Some(p) => {
+            let t = std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?;
+            nachtwacht_core::apass::parse_tsv(&t)
+        }
+        None => {
+            println!("APASS-sterren ophalen rond {ra:.3}°, {dec:.3}° (straal {radius:.2}°)...");
+            nachtwacht_core::apass::fetch(ra, dec, radius, 15.0)?
+        }
+    };
+    let cat: Vec<pcc::CatStar> = apass
+        .iter()
+        .map(|s| pcc::CatStar {
+            ra: s.ra,
+            dec: s.dec,
+            v: s.v,
+            bv: s.b - s.v,
+            rv: s.r - s.v,
+        })
+        .collect();
+    if cat.len() < 10 {
+        return Err(format!("te weinig catalogussterren ({})", cat.len()));
+    }
+    let t = std::time::Instant::now();
+    let field = pcc::Field { ra, dec, scale };
+    let c = pcc::calibrate(&img, &cat, &field, &o)?;
+    let s = &c.solution;
+    println!(
+        "Plate solve: {} sterren, {:.2}\"/px, draaiing {:.1}°{}, rms {:.2} px",
+        s.matched,
+        s.scale,
+        s.rotation,
+        if s.mirrored { ", gespiegeld" } else { "" },
+        s.rms_px
+    );
+    println!(
+        "Kleur: {} van {} sterren gebruikt; B−G = {:.3}·(B−V) {:+.3}, R−G = {:.3}·(r'−V) {:+.3}",
+        c.used,
+        c.points.len(),
+        c.fit_b.0,
+        c.fit_b.1,
+        c.fit_r.0,
+        c.fit_r.1
+    );
+    println!(
+        "Factoren R {:.3}  G {:.3}  B {:.3}",
+        c.factors[0], c.factors[1], c.factors[2]
+    );
+    pcc::apply(&mut img, c.factors);
+    for (k, f) in ["PCC_R", "PCC_G", "PCC_B"].iter().zip(c.factors) {
+        hdr.set(k, format!("{f:.5}"));
+    }
+    fits::write(out, &img, Some(&hdr)).map_err(|e| e.to_string())?;
     println!("Klaar: {out} ({:.1} s)", t.elapsed().as_secs_f32());
     Ok(())
 }

@@ -17,6 +17,7 @@ pub mod image;
 pub mod integrate;
 pub mod lines;
 pub mod mmt;
+pub mod pcc;
 pub mod register;
 pub mod stack;
 pub mod stars;

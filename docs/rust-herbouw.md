@@ -99,7 +99,15 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       half zoveel donkere ring als unsharp mask. Getest op de testbeelden uit
       Conejero's vergelijking (dubbele gradiënt, nevel met sterren).
       `nachtwacht-cli ruis` (20 MP RGB: ~23 s) en `verscherp` (~4 s).
-   5. Fotometrische kleurkalibratie (plate solving + catalogus; test op de laptop).
+   5. **Fotometrische kleurkalibratie** (klaar, v0.10.0): werkwijze uit Peris & Conejero's
+      PCC-tutorial, eigen implementatie. Plate solve met de benaderde positie uit de
+      NINA-header (RA/DEC of OBJCTRA/OBJCTDEC) en de schaal uit FOCALLEN/XPIXSZ (anders
+      731 mm + 6D = 1,845"/px), via dezelfde vierhoek-koppeling als het stapelen, met
+      draaiing en spiegeling. Sterkleuren uit APASS DR9 via VizieR (gecachet), apertuur-
+      fotometrie met ringachtergrond, uitschieters weg met Qn op 3σ, robuuste lijnen
+      B−G/B−V en R−G/r'−V, wit = de zon (G2V). `nachtwacht-cli kleur IN UIT`
+      (`--catalogus` voor een eigen TSV). Synthetisch getest; VizieR is vanuit de
+      cloudomgeving niet bereikbaar, dus de download moet op de laptop getest worden.
    6. Extra's: HDR/lokaal contrast, Hα + RGB.
 5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
    is. Let op: elke Rust-update is een nieuw `.exe`, dus ESET LiveGuard kan die net als de

@@ -1752,7 +1752,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-app"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "chrono",
  "eframe",
@@ -1768,7 +1768,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-cli"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "chrono",
  "nachtwacht-core",
@@ -1777,7 +1777,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1790,7 +1790,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-imaging"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",
@@ -1798,7 +1798,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-update"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "nachtwacht-core",
  "serde",

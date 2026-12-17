@@ -1,6 +1,7 @@
 //! Kern van Nachtwacht in Rust: alles zonder venster, zodat het te testen is en de
 //! uitkomsten gelijk blijven aan de Python-app.
 
+pub mod apass;
 pub mod astro;
 pub mod catalog;
 pub mod checklist;
