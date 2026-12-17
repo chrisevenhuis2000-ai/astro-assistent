@@ -3,6 +3,7 @@
 
 mod checklist_page;
 mod collimation_page;
+mod edit_page;
 mod image_page;
 mod nina_page;
 mod pipeline_page;
@@ -31,18 +32,20 @@ enum Page {
     Polar,
     Collimation,
     Image,
+    Edit,
     Nina,
     Pipeline,
     Settings,
 }
 
-const PAGES: [(Page, &str); 9] = [
+const PAGES: [(Page, &str); 10] = [
     (Page::Tonight, "Vannacht"),
     (Page::Targets, "Doelen"),
     (Page::Checklist, "Checklist"),
     (Page::Polar, "Pooluitlijning"),
     (Page::Collimation, "Collimatie"),
     (Page::Image, "Beeld"),
+    (Page::Edit, "Bewerken"),
     (Page::Nina, "NINA"),
     (Page::Pipeline, "Pipeline"),
     (Page::Settings, "Instellingen"),
@@ -98,6 +101,11 @@ pub enum Msg {
     Donut(Result<collimation_page::Analysed, String>),
     ImageLoaded(Result<image_page::Loaded, String>),
     ImageSaved(Result<String, String>),
+    EditLoaded(Result<edit_page::Source, String>),
+    EditTrial(u64, Result<nachtwacht_imaging::Image, String>, u128),
+    EditReplayed(Result<Vec<edit_page::Entry>, String>),
+    EditProgress(String),
+    EditSaved(Result<String, String>),
 }
 
 #[derive(Default)]
@@ -134,6 +142,7 @@ pub struct Shared {
     pub polar_view: u8,
     pub coll: collimation_page::CollState,
     pub image: image_page::ImageState,
+    pub edit: edit_page::EditState,
     pub tx: Sender<Msg>,
 }
 
@@ -356,6 +365,7 @@ impl App {
             polar_view: 0,
             coll: Default::default(),
             image: Default::default(),
+            edit: Default::default(),
             tx,
         };
         sh.recompute();
@@ -368,6 +378,24 @@ impl App {
         if let Ok(f) = std::env::var("NACHTWACHT_IMAGE_FILE") {
             sh.image.path = f;
             sh.image_open(&cc.egui_ctx);
+        }
+        if let Ok(f) = std::env::var("NACHTWACHT_EDIT_FILE") {
+            if let Ok(t) = std::env::var("NACHTWACHT_EDIT_STEPS") {
+                sh.edit.auto_replay = std::fs::read_to_string(&t)
+                    .ok()
+                    .and_then(|j| nachtwacht_imaging::workflow::Workflow::from_json(&j).ok());
+            }
+            if let Ok(k) = std::env::var("NACHTWACHT_EDIT_KIND") {
+                if let Some(kind) = nachtwacht_imaging::workflow::Kind::ALL
+                    .into_iter()
+                    .find(|x| x.key() == k)
+                {
+                    sh.edit.kind = kind;
+                    sh.edit.draft = kind.default_step();
+                }
+            }
+            sh.edit.path = f;
+            sh.edit_open(&cc.egui_ctx);
         }
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
@@ -399,6 +427,7 @@ impl App {
             Ok("pipeline") => Page::Pipeline,
             Ok("collimatie") => Page::Collimation,
             Ok("beeld") => Page::Image,
+            Ok("bewerken") => Page::Edit,
             _ => Page::Tonight,
         };
         let red = std::env::var_os("NACHTWACHT_RED").is_some();
@@ -474,6 +503,17 @@ impl eframe::App for App {
                 Msg::ImageSaved(res) => {
                     self.sh.image.busy = false;
                     self.sh.image.message = Some(match res {
+                        Ok(p) => (format!("Opgeslagen: {p}"), false),
+                        Err(e) => (e, true),
+                    });
+                }
+                Msg::EditLoaded(res) => self.sh.edit_loaded(ctx, res),
+                Msg::EditTrial(id, res, ms) => self.sh.edit_trial(id, res, ms),
+                Msg::EditReplayed(res) => self.sh.edit_replayed(res),
+                Msg::EditProgress(m) => self.sh.edit.message = Some((m, false)),
+                Msg::EditSaved(res) => {
+                    self.sh.edit.busy = false;
+                    self.sh.edit.message = Some(match res {
                         Ok(p) => (format!("Opgeslagen: {p}"), false),
                         Err(e) => (e, true),
                     });
@@ -608,6 +648,7 @@ impl eframe::App for App {
                         Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
                         Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
                         Page::Image => image_page::show(ui, &p, &mut self.sh),
+                        Page::Edit => edit_page::show(ui, &p, &mut self.sh),
                     });
             });
     }

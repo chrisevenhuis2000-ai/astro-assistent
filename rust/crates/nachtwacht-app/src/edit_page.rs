@@ -1,0 +1,1139 @@
+//! Scherm "Bewerken": een beeld stap voor stap bewerken, met per proces een paneel,
+//! direct een voor/na-voorbeeld, een historie met ongedaan maken en presets.
+//!
+//! Alles gebeurt op een verkleind werkbeeld (snel); "Opslaan op volle resolutie" draait
+//! dezelfde stappen (de werkstroom) op het hele beeld. Schaalgevoelige stappen (ruis,
+//! verscherpen, lokaal contrast) laten op het verkleinde beeld de fijnste lagen weg, zodat
+//! het voorbeeld lijkt op wat het volle beeld krijgt.
+
+use crate::theme::{is_red, Palette};
+use crate::widgets::*;
+use crate::{Msg, Shared};
+use eframe::egui::{
+    self, pos2, vec2, Align2, Color32, ColorImage, FontId, Rect, RichText, Stroke, Ui,
+};
+use nachtwacht_imaging::debayer::{self, Bayer};
+use nachtwacht_imaging::stretch::{auto_stf, mtf};
+use nachtwacht_imaging::workflow::{Kind, Step, StretchKind, Workflow};
+use nachtwacht_imaging::{fits, Image};
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+/// Langste zijde van het werkbeeld.
+const WORK: usize = 1200;
+/// Wachttijd na de laatste schuifbeweging voordat het voorbeeld rekent.
+const DEBOUNCE: Duration = Duration::from_millis(250);
+
+pub struct Source {
+    pub path: String,
+    pub full: (usize, usize, usize),
+    pub bayer: Option<String>,
+    pub work: Image,
+    /// Volle pixels per werkpixel.
+    pub scale: f32,
+}
+
+#[derive(Clone)]
+pub struct Entry {
+    pub step: Step,
+    pub img: Image,
+    pub linear: bool,
+    pub ms: u128,
+}
+
+pub struct EditState {
+    pub path: String,
+    pub busy: bool,
+    pub message: Option<(String, bool)>,
+    pub src: Option<Source>,
+    pub hist: Vec<Entry>,
+    /// Aantal actieve stappen (ongedaan maken schuift deze terug).
+    pub cursor: usize,
+    pub kind: Kind,
+    pub draft: Step,
+    /// Voorbeeld van `draft` op het huidige beeld: (id, beeld, lineair, ms).
+    pub trial: Option<(u64, Image, bool, u128)>,
+    pub trial_id: u64,
+    pub running: Option<u64>,
+    pub pending: Option<Instant>,
+    pub trial_err: Option<String>,
+    /// Plaats van de voor/na-scheiding (0..1).
+    pub split: f32,
+    pub tex_before: Option<egui::TextureHandle>,
+    pub tex_after: Option<egui::TextureHandle>,
+    pub dirty: bool,
+    pub red_drawn: bool,
+    pub preset_name: String,
+    pub flow_name: String,
+    /// Na het laden meteen deze werkstroom toepassen (testhaak NACHTWACHT_EDIT_STEPS).
+    pub auto_replay: Option<Workflow>,
+}
+
+impl Default for EditState {
+    fn default() -> Self {
+        Self {
+            path: String::new(),
+            busy: false,
+            message: None,
+            src: None,
+            hist: vec![],
+            cursor: 0,
+            kind: Kind::Achtergrond,
+            draft: Kind::Achtergrond.default_step(),
+            trial: None,
+            trial_id: 0,
+            running: None,
+            pending: None,
+            trial_err: None,
+            split: 0.5,
+            tex_before: None,
+            tex_after: None,
+            dirty: false,
+            red_drawn: false,
+            preset_name: String::new(),
+            flow_name: String::new(),
+            auto_replay: None,
+        }
+    }
+}
+
+impl EditState {
+    /// Het huidige beeld en of het nog lineair is.
+    pub fn current(&self) -> Option<(&Image, bool)> {
+        match self.cursor {
+            0 => self.src.as_ref().map(|s| (&s.work, true)),
+            n => self.hist.get(n - 1).map(|e| (&e.img, e.linear)),
+        }
+    }
+
+    fn invalidate(&mut self) {
+        self.trial = None;
+        self.trial_err = None;
+        self.pending = Some(Instant::now() - DEBOUNCE);
+        self.dirty = true;
+    }
+
+    fn touch(&mut self) {
+        self.trial_err = None;
+        self.pending = Some(Instant::now());
+    }
+
+    fn select(&mut self, k: Kind) {
+        if self.kind != k {
+            self.kind = k;
+            self.draft = k.default_step();
+            self.invalidate();
+        }
+    }
+
+    fn undo(&mut self) {
+        if self.cursor > 0 {
+            self.cursor -= 1;
+            self.invalidate();
+        }
+    }
+
+    fn redo(&mut self) {
+        if self.cursor < self.hist.len() {
+            self.cursor += 1;
+            self.invalidate();
+        }
+    }
+
+    fn workflow(&self) -> Workflow {
+        Workflow::new(
+            self.hist[..self.cursor]
+                .iter()
+                .map(|e| e.step.clone())
+                .collect(),
+        )
+    }
+}
+
+fn load(path: &str) -> Result<Source, String> {
+    let (img, hdr) = fits::read(path).map_err(|e| e.to_string())?;
+    let full = (img.width, img.height, img.channels);
+    let bayer = (img.channels == 1)
+        .then(|| Bayer::from_header(&hdr))
+        .flatten();
+    let (img, mut scale) = match bayer {
+        Some(b) => (
+            debayer::debayer(
+                &img.data,
+                img.width,
+                img.height,
+                b,
+                debayer::Method::SuperPixel,
+            ),
+            2.0,
+        ),
+        None => (img, 1.0),
+    };
+    let f = img.width.max(img.height).div_ceil(WORK).max(1);
+    let work = crate::image_page::shrink(&img, f);
+    scale *= f as f32;
+    Ok(Source {
+        path: path.to_string(),
+        full,
+        bayer: bayer.map(|b| b.name()),
+        work,
+        scale,
+    })
+}
+
+/// Volle beeld door de werkstroom; FITS en 16-bit PNG naast het origineel.
+fn save_full(path: &str, wf: Workflow, progress: impl Fn(String)) -> Result<String, String> {
+    let (img, mut hdr) = fits::read(path).map_err(|e| e.to_string())?;
+    let img = match (img.channels == 1)
+        .then(|| Bayer::from_header(&hdr))
+        .flatten()
+    {
+        Some(b) => {
+            debayer::strip_bayer_keys(&mut hdr);
+            debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc)
+        }
+        None => img,
+    };
+    let (res, linear) = wf.run(&img, |i, n, s| {
+        progress(format!(
+            "Volle resolutie: stap {} van {}, {}…",
+            i + 1,
+            n,
+            s.summary()
+        ))
+    })?;
+    let base = std::path::Path::new(path);
+    let fits_out = base.with_extension("bewerkt.fits");
+    fits::write(&fits_out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    std::fs::write(base.with_extension("werkstroom.json"), wf.to_json())
+        .map_err(|e| e.to_string())?;
+    let mut png = res;
+    if linear {
+        nachtwacht_imaging::stretch::auto_stretch(&mut png, false, 0.2);
+    }
+    let n = png.plane_len();
+    let mut buf: Vec<u16> = Vec::with_capacity(n * 3);
+    for i in 0..n {
+        for c in 0..3 {
+            let ch = c.min(png.channels - 1);
+            buf.push((png.plane(ch)[i].clamp(0.0, 1.0) * 65535.0 + 0.5) as u16);
+        }
+    }
+    let png_out = base.with_extension("bewerkt.png");
+    image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(png.width as u32, png.height as u32, buf)
+        .ok_or("kan het beeld niet maken")?
+        .save(&png_out)
+        .map_err(|e| e.to_string())?;
+    Ok(format!("{} en .png", fits_out.display()))
+}
+
+/// Schermbeeld: lineair met een automatische schermstretch, anders zoals het is.
+fn render(img: &Image, linear: bool, red: bool) -> ColorImage {
+    let n = img.plane_len();
+    let params: Vec<_> = (0..img.channels)
+        .map(|c| auto_stf(img.plane(c), -2.8, 0.2))
+        .collect();
+    let mut rgba = Vec::with_capacity(n * 4);
+    let show = |c: usize, v: f32| {
+        if linear {
+            let p = params[c];
+            mtf(
+                p.midtones,
+                ((v - p.shadows) / (1.0 - p.shadows).max(1e-6)).clamp(0.0, 1.0),
+            )
+        } else {
+            v.clamp(0.0, 1.0)
+        }
+    };
+    for i in 0..n {
+        let v: [f32; 3] = [0, 1, 2].map(|c| {
+            let ch = c.min(img.channels - 1);
+            show(ch, img.plane(ch)[i])
+        });
+        let to8 = |x: f32| (x * 255.0 + 0.5) as u8;
+        if red {
+            rgba.extend([to8((v[0] + v[1] + v[2]) / 3.0), 0, 0, 255]);
+        } else {
+            rgba.extend([to8(v[0]), to8(v[1]), to8(v[2]), 255]);
+        }
+    }
+    ColorImage::from_rgba_unmultiplied([img.width, img.height], &rgba)
+}
+
+impl Shared {
+    pub fn edit_open(&mut self, ctx: &egui::Context) {
+        let path = self.edit.path.trim().to_string();
+        if path.is_empty() || self.edit.busy {
+            return;
+        }
+        self.edit.busy = true;
+        self.edit.message = Some(("Laden…".into(), false));
+        self.spawn(ctx, move || Msg::EditLoaded(load(&path)));
+    }
+
+    pub fn edit_loaded(&mut self, ctx: &egui::Context, res: Result<Source, String>) {
+        let s = &mut self.edit;
+        s.busy = false;
+        match res {
+            Ok(src) => {
+                s.message = None;
+                s.src = Some(src);
+                s.hist.clear();
+                s.cursor = 0;
+                s.invalidate();
+                if let Some(wf) = s.auto_replay.take() {
+                    self.edit_replay(ctx, wf);
+                }
+            }
+            Err(e) => s.message = Some((e, true)),
+        }
+    }
+
+    pub fn edit_trial(&mut self, id: u64, res: Result<Image, String>, ms: u128) {
+        let s = &mut self.edit;
+        if s.running == Some(id) {
+            s.running = None;
+        }
+        if id != s.trial_id {
+            return; // verouderd
+        }
+        let linear = s.current().map(|c| c.1).unwrap_or(true);
+        match res {
+            Ok(img) => {
+                let lin = s.draft.linear_after(linear);
+                s.trial = Some((id, img, lin, ms));
+                s.dirty = true;
+            }
+            Err(e) => s.trial_err = Some(e),
+        }
+    }
+
+    pub fn edit_replayed(&mut self, res: Result<Vec<Entry>, String>) {
+        let s = &mut self.edit;
+        s.busy = false;
+        match res {
+            Ok(v) => {
+                s.message = Some((format!("Werkstroom toegepast ({} stappen)", v.len()), false));
+                s.cursor = v.len();
+                s.hist = v;
+                s.invalidate();
+            }
+            Err(e) => s.message = Some((e, true)),
+        }
+    }
+
+    /// Start het voorbeeld als de schuifjes even stil staan en er niets loopt.
+    fn edit_tick(&mut self, ctx: &egui::Context) {
+        let s = &mut self.edit;
+        let Some(t) = s.pending else { return };
+        if s.running.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(50));
+            return;
+        }
+        let wait = DEBOUNCE.saturating_sub(t.elapsed());
+        if !wait.is_zero() {
+            ctx.request_repaint_after(wait);
+            return;
+        }
+        let (Some((cur, _)), Some(src)) = (s.current(), s.src.as_ref()) else {
+            return;
+        };
+        let (img, scale, step) = (cur.clone(), src.scale, s.draft.clone());
+        s.pending = None;
+        s.trial_id += 1;
+        let id = s.trial_id;
+        s.running = Some(id);
+        self.spawn(ctx, move || {
+            let t0 = Instant::now();
+            let r = step.apply(&img, scale);
+            Msg::EditTrial(id, r, t0.elapsed().as_millis())
+        });
+    }
+
+    fn edit_apply(&mut self) {
+        let s = &mut self.edit;
+        let Some((id, img, linear, ms)) = s.trial.take() else {
+            return;
+        };
+        if id != s.trial_id || s.pending.is_some() {
+            s.trial = Some((id, img, linear, ms));
+            return;
+        }
+        s.hist.truncate(s.cursor);
+        s.hist.push(Entry {
+            step: s.draft.clone(),
+            img,
+            linear,
+            ms,
+        });
+        s.cursor = s.hist.len();
+        s.dirty = true;
+    }
+
+    fn edit_save_full(&mut self, ctx: &egui::Context) {
+        let Some(src) = &self.edit.src else { return };
+        let path = src.path.clone();
+        let wf = self.edit.workflow();
+        self.edit.busy = true;
+        self.edit.message = Some(("Volle resolutie: bezig…".into(), false));
+        let tx = self.tx.clone();
+        let c2 = ctx.clone();
+        self.spawn(ctx, move || {
+            Msg::EditSaved(save_full(&path, wf, |m| {
+                let _ = tx.send(Msg::EditProgress(m));
+                c2.request_repaint();
+            }))
+        });
+    }
+
+    fn edit_replay(&mut self, ctx: &egui::Context, wf: Workflow) {
+        let Some(src) = &self.edit.src else { return };
+        let (img, scale) = (src.work.clone(), src.scale);
+        self.edit.busy = true;
+        self.edit.message = Some(("Werkstroom toepassen…".into(), false));
+        self.spawn(ctx, move || {
+            let mut cur = img;
+            let mut linear = true;
+            let mut out = vec![];
+            for st in wf.stappen {
+                let t0 = Instant::now();
+                match st.apply(&cur, scale) {
+                    Ok(next) => {
+                        linear = st.linear_after(linear);
+                        cur = next;
+                        out.push(Entry {
+                            step: st,
+                            img: cur.clone(),
+                            linear,
+                            ms: t0.elapsed().as_millis(),
+                        });
+                    }
+                    Err(e) => return Msg::EditReplayed(Err(e)),
+                }
+            }
+            Msg::EditReplayed(Ok(out))
+        });
+    }
+
+    fn presets_value(&self) -> &Value {
+        &self.settings.data["bewerken"]
+    }
+
+    fn save_user(&mut self, group: &str, name: &str, v: Value) {
+        let root = &mut self.settings.data;
+        if !root["bewerken"].is_object() {
+            root["bewerken"] = json!({});
+        }
+        if !root["bewerken"][group].is_object() {
+            root["bewerken"][group] = json!({});
+        }
+        if !name.is_empty() {
+            root["bewerken"][group][name] = v;
+            let _ = self.settings.save();
+        }
+    }
+}
+
+// --- Bediening ------------------------------------------------------------------------------
+
+fn slider(
+    ui: &mut Ui,
+    p: &Palette,
+    label: &str,
+    v: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    log: bool,
+) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [104.0, 18.0],
+            egui::Label::new(RichText::new(label).color(p.ink)).truncate(),
+        );
+        let r = ui.add(
+            egui::Slider::new(v, range)
+                .logarithmic(log)
+                .max_decimals(3)
+                .smallest_positive(1e-3),
+        );
+        changed = r.changed() && (r.dragged() || r.has_focus() || r.lost_focus() || r.clicked());
+    });
+    changed
+}
+
+fn uslider(
+    ui: &mut Ui,
+    p: &Palette,
+    label: &str,
+    v: &mut usize,
+    range: std::ops::RangeInclusive<usize>,
+) -> bool {
+    let mut f = *v as f32;
+    let r = slider(
+        ui,
+        p,
+        label,
+        &mut f,
+        *range.start() as f32..=*range.end() as f32,
+        false,
+    );
+    if r {
+        *v = f.round() as usize;
+    }
+    r
+}
+
+fn layer_label(j: usize) -> String {
+    format!("Laag {} ({} px)", j + 1, 1usize << j)
+}
+
+/// Instellingen van een stap; `true` als er iets veranderde.
+fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
+    let mut ch = false;
+    match step {
+        Step::Banding { lagen } => {
+            let mut l = *lagen as usize;
+            ch |= uslider(ui, p, "Lagen", &mut l, 5..=10);
+            *lagen = l as u32;
+            hint(
+                ui,
+                p,
+                "Haalt horizontale strepen van de 6D weg (lineair, vóór de stretch).",
+            );
+        }
+        Step::Achtergrond {
+            graad,
+            raster,
+            tolerantie,
+        } => {
+            ch |= uslider(ui, p, "Graad", graad, 1..=4);
+            ch |= uslider(ui, p, "Raster", raster, 8..=48);
+            ch |= slider(ui, p, "Tolerantie (σ)", tolerantie, 0.3..=3.0, false);
+            hint(
+                ui,
+                p,
+                "Graad 1 = helling; hoger = gebogen gradiënten (stadslicht, maan).",
+            );
+        }
+        Step::Kleurbalans {
+            neutraal,
+            rood,
+            blauw,
+            groen_weg,
+        } => {
+            ch |= ui
+                .checkbox(neutraal, RichText::new("Achtergrond neutraal").color(p.ink))
+                .changed();
+            ch |= slider(ui, p, "Rood ×", rood, 0.5..=2.0, false);
+            ch |= slider(ui, p, "Blauw ×", blauw, 0.5..=2.0, false);
+            ch |= slider(ui, p, "Groen weg", groen_weg, 0.0..=1.0, false);
+            hint(
+                ui,
+                p,
+                "Fotometrisch met sterren: nachtwacht-cli kleur (vraagt internet).",
+            );
+        }
+        Step::Ruis {
+            drempels,
+            sterkte,
+            kleurruis,
+        } => {
+            for (j, t) in drempels.iter_mut().enumerate() {
+                ch |= slider(ui, p, &layer_label(j), t, 0.0..=6.0, false);
+            }
+            ch |= slider(ui, p, "Sterkte", sterkte, 0.0..=1.0, false);
+            ch |= ui
+                .checkbox(kleurruis, RichText::new("Ook kleurruis").color(p.ink))
+                .changed();
+            hint(ui, p, "Drempel per laag in σ; 0 = laag ongemoeid.");
+        }
+        Step::Verscherpen { versterking } => {
+            for (j, g) in versterking.iter_mut().enumerate() {
+                ch |= slider(ui, p, &layer_label(j), g, 0.0..=1.0, false);
+            }
+            hint(
+                ui,
+                p,
+                "Alleen waar signaal is; de achtergrondruis blijft zoals hij is.",
+            );
+        }
+        Step::Stretch(k) => {
+            let mut sel = match k {
+                StretchKind::Auto { .. } => 0,
+                StretchKind::Masked { .. } => 1,
+                StretchKind::Hdr { .. } => 2,
+            };
+            ui.horizontal(|ui| {
+                for (i, name) in ["Automatisch", "Masked", "HDR"].iter().enumerate() {
+                    if ui.selectable_value(&mut sel, i, *name).changed() {
+                        ch = true;
+                    }
+                }
+            });
+            if ch {
+                *k = match Kind::Stretch.presets()[sel].1.clone() {
+                    Step::Stretch(s) => s,
+                    _ => unreachable!(),
+                };
+            }
+            match k {
+                StretchKind::Auto { achtergrond } => {
+                    ch |= slider(ui, p, "Achtergrond", achtergrond, 0.05..=0.4, false);
+                    hint(
+                        ui,
+                        p,
+                        "Zoals de schermstretch, per kanaal (neutrale achtergrond).",
+                    );
+                }
+                StretchKind::Masked { iteraties, mediaan } => {
+                    ch |= uslider(ui, p, "Rondes", iteraties, 5..=60);
+                    ch |= slider(ui, p, "Achtergrond", mediaan, 0.05..=0.45, false);
+                    hint(
+                        ui,
+                        p,
+                        "Sterren blijven klein en de kern van een nevel brandt niet door.",
+                    );
+                }
+                StretchKind::Hdr {
+                    iteraties,
+                    mediaan,
+                    clahe,
+                    deringing,
+                } => {
+                    ch |= uslider(ui, p, "Rondes", iteraties, 5..=60);
+                    ch |= slider(ui, p, "Achtergrond", mediaan, 0.05..=0.45, false);
+                    ch |= slider(ui, p, "CLAHE-limiet", clahe, 1.0..=3.0, false);
+                    ch |= slider(ui, p, "Deringing", deringing, 0.0..=0.4, false);
+                    hint(
+                        ui,
+                        p,
+                        "Masked stretch plus nevelverloop, lokaal contrast en deringing.",
+                    );
+                }
+            }
+        }
+        Step::LokaalContrast {
+            straal,
+            limiet,
+            hoeveelheid,
+        } => {
+            ch |= uslider(ui, p, "Straal (px)", straal, 16..=256);
+            ch |= slider(ui, p, "Limiet", limiet, 1.0..=4.0, false);
+            ch |= slider(ui, p, "Hoeveelheid", hoeveelheid, 0.0..=1.0, false);
+            hint(ui, p, "CLAHE op de helderheid; na de stretch.");
+        }
+        Step::Verzadiging { factor } => {
+            ch |= slider(ui, p, "Factor", factor, 0.5..=2.5, false);
+            hint(
+                ui,
+                p,
+                "In Lab; de donkere achtergrond krijgt geen extra kleur.",
+            );
+        }
+    }
+    ch
+}
+
+fn hint(ui: &mut Ui, p: &Palette, text: &str) {
+    ui.add_space(2.0);
+    ui.label(RichText::new(text).size(11.5).color(p.muted));
+}
+
+/// Voor/na met een versleepbare scheiding.
+fn compare(ui: &mut Ui, p: &Palette, s: &mut EditState, max: egui::Vec2) {
+    let (Some(after), Some(before)) = (&s.tex_after, &s.tex_before) else {
+        return;
+    };
+    let res = after.resolution_vec2();
+    let k = (max.x / res.x).min(max.y / res.y);
+    let size = res * k;
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+    let painter = ui.painter_at(rect);
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    painter.image(after.id(), rect, uv, Color32::WHITE);
+    let sx = rect.left() + s.split * rect.width();
+    let left = Rect::from_min_max(rect.min, pos2(sx, rect.bottom()));
+    painter.image(
+        before.id(),
+        left,
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(s.split, 1.0)),
+        Color32::WHITE,
+    );
+    painter.line_segment(
+        [pos2(sx, rect.top()), pos2(sx, rect.bottom())],
+        Stroke::new(2.0, p.accent),
+    );
+    painter.circle_filled(pos2(sx, rect.center().y), 7.0, p.accent);
+    if let Some(pos) = resp.interact_pointer_pos() {
+        if resp.dragged() || resp.clicked() {
+            s.split = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+        }
+    }
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    }
+    // labels op een kaartkleur, tekst in tekstkleur; niet over elkaar
+    let font = FontId::proportional(12.0);
+    let chip = |x: f32, align: Align2, text: &str| {
+        let g = painter.layout_no_wrap(text.to_string(), font.clone(), p.ink);
+        let sz = g.size() + vec2(14.0, 6.0);
+        let min = match align {
+            Align2::LEFT_TOP => pos2(x, rect.top() + 8.0),
+            _ => pos2(x - sz.x, rect.top() + 8.0),
+        };
+        let r = Rect::from_min_size(min, sz);
+        painter.rect_filled(
+            r,
+            egui::CornerRadius::same(6),
+            p.surface.gamma_multiply(0.85),
+        );
+        painter.galley(r.min + vec2(7.0, 3.0), g, p.ink);
+    };
+    if s.split > 0.12 {
+        chip(rect.left() + 8.0, Align2::LEFT_TOP, "Voor");
+    }
+    if s.split < 0.88 {
+        chip(rect.right() - 8.0, Align2::RIGHT_TOP, "Na");
+    }
+}
+
+pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let ctx = ui.ctx().clone();
+    let dropped = ui.input(|i| i.raw.dropped_files.first().cloned());
+    if let Some(f) = dropped {
+        if !f.path().as_os_str().is_empty() {
+            sh.edit.path = f.path().display().to_string();
+            sh.edit_open(&ctx);
+        }
+    }
+    // Ctrl+Z / Ctrl+Y als er geen tekstveld actief is
+    if !ctx.egui_wants_keyboard_input() {
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)) {
+            sh.edit.undo();
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)) {
+            sh.edit.redo();
+        }
+    }
+    sh.edit_tick(&ctx);
+    page_header(
+        ui,
+        p,
+        "Bewerken",
+        "Stap voor stap bewerken met een direct voor/na-voorbeeld; opslaan draait dezelfde stappen op het volle beeld",
+    );
+    ui.horizontal(|ui| {
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut sh.edit.path)
+                .hint_text("Pad naar een gestapeld .fits-bestand (of sleep het op het venster)")
+                .desired_width(520.0),
+        );
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if ui
+            .add_enabled(!sh.edit.busy, egui::Button::new("Openen"))
+            .clicked()
+            || enter
+        {
+            sh.edit_open(&ctx);
+        }
+        if let Some((m, err)) = &sh.edit.message {
+            ui.add(
+                egui::Label::new(RichText::new(m).color(if *err { p.critical } else { p.muted }))
+                    .truncate(),
+            );
+        }
+    });
+    ui.add_space(8.0);
+    if sh.edit.src.is_none() {
+        card(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Nog geen beeld geopend.").color(p.ink));
+            ui.label(
+                RichText::new(
+                    "Open een gestapeld, lineair beeld (nachtwacht-cli stapel). Kies links \
+                     een proces, schuif rechts aan de instellingen en vergelijk voor en na; \
+                     met Toepassen komt de stap in de historie.",
+                )
+                .color(p.muted),
+            );
+        });
+        return;
+    }
+    // texturen bijwerken
+    let red = is_red(p);
+    if sh.edit.dirty || sh.edit.red_drawn != red {
+        let s = &mut sh.edit;
+        if let Some((cur, lin)) = s.current() {
+            let before = render(cur, lin, red);
+            let after = match &s.trial {
+                Some((id, img, l, _)) if *id == s.trial_id => render(img, *l, red),
+                _ => before.clone(),
+            };
+            s.tex_before =
+                Some(ctx.load_texture("bewerken-voor", before, egui::TextureOptions::LINEAR));
+            s.tex_after =
+                Some(ctx.load_texture("bewerken-na", after, egui::TextureOptions::LINEAR));
+        }
+        s.dirty = false;
+        s.red_drawn = red;
+    }
+
+    let left_w = 168.0;
+    let right_w = 312.0;
+    let gap = 14.0;
+    // ruimte voor de kaartmarges en de tussenruimte van egui zelf
+    let spacing = ui.spacing().item_spacing.x;
+    let img_w =
+        (ui.available_width() - left_w - right_w - 2.0 * gap - 4.0 * spacing - 4.0).max(240.0);
+    let mut apply = false;
+    let mut save_full = false;
+    let mut replay: Option<Workflow> = None;
+    let mut save_preset = false;
+    let mut save_flow = false;
+    ui.horizontal_top(|ui| {
+        // processen
+        ui.vertical(|ui| {
+            ui.set_width(left_w);
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let linear = sh.edit.current().map(|c| c.1).unwrap_or(true);
+                let groups: [(&str, &[Kind]); 4] = [
+                    (
+                        "LINEAIR",
+                        &[Kind::Banding, Kind::Achtergrond, Kind::Kleurbalans],
+                    ),
+                    ("DETAIL", &[Kind::Ruis, Kind::Verscherpen]),
+                    ("STRETCH", &[Kind::Stretch]),
+                    ("NA DE STRETCH", &[Kind::LokaalContrast, Kind::Verzadiging]),
+                ];
+                for (gi, (title, kinds)) in groups.iter().enumerate() {
+                    if gi > 0 {
+                        ui.add_space(6.0);
+                    }
+                    section(ui, p, title);
+                    ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+                        for k in kinds.iter() {
+                            let fits_state = k.wants_linear().is_none_or(|w| w == linear);
+                            let text = RichText::new(k.label()).color(if fits_state {
+                                p.ink
+                            } else {
+                                p.faint
+                            });
+                            let r = ui.add(egui::Button::selectable(sh.edit.kind == *k, text));
+                            if r.clicked() {
+                                sh.edit.select(*k);
+                            }
+                        }
+                    });
+                }
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(if linear {
+                        "Beeld: lineair"
+                    } else {
+                        "Beeld: gestretcht"
+                    })
+                    .size(11.5)
+                    .color(p.muted),
+                );
+            });
+        });
+        ui.add_space(gap);
+        // voor/na
+        ui.vertical(|ui| {
+            ui.set_width(img_w);
+            compare(ui, p, &mut sh.edit, vec2(img_w, 600.0));
+            ui.add_space(4.0);
+            let s = &sh.edit;
+            let status = if s.running.is_some() || s.pending.is_some() {
+                "Voorbeeld berekenen…".to_string()
+            } else if let Some(e) = &s.trial_err {
+                e.clone()
+            } else if let Some((_, _, _, ms)) = &s.trial {
+                format!("Voorbeeld klaar ({ms} ms). Sleep de scheiding om te vergelijken.")
+            } else {
+                "Verander een instelling voor een voorbeeld.".into()
+            };
+            ui.label(
+                RichText::new(status)
+                    .size(11.5)
+                    .color(if s.trial_err.is_some() {
+                        p.critical
+                    } else {
+                        p.muted
+                    }),
+            );
+        });
+        ui.add_space(gap);
+        // instellingen, historie, opslaan
+        ui.vertical(|ui| {
+            ui.set_width(right_w);
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().slider_width = (ui.available_width() - 104.0 - 64.0).max(60.0);
+                let kind = sh.edit.kind;
+                ui.label(RichText::new(kind.label()).size(16.0).strong().color(p.ink));
+                let linear = sh.edit.current().map(|c| c.1).unwrap_or(true);
+                if let Some(w) = kind.wants_linear() {
+                    if w != linear {
+                        ui.horizontal(|ui| {
+                            dot(ui, p.warning);
+                            ui.label(
+                                RichText::new(if w {
+                                    "Hoort vóór de stretch (beeld is al gestretcht)"
+                                } else {
+                                    "Hoort na de stretch (beeld is nog lineair)"
+                                })
+                                .size(11.5)
+                                .color(p.ink),
+                            );
+                        });
+                    }
+                }
+                // presets
+                let mut chosen: Option<Step> = None;
+                let user = sh.presets_value()["presets"][kind.key()].clone();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Preset").color(p.muted));
+                    egui::ComboBox::from_id_salt("preset")
+                        .selected_text("kiezen…")
+                        .width(ui.available_width() - 8.0)
+                        .show_ui(ui, |ui| {
+                            for (name, st) in kind.presets() {
+                                if ui.selectable_label(false, name).clicked() {
+                                    chosen = Some(st);
+                                }
+                            }
+                            if let Some(map) = user.as_object() {
+                                if !map.is_empty() {
+                                    ui.separator();
+                                }
+                                for (name, v) in map {
+                                    if let Ok(st) = serde_json::from_value::<Step>(v.clone()) {
+                                        if ui.selectable_label(false, name).clicked() {
+                                            chosen = Some(st);
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                });
+                ui.add_space(4.0);
+                let s = &mut sh.edit;
+                if let Some(st) = chosen {
+                    s.draft = st;
+                    s.touch();
+                }
+                if params_ui(ui, p, &mut s.draft) {
+                    s.touch();
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    let ready = matches!(&s.trial, Some((id, ..)) if *id == s.trial_id)
+                        && s.pending.is_none()
+                        && s.running.is_none();
+                    let b = egui::Button::new(RichText::new("Toepassen").strong().color(p.page))
+                        .fill(p.accent);
+                    if ui.add_enabled(ready, b).clicked() {
+                        apply = true;
+                    }
+                    if ui.button("Standaard").clicked() {
+                        s.draft = kind.default_step();
+                        s.touch();
+                    }
+                });
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut s.preset_name)
+                            .hint_text("naam van preset")
+                            .desired_width(ui.available_width() - 84.0),
+                    );
+                    if ui
+                        .add_enabled(
+                            !s.preset_name.trim().is_empty(),
+                            egui::Button::new("Bewaren"),
+                        )
+                        .clicked()
+                    {
+                        save_preset = true;
+                    }
+                });
+            });
+            ui.add_space(10.0);
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                section(ui, p, "HISTORIE");
+                let s = &mut sh.edit;
+                let mut jump = None;
+                let row = |ui: &mut Ui,
+                           i: usize,
+                           text: String,
+                           ms: Option<u128>,
+                           active: bool,
+                           undone: bool| {
+                    let col = if undone { p.muted } else { p.ink };
+                    let mut t = format!("{i}  {text}");
+                    if let Some(ms) = ms {
+                        t.push_str(&format!("  ({ms} ms)"));
+                    }
+                    ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+                        ui.add(egui::Button::selectable(
+                            active,
+                            RichText::new(t).size(12.0).color(col),
+                        ))
+                        .clicked()
+                    })
+                    .inner
+                };
+                if row(ui, 0, "Origineel".into(), None, s.cursor == 0, false) {
+                    jump = Some(0);
+                }
+                for (i, e) in s.hist.iter().enumerate() {
+                    if row(
+                        ui,
+                        i + 1,
+                        e.step.summary(),
+                        Some(e.ms),
+                        s.cursor == i + 1,
+                        i + 1 > s.cursor,
+                    ) {
+                        jump = Some(i + 1);
+                    }
+                }
+                if let Some(j) = jump {
+                    if j != s.cursor {
+                        s.cursor = j;
+                        s.invalidate();
+                    }
+                }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(s.cursor > 0, egui::Button::new("Ongedaan maken"))
+                        .on_hover_text("Ctrl+Z")
+                        .clicked()
+                    {
+                        s.undo();
+                    }
+                    if ui
+                        .add_enabled(s.cursor < s.hist.len(), egui::Button::new("Opnieuw"))
+                        .on_hover_text("Ctrl+Y")
+                        .clicked()
+                    {
+                        s.redo();
+                    }
+                });
+            });
+            ui.add_space(10.0);
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                section(ui, p, "WERKSTROOM");
+                let flows = sh.presets_value()["werkstromen"].clone();
+                let busy = sh.edit.busy;
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_salt("werkstroom")
+                        .selected_text("Werkstroom toepassen…")
+                        .width(ui.available_width() - 24.0)
+                        .show_ui(ui, |ui| {
+                            let mut any = false;
+                            if let Some(map) = flows.as_object() {
+                                for (name, v) in map {
+                                    if let Ok(wf) = serde_json::from_value::<Workflow>(v.clone()) {
+                                        any = true;
+                                        if ui.selectable_label(false, name).clicked() && !busy {
+                                            replay = Some(wf);
+                                        }
+                                    }
+                                }
+                            }
+                            if !any {
+                                ui.label(
+                                    RichText::new("Nog geen bewaarde werkstromen").color(p.muted),
+                                );
+                            }
+                        });
+                });
+                let s = &mut sh.edit;
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut s.flow_name)
+                            .hint_text("naam van werkstroom")
+                            .desired_width(ui.available_width() - 84.0),
+                    );
+                    if ui
+                        .add_enabled(
+                            s.cursor > 0 && !s.flow_name.trim().is_empty(),
+                            egui::Button::new("Bewaren"),
+                        )
+                        .clicked()
+                    {
+                        save_flow = true;
+                    }
+                });
+                ui.add_space(4.0);
+                if ui
+                    .add_enabled(
+                        !busy && s.cursor > 0,
+                        egui::Button::new("Opslaan op volle resolutie (FITS + PNG)"),
+                    )
+                    .clicked()
+                {
+                    save_full = true;
+                }
+                if let Some(src) = &s.src {
+                    let (w, h, _) = src.full;
+                    ui.label(
+                        RichText::new(format!(
+                            "Voorbeeld op {}×{} (volle beeld {w}×{h}{}).",
+                            src.work.width,
+                            src.work.height,
+                            src.bayer
+                                .as_ref()
+                                .map(|b| format!(", mozaïek {b}"))
+                                .unwrap_or_default()
+                        ))
+                        .size(11.5)
+                        .color(p.muted),
+                    );
+                }
+            });
+        });
+    });
+    if apply {
+        sh.edit_apply();
+    }
+    if save_preset {
+        let name = sh.edit.preset_name.trim().to_string();
+        let v = serde_json::to_value(&sh.edit.draft).unwrap_or(Value::Null);
+        let key = sh.edit.kind.key();
+        let mut group = sh.presets_value()["presets"][key].clone();
+        if !group.is_object() {
+            group = json!({});
+        }
+        group[&name] = v;
+        let mut all = sh.presets_value()["presets"].clone();
+        if !all.is_object() {
+            all = json!({});
+        }
+        all[key] = group;
+        sh.save_user("presets", "", Value::Null);
+        sh.settings.data["bewerken"]["presets"] = all;
+        let _ = sh.settings.save();
+        sh.edit.message = Some((format!("Preset “{name}” bewaard"), false));
+        sh.edit.preset_name.clear();
+    }
+    if save_flow {
+        let name = sh.edit.flow_name.trim().to_string();
+        let v = serde_json::to_value(sh.edit.workflow()).unwrap_or(Value::Null);
+        sh.save_user("werkstromen", &name, v);
+        sh.edit.message = Some((format!("Werkstroom “{name}” bewaard"), false));
+        sh.edit.flow_name.clear();
+    }
+    if let Some(wf) = replay {
+        sh.edit_replay(&ctx, wf);
+    }
+    if save_full {
+        sh.edit_save_full(&ctx);
+    }
+}

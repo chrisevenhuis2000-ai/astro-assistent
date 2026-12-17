@@ -121,6 +121,20 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
         (MMT-drempel, sterren blijven), dan L* uit `Ha(k)GB` en a*b* uit `HaRGB` met
         lineaire Lab (gamma 1,0). Voor de 6D met dualbandfilter: het rode kanaal van die
         opname is Hα. `nachtwacht-cli ha RGB HA UIT [--k 4]`.
+   7. **Tabblad Bewerken** (klaar, v0.12.0): een PixInsight-achtige werkwijze in
+      Nachtwachts eigen stijl (niet hun uiterlijk). Links de processen (rijbanding,
+      achtergrond, kleurbalans, ruis, verscherpen, stretch automatisch/masked/HDR, lokaal
+      contrast, verzadiging), in het midden voor/na met een versleepbare scheiding, rechts
+      de instellingen met presets, de historie (ongedaan maken/opnieuw, Ctrl+Z/Ctrl+Y,
+      terugspringen naar elke stap) en werkstromen. Het voorbeeld rekent op een werkbeeld
+      van max. 1200 px, 250 ms na de laatste schuifbeweging; schaalgevoelige stappen laten
+      daar de fijnste lagen weg. "Opslaan op volle resolutie" draait de stappen op het hele
+      beeld en schrijft `.bewerkt.fits`, `.bewerkt.png` (16 bit) en `.werkstroom.json`.
+      Diezelfde JSON draait zonder venster met `nachtwacht-cli werkstroom IN UIT JSON`
+      (bv. vanuit de pipeline). Presets en werkstromen staan in de instellingen onder
+      `bewerken`. Designkeuring: tekst in tekstkleuren, waarschuwing met bolletje plus
+      tekst, "Voor"/"Na" verdwijnen bij de rand zodat ze niet botsen; geen nieuwe
+      datakleuren (de scheidingslijn is de accentkleur, contrast ≥ 3:1).
 5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
    is. Let op: elke Rust-update is een nieuw `.exe`, dus ESET LiveGuard kan die net als de
    installer even vasthouden voor analyse.

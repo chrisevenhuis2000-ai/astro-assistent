@@ -25,5 +25,6 @@ pub mod stack;
 pub mod stars;
 pub mod stats;
 pub mod stretch;
+pub mod workflow;
 
 pub use image::Image;

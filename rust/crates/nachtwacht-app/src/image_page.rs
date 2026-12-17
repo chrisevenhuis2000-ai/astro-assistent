@@ -73,7 +73,7 @@ impl Default for ImageState {
 }
 
 /// Verkleinen met gemiddelden over blokken van `f × f`.
-fn shrink(img: &Image, f: usize) -> Image {
+pub(crate) fn shrink(img: &Image, f: usize) -> Image {
     if f <= 1 {
         return img.clone();
     }

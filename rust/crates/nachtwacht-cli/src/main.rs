@@ -6,7 +6,7 @@ use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position
 use nachtwacht_core::{catalog, settings::Settings};
 use nachtwacht_imaging::{
     background, calibrate, collimation, color, debayer, fits, gradient, hdr, integrate, lines, mmt,
-    narrowband, pcc, stack, stretch,
+    narrowband, pcc, stack, stretch, workflow,
 };
 use std::process::ExitCode;
 
@@ -89,6 +89,10 @@ Gebruik:
       [--iteraties 2]                  rondes voor het synthetische rood
       [--achtergrond 0.2]              gezamenlijke stretch
       [--lineair HARGB.fits]           ook het lineaire HaRGB opslaan
+
+  Werkstroom (bewaard in het tabblad Bewerken):
+  nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json
+                                       dezelfde stappen op het volle beeld; ook een PNG
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -286,6 +290,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("kleur") => pcc_cmd(&args[1..])?,
         Some("hdr") => hdr_cmd(&args[1..])?,
         Some("ha") => ha_cmd(&args[1..])?,
+        Some("werkstroom") => workflow_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -994,6 +999,49 @@ fn ha_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// `nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json`
+fn workflow_cmd(args: &[String]) -> Result<(), String> {
+    let (inp, out, steps) = match args {
+        [a, b, c] => (a, b, c),
+        _ => return Err("gebruik: werkstroom IN.fits UIT.fits STAPPEN.json".into()),
+    };
+    let text = std::fs::read_to_string(steps).map_err(|e| format!("{steps}: {e}"))?;
+    let wf = workflow::Workflow::from_json(&text)?;
+    let (img, mut hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+    let img = match (img.channels == 1)
+        .then(|| debayer::Bayer::from_header(&hdr))
+        .flatten()
+    {
+        Some(b) => {
+            debayer::strip_bayer_keys(&mut hdr);
+            debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc)
+        }
+        None => img,
+    };
+    let t = std::time::Instant::now();
+    let (res, linear) = wf.run(&img, |i, n, s| {
+        println!("[{}/{}] {}", i + 1, n, s.summary());
+    })?;
+    fits::write(out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    let mut png = res.clone();
+    if linear {
+        stretch::auto_stretch(&mut png, false, 0.2);
+    }
+    let png_path = std::path::Path::new(out).with_extension("png");
+    write_png16(&png, &png_path)?;
+    println!(
+        "Klaar: {out} en {} ({:.1} s{})",
+        png_path.display(),
+        t.elapsed().as_secs_f32(),
+        if linear {
+            ", nog lineair: PNG automatisch gestretcht"
+        } else {
+            ""
+        }
+    );
+    Ok(())
+}
+
 /// `nachtwacht debayer IN.fits UIT.fits`
 fn debayer_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
@@ -1035,4 +1083,20 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// 16-bit PNG (RGB; mono wordt grijs).
+fn write_png16(img: &nachtwacht_imaging::Image, path: &std::path::Path) -> Result<(), String> {
+    let n = img.plane_len();
+    let mut buf: Vec<u16> = Vec::with_capacity(n * 3);
+    for i in 0..n {
+        for c in 0..3 {
+            let ch = c.min(img.channels - 1);
+            buf.push((img.plane(ch)[i].clamp(0.0, 1.0) * 65535.0 + 0.5) as u16);
+        }
+    }
+    image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(img.width as u32, img.height as u32, buf)
+        .ok_or("kan het beeld niet maken")?
+        .save(path)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
