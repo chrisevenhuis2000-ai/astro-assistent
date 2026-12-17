@@ -5,8 +5,8 @@ use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
 use nachtwacht_imaging::{
-    background, calibrate, collimation, color, debayer, fits, gradient, integrate, lines, mmt, pcc,
-    stack, stretch,
+    background, calibrate, collimation, color, debayer, fits, gradient, hdr, integrate, lines, mmt,
+    narrowband, pcc, stack, stretch,
 };
 use std::process::ExitCode;
 
@@ -76,6 +76,19 @@ Gebruik:
       [--catalogus apass.tsv]          eigen VizieR-TSV in plaats van downloaden
       [--wit zon | B-V,r-V]            witreferentie (standaard de zon, G2V)
       [--verzadiging 0.9]              sterren met hogere piek tellen niet mee
+
+  Dynamisch bereik (lineair in, gestretcht uit):
+  nachtwacht hdr IN.fits UIT.fits      masked stretch + kleine schalen, CLAHE, deringing
+      [--iteraties 40] [--mediaan 0.25] [--herhalingen 5]
+      [--clahe 1.7 | --clahe uit] [--straal 64] [--hoeveelheid 0.5]
+      [--deringing 0.15]
+
+  Hα + RGB (lineair, geregistreerd; Hα mag het rode kanaal van een dualbandopname zijn):
+  nachtwacht ha RGB.fits HA.fits UIT.fits
+      [--k 4]                          Hα-versterking (1 = zoals breedband-rood)
+      [--iteraties 2]                  rondes voor het synthetische rood
+      [--achtergrond 0.2]              gezamenlijke stretch
+      [--lineair HARGB.fits]           ook het lineaire HaRGB opslaan
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -271,6 +284,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("ruis") => denoise_cmd(&args[1..])?,
         Some("verscherp") => sharpen_cmd(&args[1..])?,
         Some("kleur") => pcc_cmd(&args[1..])?,
+        Some("hdr") => hdr_cmd(&args[1..])?,
+        Some("ha") => ha_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -888,6 +903,94 @@ fn pcc_cmd(args: &[String]) -> Result<(), String> {
     }
     fits::write(out, &img, Some(&hdr)).map_err(|e| e.to_string())?;
     println!("Klaar: {out} ({:.1} s)", t.elapsed().as_secs_f32());
+    Ok(())
+}
+
+/// `nachtwacht hdr IN.fits UIT.fits`
+fn hdr_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (inp, out) = match pos.as_slice() {
+        [a, b] => (a, b),
+        _ => return Err("gebruik: hdr IN.fits UIT.fits".into()),
+    };
+    let mut o = hdr::HdrOptions::default();
+    if let Some(v) = fnum(&fl, "iteraties")? {
+        o.stretch.iterations = v.max(1.0) as usize;
+    }
+    if let Some(v) = fnum(&fl, "mediaan")? {
+        o.stretch.target = v.clamp(0.02, 0.6);
+    }
+    if let Some(v) = fnum(&fl, "herhalingen")? {
+        o.repeats = v.max(1.0) as usize;
+    }
+    if let Some(v) = fnum(&fl, "deringing")? {
+        o.dering = v.max(0.0);
+    }
+    if fl.get("clahe").map(String::as_str) == Some("uit") {
+        o.clahe = None;
+    } else if let Some(c) = o.clahe.as_mut() {
+        if let Some(v) = fnum(&fl, "clahe")? {
+            c.clip = v.max(1.0);
+        }
+        if let Some(v) = fnum(&fl, "straal")? {
+            c.radius = v.max(4.0) as usize;
+        }
+        if let Some(v) = fnum(&fl, "hoeveelheid")? {
+            c.amount = v.clamp(0.0, 1.0);
+        }
+    }
+    let (img, hdr_) = fits::read(inp).map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    let r = hdr::hdr(&img, &o);
+    fits::write(out, &r.image, Some(&hdr_)).map_err(|e| e.to_string())?;
+    println!(
+        "Klaar: {out}; middentonen per ronde {:.5}, sterrandmasker gemiddeld {:.3} ({:.1} s)",
+        r.midtones,
+        r.mask_mean,
+        t.elapsed().as_secs_f32()
+    );
+    Ok(())
+}
+
+/// `nachtwacht ha RGB.fits HA.fits UIT.fits`
+fn ha_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (rgb_p, ha_p, out) = match pos.as_slice() {
+        [a, b, c] => (a, b, c),
+        _ => return Err("gebruik: ha RGB.fits HA.fits UIT.fits".into()),
+    };
+    let mut o = narrowband::HaRgbOptions::default();
+    if let Some(v) = fnum(&fl, "k")? {
+        o.k = v.max(0.0);
+    }
+    if let Some(v) = fnum(&fl, "iteraties")? {
+        o.synthetic.iterations = v.max(1.0) as usize;
+    }
+    if let Some(v) = fnum(&fl, "achtergrond")? {
+        o.target_bg = v.clamp(0.02, 0.6);
+    }
+    let (rgb, hdr_) = fits::read(rgb_p).map_err(|e| e.to_string())?;
+    let (ha, _) = fits::read(ha_p).map_err(|e| e.to_string())?;
+    if (ha.width, ha.height) != (rgb.width, rgb.height) {
+        return Err(format!(
+            "Hα is {}×{}, RGB {}×{}: eerst samen registreren (stapel met dezelfde referentie)",
+            ha.width, ha.height, rgb.width, rgb.height
+        ));
+    }
+    // dualbandopname in kleur: het rode kanaal is Hα
+    let n = ha.plane(0).to_vec();
+    let t = std::time::Instant::now();
+    let r = narrowband::combine(&rgb, &n, &o)?;
+    if let Some(p) = fl.get("lineair") {
+        fits::write(p, &r.harrgb, Some(&hdr_)).map_err(|e| e.to_string())?;
+    }
+    fits::write(out, &r.image, Some(&hdr_)).map_err(|e| e.to_string())?;
+    println!(
+        "Klaar: {out}; Hα→rood-schaal {:.3}, k = {} ({:.1} s)",
+        r.scale,
+        o.k,
+        t.elapsed().as_secs_f32()
+    );
     Ok(())
 }
 

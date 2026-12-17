@@ -108,7 +108,19 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       B−G/B−V en R−G/r'−V, wit = de zon (G2V). `nachtwacht-cli kleur IN UIT`
       (`--catalogus` voor een eigen TSV). Synthetisch getest; VizieR is vanuit de
       cloudomgeving niet bereikbaar, dus de download moet op de laptop getest worden.
-   6. Extra's: HDR/lokaal contrast, Hα + RGB.
+   6. **Extra's** (klaar, v0.11.0):
+      - *Dynamisch bereik* (Peris, NGC 7023-tutorial, stappen 2–5 en 7): masked stretch
+        (bisectie op de middentonen per ronde, op een verkleinde kopie), sterrandmasker,
+        kleine schalen uit de masked stretch en grote uit de gewone stretch (MMT-residu),
+        CLAHE (Zuiderveld 1994) met sterren beschermd, en deringing die alleen donkere
+        ringen opvult tot de lokale achtergrond. Achtergrond eerst neutraal per kanaal.
+        Op een testnevel: 1721 → 4 verzadigde pixels, sterren compact, kern niet
+        uitgebeten. `nachtwacht-cli hdr IN UIT` (20 MP: ~45 s). Stap 1 (HDR-wavelets) en
+        8 (gradiëntdomein) nog niet.
+      - *Hα + RGB* (Peris, narrowband-tutorial): synthetisch rood `B' = N·glad(B/N)`
+        (MMT-drempel, sterren blijven), dan L* uit `Ha(k)GB` en a*b* uit `HaRGB` met
+        lineaire Lab (gamma 1,0). Voor de 6D met dualbandfilter: het rode kanaal van die
+        opname is Hα. `nachtwacht-cli ha RGB HA UIT [--k 4]`.
 5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
    is. Let op: elke Rust-update is een nieuw `.exe`, dus ESET LiveGuard kan die net als de
    installer even vasthouden voor analyse.
