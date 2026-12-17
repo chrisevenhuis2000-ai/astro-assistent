@@ -29,8 +29,11 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
    robuuste statistiek, automatische stretch, GHS, achtergrondmodel, achtergrond neutraal,
    groen weg) en een klein commandoregelprogramma `nachtwacht` om het naast de app te proberen.
    CI test op Linux en Windows.
-2. **Het venster.** Zijbalk, thema en rode nachtmodus, uil-logo; tabbladen Vannacht (Open-Meteo
-   en de GO-meter) en Doelen (hoogtecurves, beeldveld, sortering).
+2. **Het venster en automatische updates (klaar in deze stap).** egui-venster met zijbalk,
+   uil-logo, nachtblauw/amber en rode nachtmodus (Ctrl+R); tabbladen Vannacht (Open-Meteo,
+   GO-meter, dauw, wind, de nacht in één grafiek, weer per uur), Doelen (sorteerbare lijst,
+   hoogtecurve met balkonhorizon, maan en flip, schematisch beeldveld) en Instellingen
+   (locatie, updates). Updates via GitHub Releases: zie hieronder.
 3. **Bediening.** NINA (status, sequence, parkeren, guiding, doel met uitsnede), Pooluitlijning
    met sterkaart, Collimatie met de donutmeting, hemelbeelden (hips2fits + cache), Checklist,
    Pipeline-tab.
@@ -38,22 +41,36 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
    vinden, registratie (driehoeken + affiene transformatie), stapelen (sigma-clipping,
    gewicht op FWHM/ruis), kleurkalibratie, ruisonderdrukking (wavelets). Daarna kan de
    pipeline zonder Siril (Siril blijft als terugval).
-5. **Updates en overstap.** De Rust-app werkt zichzelf bij via dezelfde GitHub-releases
-   (zip + sha256, vorige versie bewaard, terugvallen bij een mislukte start). De laatste
-   Python-versie meldt dat er een nieuwe installer is. Let op: elke Rust-update is een nieuw
-   `.exe`, dus ESET LiveGuard kan die net als de installer even vasthouden voor analyse.
+5. **Overstap.** Een installer voor de Rust-app, en de laatste Python-versie meldt dat die er
+   is. Let op: elke Rust-update is een nieuw `.exe`, dus ESET LiveGuard kan die net als de
+   installer even vasthouden voor analyse.
 6. **Pariteit.** Als alles in de Rust-app zit en op de laptop getest is, gaat de Python-app
    met pensioen.
+
+## Automatische updates
+
+- Gaat de versie in `rust/Cargo.toml` omhoog op main, dan bouwt de workflow *Rust-release*
+  `nachtwacht-rs-<versie>-windows-x64.zip` en `-linux-x64.zip` (met `.sha256`) en zet ze in
+  een **pre-release** met tag `rust-v<versie>`. De updater van de Python-app kijkt alleen naar
+  de laatste gewone release en merkt er niets van.
+- De app zoekt bij het starten (uit te zetten in Instellingen) naar zo'n release. *Downloaden
+  en installeren* controleert het controlegetal en pakt de update uit in
+  `<datamap>/rust/versions/<versie>/`; het programma zelf wordt niet overschreven.
+- Bij de volgende start start het geïnstalleerde programma de nieuwste goede versie. Meldt die
+  zich drie keer niet als goed opgestart, dan valt hij terug op de vorige. *Terug naar vorige
+  versie* kan ook met de hand.
 
 ## Proberen
 
 ```
 cd rust
 cargo test --workspace
+cargo run -p nachtwacht-app                  # het venster
 cargo run -p nachtwacht-cli -- vannacht
 cargo run -p nachtwacht-cli -- doelen
 cargo run -p nachtwacht-cli -- polaris
 cargo run -p nachtwacht-cli -- bewerk stack.fits uit.fits --ghs 6,2,0.05
 ```
 
-Of download `nachtwacht.exe` bij de laatste run van de workflow *Rust* op GitHub (Actions).
+Of download de zip van de laatste *Rust-voorproef* op de releasepagina, pak hem uit en start
+`nachtwacht.exe`.

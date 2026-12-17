@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod ephem;
 pub mod settings;
 pub mod version;
+pub mod weather;
 
 pub const APP_NAME: &str = "Nachtwacht";
 pub const TAGLINE: &str = "Waakt over je nacht, van planning tot foto";

@@ -1,0 +1,449 @@
+//! Zelfgetekende onderdelen: kaarten, kerncijfers, scoremeter, maanfase en grafieken.
+
+use crate::theme::{status, Palette};
+use chrono::{DateTime, Local, Utc};
+use eframe::egui::{
+    self, pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Shape, Stroke,
+    Ui,
+};
+use nachtwacht_core::astro::{Night, TargetPlan};
+use nachtwacht_core::weather::Hour;
+use std::f32::consts::PI;
+
+pub fn local(t: DateTime<Utc>) -> String {
+    t.with_timezone(&Local).format("%H:%M").to_string()
+}
+
+pub fn local_opt(t: Option<DateTime<Utc>>) -> String {
+    t.map(local).unwrap_or_else(|| "–".into())
+}
+
+const DAYS: [&str; 7] = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+
+pub fn weekday(t: DateTime<Utc>) -> &'static str {
+    use chrono::Datelike;
+    DAYS[t.with_timezone(&Local).weekday().num_days_from_monday() as usize]
+}
+
+/// Bv. "wo 16-12".
+pub fn day_label(t: DateTime<Utc>) -> String {
+    format!("{} {}", weekday(t), t.with_timezone(&Local).format("%d-%m"))
+}
+
+/// Gekleurd statusbolletje in de tekstregel.
+pub fn dot(ui: &mut Ui, c: Color32) {
+    let (r, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
+    ui.painter().circle_filled(r.center(), 4.0, c);
+}
+
+pub fn card(p: &Palette) -> egui::Frame {
+    egui::Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0, p.border))
+        .corner_radius(CornerRadius::same(14))
+        .inner_margin(egui::Margin::symmetric(18, 14))
+}
+
+pub fn section(ui: &mut Ui, p: &Palette, text: &str) {
+    ui.label(RichText::new(text).size(11.0).strong().color(p.muted));
+}
+
+pub fn page_header(ui: &mut Ui, p: &Palette, title: &str, sub: &str) {
+    ui.label(RichText::new(title).size(24.0).strong().color(p.ink));
+    ui.label(RichText::new(sub).size(12.5).color(p.muted));
+    ui.add_space(6.0);
+}
+
+/// Kaartje met een kerncijfer: label, grote waarde, toelichting en een statusbolletje.
+pub fn kpi(ui: &mut Ui, p: &Palette, label: &str, value: &str, sub: &str, dot: Option<Color32>) {
+    card(p).show(ui, |ui| {
+        ui.set_min_height(78.0);
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            section(ui, p, label);
+            if let Some(c) = dot {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                    ui.painter().circle_filled(r.center(), 5.0, c);
+                });
+            }
+        });
+        ui.label(RichText::new(value).size(20.0).strong().color(p.ink));
+        ui.add(egui::Label::new(RichText::new(sub).size(12.0).color(p.muted)).truncate());
+    });
+}
+
+/// Ronde meter 0..100.
+pub fn score_ring(ui: &mut Ui, p: &Palette, score: Option<f64>, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    let painter = ui.painter_at(rect);
+    let c = rect.center();
+    let r = size / 2.0 - 10.0;
+    let arc = |frac: f32| -> Vec<egui::Pos2> {
+        let start = 0.75 * PI; // linksonder, met de klok mee over 270°
+        let n = 64;
+        (0..=n)
+            .map(|i| {
+                let a = start + 1.5 * PI * frac * i as f32 / n as f32;
+                c + vec2(a.cos(), a.sin()) * r
+            })
+            .collect()
+    };
+    painter.add(Shape::line(arc(1.0), Stroke::new(11.0, p.surface3)));
+    if let Some(s) = score {
+        let (col, _) = status(p, s);
+        painter.add(Shape::line(
+            arc((s as f32 / 100.0).max(0.02)),
+            Stroke::new(11.0, col),
+        ));
+    }
+    let txt = score
+        .map(|s| format!("{s:.0}"))
+        .unwrap_or_else(|| "–".into());
+    painter.text(
+        c - vec2(0.0, 6.0),
+        Align2::CENTER_CENTER,
+        txt,
+        FontId::proportional(34.0),
+        p.ink,
+    );
+    painter.text(
+        c + vec2(0.0, 22.0),
+        Align2::CENTER_CENTER,
+        "VAN 100",
+        FontId::proportional(10.5),
+        p.muted,
+    );
+}
+
+/// Maanfase: verlicht deel en wassend (rechts verlicht) of afnemend.
+pub fn moon_icon(ui: &mut Ui, p: &Palette, illum_pct: f64, waxing: bool, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    let painter = ui.painter_at(rect);
+    let c = rect.center();
+    let r = size / 2.0 - 1.0;
+    painter.circle_filled(c, r, p.surface3);
+    let k = 1.0 - 2.0 * illum_pct as f32 / 100.0;
+    let side = if waxing { 1.0 } else { -1.0 };
+    let n = 40;
+    let mut pts = Vec::new();
+    for i in 0..=n {
+        let a = -PI / 2.0 + PI * i as f32 / n as f32;
+        pts.push(c + vec2(side * r * a.cos(), r * a.sin()));
+    }
+    for i in 0..=n {
+        let a = PI / 2.0 - PI * i as f32 / n as f32;
+        pts.push(c + vec2(side * k * r * a.cos(), r * a.sin()));
+    }
+    // niet-convexe vorm: als driehoekswaaier vanuit het midden van de terminator tekenen
+    let mesh_center = c + vec2(side * r * (1.0 - k) / 2.0 * 0.5, 0.0);
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(mesh_center, p.moon);
+    for q in &pts {
+        mesh.colored_vertex(*q, p.moon);
+    }
+    for i in 1..pts.len() as u32 {
+        mesh.add_triangle(0, i, i + 1);
+    }
+    mesh.add_triangle(0, pts.len() as u32, 1);
+    painter.add(Shape::mesh(mesh));
+}
+
+fn x_of(t: DateTime<Utc>, n: &Night, r: Rect) -> f32 {
+    let t0 = n.sunset.timestamp() as f32;
+    let t1 = n.sunrise.timestamp() as f32;
+    r.left() + (t.timestamp() as f32 - t0) / (t1 - t0) * r.width()
+}
+
+fn night_background(painter: &egui::Painter, p: &Palette, n: &Night, r: Rect) {
+    painter.rect_filled(r, CornerRadius::same(8), p.twilight);
+    if let (Some(a), Some(b)) = (n.dark_start, n.dark_end) {
+        let x0 = x_of(a, n, r).max(r.left());
+        let x1 = x_of(b, n, r).min(r.right());
+        painter.rect_filled(
+            Rect::from_x_y_ranges(x0..=x1, r.y_range()),
+            CornerRadius::ZERO,
+            p.night,
+        );
+    }
+}
+
+fn hour_axis(painter: &egui::Painter, p: &Palette, n: &Night, r: Rect) {
+    let mut t = n.sunset.with_timezone(&Local);
+    use chrono::Timelike;
+    t = t.with_minute(0).unwrap().with_second(0).unwrap() + chrono::Duration::hours(1);
+    while t.with_timezone(&Utc) < n.sunrise {
+        if t.hour().is_multiple_of(2) {
+            let x = x_of(t.with_timezone(&Utc), n, r);
+            painter.text(
+                pos2(x, r.bottom() + 6.0),
+                Align2::CENTER_TOP,
+                t.format("%H:%M").to_string(),
+                FontId::proportional(11.0),
+                p.muted,
+            );
+        }
+        t += chrono::Duration::hours(1);
+    }
+}
+
+/// Bewolking per uur over de nacht, met schemering/donker en de maan bovenin.
+pub fn night_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: f32) {
+    let (outer, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(outer);
+    let r = Rect::from_min_max(outer.min + vec2(44.0, 22.0), outer.max - vec2(8.0, 46.0));
+    night_background(&painter, p, n, r);
+    for v in [0.0, 50.0, 100.0] {
+        let y = r.bottom() - v / 100.0 * r.height();
+        painter.line_segment(
+            [pos2(r.left(), y), pos2(r.right(), y)],
+            Stroke::new(1.0, p.grid),
+        );
+        painter.text(
+            pos2(r.left() - 8.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{v:.0}%"),
+            FontId::proportional(11.0),
+            p.muted,
+        );
+    }
+    // maan boven de horizon als band bovenin
+    let mut run: Option<f32> = None;
+    for (i, (t, alt)) in n.moon_alt.iter().enumerate() {
+        let x = x_of(*t, n, r);
+        let last = i + 1 == n.moon_alt.len();
+        if *alt > 0.0 && run.is_none() {
+            run = Some(x);
+        }
+        if (*alt <= 0.0 || last) && run.is_some() {
+            let x0 = run.take().unwrap();
+            let band = Rect::from_x_y_ranges(x0..=x, (outer.top() + 6.0)..=(outer.top() + 14.0));
+            painter.rect_filled(band, CornerRadius::same(4), p.moon.gamma_multiply(0.6));
+        }
+    }
+    painter.text(
+        pos2(outer.left() + 4.0, outer.top() + 10.0),
+        Align2::LEFT_CENTER,
+        "maan",
+        FontId::proportional(10.0),
+        p.muted,
+    );
+    // staafjes bewolking
+    let mut hover: Option<&Hour> = None;
+    let slot = r.width() * 3600.0 / (n.sunrise - n.sunset).num_seconds().max(1) as f32;
+    for h in hours {
+        let x = x_of(h.time.min(n.sunrise), n, r);
+        let bw = (slot * 0.62).max(3.0);
+        let x0 = (x).clamp(r.left(), r.right() - bw);
+        let top = r.bottom() - (h.cloud as f32 / 100.0) * r.height();
+        let bar = Rect::from_x_y_ranges(x0..=x0 + bw, top..=r.bottom());
+        let (col, _) = status(p, h.score() as f64);
+        painter.rect_filled(bar, CornerRadius::same(3), p.series1.gamma_multiply(0.85));
+        painter.rect_filled(
+            Rect::from_x_y_ranges(x0..=x0 + bw, (r.bottom() + 24.0)..=(r.bottom() + 30.0)),
+            CornerRadius::same(2),
+            col,
+        );
+        if resp
+            .hover_pos()
+            .is_some_and(|m| m.x >= x0 && m.x <= x0 + bw)
+        {
+            hover = Some(h);
+        }
+    }
+    hour_axis(&painter, p, n, r);
+    if let Some(h) = hover {
+        let (_, w) = status(p, h.score() as f64);
+        resp.on_hover_text(format!(
+            "{}: {w} (score {})\nBewolking {:.0}% (laag {:.0}, midden {:.0}, hoog {:.0})\n{:.0}° / dauwpunt {:.0}°, wind {:.0} km/u",
+            local(h.time), h.score(), h.cloud, h.low, h.mid, h.high, h.temp, h.dew, h.wind
+        ));
+    }
+}
+
+/// Hoogte van een doel door de nacht, met balkonhorizon, maan en meridian flip.
+pub fn altitude_chart(
+    ui: &mut Ui,
+    p: &Palette,
+    n: &Night,
+    plan: &TargetPlan,
+    horizon: &[[f64; 2]],
+    height: f32,
+) {
+    let (outer, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(outer);
+    let r = Rect::from_min_max(outer.min + vec2(40.0, 10.0), outer.max - vec2(8.0, 48.0));
+    night_background(&painter, p, n, r);
+    let y_of = |alt: f64| r.bottom() - (alt.clamp(0.0, 90.0) as f32 / 90.0) * r.height();
+    for v in [0.0, 30.0, 60.0, 90.0] {
+        let y = y_of(v);
+        painter.line_segment(
+            [pos2(r.left(), y), pos2(r.right(), y)],
+            Stroke::new(1.0, p.grid),
+        );
+        painter.text(
+            pos2(r.left() - 8.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{v:.0}°"),
+            FontId::proportional(11.0),
+            p.muted,
+        );
+    }
+    // balkonhorizon onder de curve (op de azimut van het doel)
+    let hz: Vec<egui::Pos2> = plan
+        .curve
+        .iter()
+        .map(|(t, _, az)| {
+            pos2(
+                x_of(*t, n, r),
+                y_of(nachtwacht_core::astro::horizon_alt(horizon, *az)),
+            )
+        })
+        .collect();
+    for w in hz.windows(2) {
+        let quad = vec![
+            w[0],
+            w[1],
+            pos2(w[1].x, r.bottom()),
+            pos2(w[0].x, r.bottom()),
+        ];
+        painter.add(Shape::convex_polygon(
+            quad,
+            p.horizon.gamma_multiply(0.18),
+            Stroke::NONE,
+        ));
+    }
+    painter.add(Shape::dashed_line(
+        &hz,
+        Stroke::new(1.5, p.horizon),
+        6.0,
+        4.0,
+    ));
+    // maan
+    let moon: Vec<_> = n
+        .moon_alt
+        .iter()
+        .filter(|(_, a)| *a > 0.0)
+        .map(|(t, a)| pos2(x_of(*t, n, r), y_of(*a)))
+        .collect();
+    if moon.len() > 1 {
+        painter.add(Shape::dashed_line(
+            &moon,
+            Stroke::new(1.2, p.moon),
+            3.0,
+            3.0,
+        ));
+    }
+    // doel
+    let pts: Vec<_> = plan
+        .curve
+        .iter()
+        .filter(|c| c.1 > 0.0)
+        .map(|(t, a, _)| pos2(x_of(*t, n, r), y_of(*a)))
+        .collect();
+    painter.add(Shape::line(pts, Stroke::new(2.5, p.series1)));
+    if let Some(tr) = plan.transit.filter(|t| *t >= n.sunset && *t <= n.sunrise) {
+        let x = x_of(tr, n, r);
+        painter.add(Shape::dashed_line(
+            &[pos2(x, r.top()), pos2(x, r.bottom())],
+            Stroke::new(1.2, p.flip),
+            4.0,
+            3.0,
+        ));
+        let y = y_of(plan.transit_alt.min(plan.max_alt));
+        painter.circle_filled(pos2(x, y), 5.0, p.flip);
+        painter.text(
+            pos2(x + 8.0, y - 10.0),
+            Align2::LEFT_CENTER,
+            format!("flip {}", local(tr)),
+            FontId::proportional(11.0),
+            p.ink,
+        );
+    }
+    hour_axis(&painter, p, n, r);
+    // legenda
+    let mut x = r.left();
+    let y = outer.bottom() - 10.0;
+    for (name, col) in [
+        (plan.target.name.as_str(), p.series1),
+        ("Balkonhorizon", p.horizon),
+        ("Maan", p.moon),
+        ("Meridian flip", p.flip),
+    ] {
+        painter.line_segment([pos2(x, y), pos2(x + 14.0, y)], Stroke::new(2.0, col));
+        let g = painter.text(
+            pos2(x + 20.0, y),
+            Align2::LEFT_CENTER,
+            name,
+            FontId::proportional(11.0),
+            p.muted,
+        );
+        x = g.right() + 18.0;
+    }
+}
+
+/// Beeldveld van de camera met de grootte van het doel erin (schematisch, noord boven).
+pub fn fov_preview(ui: &mut Ui, p: &Palette, plan: &TargetPlan, fov: (f64, f64), height: f32) {
+    let (outer, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(outer);
+    painter.rect_filled(outer, CornerRadius::same(10), p.night);
+    // ster-achtige stipjes (vast patroon)
+    let mut s: u32 = 12345;
+    for _ in 0..140 {
+        s = s.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        let x = outer.left() + (s >> 8) as f32 % outer.width();
+        s = s.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        let y = outer.top() + (s >> 8) as f32 % outer.height();
+        painter.circle_filled(pos2(x, y), 0.8, p.muted.gamma_multiply(0.5));
+    }
+    let t = &plan.target;
+    let span_w = (fov.0 * 1.35).max(t.size_w / 60.0 * 1.15);
+    let scale = (outer.width() as f64 - 20.0) / span_w;
+    let scale =
+        scale.min((outer.height() as f64 - 20.0) / (fov.1 * 1.35).max(t.size_h / 60.0 * 1.15));
+    let c = outer.center();
+    let ow = (t.size_w / 60.0 * scale) as f32;
+    let oh = (t.size_h / 60.0 * scale) as f32;
+    let n = 48;
+    let blob: Vec<_> = (0..n)
+        .map(|i| {
+            let a = 2.0 * PI * i as f32 / n as f32;
+            c + vec2(ow / 2.0 * a.cos(), oh / 2.0 * a.sin())
+        })
+        .collect();
+    painter.add(Shape::convex_polygon(
+        blob,
+        p.accent2.gamma_multiply(0.25),
+        Stroke::new(1.0, p.accent2.gamma_multiply(0.6)),
+    ));
+    let fw = (fov.0 * scale) as f32;
+    let fh = (fov.1 * scale) as f32;
+    let frame = Rect::from_center_size(c, vec2(fw, fh));
+    painter.rect_stroke(
+        frame,
+        CornerRadius::ZERO,
+        Stroke::new(1.5, p.accent),
+        egui::StrokeKind::Middle,
+    );
+    painter.text(
+        frame.left_top() + vec2(6.0, 6.0),
+        Align2::LEFT_TOP,
+        format!("6D · {:.2}° × {:.2}°", fov.0, fov.1),
+        FontId::proportional(11.0),
+        p.accent,
+    );
+    painter.text(
+        outer.right_bottom() - vec2(12.0, 26.0),
+        Align2::CENTER_CENTER,
+        "N",
+        FontId::proportional(11.0),
+        p.ink,
+    );
+    painter.text(
+        outer.right_bottom() - vec2(32.0, 10.0),
+        Align2::CENTER_CENTER,
+        "O",
+        FontId::proportional(11.0),
+        p.ink,
+    );
+}
