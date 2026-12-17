@@ -1,0 +1,16 @@
+//! Beeldbewerking voor Nachtwacht.
+//!
+//! **Clean-room.** Alles hier is zelf geschreven op basis van gepubliceerde, openbare
+//! beschrijvingen van de algoritmen (boeken, artikelen, documentatie). Er is geen code van
+//! PixInsight (of andere gesloten software) bekeken, gedecompileerd of overgenomen. Ook is er
+//! geen GPL-code (zoals Siril) gekopieerd, zodat de licentie van deze crate vrij blijft. Per
+//! module staat welke bron gebruikt is.
+
+pub mod background;
+pub mod color;
+pub mod fits;
+pub mod image;
+pub mod stats;
+pub mod stretch;
+
+pub use image::Image;

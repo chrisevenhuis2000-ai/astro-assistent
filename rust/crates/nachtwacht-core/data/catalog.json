@@ -1,0 +1,472 @@
+[
+ {
+  "name": "M31",
+  "common": "Andromedanevel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 0.7122222222222222,
+  "dec_d": 41.26916666666666,
+  "size_w": 190,
+  "size_h": 60,
+  "mag": 3.4
+ },
+ {
+  "name": "M33",
+  "common": "Driehoeknevel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 1.5641666666666667,
+  "dec_d": 30.660277777777775,
+  "size_w": 70,
+  "size_h": 40,
+  "mag": 5.7
+ },
+ {
+  "name": "M42",
+  "common": "Orionnevel",
+  "kind": "Emissienevel",
+  "ra_h": 5.588055555555555,
+  "dec_d": -5.391111111111112,
+  "size_w": 85,
+  "size_h": 60,
+  "mag": 4.0
+ },
+ {
+  "name": "M45",
+  "common": "Plejaden",
+  "kind": "Open sterrenhoop",
+  "ra_h": 3.79,
+  "dec_d": 24.116666666666667,
+  "size_w": 110,
+  "size_h": 110,
+  "mag": 1.6
+ },
+ {
+  "name": "M1",
+  "common": "Krabnevel",
+  "kind": "Supernovarest",
+  "ra_h": 5.575555555555555,
+  "dec_d": 22.014444444444443,
+  "size_w": 7,
+  "size_h": 5,
+  "mag": 8.4
+ },
+ {
+  "name": "M8",
+  "common": "Lagunenevel",
+  "kind": "Emissienevel",
+  "ra_h": 18.060277777777777,
+  "dec_d": -24.386666666666667,
+  "size_w": 90,
+  "size_h": 40,
+  "mag": 6.0
+ },
+ {
+  "name": "M13",
+  "common": "Herculescluster",
+  "kind": "Bolhoop",
+  "ra_h": 16.69472222222222,
+  "dec_d": 36.46,
+  "size_w": 20,
+  "size_h": 20,
+  "mag": 5.8
+ },
+ {
+  "name": "M16",
+  "common": "Adelaarsnevel",
+  "kind": "Emissienevel",
+  "ra_h": 18.313333333333333,
+  "dec_d": -13.816666666666666,
+  "size_w": 35,
+  "size_h": 28,
+  "mag": 6.0
+ },
+ {
+  "name": "M17",
+  "common": "Omeganevel",
+  "kind": "Emissienevel",
+  "ra_h": 18.340555555555554,
+  "dec_d": -16.17666666666667,
+  "size_w": 11,
+  "size_h": 11,
+  "mag": 6.0
+ },
+ {
+  "name": "M20",
+  "common": "Trifidnevel",
+  "kind": "Emissienevel",
+  "ra_h": 18.039722222222224,
+  "dec_d": -23.029999999999998,
+  "size_w": 28,
+  "size_h": 28,
+  "mag": 6.3
+ },
+ {
+  "name": "M27",
+  "common": "Halternevel",
+  "kind": "Planetaire nevel",
+  "ra_h": 19.993333333333336,
+  "dec_d": 22.72111111111111,
+  "size_w": 8,
+  "size_h": 6,
+  "mag": 7.5
+ },
+ {
+  "name": "M51",
+  "common": "Draaikolkstelsel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 13.498055555555554,
+  "dec_d": 47.195277777777775,
+  "size_w": 11,
+  "size_h": 7,
+  "mag": 8.4
+ },
+ {
+  "name": "M57",
+  "common": "Ringnevel",
+  "kind": "Planetaire nevel",
+  "ra_h": 18.893055555555556,
+  "dec_d": 33.02916666666667,
+  "size_w": 1.4,
+  "size_h": 1,
+  "mag": 8.8
+ },
+ {
+  "name": "M63",
+  "common": "Zonnebloemstelsel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 13.26361111111111,
+  "dec_d": 42.02916666666667,
+  "size_w": 12,
+  "size_h": 7,
+  "mag": 8.6
+ },
+ {
+  "name": "M64",
+  "common": "Black Eye",
+  "kind": "Sterrenstelsel",
+  "ra_h": 12.945555555555556,
+  "dec_d": 21.68277777777778,
+  "size_w": 10,
+  "size_h": 5,
+  "mag": 8.5
+ },
+ {
+  "name": "M81",
+  "common": "Bodes stelsel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 9.925833333333333,
+  "dec_d": 69.06527777777778,
+  "size_w": 27,
+  "size_h": 14,
+  "mag": 6.9
+ },
+ {
+  "name": "M82",
+  "common": "Sigaarstelsel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 9.931111111111111,
+  "dec_d": 69.67972222222222,
+  "size_w": 11,
+  "size_h": 4,
+  "mag": 8.4
+ },
+ {
+  "name": "M97",
+  "common": "Uilnevel",
+  "kind": "Planetaire nevel",
+  "ra_h": 11.246666666666666,
+  "dec_d": 55.01916666666666,
+  "size_w": 3.4,
+  "size_h": 3.3,
+  "mag": 9.9
+ },
+ {
+  "name": "M101",
+  "common": "Windmolenstelsel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 14.053611111111111,
+  "dec_d": 54.34916666666667,
+  "size_w": 29,
+  "size_h": 27,
+  "mag": 7.9
+ },
+ {
+  "name": "M104",
+  "common": "Sombrerostelsel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 12.66638888888889,
+  "dec_d": -11.623055555555556,
+  "size_w": 9,
+  "size_h": 4,
+  "mag": 8.0
+ },
+ {
+  "name": "M106",
+  "common": "",
+  "kind": "Sterrenstelsel",
+  "ra_h": 12.316111111111113,
+  "dec_d": 47.303888888888885,
+  "size_w": 19,
+  "size_h": 8,
+  "mag": 8.4
+ },
+ {
+  "name": "NGC 891",
+  "common": "",
+  "kind": "Sterrenstelsel",
+  "ra_h": 2.3758333333333335,
+  "dec_d": 42.34916666666667,
+  "size_w": 13,
+  "size_h": 3,
+  "mag": 10.0
+ },
+ {
+  "name": "NGC 2244",
+  "common": "Rozetnevel",
+  "kind": "Emissienevel",
+  "ra_h": 6.54,
+  "dec_d": 4.866666666666667,
+  "size_w": 80,
+  "size_h": 80,
+  "mag": 4.8
+ },
+ {
+  "name": "NGC 7000",
+  "common": "Noord-Amerikanevel",
+  "kind": "Emissienevel",
+  "ra_h": 20.988055555555558,
+  "dec_d": 44.528888888888886,
+  "size_w": 120,
+  "size_h": 100,
+  "mag": 4.0
+ },
+ {
+  "name": "IC 5070",
+  "common": "Pelikaannevel",
+  "kind": "Emissienevel",
+  "ra_h": 20.846666666666664,
+  "dec_d": 44.35,
+  "size_w": 60,
+  "size_h": 50,
+  "mag": 8.0
+ },
+ {
+  "name": "NGC 6960",
+  "common": "Sluiernevel West",
+  "kind": "Supernovarest",
+  "ra_h": 20.760555555555555,
+  "dec_d": 30.708333333333332,
+  "size_w": 70,
+  "size_h": 6,
+  "mag": 7.0
+ },
+ {
+  "name": "NGC 6992",
+  "common": "Sluiernevel Oost",
+  "kind": "Supernovarest",
+  "ra_h": 20.94,
+  "dec_d": 31.716666666666665,
+  "size_w": 60,
+  "size_h": 8,
+  "mag": 7.0
+ },
+ {
+  "name": "NGC 7635",
+  "common": "Bellennevel",
+  "kind": "Emissienevel",
+  "ra_h": 23.346666666666664,
+  "dec_d": 61.20166666666667,
+  "size_w": 15,
+  "size_h": 8,
+  "mag": 10.0
+ },
+ {
+  "name": "IC 1805",
+  "common": "Hartnevel",
+  "kind": "Emissienevel",
+  "ra_h": 2.556111111111111,
+  "dec_d": 61.44333333333333,
+  "size_w": 150,
+  "size_h": 150,
+  "mag": 6.5
+ },
+ {
+  "name": "IC 1848",
+  "common": "Zielnevel",
+  "kind": "Emissienevel",
+  "ra_h": 2.86,
+  "dec_d": 60.43333333333333,
+  "size_w": 150,
+  "size_h": 75,
+  "mag": 6.5
+ },
+ {
+  "name": "IC 434",
+  "common": "Paardenkopnevel",
+  "kind": "Donkere nevel",
+  "ra_h": 5.683055555555556,
+  "dec_d": -2.4583333333333335,
+  "size_w": 60,
+  "size_h": 10,
+  "mag": 7.3
+ },
+ {
+  "name": "NGC 2024",
+  "common": "Vlamnevel",
+  "kind": "Emissienevel",
+  "ra_h": 5.695277777777778,
+  "dec_d": -1.85,
+  "size_w": 30,
+  "size_h": 30,
+  "mag": 10.0
+ },
+ {
+  "name": "NGC 1499",
+  "common": "Californianevel",
+  "kind": "Emissienevel",
+  "ra_h": 4.055,
+  "dec_d": 36.42166666666667,
+  "size_w": 145,
+  "size_h": 40,
+  "mag": 6.0
+ },
+ {
+  "name": "NGC 2264",
+  "common": "Kegelnevel/Kerstboom",
+  "kind": "Emissienevel",
+  "ra_h": 6.6850000000000005,
+  "dec_d": 9.883333333333333,
+  "size_w": 20,
+  "size_h": 20,
+  "mag": 3.9
+ },
+ {
+  "name": "NGC 7293",
+  "common": "Helixnevel",
+  "kind": "Planetaire nevel",
+  "ra_h": 22.49416666666667,
+  "dec_d": -20.83722222222222,
+  "size_w": 16,
+  "size_h": 12,
+  "mag": 7.6
+ },
+ {
+  "name": "NGC 869/884",
+  "common": "Dubbele sterrenhoop",
+  "kind": "Open sterrenhoop",
+  "ra_h": 2.3333333333333335,
+  "dec_d": 57.13333333333333,
+  "size_w": 60,
+  "size_h": 30,
+  "mag": 3.7
+ },
+ {
+  "name": "NGC 4565",
+  "common": "Naaldstelsel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 12.605833333333333,
+  "dec_d": 25.98777777777778,
+  "size_w": 16,
+  "size_h": 3,
+  "mag": 9.6
+ },
+ {
+  "name": "NGC 2392",
+  "common": "Eskimonevel",
+  "kind": "Planetaire nevel",
+  "ra_h": 7.4863888888888885,
+  "dec_d": 20.911666666666665,
+  "size_w": 0.8,
+  "size_h": 0.8,
+  "mag": 9.1
+ },
+ {
+  "name": "Sh2-155",
+  "common": "Grotnevel",
+  "kind": "Emissienevel",
+  "ra_h": 22.946666666666665,
+  "dec_d": 62.61666666666667,
+  "size_w": 50,
+  "size_h": 30,
+  "mag": 7.7
+ },
+ {
+  "name": "M78",
+  "common": "",
+  "kind": "Reflectienevel",
+  "ra_h": 5.779444444444445,
+  "dec_d": 0.07916666666666666,
+  "size_w": 8,
+  "size_h": 6,
+  "mag": 8.3
+ },
+ {
+  "name": "M35",
+  "common": "",
+  "kind": "Open sterrenhoop",
+  "ra_h": 6.148333333333333,
+  "dec_d": 24.333333333333332,
+  "size_w": 28,
+  "size_h": 28,
+  "mag": 5.3
+ },
+ {
+  "name": "M3",
+  "common": "",
+  "kind": "Bolhoop",
+  "ra_h": 13.703055555555554,
+  "dec_d": 28.377222222222223,
+  "size_w": 18,
+  "size_h": 18,
+  "mag": 6.2
+ },
+ {
+  "name": "M92",
+  "common": "",
+  "kind": "Bolhoop",
+  "ra_h": 17.28527777777778,
+  "dec_d": 43.13583333333333,
+  "size_w": 14,
+  "size_h": 14,
+  "mag": 6.4
+ },
+ {
+  "name": "M74",
+  "common": "Fantoomstelsel",
+  "kind": "Sterrenstelsel",
+  "ra_h": 1.6116666666666668,
+  "dec_d": 15.78361111111111,
+  "size_w": 10,
+  "size_h": 9,
+  "mag": 9.4
+ },
+ {
+  "name": "M77",
+  "common": "",
+  "kind": "Sterrenstelsel",
+  "ra_h": 2.711388888888889,
+  "dec_d": 0.013333333333333334,
+  "size_w": 7,
+  "size_h": 6,
+  "mag": 8.9
+ },
+ {
+  "name": "NGC 2903",
+  "common": "",
+  "kind": "Sterrenstelsel",
+  "ra_h": 9.536111111111111,
+  "dec_d": 21.500833333333333,
+  "size_w": 12,
+  "size_h": 6,
+  "mag": 9.0
+ },
+ {
+  "name": "M65/M66",
+  "common": "Leo-triplet",
+  "kind": "Sterrenstelsels",
+  "ra_h": 11.316666666666666,
+  "dec_d": 13.25,
+  "size_w": 50,
+  "size_h": 30,
+  "mag": 9.0
+ }
+]

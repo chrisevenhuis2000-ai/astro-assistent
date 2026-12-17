@@ -1,0 +1,38 @@
+name: Rust
+
+# Test de Rust-versie van Nachtwacht (map rust/) op Linux en Windows. Raakt de releases van
+# de Python-app niet.
+on:
+  push:
+    paths: ["rust/**", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["rust/**", ".github/workflows/rust.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy, rustfmt" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo build --release -p nachtwacht-cli
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nachtwacht-cli-${{ matrix.os }}
+          path: |
+            rust/target/release/nachtwacht
+            rust/target/release/nachtwacht.exe
+          if-no-files-found: ignore

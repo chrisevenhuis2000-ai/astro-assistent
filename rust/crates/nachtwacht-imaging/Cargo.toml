@@ -1,0 +1,12 @@
+[package]
+name = "nachtwacht-imaging"
+description = "Beeldbewerking voor Nachtwacht: eigen implementaties van gepubliceerde astro-algoritmen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
