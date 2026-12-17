@@ -173,7 +173,7 @@ fn reticle(
     if let Some(img) = sky_img {
         skyview::polar_sky(&painter, p, img, pole, clock, c, ring, r);
     }
-    let red = Stroke::new(1.5, p.critical);
+    let red = Stroke::new(1.5, p.reticle);
     painter.circle_stroke(c, r, red);
     painter.circle_stroke(c, ring, red);
     painter.line_segment([c - vec2(r, 0.0), c + vec2(r, 0.0)], red);
@@ -186,18 +186,18 @@ fn reticle(
             Align2::CENTER_CENTER,
             hr.to_string(),
             FontId::proportional(12.0),
-            p.critical,
+            p.muted,
         );
     }
     let a = (90.0 - clock as f32 * 30.0) * PI / 180.0;
     let star = c + vec2(a.cos(), -a.sin()) * ring;
-    painter.circle_filled(star, 6.0, p.warning);
-    painter.circle_stroke(star, 12.0, Stroke::new(2.0, p.warning));
+    painter.circle_filled(star, 6.0, p.accent);
+    painter.circle_stroke(star, 12.0, Stroke::new(2.0, p.accent));
     painter.text(
         pos2(star.x + 16.0, star.y),
         Align2::LEFT_CENTER,
         "Polaris",
         FontId::proportional(13.0),
-        p.warning,
+        p.ink,
     );
 }

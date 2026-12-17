@@ -27,7 +27,7 @@ const GUIDE: [(&str, &str); 6] = [
     ("Uitkoelen.", "Zet de telescoop minstens een uur buiten. De dikke corrector koelt traag; een warme buis geeft onrustige donuts en dan meet je onzin."),
     ("Grove controle met laser of Cheshire", "(binnen of in de schemering, telescoop horizontaal). De laserpunt moet op de middenmarkering van de hoofdspiegel vallen; dat regel je met de vangspiegel. De teruggekaatste punt moet terug in het gat van de laser vallen; dat regel je met de hoofdspiegel. Draai telkens een klein stukje en draai de borgschroeven daarna licht vast."),
     ("Sterrentest", "(dit scherm). Kies een heldere ster (magnitude 2-3) hoog aan de hemel, zet hem precies in het midden van het beeld en draai de focus uit tot je een duidelijke ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte."),
-    ("Klik Opname via NINA", "(of Live). De app tekent de buitenrand (groen) en het gat (rood) en zegt hoe ver het gat uit het midden zit."),
+    ("Klik Opname via NINA", "(of Live). De app tekent de buitenrand (blauw) en het gat (oranje) en zegt hoe ver het gat uit het midden zit."),
     ("Draai een kwartslag aan één schroef", "van de hoofdspiegel, zet de ster terug in het midden en meet opnieuw. Noteer in de tabel welke schroef je draaide; de app zegt of het beter of slechter werd. Slechter? Draai dezelfde schroef de andere kant op."),
     ("Klaar", "als de afwijking onder de 2-3% zit. Controleer daarna een keer scherp gesteld op een ster: die moet overal in het midden rond zijn."),
 ];
@@ -365,8 +365,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                     ui.selectable_value(&mut row.note, n.to_string(), if n.is_empty() { "(niets)" } else { n });
                                 }
                             });
-                        let col = match row.effect { "beter" => p.good_text, "slechter" => p.critical, _ => p.muted };
-                        ui.label(RichText::new(row.effect).color(col));
+                        ui.horizontal(|ui| {
+                            if !row.effect.is_empty() {
+                                dot(ui, match row.effect { "beter" => p.good, "slechter" => p.critical, _ => p.warning });
+                            }
+                            ui.label(row.effect);
+                        });
                         ui.end_row();
                     }
                 });
@@ -426,13 +430,43 @@ fn donut_view(ui: &mut Ui, p: &Palette, c: &CollState, height: f32) {
     let m = |x: f64, y: f64| dst.min + (vec2(x as f32 * ds, y as f32 * ds) - src.min.to_vec2()) * s;
     let k = ds * s;
     let o = m(r.outer_xy.0, r.outer_xy.1);
-    let good = Stroke::new(2.0, p.good_text);
-    painter.circle_stroke(o, r.outer_r as f32 * k, good);
-    painter.line_segment([o - vec2(6.0, 0.0), o + vec2(6.0, 0.0)], good);
-    painter.line_segment([o - vec2(0.0, 6.0), o + vec2(0.0, 6.0)], good);
+    // buitenrand = reeks 1 (blauw), gat = reeks 2 (oranje); namen erbij, zodat het niet
+    // alleen aan de kleur hangt (de rode nachtmodus heeft maar één tint)
+    let outer_c = p.series1;
+    let inner_c = p.horizon;
+    let ro = r.outer_r as f32 * k;
+    let outer = Stroke::new(2.0, outer_c);
+    painter.circle_stroke(o, ro, outer);
+    painter.line_segment([o - vec2(6.0, 0.0), o + vec2(6.0, 0.0)], outer);
+    painter.line_segment([o - vec2(0.0, 6.0), o + vec2(0.0, 6.0)], outer);
+    let lab = o + vec2(ro * 0.72, -ro * 0.72);
+    painter.line_segment([lab, lab + vec2(14.0, -10.0)], Stroke::new(1.0, p.muted));
+    painter.text(
+        lab + vec2(18.0, -10.0),
+        Align2::LEFT_CENTER,
+        "buitenrand",
+        FontId::proportional(12.0),
+        p.ink,
+    );
     if r.ok {
         let i = m(r.inner_xy.0, r.inner_xy.1);
-        painter.circle_stroke(i, r.inner_r as f32 * k, Stroke::new(2.0, p.critical));
-        painter.line_segment([o, i], Stroke::new(2.0, p.warning));
+        let ri = r.inner_r as f32 * k;
+        painter.circle_stroke(i, ri, Stroke::new(2.0, inner_c));
+        painter.circle_filled(i, 4.0, inner_c);
+        painter.line_segment([o, i], Stroke::new(1.5, p.muted));
+        // label buiten de lichte ring, met een lijntje naar de rand van het gat
+        let d = vec2(
+            -std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        );
+        let to = o + d * (ro + 18.0);
+        painter.line_segment([i + d * ri, to], Stroke::new(1.0, p.muted));
+        painter.text(
+            to + vec2(-4.0, 4.0),
+            Align2::RIGHT_CENTER,
+            "gat",
+            FontId::proportional(12.0),
+            p.ink,
+        );
     }
 }

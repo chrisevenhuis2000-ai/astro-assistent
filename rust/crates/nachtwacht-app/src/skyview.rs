@@ -373,7 +373,7 @@ pub fn pole_finder(
                 Align2::CENTER_CENTER,
                 title,
                 FontId::proportional(12.5),
-                p.series1,
+                p.ink,
             );
         }
     }
@@ -383,7 +383,7 @@ pub fn pole_finder(
         Align2::LEFT_CENTER,
         "Polaris",
         FontId::proportional(12.5),
-        p.accent,
+        p.ink,
     );
     painter.circle_stroke(c, big_r, Stroke::new(1.5, p.border));
     painter.text(
@@ -536,7 +536,7 @@ pub fn image_panel(
         Align2::LEFT_TOP,
         label,
         FontId::proportional(11.5),
-        p.accent,
+        p.ink,
     );
     // noord/oost
     let o = pos2(dst.right() - 18.0, dst.bottom() - 18.0);
