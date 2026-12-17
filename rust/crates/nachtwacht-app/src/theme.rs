@@ -85,6 +85,11 @@ pub const RED: Palette = Palette {
     flip: hex(0xff6040),
 };
 
+/// Staat de rode nachtmodus aan?
+pub fn is_red(p: &Palette) -> bool {
+    p.page == RED.page && p.ink == RED.ink
+}
+
 /// (kleur, woord) voor een score 0..100.
 pub fn status(p: &Palette, score: f64) -> (Color32, &'static str) {
     if score >= 70.0 {

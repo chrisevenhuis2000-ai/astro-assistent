@@ -34,10 +34,12 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
    GO-meter, dauw, wind, de nacht in één grafiek, weer per uur), Doelen (sorteerbare lijst,
    hoogtecurve met balkonhorizon, maan en flip, schematisch beeldveld) en Instellingen
    (locatie, updates). Updates via GitHub Releases: zie hieronder.
-3. **Bediening.** Klaar: NINA (live status, sequence, parkeren, guiding, doel met uitsnede
-   vanuit Doelen), Pooluitlijning (klokstand Polaris in het dradenkruis, stappenplan), Checklist
-   en Pipeline-tab. Nog te doen: Collimatie met de donutmeting en de hemelbeelden
-   (hips2fits + cache, met de echte sterren in de poolzoeker en de uitsnede verslepen).
+3. **Bediening (klaar).** NINA (live status, sequence, parkeren, guiding, doel met uitsnede
+   vanuit Doelen), Pooluitlijning (klokstand Polaris, echte sterren in de poolzoeker,
+   zoekkaart voor het blote oog), Checklist, Pipeline-tab, Collimatie (donutmeting via NINA,
+   uit een bestand of live; zelfde uitkomst als de Python-versie tot op 0,01 pixel) en de
+   hemelbeelden (CDS hips2fits en Wikipedia, cache gedeeld met de Python-app in
+   `<datadir>/cache/sky`, 6D-kader verslepen en draaien, bewaard in `framing`).
 4. **Beeldbewerking compleet.** Master bias/dark/flat, debayeren (RGGB van de 6D), sterren
    vinden, registratie (driehoeken + affiene transformatie), stapelen (sigma-clipping,
    gewicht op FWHM/ruis), kleurkalibratie, ruisonderdrukking (wavelets). Daarna kan de

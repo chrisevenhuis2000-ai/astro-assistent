@@ -4,7 +4,7 @@
 use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
-use nachtwacht_imaging::{background, color, fits, gradient, stretch};
+use nachtwacht_imaging::{background, collimation, color, fits, gradient, stretch};
 use std::process::ExitCode;
 
 const HELP: &str = "Nachtwacht (Rust-voorproef)
@@ -22,6 +22,7 @@ Gebruik:
                                        uitgelijnd. Schrijft ook UIT-model.fits.
       [--k 0.2 | --k R,G,B]            schaal van T2 (zoek de beste waarde door te proberen)
       [--lagen N]                      schaal 2^N pixels (standaard 8)
+  nachtwacht collimatie BEELD.fits     meet de schaduw in een onscherpe ster (donut)
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -208,6 +209,26 @@ fn run(args: &[String]) -> Result<(), String> {
                 "Klaar: {out} (model: {model_path}, k = {:?}, lagen = {})",
                 opt.k, opt.layers
             );
+        }
+        Some("collimatie") => {
+            let path = args.get(1).ok_or_else(|| HELP.to_string())?;
+            let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+            let g = collimation::Gray::from_fits_bytes(&bytes).map_err(|e| e.to_string())?;
+            let r = collimation::analyse(&g, 900);
+            if r.ok {
+                println!(
+                    "Buitenrand ({:.2}, {:.2}) r {:.2} · gat ({:.2}, {:.2}) r {:.2}",
+                    r.outer_xy.0, r.outer_xy.1, r.outer_r, r.inner_xy.0, r.inner_xy.1, r.inner_r
+                );
+                println!(
+                    "Afwijking {:.2}% ({}) · richting {} ({:.1}°)",
+                    r.offset_frac * 100.0,
+                    r.quality(),
+                    collimation::direction_word(r.angle_deg),
+                    r.angle_deg
+                );
+            }
+            println!("{}", r.message);
         }
         _ => return Err(HELP.into()),
     }
