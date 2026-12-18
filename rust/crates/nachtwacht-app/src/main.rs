@@ -216,6 +216,28 @@ impl UpdatePhase {
 
 pub struct UpdateState {
     pub phase: UpdatePhase,
+    /// Na het installeren meteen herstarten (gekozen via "Bijwerken en herstarten").
+    pub restart_after: bool,
+    /// Versie waarvoor je in de melding "Later" koos; die melding blijft dan weg.
+    pub dismissed: Option<String>,
+    /// Tijdstip (seconden sinds de start) van de laatste automatische controle.
+    pub last_check: Option<f64>,
+    /// Herstart staat klaar: bij het afsluiten wordt Nightgazer opnieuw gestart.
+    pub restart_pending: bool,
+}
+
+/// Hoe vaak Nightgazer tijdens gebruik opnieuw naar updates zoekt.
+const UPDATE_EVERY_S: f64 = 6.0 * 3600.0;
+
+impl UpdateState {
+    /// Moet er nu (weer) automatisch gezocht worden?
+    fn due(&self, now: f64) -> bool {
+        let idle = matches!(
+            self.phase,
+            UpdatePhase::Idle | UpdatePhase::UpToDate | UpdatePhase::Message(_)
+        );
+        idle && self.last_check.is_none_or(|t| now - t >= UPDATE_EVERY_S)
+    }
 }
 
 /// Uitkomst van het doorzoeken van een nachtmap.
@@ -590,7 +612,22 @@ impl Shared {
         });
     }
 
-    pub fn install_update(&mut self, ctx: &egui::Context, info: ReleaseInfo) {
+    /// Is er werk bezig dat een herstart zou afbreken (stapelen, pijplijn, bewerken)?
+    pub fn busy_work(&self) -> Option<String> {
+        if self.stack.running {
+            Some(tr!("Er wordt nog gestapeld.").into())
+        } else if self.pipeline.child.is_some() {
+            Some(tr!("De pijplijn draait nog.").into())
+        } else if self.edit.running.is_some() {
+            Some(tr!("Een bewerking is nog bezig.").into())
+        } else {
+            None
+        }
+    }
+
+    /// Update downloaden en installeren; met `restart` start Nightgazer daarna vanzelf opnieuw.
+    pub fn install_update(&mut self, ctx: &egui::Context, info: ReleaseInfo, restart: bool) {
+        self.update.restart_after = restart;
         self.update.phase = UpdatePhase::Downloading(0.0);
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -679,6 +716,10 @@ impl App {
             weather: WeatherState::default(),
             update: UpdateState {
                 phase: UpdatePhase::Idle,
+                restart_after: false,
+                dismissed: None,
+                last_check: None,
+                restart_pending: false,
             },
             nina: NinaState {
                 auto: true,
@@ -735,11 +776,30 @@ impl App {
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
         }
-        if std::env::var_os("NACHTWACHT_OFFLINE").is_none()
-            && sh.settings.data["update"]["check_on_start"]
-                .as_bool()
-                .unwrap_or(true)
-        {
+        // voor schermafbeeldingen: doen alsof er een update klaarstaat
+        if let Ok(v) = std::env::var("NACHTWACHT_UPDATE_DEMO") {
+            sh.update.phase = match std::env::var("NACHTWACHT_UPDATE_DEMO_PHASE").as_deref() {
+                Ok("installed") => {
+                    sh.update.restart_after = true;
+                    UpdatePhase::Installed(v)
+                }
+                Ok("downloading") => {
+                    sh.update.restart_after = true;
+                    UpdatePhase::Downloading(0.42)
+                }
+                _ => UpdatePhase::Available(ReleaseInfo {
+                    version: v,
+                    notes: String::new(),
+                    zip_url: String::new(),
+                    sha_url: None,
+                    page_url: String::new(),
+                    size: 0,
+                    prerelease: true,
+                }),
+            };
+        }
+        if auto_update_check(&sh) {
+            sh.update.last_check = Some(0.0);
             sh.check_update(&cc.egui_ctx);
         }
         let logo = image::load_from_memory(include_bytes!("../assets/nightgazer-logo.png"))
@@ -862,6 +922,13 @@ impl eframe::App for App {
             self.first_frame = false;
             Store::default_store().mark_boot_ok(nachtwacht_core::VERSION);
         }
+        // tijdens gebruik af en toe opnieuw naar updates zoeken
+        let t_now = ctx.input(|i| i.time);
+        if auto_update_check(&self.sh) && self.sh.update.due(t_now) {
+            self.sh.update.last_check = Some(t_now);
+            self.sh.check_update(ctx);
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(600));
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Weather(Ok(h)) => {
@@ -877,7 +944,13 @@ impl eframe::App for App {
                     self.sh.weather.loading = false;
                     self.sh.weather.error = Some(e);
                 }
-                Msg::Update(p) => self.sh.update.phase = p,
+                Msg::Update(p) => {
+                    let installed = matches!(p, UpdatePhase::Installed(_));
+                    self.sh.update.phase = p;
+                    if installed && self.sh.update.restart_after && self.sh.busy_work().is_none() {
+                        self.restart_for_update(ctx);
+                    }
+                }
                 Msg::Nina(r) => {
                     self.sh.nina.busy = false;
                     match r {
@@ -1131,12 +1204,25 @@ impl eframe::App for App {
                     if nav_button(ui, &p, Page::Settings, self.page == Page::Settings) {
                         go = Some(Page::Settings);
                     }
-                    if let UpdatePhase::Available(i) = &self.sh.update.phase {
-                        let t = RichText::new(tr!("Update {a} beschikbaar", a = i.version))
-                            .color(p.accent)
-                            .strong();
+                    // na "Later" blijft een kleine herinnering in de zijbalk staan
+                    let up = &self.sh.update;
+                    let reminder = match &up.phase {
+                        UpdatePhase::Available(i)
+                            if up.dismissed.as_deref() == Some(&i.version) =>
+                        {
+                            Some(tr!("Update {a} beschikbaar", a = i.version))
+                        }
+                        UpdatePhase::Installed(v) if !up.restart_after => {
+                            Some(tr!("Herstarten voor {a}", a = v))
+                        }
+                        _ => None,
+                    };
+                    if let Some(text) = reminder {
+                        let t = RichText::new(text).color(p.accent).strong();
                         if ui.add(egui::Button::new(t).fill(p.accent_soft)).clicked() {
-                            self.page = Page::Settings;
+                            // melding bovenaan weer tonen
+                            self.sh.update.dismissed = None;
+                            self.sh.update.restart_after = true;
                         }
                     }
                 });
@@ -1165,6 +1251,9 @@ impl eframe::App for App {
                     ui.ctx().request_repaint();
                 }
                 ui.multiply_opacity(ease);
+                if update_banner(ui, &p, &mut self.sh) {
+                    self.restart_for_update(ui.ctx());
+                }
                 if alert_banner(ui, &p, &mut self.sh) {
                     self.page = Page::Nina;
                 }
@@ -1193,6 +1282,136 @@ impl eframe::App for App {
         }
         resize_edges(ctx);
     }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.sh.update.restart_pending {
+            if let Err(e) = nachtwacht_update::restart() {
+                eprintln!("Herstarten na update mislukt: {e}");
+            }
+        }
+    }
+}
+
+impl App {
+    /// De update is geïnstalleerd: venster sluiten; bij het afsluiten start de nieuwe versie.
+    fn restart_for_update(&mut self, ctx: &egui::Context) {
+        self.sh.update.restart_pending = true;
+        let _ = self.sh.settings.save();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+}
+
+/// Automatisch naar updates zoeken (instelling aan, niet offline)?
+fn auto_update_check(sh: &Shared) -> bool {
+    std::env::var_os("NACHTWACHT_OFFLINE").is_none()
+        && sh.settings.data["update"]["check_on_start"]
+            .as_bool()
+            .unwrap_or(true)
+}
+
+/// Melding boven elk scherm zodra er een update is, met "Bijwerken en herstarten".
+/// Geeft `true` als er nu herstart moet worden.
+fn update_banner(ui: &mut egui::Ui, p: &theme::Palette, sh: &mut Shared) -> bool {
+    let up = &sh.update;
+    let show = match &up.phase {
+        UpdatePhase::Available(i) => up.dismissed.as_deref() != Some(i.version.as_str()),
+        UpdatePhase::Downloading(_) | UpdatePhase::Installed(_) => up.restart_after,
+        UpdatePhase::Message(_) => up.restart_after,
+        _ => false,
+    };
+    if !show {
+        return false;
+    }
+    let busy = sh.busy_work();
+    let mut restart = false;
+    let mut install: Option<ReleaseInfo> = None;
+    let phase = sh.update.phase.clone();
+    let failed = matches!(phase, UpdatePhase::Message(_));
+    let col = if failed { p.warning } else { p.accent };
+    egui::Frame::new()
+        .fill(p.accent_soft)
+        .stroke(egui::Stroke::new(1.0, col.gamma_multiply(0.7)))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                widgets::dot(ui, col);
+                let (title, sub): (String, Option<String>) = match &phase {
+                    UpdatePhase::Available(i) => (
+                        tr!("Nightgazer {a} staat klaar", a = i.version),
+                        Some(tr!("Je draait nu {a}.", a = nachtwacht_core::VERSION)),
+                    ),
+                    UpdatePhase::Downloading(f) => (
+                        tr!("Update downloaden… {a}%", a = format!("{:.0}", f * 100.0)),
+                        Some(tr!("Nightgazer start daarna vanzelf opnieuw.").into()),
+                    ),
+                    UpdatePhase::Installed(v) => (
+                        tr!("Versie {a} is geïnstalleerd", a = v),
+                        busy.clone(),
+                    ),
+                    UpdatePhase::Message(m) => (tr!("Bijwerken lukte niet").into(), Some(m.clone())),
+                    _ => (String::new(), None),
+                };
+                ui.label(RichText::new(title).color(p.ink).strong());
+                if let Some(s) = sub {
+                    ui.label(RichText::new(s).color(p.muted).size(12.0));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let primary = |text: String| {
+                        egui::Button::new(
+                            RichText::new(text)
+                                .color(egui::Color32::from_rgb(11, 11, 20))
+                                .strong(),
+                        )
+                        .fill(p.accent)
+                    };
+                    match &phase {
+                        UpdatePhase::Available(i) => {
+                            if ui.small_button(tr!("Later")).clicked() {
+                                sh.update.dismissed = Some(i.version.clone());
+                            }
+                            let r = ui.add(primary(tr!("Bijwerken en herstarten").into()));
+                            let r = match &busy {
+                                Some(b) => r.on_hover_text(tr!(
+                                    "{a} Nightgazer herstart pas als je daarna op Nu herstarten klikt.",
+                                    a = b
+                                )),
+                                None => r,
+                            };
+                            if r.clicked() {
+                                install = Some(i.clone());
+                            }
+                        }
+                        UpdatePhase::Downloading(f) => {
+                            ui.add(
+                                egui::ProgressBar::new(*f)
+                                    .desired_width(160.0)
+                                    .desired_height(6.0)
+                                    .fill(p.accent),
+                            );
+                        }
+                        UpdatePhase::Installed(_) => {
+                            if ui.small_button(tr!("Later")).clicked() {
+                                sh.update.restart_after = false;
+                            }
+                            if ui.add(primary(tr!("Nu herstarten").into())).clicked() {
+                                restart = true;
+                            }
+                        }
+                        UpdatePhase::Message(_) if ui.small_button(tr!("Sluiten")).clicked() => {
+                            sh.update.restart_after = false;
+                        }
+                        _ => {}
+                    }
+                });
+            });
+        });
+    ui.add_space(6.0);
+    if let Some(info) = install {
+        sh.install_update(ui.ctx(), info, true);
+    }
+    restart
 }
 
 /// Het venster heeft geen systeemrand meer: aan de randen zelf het formaat laten wijzigen.
@@ -1307,4 +1526,34 @@ fn main() -> eframe::Result<()> {
         opts,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    fn state(phase: UpdatePhase, last: Option<f64>) -> UpdateState {
+        UpdateState {
+            phase,
+            restart_after: false,
+            dismissed: None,
+            last_check: last,
+            restart_pending: false,
+        }
+    }
+
+    #[test]
+    fn periodic_check_waits_six_hours() {
+        assert!(state(UpdatePhase::Idle, None).due(0.0));
+        assert!(!state(UpdatePhase::UpToDate, Some(0.0)).due(3600.0));
+        assert!(state(UpdatePhase::UpToDate, Some(0.0)).due(UPDATE_EVERY_S));
+        assert!(state(UpdatePhase::Message("x".into()), Some(10.0)).due(UPDATE_EVERY_S + 10.0));
+    }
+
+    #[test]
+    fn no_check_while_busy_or_update_waiting() {
+        assert!(!state(UpdatePhase::Checking, None).due(1e9));
+        assert!(!state(UpdatePhase::Downloading(0.5), None).due(1e9));
+        assert!(!state(UpdatePhase::Installed("1.0.0".into()), None).due(1e9));
+    }
 }

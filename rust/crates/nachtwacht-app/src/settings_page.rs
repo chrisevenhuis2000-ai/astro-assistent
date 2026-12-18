@@ -82,7 +82,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             section(ui, p, tr!("UPDATES"));
             ui.label(tr!("Deze versie: {a}", a = nachtwacht_core::VERSION));
             let mut auto = sh.settings.data["update"]["check_on_start"].as_bool().unwrap_or(true);
-            if check(ui, p, &mut auto, tr!("Bij het starten naar updates zoeken")).changed() {
+            if check(ui, p, &mut auto, tr!("Automatisch naar updates zoeken (bij het starten en elke 6 uur)")).changed() {
                 sh.settings.section_mut("update")["check_on_start"] = json!(auto);
                 let _ = sh.settings.save();
             }
@@ -93,9 +93,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 if let UpdatePhase::Available(info) = &sh.update.phase {
                     let info = info.clone();
-                    let b = egui::Button::new(RichText::new(tr!("Downloaden en installeren")).color(egui::Color32::from_rgb(11, 11, 20)).strong()).fill(p.accent);
+                    let b = egui::Button::new(RichText::new(tr!("Bijwerken en herstarten")).color(egui::Color32::from_rgb(11, 11, 20)).strong()).fill(p.accent);
                     if ui.add(b).clicked() {
-                        sh.install_update(ui.ctx(), info);
+                        sh.install_update(ui.ctx(), info, true);
                     }
                 }
                 if ui.button(tr!("Terug naar vorige versie")).clicked() {

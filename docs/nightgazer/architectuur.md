@@ -60,6 +60,11 @@ enzovoort). Dezelfde JSON draait in de app (op een verkleinde kopie voor het voo
 4. Draait het venster goed, dan markeert de app de versie als goed (`mark_boot_ok`). Na drie
    starts zonder dat merkteken gaat de versie op de zwarte lijst en start de vorige.
 
+5. Na het installeren kan de app zichzelf herstarten: het venster sluit en `on_exit` roept
+   `restart()` aan. Die start het geïnstalleerde programma opnieuw (het pad staat in
+   `NACHTWACHT_LAUNCHER`, anders het eigen programma), zonder `NACHTWACHT_LAUNCHED_BY`, zodat
+   stap 3 de nieuwste versie kiest.
+
 De toestand staat in `<gegevensmap>/rust/state.json`.
 
 ## nachtwacht-app

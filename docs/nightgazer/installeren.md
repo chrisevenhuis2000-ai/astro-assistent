@@ -34,11 +34,16 @@ De Linux-versie wordt gebouwd op Ubuntu 22.04 en werkt op distributies van die l
 
 Nightgazer werkt zichzelf bij, zonder opnieuw te installeren:
 
-1. *Instellingen* > *Updates* > **Zoek naar update**. Met *Bij het starten naar updates zoeken*
-   gebeurt dat vanzelf.
-2. **Downloaden en installeren** haalt de nieuwe versie op en controleert hem met het
-   `.sha256`-controlegetal.
-3. Bij de volgende start draait de nieuwe versie.
+1. Nightgazer zoekt vanzelf naar updates: bij het starten en daarna elke 6 uur zolang de app
+   openstaat (uit te zetten in *Instellingen* > *Updates*). Met **Zoek naar update** kan het
+   ook met de hand.
+2. Is er een nieuwe versie, dan verschijnt bovenaan elk scherm een melding
+   *Nightgazer <versie> staat klaar*. **Later** verbergt de melding; in de zijbalk blijft dan
+   een kleine herinnering staan.
+3. **Bijwerken en herstarten** haalt de nieuwe versie op, controleert hem met het
+   `.sha256`-controlegetal, sluit Nightgazer en start hem meteen opnieuw in de nieuwe versie.
+   Ben je nog aan het stapelen, draait de pijplijn of loopt er een bewerking, dan wacht
+   Nightgazer met herstarten tot jij op **Nu herstarten** klikt.
 
 Wat er achter de schermen gebeurt: de update komt in je gegevensmap
 (`rust\versions\<versie>`). De geïnstalleerde `nachtwacht.exe` kijkt bij elke start of daar een

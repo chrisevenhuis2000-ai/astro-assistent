@@ -25,6 +25,10 @@ pub const MAX_BOOT_ATTEMPTS: u32 = 3;
 /// Zet het geïnstalleerde programma bij het starten van een update, zodat die niet opnieuw
 /// gaat zoeken naar een nog nieuwere versie (en er geen lus ontstaat).
 pub const ENV_LAUNCHED: &str = "NACHTWACHT_LAUNCHED_BY";
+/// Pad van het geïnstalleerde programma (de "starter") dat een update heeft gestart. Bij
+/// herstarten na een update wordt dat programma opnieuw gestart, zodat het de nieuwste versie
+/// kiest.
+pub const ENV_LAUNCHER: &str = "NACHTWACHT_LAUNCHER";
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
@@ -435,6 +439,7 @@ pub fn launch_newer_if_any(own_version: &str) -> bool {
                 match std::process::Command::new(&exe)
                     .args(&args)
                     .env(ENV_LAUNCHED, own_version)
+                    .env(ENV_LAUNCHER, launcher_exe())
                     .spawn()
                 {
                     Ok(_) => return true,
@@ -449,6 +454,29 @@ pub fn launch_newer_if_any(own_version: &str) -> bool {
             }
         }
     }
+}
+
+/// Het programma dat bij een herstart gestart moet worden: de starter die deze versie
+/// startte, anders dit programma zelf.
+pub fn launcher_exe() -> PathBuf {
+    std::env::var_os(ENV_LAUNCHER)
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .or_else(|| std::env::current_exe().ok())
+        .unwrap_or_else(|| PathBuf::from(exe_name()))
+}
+
+/// Start Nightgazer opnieuw (bijvoorbeeld na het installeren van een update). Start de
+/// starter met dezelfde argumenten, zonder de markering van een eerdere start, zodat die de
+/// nieuwste geïnstalleerde versie kiest. Het huidige proces moet daarna afsluiten.
+pub fn restart() -> std::io::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    std::process::Command::new(launcher_exe())
+        .args(&args)
+        .env_remove(ENV_LAUNCHED)
+        .env_remove(ENV_LAUNCHER)
+        .spawn()
+        .map(|_| ())
 }
 
 #[cfg(test)]
@@ -535,5 +563,20 @@ mod tests {
         assert!(store.load().bad.contains(&"0.3.0".to_string()));
         assert_eq!(store.rollback(), None);
         assert_eq!(store.choose("0.1.0"), Launch::Here);
+    }
+
+    #[test]
+    fn restart_uses_existing_launcher_or_self() {
+        // zonder starter (of met een pad dat niet bestaat): dit programma zelf
+        std::env::remove_var(ENV_LAUNCHER);
+        assert_eq!(launcher_exe(), std::env::current_exe().unwrap());
+        std::env::set_var(ENV_LAUNCHER, "/bestaat/niet/nachtwacht");
+        assert_eq!(launcher_exe(), std::env::current_exe().unwrap());
+        let tmp = std::env::temp_dir().join("nw-starter-test");
+        std::fs::write(&tmp, b"x").unwrap();
+        std::env::set_var(ENV_LAUNCHER, &tmp);
+        assert_eq!(launcher_exe(), tmp);
+        std::env::remove_var(ENV_LAUNCHER);
+        let _ = std::fs::remove_file(tmp);
     }
 }
