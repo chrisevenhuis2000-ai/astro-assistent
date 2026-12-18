@@ -59,6 +59,7 @@ pub struct EditState {
     pub trial_err: Option<String>,
     /// Plaats van de voor/na-scheiding (0..1).
     pub split: f32,
+    pub zoom: Zoom,
     pub tex_before: Option<egui::TextureHandle>,
     pub tex_after: Option<egui::TextureHandle>,
     pub dirty: bool,
@@ -86,6 +87,7 @@ impl Default for EditState {
             pending: None,
             trial_err: None,
             split: 0.5,
+            zoom: Zoom::default(),
             tex_before: None,
             tex_after: None,
             dirty: false,
@@ -280,6 +282,7 @@ impl Shared {
                 s.src = Some(src);
                 s.hist.clear();
                 s.cursor = 0;
+                s.zoom = Zoom::default();
                 s.invalidate();
                 if let Some(wf) = s.auto_replay.take() {
                     self.edit_replay(ctx, wf);
@@ -661,14 +664,24 @@ fn compare(ui: &mut Ui, p: &Palette, s: &mut EditState, max: egui::Vec2) {
     let size = res * k;
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-    painter.image(after.id(), rect, uv, Color32::WHITE);
     let sx = rect.left() + s.split * rect.width();
+    // ingezoomd: slepen verschuift, behalve vlak bij de scheiding
+    let id = egui::Id::unique("bewerken-scheiding");
+    if resp.drag_started() {
+        let near = resp
+            .interact_pointer_pos()
+            .is_some_and(|p| (p.x - sx).abs() < 14.0);
+        ui.data_mut(|d| d.insert_temp(id, near || s.zoom.level <= 1.0));
+    }
+    let moving_split: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+    s.zoom.handle(ui, &resp, rect, !moving_split);
+    let uv = s.zoom.uv();
+    painter.image(after.id(), rect, uv, Color32::WHITE);
     let left = Rect::from_min_max(rect.min, pos2(sx, rect.bottom()));
     painter.image(
         before.id(),
         left,
-        Rect::from_min_max(pos2(0.0, 0.0), pos2(s.split, 1.0)),
+        Rect::from_min_max(uv.min, pos2(uv.min.x + s.split * uv.width(), uv.max.y)),
         Color32::WHITE,
     );
     painter.line_segment(
@@ -677,12 +690,18 @@ fn compare(ui: &mut Ui, p: &Palette, s: &mut EditState, max: egui::Vec2) {
     );
     painter.circle_filled(pos2(sx, rect.center().y), 7.0, p.accent);
     if let Some(pos) = resp.interact_pointer_pos() {
-        if resp.dragged() || resp.clicked() {
+        let click_moves = resp.clicked() && s.zoom.level <= 1.0;
+        if (resp.dragged() && moving_split) || click_moves {
             s.split = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
         }
     }
-    if resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    if let Some(h) = resp.hover_pos() {
+        let icon = if (h.x - sx).abs() < 14.0 || s.zoom.level <= 1.0 {
+            egui::CursorIcon::ResizeHorizontal
+        } else {
+            egui::CursorIcon::Grab
+        };
+        ui.ctx().set_cursor_icon(icon);
     }
     // labels op een kaartkleur, tekst in tekstkleur; niet over elkaar
     let font = FontId::proportional(12.0);
@@ -855,7 +874,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         // voor/na
         ui.vertical(|ui| {
             ui.set_width(img_w);
-            compare(ui, p, &mut sh.edit, vec2(img_w, 600.0));
+            let max_h = remaining_height(ui, 34.0, 380.0);
+            compare(ui, p, &mut sh.edit, vec2(img_w, max_h));
             ui.add_space(4.0);
             let s = &sh.edit;
             let status = if s.running.is_some() || s.pending.is_some() {
@@ -863,7 +883,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             } else if let Some(e) = &s.trial_err {
                 e.clone()
             } else if let Some((_, _, _, ms)) = &s.trial {
-                format!("Voorbeeld klaar ({ms} ms). Sleep de scheiding om te vergelijken.")
+                format!(
+                    "Voorbeeld klaar ({ms} ms). Sleep de scheiding om te vergelijken. {}.",
+                    s.zoom.status()
+                )
             } else {
                 "Verander een instelling voor een voorbeeld.".into()
             };

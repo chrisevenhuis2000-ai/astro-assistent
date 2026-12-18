@@ -12,7 +12,7 @@ use nachtwacht_imaging::stretch::{auto_stf, linked, mtf, StfLut, StfParams};
 use nachtwacht_imaging::{fits, Image};
 
 /// Langste zijde van het schermbeeld.
-const PREVIEW: usize = 1600;
+const PREVIEW: usize = 2400;
 /// Staven in het histogram.
 const BINS: usize = 160;
 
@@ -49,6 +49,7 @@ pub struct ImageState {
     pub tex: Option<egui::TextureHandle>,
     pub dirty: bool,
     pub red_drawn: bool,
+    pub zoom: Zoom,
 }
 
 impl Default for ImageState {
@@ -68,6 +69,7 @@ impl Default for ImageState {
             tex: None,
             dirty: false,
             red_drawn: false,
+            zoom: Zoom::default(),
         }
     }
 }
@@ -243,6 +245,7 @@ impl Shared {
                 s.params = linked(&l.auto);
                 s.loaded = Some(l);
                 s.dirty = true;
+                s.zoom = Zoom::default();
             }
             Err(e) => s.message = Some((e, true)),
         }
@@ -495,8 +498,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         // beeld
         if let Some(tex) = &sh.image.tex {
             let s = tex.resolution_vec2();
-            let k = (avail / s.x).min(620.0 / s.y);
-            ui.add(egui::Image::new((tex.id(), s * k)).corner_radius(4));
+            let max_h = remaining_height(ui, 34.0, 420.0);
+            let k = (avail / s.x).min(max_h / s.y);
+            ui.vertical(|ui| {
+                let (rect, resp) = ui.allocate_exact_size(s * k, egui::Sense::click_and_drag());
+                sh.image.zoom.handle(ui, &resp, rect, true);
+                if sh.image.zoom.level > 1.0 && resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                }
+                ui.painter_at(rect)
+                    .image(tex.id(), rect, sh.image.zoom.uv(), egui::Color32::WHITE);
+                ui.label(
+                    RichText::new(sh.image.zoom.status())
+                        .size(11.5)
+                        .color(p.muted),
+                );
+            });
         }
         ui.add_space(16.0);
         ui.vertical(|ui| {

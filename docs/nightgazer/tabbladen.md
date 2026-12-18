@@ -1,6 +1,8 @@
 # De app, tabblad voor tabblad
 
-Links in de zijbalk staan de tabbladen. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
+Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
+(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (NINA) en
+*Verwerken* (Pipeline, Beeld, Bewerken). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
 
@@ -75,6 +77,8 @@ Met *Live* neemt hij steeds opnieuw op en meet, tot je het uitzet.
 Een FITS-bestand bekijken zonder het te veranderen (*schermstretch*). Open een bestand of sleep
 het op het venster.
 
+- **Zoomen**: muiswiel (of knijpen op een touchpad) zoomt in rond de muis, slepen verschuift,
+  dubbelklik toont weer het hele beeld.
 - *Auto* rekt het beeld automatisch op; *Per kanaal* maakt de achtergrond neutraal grijs.
 - Sliders voor **zwartpunt**, **middentonen** en **witpunt**, met een histogram en de
   stretchcurve.
@@ -93,7 +97,8 @@ Hier maak je van een gestapeld beeld een eindbeeld, stap voor stap, met direct e
 
   Kies je een stap op het verkeerde moment (bijvoorbeeld ruis op een al gestretcht beeld), dan
   zie je een waarschuwing.
-- **Midden: voor en na.** Versleep de scheidingslijn om te vergelijken. Het voorbeeld wordt een
+- **Midden: voor en na.** Versleep de scheidingslijn om te vergelijken. Met het muiswiel zoom
+  je in (beide kanten tegelijk), slepen buiten de lijn verschuift, dubbelklik = passend. Het voorbeeld wordt een
   kwart seconde na je laatste schuifbeweging opnieuw berekend, op een verkleinde kopie (max.
   1200 pixels).
 - **Rechts: de instellingen** van de gekozen stap, met **presets** (ingebouwd en je eigen,

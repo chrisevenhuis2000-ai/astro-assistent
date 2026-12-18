@@ -61,6 +61,51 @@ impl Page {
     }
 }
 
+/// Zijbalk in de volgorde van een avond; Instellingen staat los onderaan.
+const GROUPS: [(&str, &[Page]); 4] = [
+    ("PLANNEN", &[Page::Tonight, Page::Targets]),
+    (
+        "OPBOUWEN",
+        &[Page::Checklist, Page::Polar, Page::Collimation],
+    ),
+    ("OPNEMEN", &[Page::Nina]),
+    ("VERWERKEN", &[Page::Pipeline, Page::Image, Page::Edit]),
+];
+
+/// Eén knop in de zijbalk; `true` als erop geklikt is.
+fn nav_button(ui: &mut egui::Ui, p: &theme::Palette, pg: Page, sel: bool) -> bool {
+    let fill = if sel {
+        p.surface2
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    let col = if sel { p.ink } else { p.muted };
+    let b = egui::Button::new(RichText::new(page_name(pg)).size(13.5).color(col))
+        .fill(fill)
+        .stroke(egui::Stroke::NONE)
+        .corner_radius(egui::CornerRadius::same(4))
+        .min_size(egui::vec2(ui.available_width(), 30.0));
+    let r = ui
+        .with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+            ui.add(b)
+        })
+        .inner;
+    if sel {
+        // smalle accentstreep links
+        let bar = egui::Rect::from_min_max(
+            egui::pos2(r.rect.left(), r.rect.top() + 7.0),
+            egui::pos2(r.rect.left() + 2.0, r.rect.bottom() - 7.0),
+        );
+        ui.painter()
+            .rect_filled(bar, egui::CornerRadius::same(1), p.accent);
+    }
+    r.clicked()
+}
+
+fn page_name(pg: Page) -> &'static str {
+    PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
+}
+
 const PAGES: [(Page, &str); 10] = [
     (Page::Tonight, "Vannacht"),
     (Page::Targets, "Doelen"),
@@ -730,37 +775,22 @@ impl eframe::App for App {
                     self.page = Page::Settings;
                 }
                 ui.add_space(18.0);
-                for (pg, name) in PAGES {
-                    let sel = self.page == pg;
-                    let fill = if sel {
-                        p.surface2
-                    } else {
-                        egui::Color32::TRANSPARENT
-                    };
-                    let col = if sel { p.ink } else { p.muted };
-                    let b = egui::Button::new(RichText::new(name).size(13.5).color(col))
-                        .fill(fill)
-                        .stroke(egui::Stroke::NONE)
-                        .corner_radius(egui::CornerRadius::same(4))
-                        .min_size(egui::vec2(ui.available_width(), 32.0));
-                    let r = ui
-                        .with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
-                            ui.add(b)
-                        })
-                        .inner;
-                    if sel {
-                        // smalle accentstreep links, geen bolletjes
-                        let bar = egui::Rect::from_min_max(
-                            egui::pos2(r.rect.left(), r.rect.top() + 7.0),
-                            egui::pos2(r.rect.left() + 2.0, r.rect.bottom() - 7.0),
-                        );
-                        ui.painter()
-                            .rect_filled(bar, egui::CornerRadius::same(1), p.accent);
+                let mut go: Option<Page> = None;
+                for (gi, (group, pages)) in GROUPS.iter().enumerate() {
+                    if gi > 0 {
+                        ui.add_space(10.0);
                     }
-                    if r.clicked() && self.page != pg {
-                        self.page = pg;
-                        self.sh.settings.section_mut("ui")["page"] = serde_json::json!(pg.key());
-                        let _ = self.sh.settings.save();
+                    ui.label(
+                        RichText::new(*group)
+                            .size(10.0)
+                            .family(egui::FontFamily::Monospace)
+                            .color(p.faint),
+                    );
+                    ui.add_space(2.0);
+                    for pg in pages.iter() {
+                        if nav_button(ui, &p, *pg, self.page == *pg) {
+                            go = Some(*pg);
+                        }
                     }
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -781,6 +811,10 @@ impl eframe::App for App {
                     {
                         self.red = !self.red;
                     }
+                    ui.add_space(2.0);
+                    if nav_button(ui, &p, Page::Settings, self.page == Page::Settings) {
+                        go = Some(Page::Settings);
+                    }
                     if let UpdatePhase::Available(i) = &self.sh.update.phase {
                         let t = RichText::new(format!("Update {} beschikbaar", i.version))
                             .color(p.accent)
@@ -790,6 +824,11 @@ impl eframe::App for App {
                         }
                     }
                 });
+                if let Some(pg) = go.filter(|g| *g != self.page) {
+                    self.page = pg;
+                    self.sh.settings.section_mut("ui")["page"] = serde_json::json!(pg.key());
+                    let _ = self.sh.settings.save();
+                }
             });
 
         if self.welcome {
