@@ -71,6 +71,40 @@ jobs:
           & $iscc "/DAppVersion=${{ needs.version.outputs.v }}" packaging/nightgazer-setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item dist/Nightgazer-Setup-*.exe out/
+      # Ondertekenen via SignPath Foundation. Staat pas aan als de repository-variabele
+      # SIGNPATH_ORGANIZATION_ID en het geheim SIGNPATH_API_TOKEN bestaan (zie
+      # docs/nightgazer/ondertekening.md). Zonder die twee blijft de installer ongetekend.
+      - name: Installer klaarzetten voor ondertekening
+        id: unsigned
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-setup
+          path: dist/Nightgazer-Setup-*.exe
+          if-no-files-found: error
+      - name: Ondertekenen (SignPath)
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'nightgazer' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ needs.version.outputs.v }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Ondertekende installer gebruiken
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature (Get-ChildItem signed/Nightgazer-Setup-*.exe).FullName
+          if ($sig.Status -ne 'Valid') { throw "handtekening niet geldig: $($sig.Status)" }
+          Write-Host "Ondertekend door: $($sig.SignerCertificate.Subject)"
+          Copy-Item signed/Nightgazer-Setup-*.exe out/ -Force
       - uses: actions/upload-artifact@v4
         with: { name: "rs-${{ matrix.platform }}", path: "out/*" }
 
