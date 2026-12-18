@@ -7,6 +7,7 @@
 use crate::nina::NinaStatus;
 use crate::weather::Hour;
 use chrono::{DateTime, Duration, Utc};
+use nachtwacht_i18n::tr;
 use serde_json::Value;
 use std::collections::VecDeque;
 
@@ -133,7 +134,7 @@ pub fn sample(st: &NinaStatus, t: DateTime<Utc>) -> Sample {
         guiding,
         rms_total,
         rms_ra: rms("RA"),
-        rms_dec: rms("Dec"),
+        rms_dec: rms(tr!("Dec")),
         parked: mount.and_then(|m| m["AtPark"].as_bool()),
         flip: mount
             .and_then(|m| m["TimeToMeridianFlipString"].as_str())
@@ -251,9 +252,9 @@ impl Monitor {
                 out.push(Alert {
                     key: "nina-weg",
                     level: Level::Critical,
-                    text: format!(
-                        "NINA antwoordt al {} min niet meer",
-                        (now - since).num_minutes().max(1)
+                    text: tr!(
+                        "NINA antwoordt al {a} min niet meer",
+                        a = (now - since).num_minutes().max(1)
                     ),
                 });
             }
@@ -270,7 +271,7 @@ impl Monitor {
                 out.push(Alert {
                     key: "guiding-weg",
                     level: Level::Critical,
-                    text: "De camera neemt op, maar de guiding loopt niet meer".into(),
+                    text: tr!("De camera neemt op, maar de guiding loopt niet meer").into(),
                 });
             } else if recent.len() >= 3 {
                 let m = median(recent).unwrap_or(0.0);
@@ -278,9 +279,10 @@ impl Monitor {
                     out.push(Alert {
                         key: "guiding-rms",
                         level: Level::Warning,
-                        text: format!(
-                            "Guiding onrustig: RMS {m:.2}\" (grens {:.1}\")",
-                            lim.rms_max
+                        text: tr!(
+                            "Guiding onrustig: RMS {m}\" (grens {a}\")",
+                            m = format!("{:.2}", m),
+                            a = format!("{:.1}", lim.rms_max)
                         ),
                     });
                 }
@@ -289,16 +291,16 @@ impl Monitor {
                 out.push(Alert {
                     key: "klaar",
                     level: Level::Info,
-                    text: "De montering is geparkeerd: de sequence is klaar".into(),
+                    text: tr!("De montering is geparkeerd: de sequence is klaar").into(),
                 });
             } else if let Some(idle) = self.idle_for(now) {
                 if idle >= Duration::minutes(5) {
                     out.push(Alert {
                         key: "stil",
                         level: Level::Warning,
-                        text: format!(
-                            "De camera maakt al {} min geen opnames meer",
-                            idle.num_minutes()
+                        text: tr!(
+                            "De camera maakt al {a} min geen opnames meer",
+                            a = idle.num_minutes()
                         ),
                     });
                 }
@@ -320,9 +322,7 @@ impl Monitor {
                     out.push(Alert {
                         key: "hfr",
                         level: Level::Warning,
-                        text: format!(
-                            "Sterren worden dikker: HFR {t:.2} tegen {a:.2} gemiddeld (+{rise:.0}%). Focus of dauw?"
-                        ),
+                        text: tr!("Sterren worden dikker: HFR {t} tegen {a} gemiddeld (+{rise}%). Focus of dauw?", t = format!("{:.2}", t), a = format!("{:.2}", a), rise = format!("{:.0}", rise)),
                     });
                 }
             }
@@ -341,11 +341,11 @@ impl Monitor {
                 out.push(Alert {
                     key: "dauw",
                     level: Level::Warning,
-                    text: format!(
-                        "Dauwkans: {:.0}° met dauwpunt {:.0}° rond {}",
-                        h.temp,
-                        h.dew,
-                        h.time.with_timezone(&chrono::Local).format("%H:%M")
+                    text: tr!(
+                        "Dauwkans: {a}° met dauwpunt {a2}° rond {a3}",
+                        a = format!("{:.0}", h.temp),
+                        a2 = format!("{:.0}", h.dew),
+                        a3 = h.time.with_timezone(&chrono::Local).format("%H:%M")
                     ),
                 });
             }
@@ -359,9 +359,10 @@ impl Monitor {
                 out.push(Alert {
                     key: "wolken",
                     level: Level::Warning,
-                    text: format!(
-                        "Wolken op komst: {c:.0}% rond {}",
-                        h.time.with_timezone(&chrono::Local).format("%H:%M")
+                    text: tr!(
+                        "Wolken op komst: {c}% rond {a}",
+                        c = format!("{:.0}", c),
+                        a = h.time.with_timezone(&chrono::Local).format("%H:%M")
                     ),
                 });
             }

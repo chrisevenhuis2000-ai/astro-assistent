@@ -9,6 +9,7 @@ use eframe::egui::{
     Stroke, TextureHandle, Ui, Vec2,
 };
 use nachtwacht_core::skyimages::{self as sky, SkyMeta};
+use nachtwacht_i18n::tr;
 use std::collections::HashMap;
 
 /// Wat een achtergrondtaak teruggeeft.
@@ -55,7 +56,7 @@ pub struct SkyState {
 /// JPG/PNG → kleur en rood (zelfde helderheid, alleen rood: max(R, G, B)).
 pub fn decode(data: &[u8]) -> Result<(ColorImage, ColorImage), String> {
     let img = image::load_from_memory(data)
-        .map_err(|e| format!("beeld onleesbaar: {e}"))?
+        .map_err(|e| tr!("beeld onleesbaar: {e}", e = e))?
         .to_rgba8();
     let size = [img.width() as usize, img.height() as usize];
     let color = ColorImage::from_rgba_unmultiplied(size, img.as_raw());
@@ -168,9 +169,9 @@ pub fn wiki_job(name: String) -> impl FnOnce() -> Result<Loaded, String> + Send 
             meta: None,
             color,
             red,
-            credit: "maker en licentie staan op de bestandspagina".into(),
+            credit: tr!("maker en licentie staan op de bestandspagina").into(),
             links: vec![
-                ("Foto: Wikimedia Commons".into(), ph.file_url()),
+                (tr!("Foto: Wikimedia Commons").into(), ph.file_url()),
                 (ph.title.clone(), ph.page_url.clone()),
             ],
         })
@@ -333,7 +334,7 @@ pub fn pole_finder(
         }
     }
     // wijzers: Merak → Dubhe → Polaris
-    if let Some((a, b)) = clip_segment(pos(sky::POINTERS.1), pos("Polaris"), c, big_r) {
+    if let Some((a, b)) = clip_segment(pos(sky::POINTERS.1), pos(tr!("Polaris")), c, big_r) {
         painter.extend(Shape::dashed_line(
             &[a, b],
             Stroke::new(1.4, p.accent.gamma_multiply(0.8)),
@@ -347,11 +348,15 @@ pub fn pole_finder(
             continue;
         }
         let rad = (5.5 - mag as f32 * 1.2).max(1.5);
-        let col = if name == "Polaris" { p.accent } else { p.ink };
+        let col = if name == tr!("Polaris") {
+            p.accent
+        } else {
+            p.ink
+        };
         painter.circle_filled(q, rad, col);
     }
     let inside = |q: Pos2| q.distance(c) < big_r - 4.0;
-    for name in ["Dubhe", "Merak", "Capella", "Vega", "Deneb"] {
+    for name in [tr!("Dubhe"), "Merak", "Capella", "Vega", "Deneb"] {
         let q = pos(name);
         if inside(q) {
             painter.text(
@@ -371,24 +376,27 @@ pub fn pole_finder(
             painter.text(
                 q + out * 38.0,
                 Align2::CENTER_CENTER,
-                title,
+                nachtwacht_i18n::t(title),
                 FontId::proportional(12.5),
                 p.ink,
             );
         }
     }
-    let q = pos("Polaris");
+    let q = pos(tr!("Polaris"));
     painter.text(
         q + vec2(8.0, 0.0),
         Align2::LEFT_CENTER,
-        "Polaris",
+        tr!("Polaris"),
         FontId::proportional(12.5),
         p.ink,
     );
     painter.circle_stroke(c, big_r, Stroke::new(1.5, p.border));
     for (at, text) in [
-        (rect.center_top() + vec2(0.0, 10.0), "zenit (boven)"),
-        (rect.center_bottom() - vec2(0.0, 10.0), "horizon (noorden)"),
+        (rect.center_top() + vec2(0.0, 10.0), tr!("zenit (boven)")),
+        (
+            rect.center_bottom() - vec2(0.0, 10.0),
+            tr!("horizon (noorden)"),
+        ),
     ] {
         // eigen achtergrondje, zodat sterren op de rand de tekst niet raken
         let g = painter.layout_no_wrap(text.into(), FontId::proportional(11.0), p.muted);
@@ -523,7 +531,11 @@ pub fn image_panel(
         [c + rot(vec2(0.0, -8.0), r_), c + rot(vec2(0.0, 8.0), r_)],
         dot,
     );
-    let mut label = format!("Beeldveld {:.2}° × {:.2}°", frame.0, frame.1);
+    let mut label = tr!(
+        "Beeldveld {a}° × {a2}°",
+        a = format!("{:.2}", frame.0),
+        a2 = format!("{:.2}", frame.1)
+    );
     if rot_deg.abs() >= 0.5 {
         label.push_str(&format!(" · {rot_deg:+.0}°"));
     }

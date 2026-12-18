@@ -6,6 +6,7 @@ use crate::Shared;
 use chrono::Local;
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_core::checklist::{night_key, total, ITEMS};
+use nachtwacht_i18n::tr;
 use serde_json::{json, Map, Value};
 
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
@@ -23,17 +24,20 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             page_header(
                 ui,
                 p,
-                "Checklist",
-                &format!("Voor de nacht van {key} · wordt per nacht bewaard"),
+                tr!("Checklist"),
+                &tr!(
+                    "Voor de nacht van {key} · wordt per nacht bewaard",
+                    key = key
+                ),
             )
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Alles uitvinken").clicked() {
+            if ui.button(tr!("Alles uitvinken")).clicked() {
                 sh.settings.section_mut("checklist")[&key] = json!({});
                 let _ = sh.settings.save();
             }
             ui.label(
-                RichText::new(format!("{done} van {} klaar", total()))
+                RichText::new(tr!("{done} van {a} klaar", done = done, a = total()))
                     .color(if done == total() {
                         p.good_text
                     } else {
@@ -64,11 +68,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         for (group, items) in ITEMS {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(group).strong().size(15.0));
+                ui.label(RichText::new(nachtwacht_i18n::t(group)).strong().size(15.0));
                 for t in items {
                     let mut on = night[*t].as_bool().unwrap_or(false);
                     // het standaardlettertype heeft geen ′; de opgeslagen sleutel blijft gelijk aan de Python-app
-                    let shown = t.replace('′', "'");
+                    let shown = nachtwacht_i18n::t(t).replace('′', "'");
                     let text = if on {
                         RichText::new(shown).color(p.muted)
                     } else {

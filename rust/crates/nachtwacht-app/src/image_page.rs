@@ -6,6 +6,7 @@ use crate::theme::{is_red, Palette};
 use crate::widgets::*;
 use crate::{Msg, Shared};
 use eframe::egui::{self, pos2, vec2, Align2, ColorImage, FontId, Rect, RichText, Stroke, Ui};
+use nachtwacht_i18n::tr;
 use nachtwacht_imaging::debayer::{self, Bayer};
 use nachtwacht_imaging::stars::{self, DetectOptions};
 use nachtwacht_imaging::stretch::{auto_stf, linked, mtf, StfLut, StfParams};
@@ -218,7 +219,7 @@ fn export_png(path: &str, params: Vec<StfParams>) -> Result<String, String> {
         img.height as u32,
         buf,
     )
-    .ok_or("kan het beeld niet maken")?;
+    .ok_or(tr!("kan het beeld niet maken"))?;
     ib.save(&out).map_err(|e| e.to_string())?;
     Ok(out.display().to_string())
 }
@@ -230,7 +231,7 @@ impl Shared {
             return;
         }
         self.image.busy = true;
-        self.image.message = Some(("Laden…".into(), false));
+        self.image.message = Some((tr!("Laden…").into(), false));
         self.spawn(ctx, move || Msg::ImageLoaded(load(&path)));
     }
 
@@ -256,7 +257,7 @@ impl Shared {
         let path = l.path.clone();
         let params = self.image.current();
         self.image.busy = true;
-        self.image.message = Some(("Opslaan…".into(), false));
+        self.image.message = Some((tr!("Opslaan…").into(), false));
         self.spawn(ctx, move || Msg::ImageSaved(export_png(&path, params)));
     }
 }
@@ -366,7 +367,7 @@ fn histogram(ui: &mut Ui, p: &Palette, l: &Loaded, params: &StfParams, height: f
     painter.text(
         plot.right_bottom() + vec2(0.0, 3.0),
         Align2::RIGHT_TOP,
-        format!("{:.4} (lineair)", l.hist_max),
+        tr!("{a} (lineair)", a = format!("{:.4}", l.hist_max)),
         font,
         p.muted,
     );
@@ -386,14 +387,18 @@ fn legend(ui: &mut Ui, p: &Palette) {
             egui::CornerRadius::same(1),
             bar_col,
         );
-        ui.label(RichText::new("Histogram (log)").size(11.0).color(p.muted));
+        ui.label(
+            RichText::new(tr!("Histogram (log)"))
+                .size(11.0)
+                .color(p.muted),
+        );
         ui.add_space(10.0);
         let (r, _) = ui.allocate_exact_size(vec2(16.0, 12.0), egui::Sense::hover());
         ui.painter().line_segment(
             [r.left_center(), r.right_center()],
             Stroke::new(2.0, curve_col),
         );
-        ui.label(RichText::new("Stretchcurve").size(11.0).color(p.muted));
+        ui.label(RichText::new(tr!("Stretchcurve")).size(11.0).color(p.muted));
     });
 }
 
@@ -439,8 +444,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     page_header(
         ui,
         p,
-        "Beeld",
-        "Bekijk een FITS-bestand met een schermstretch; de data zelf verandert niet",
+        tr!("Beeld"),
+        tr!("Bekijk een FITS-bestand met een schermstretch; de data zelf verandert niet"),
     );
     ui.horizontal(|ui| {
         let busy = sh.image.busy;
@@ -450,7 +455,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             "beeld",
             &mut sh.image.path,
             busy,
-            "Pad naar een .fits-bestand (of sleep het op het venster)",
+            tr!("Pad naar een .fits-bestand (of sleep het op het venster)"),
             crate::files::FITS,
             460.0,
         ) {
@@ -478,12 +483,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if sh.image.loaded.is_none() {
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Nog geen beeld geopend.").color(p.ink));
+            ui.label(RichText::new(tr!("Nog geen beeld geopend.")).color(p.ink));
             ui.label(
-                RichText::new(
+                RichText::new(tr!(
                     "Een gestapeld resultaat (nachtwacht-cli stapel) of een losse sub. \
-                     Een Bayer-mozaïek wordt voor de weergave samengevoegd per 2×2.",
-                )
+                     Een Bayer-mozaïek wordt voor de weergave samengevoegd per 2×2."
+                ))
                 .color(p.muted),
             );
         });
@@ -520,7 +525,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.set_width(side);
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "BEELD");
+                section(ui, p, tr!("BEELD"));
                 let (w, h, c) = l.full_size;
                 let name = std::path::Path::new(&l.path)
                     .file_name()
@@ -528,21 +533,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .unwrap_or_default();
                 ui.add(egui::Label::new(RichText::new(name).strong().color(p.ink)).truncate());
                 let kind = match (&l.bayer, c) {
-                    (Some(b), _) => format!("mozaïek {b}"),
+                    (Some(b), _) => tr!("mozaïek {b}", b = b),
                     (None, 1) => "mono".into(),
-                    (None, n) => format!("{n} kanalen"),
+                    (None, n) => tr!("{n} kanalen", n = n),
                 };
                 ui.label(RichText::new(format!("{w} × {h}, {kind}")).color(p.muted));
                 let meds: Vec<String> = l.medians.iter().map(|m| format!("{m:.4}")).collect();
                 ui.label(
-                    RichText::new(format!("Achtergrond (mediaan): {}", meds.join(" / ")))
+                    RichText::new(tr!("Achtergrond (mediaan): {a}", a = meds.join(" / ")))
                         .color(p.muted),
                 );
                 if l.stars > 0 {
                     ui.label(
-                        RichText::new(format!(
-                            "FWHM ≈ {:.1} px ({} sterren in het midden)",
-                            l.fwhm, l.stars
+                        RichText::new(tr!(
+                            "FWHM ≈ {a} px ({a2} sterren in het midden)",
+                            a = format!("{:.1}", l.fwhm),
+                            a2 = l.stars
                         ))
                         .color(p.muted),
                     );
@@ -551,7 +557,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(10.0);
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "SCHERMSTRETCH");
+                section(ui, p, tr!("SCHERMSTRETCH"));
                 let params = sh.image.params;
                 histogram(ui, p, l, &params, 120.0);
                 legend(ui, p);
@@ -560,9 +566,23 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let st = &mut sh.image;
                 let mut changed = false;
                 let mut prm = st.params;
-                changed |= slider(ui, p, "Zwartpunt", &mut prm.shadows, 0.0..=0.5, true);
-                changed |= slider(ui, p, "Middentonen", &mut prm.midtones, 0.00001..=0.5, true);
-                changed |= slider(ui, p, "Witpunt", &mut prm.highlights, 0.05..=1.0, false);
+                changed |= slider(ui, p, tr!("Zwartpunt"), &mut prm.shadows, 0.0..=0.5, true);
+                changed |= slider(
+                    ui,
+                    p,
+                    tr!("Middentonen"),
+                    &mut prm.midtones,
+                    0.00001..=0.5,
+                    true,
+                );
+                changed |= slider(
+                    ui,
+                    p,
+                    tr!("Witpunt"),
+                    &mut prm.highlights,
+                    0.05..=1.0,
+                    false,
+                );
                 if changed {
                     prm.highlights = prm.highlights.max(prm.shadows + 1e-4);
                     st.params = prm;
@@ -572,12 +592,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Auto").clicked() {
+                    if ui.button(tr!("Auto")).clicked() {
                         st.per_channel = Some(l.auto.clone());
                         st.params = linked(&l.auto);
                         st.dirty = true;
                     }
-                    if ui.button("Lineair").clicked() {
+                    if ui.button(tr!("Lineair")).clicked() {
                         st.params = StfParams {
                             shadows: 0.0,
                             midtones: 0.5,
@@ -587,10 +607,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         st.dirty = true;
                     }
                     if l.preview.channels > 1
-                        && check(ui, p, &mut st.unlinked, "Per kanaal")
-                            .on_hover_text(
-                                "Auto per kleurkanaal: maakt de achtergrond neutraal grijs",
-                            )
+                        && check(ui, p, &mut st.unlinked, tr!("Per kanaal"))
+                            .on_hover_text(tr!(
+                                "Auto per kleurkanaal: maakt de achtergrond neutraal grijs"
+                            ))
                             .changed()
                     {
                         if st.per_channel.is_none() {
@@ -605,7 +625,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             if ui
                 .add_enabled(
                     !busy,
-                    egui::Button::new("Opslaan als PNG (16 bit, met deze stretch)"),
+                    egui::Button::new(tr!("Opslaan als PNG (16 bit, met deze stretch)")),
                 )
                 .clicked()
             {

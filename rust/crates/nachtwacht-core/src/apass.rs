@@ -4,6 +4,7 @@
 //! gedownload wordt.
 
 use crate::skyimages::{agent, cached, get_bytes, quote_plus};
+use nachtwacht_i18n::tr;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ApassStar {
@@ -87,11 +88,11 @@ pub fn fetch(ra: f64, dec: f64, radius: f64, max_v: f64) -> Result<Vec<ApassStar
         for host in HOSTS {
             match get_bytes(&a, &query_url(host, ra, dec, radius, max_v), false) {
                 Ok(b) if !parse_tsv(&String::from_utf8_lossy(&b)).is_empty() => return Ok(b),
-                Ok(_) => last = format!("{host}: geen sterren in het antwoord"),
+                Ok(_) => last = tr!("{host}: geen sterren in het antwoord", host = host),
                 Err(e) => last = format!("{host}: {e}"),
             }
         }
-        Err(format!("APASS ophalen mislukt ({last})"))
+        Err(tr!("APASS ophalen mislukt ({last})", last = last))
     })?;
     Ok(parse_tsv(&String::from_utf8_lossy(&data)))
 }

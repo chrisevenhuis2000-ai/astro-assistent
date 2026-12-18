@@ -5,18 +5,19 @@ use crate::widgets::*;
 use crate::Shared;
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_core::nina::{describe, Action};
+use nachtwacht_i18n::tr;
 
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.horizontal(|ui| {
-        ui.vertical(|ui| page_header(ui, p, "NINA", "Live status via de Advanced API-plugin"));
+        ui.vertical(|ui| page_header(ui, p, "NINA", tr!("Live status via de Advanced API-plugin")));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .add_enabled(!sh.nina.busy, egui::Button::new("Nu verversen"))
+                .add_enabled(!sh.nina.busy, egui::Button::new(tr!("Nu verversen")))
                 .clicked()
             {
                 sh.refresh_nina(ui.ctx());
             }
-            check(ui, p, &mut sh.nina.auto, "Nacht bewaken (elke 5 s)");
+            check(ui, p, &mut sh.nina.auto, tr!("Nacht bewaken (elke 5 s)"));
         });
     });
 
@@ -28,8 +29,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 n["host"].as_str().unwrap_or("localhost"),
                 n["port"].as_u64().unwrap_or(1888)
             );
-            let text = if e.contains("niet bereikbaar") {
-                format!("NINA reageert niet op {addr}. Staat NINA aan en is de Advanced API ingeschakeld?")
+            let text = if e.contains(tr!("niet bereikbaar")) {
+                tr!("NINA reageert niet op {addr}. Staat NINA aan en is de Advanced API ingeschakeld?", addr = addr)
             } else {
                 crate::files::friendly("NINA", e)
             };
@@ -38,15 +39,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
         (Some(_), None) => {
             ui.label(
-                RichText::new(format!(
-                    "Verbonden met NINA · bijgewerkt {}",
-                    sh.nina.updated
+                RichText::new(tr!(
+                    "Verbonden met NINA · bijgewerkt {a}",
+                    a = sh.nina.updated
                 ))
                 .color(p.good_text),
             );
         }
         _ => {
-            ui.label(RichText::new("Nog niet verbonden").color(p.muted));
+            ui.label(RichText::new(tr!("Nog niet verbonden")).color(p.muted));
         }
     }
     ui.add_space(4.0);
@@ -66,7 +67,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 });
         } else {
             ui.label(
-                RichText::new("Geen status. Draait NINA met de Advanced API aan?").color(p.muted),
+                RichText::new(tr!("Geen status. Draait NINA met de Advanced API aan?"))
+                    .color(p.muted),
             );
         }
     });
@@ -78,10 +80,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.add_space(6.0);
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        section(ui, p, "BEDIENING");
+        section(ui, p, tr!("BEDIENING"));
         if !connected {
             ui.label(
-                RichText::new("De knoppen werken zodra NINA verbonden is.")
+                RichText::new(tr!("De knoppen werken zodra NINA verbonden is."))
                     .size(11.5)
                     .color(p.muted),
             );
@@ -103,7 +105,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     }
                     if ui
                         .add_enabled(connected, b)
-                        .on_disabled_hover_text("NINA is niet verbonden")
+                        .on_disabled_hover_text(tr!("NINA is niet verbonden"))
                         .clicked()
                     {
                         if a.needs_confirm() {
@@ -131,7 +133,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     sh.nina.confirm = None;
                     sh.nina_action(ui.ctx(), a);
                 }
-                if ui.button("Nee").clicked() {
+                if ui.button(tr!("Nee")).clicked() {
                     sh.nina.confirm = None;
                 }
             });
@@ -146,8 +148,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.add_space(6.0);
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        section(ui, p, "EENMALIG INSTELLEN");
-        ui.label("Open NINA > Plugins > Available, installeer Advanced API, herstart NINA en zet in Plugins > Installed > Advanced API de schakelaar API enabled aan (poort 1888). Draait de app op een andere computer dan NINA, vul dan in Instellingen het IP-adres van de laptop in.");
+        section(ui, p, tr!("EENMALIG INSTELLEN"));
+        ui.label(tr!("Open NINA > Plugins > Available, installeer Advanced API, herstart NINA en zet in Plugins > Installed > Advanced API de schakelaar API enabled aan (poort 1888). Draait de app op een andere computer dan NINA, vul dan in Instellingen het IP-adres van de laptop in."));
     });
 }
 
@@ -164,12 +166,12 @@ fn night_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         kpi(
             &mut c[0],
             p,
-            "CAMERA",
+            tr!("CAMERA"),
             cam.as_deref().unwrap_or("–"),
             if last.as_ref().is_some_and(|s| s.exposing) {
-                "neemt op"
+                tr!("neemt op")
             } else {
-                "wacht"
+                tr!("wacht")
             },
             None,
         );
@@ -178,14 +180,18 @@ fn night_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             last.as_ref().and_then(|s| s.rms_ra),
             last.as_ref().and_then(|s| s.rms_dec),
         ) {
-            (Some(r), Some(d)) => format!("RA {r:.2}\" · Dec {d:.2}\""),
-            _ if last.as_ref().is_some_and(|s| s.guiding) => "guidet".into(),
-            _ => "guidet niet".into(),
+            (Some(r), Some(d)) => tr!(
+                "RA {r}\" · Dec {d}\"",
+                r = format!("{:.2}", r),
+                d = format!("{:.2}", d)
+            ),
+            _ if last.as_ref().is_some_and(|s| s.guiding) => tr!("guidet").into(),
+            _ => tr!("guidet niet").into(),
         };
         kpi(
             &mut c[1],
             p,
-            "GUIDING",
+            tr!("GUIDING"),
             &rms.map(|r| format!("{r:.2}\"")).unwrap_or("–".into()),
             &ra_dec,
             rms.map(|r| if r > lim.rms_max { p.warning } else { p.good }),
@@ -193,19 +199,19 @@ fn night_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         kpi(
             &mut c[2],
             p,
-            "MERIDIAN FLIP",
+            tr!("MERIDIAN FLIP"),
             last.as_ref().and_then(|s| s.flip.as_deref()).unwrap_or("–"),
-            "uu:mm:ss tot de flip",
+            tr!("uu:mm:ss tot de flip"),
             None,
         );
         let hfr = lights.last().and_then(|f| f.hfr);
         kpi(
             &mut c[3],
             p,
-            "OPNAMES",
+            tr!("OPNAMES"),
             &lights.len().to_string(),
-            &hfr.map(|h| format!("laatste HFR {h:.2}"))
-                .unwrap_or("nog geen lichtframes".into()),
+            &hfr.map(|h| tr!("laatste HFR {h}", h = format!("{:.2}", h)))
+                .unwrap_or(tr!("nog geen lichtframes").into()),
             None,
         );
     });
@@ -221,20 +227,20 @@ fn night_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.columns(2, |c| {
         card(p).show(&mut c[0], |ui| {
             ui.set_width(ui.available_width());
-            section(ui, p, "GUIDING-RMS (BOOGSECONDEN)");
+            section(ui, p, tr!("GUIDING-RMS (BOOGSECONDEN)"));
             time_series(ui, p, &rms_pts, Some(lim.rms_max), "\"", 120.0);
             ui.add_space(8.0);
-            section(ui, p, "HFR PER OPNAME");
+            section(ui, p, tr!("HFR PER OPNAME"));
             time_series(ui, p, &hfr_pts, None, "", 120.0);
             ui.label(
-                RichText::new("Stippellijn: je grens uit Instellingen > Bewaking.")
+                RichText::new(tr!("Stippellijn: je grens uit Instellingen > Bewaking."))
                     .size(11.0)
                     .color(p.muted),
             );
         });
         card(p).show(&mut c[1], |ui| {
             ui.set_width(ui.available_width());
-            section(ui, p, "LAATSTE OPNAME");
+            section(ui, p, tr!("LAATSTE OPNAME"));
             match &thumb {
                 Some(t) => {
                     let w = ui.available_width();
@@ -248,13 +254,13 @@ fn night_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 None => {
                     ui.label(
-                        RichText::new("Verschijnt na de eerste opname van de sequence.")
+                        RichText::new(tr!("Verschijnt na de eerste opname van de sequence."))
                             .color(p.muted),
                     );
                 }
             }
             ui.add_space(8.0);
-            section(ui, p, "KOMENDE UREN");
+            section(ui, p, tr!("KOMENDE UREN"));
             let now = Utc::now();
             let soon: Vec<_> = sh
                 .weather
@@ -264,7 +270,7 @@ fn night_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 .take(4)
                 .collect();
             if soon.is_empty() {
-                ui.label(RichText::new("Geen weerbericht").color(p.muted));
+                ui.label(RichText::new(tr!("Geen weerbericht")).color(p.muted));
             }
             egui::Grid::new("nina-weer")
                 .num_columns(3)
@@ -275,14 +281,11 @@ fn night_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         let d = h.dew_margin();
                         ui.label(RichText::new(local(h.time)).family(egui::FontFamily::Monospace));
                         ui.label(
-                            RichText::new(format!("wolken {c:.0}%")).color(if c > lim.cloud_max {
-                                p.warning
-                            } else {
-                                p.ink
-                            }),
+                            RichText::new(tr!("wolken {c}%", c = format!("{:.0}", c)))
+                                .color(if c > lim.cloud_max { p.warning } else { p.ink }),
                         );
                         ui.label(
-                            RichText::new(format!("dauwmarge {d:.1}°"))
+                            RichText::new(tr!("dauwmarge {d}°", d = format!("{:.1}", d)))
                                 .color(if d < lim.dew_margin { p.warning } else { p.ink }),
                         );
                         ui.end_row();

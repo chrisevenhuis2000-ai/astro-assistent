@@ -1,5 +1,6 @@
 //! Nachtwacht: het venster (Rust-versie, in aanbouw).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use nachtwacht_i18n::tr;
 
 mod checklist_page;
 mod collimation_page;
@@ -67,14 +68,17 @@ impl Page {
 
 /// Zijbalk in de volgorde van een avond; Instellingen staat los onderaan.
 const GROUPS: [(&str, &[Page]); 4] = [
-    ("PLANNEN", &[Page::Tonight, Page::Targets]),
     (
-        "OPBOUWEN",
+        nachtwacht_i18n::n_("PLANNEN"),
+        &[Page::Tonight, Page::Targets],
+    ),
+    (
+        nachtwacht_i18n::n_("OPBOUWEN"),
         &[Page::Checklist, Page::Polar, Page::Collimation],
     ),
-    ("OPNEMEN", &[Page::Nina]),
+    (nachtwacht_i18n::n_("OPNEMEN"), &[Page::Nina]),
     (
-        "VERWERKEN",
+        nachtwacht_i18n::n_("VERWERKEN"),
         &[Page::Stack, Page::Image, Page::Edit, Page::Pipeline],
     ),
 ];
@@ -87,11 +91,15 @@ fn nav_button(ui: &mut egui::Ui, p: &theme::Palette, pg: Page, sel: bool) -> boo
         egui::Color32::TRANSPARENT
     };
     let col = if sel { p.ink } else { p.muted };
-    let b = egui::Button::new(RichText::new(page_name(pg)).size(13.5).color(col))
-        .fill(fill)
-        .stroke(egui::Stroke::NONE)
-        .corner_radius(egui::CornerRadius::same(4))
-        .min_size(egui::vec2(ui.available_width(), 30.0));
+    let b = egui::Button::new(
+        RichText::new(nachtwacht_i18n::t(page_name(pg)))
+            .size(13.5)
+            .color(col),
+    )
+    .fill(fill)
+    .stroke(egui::Stroke::NONE)
+    .corner_radius(egui::CornerRadius::same(4))
+    .min_size(egui::vec2(ui.available_width(), 30.0));
     let r = ui
         .with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
             ui.add(b)
@@ -114,17 +122,17 @@ fn page_name(pg: Page) -> &'static str {
 }
 
 const PAGES: [(Page, &str); 11] = [
-    (Page::Tonight, "Vannacht"),
-    (Page::Targets, "Doelen"),
-    (Page::Checklist, "Checklist"),
-    (Page::Polar, "Pooluitlijning"),
-    (Page::Collimation, "Collimatie"),
-    (Page::Image, "Beeld"),
-    (Page::Edit, "Bewerken"),
+    (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
+    (Page::Targets, nachtwacht_i18n::n_("Doelen")),
+    (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
+    (Page::Polar, nachtwacht_i18n::n_("Pooluitlijning")),
+    (Page::Collimation, nachtwacht_i18n::n_("Collimatie")),
+    (Page::Image, nachtwacht_i18n::n_("Beeld")),
+    (Page::Edit, nachtwacht_i18n::n_("Bewerken")),
     (Page::Nina, "NINA"),
-    (Page::Stack, "Stapelen"),
-    (Page::Pipeline, "Pipeline"),
-    (Page::Settings, "Instellingen"),
+    (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
+    (Page::Pipeline, nachtwacht_i18n::n_("Pipeline")),
+    (Page::Settings, nachtwacht_i18n::n_("Instellingen")),
 ];
 
 #[derive(Default)]
@@ -184,12 +192,15 @@ impl UpdatePhase {
     pub fn text(&self) -> String {
         match self {
             UpdatePhase::Idle => String::new(),
-            UpdatePhase::Checking => "Zoeken…".into(),
-            UpdatePhase::UpToDate => "Je hebt de nieuwste versie.".into(),
-            UpdatePhase::Available(i) => format!("Versie {} is beschikbaar.", i.version),
-            UpdatePhase::Downloading(f) => format!("Downloaden… {:.0}%", f * 100.0),
+            UpdatePhase::Checking => tr!("Zoeken…").into(),
+            UpdatePhase::UpToDate => tr!("Je hebt de nieuwste versie.").into(),
+            UpdatePhase::Available(i) => tr!("Versie {a} is beschikbaar.", a = i.version),
+            UpdatePhase::Downloading(f) => tr!("Downloaden… {a}%", a = format!("{:.0}", f * 100.0)),
             UpdatePhase::Installed(v) => {
-                format!("Versie {v} staat klaar. Start Nightgazer opnieuw om hem te gebruiken.")
+                tr!(
+                    "Versie {v} staat klaar. Start Nightgazer opnieuw om hem te gebruiken.",
+                    v = v
+                )
             }
             UpdatePhase::Message(m) => m.clone(),
         }
@@ -498,7 +509,7 @@ impl Shared {
         self.spawn(ctx, move || {
             Msg::NinaAction(match cli.action(a) {
                 Ok(r) => format!("{}: {r}", a.label()),
-                Err(e) => format!("{} mislukt: {e}", a.label()),
+                Err(e) => tr!("{a} mislukt: {e}", a = a.label(), e = e),
             })
         });
     }
@@ -515,15 +526,11 @@ impl Shared {
         let (ra, dec) = nachtwacht_core::sky::deproject(t.ra_h * 15.0, t.dec_d, xi, eta);
         let cli = self.nina_client();
         let name = t.name.clone();
-        self.target_msg = Some(format!("{name} naar NINA sturen…"));
+        self.target_msg = Some(tr!("{name} naar NINA sturen…", name = name));
         self.spawn(ctx, move || {
             Msg::TargetSent(match cli.set_sequence_target(&name, ra, dec, 0, rot) {
-                Ok(_) if framed => format!(
-                    "{name} staat in de sequence, met jouw uitsnede: {}, {}, draaiing {rot:+.0}°. Zonder rotator draai je de camera zelf.",
-                    nachtwacht_core::sky::ra_str(ra),
-                    nachtwacht_core::sky::dec_str(dec)
-                ),
-                Ok(_) => format!("{name} staat in de sequence."),
+                Ok(_) if framed => tr!("{name} staat in de sequence, met jouw uitsnede: {a}, {a2}, draaiing {rot}°. Zonder rotator draai je de camera zelf.", name = name, a = nachtwacht_core::sky::ra_str(ra), a2 = nachtwacht_core::sky::dec_str(dec), rot = format!("{:+.0}", rot)),
+                Ok(_) => tr!("{name} staat in de sequence.", name = name),
                 Err(e) => e.0,
             })
         });
@@ -542,22 +549,16 @@ impl Shared {
                 (t.name.clone(), ra, dec, rot)
             })
             .collect();
-        self.target_msg = Some("Nachtplan naar NINA sturen…".into());
+        self.target_msg = Some(tr!("Nachtplan naar NINA sturen…").into());
         self.spawn(ctx, move || {
             let mut ok = Vec::new();
             for (i, (name, ra, dec, rot)) in jobs.iter().enumerate() {
                 if let Err(e) = cli.set_sequence_target(name, *ra, *dec, i as u32, *rot) {
-                    return Msg::TargetSent(format!(
-                        "{} van de {} doelen staan in NINA. {name} lukte niet: {}. Heeft de sequence {} target-containers?",
-                        ok.len(),
-                        jobs.len(),
-                        e.0,
-                        jobs.len()
-                    ));
+                    return Msg::TargetSent(tr!("{a} van de {a2} doelen staan in NINA. {name} lukte niet: {a3}. Heeft de sequence {a2} target-containers?", a = ok.len(), a2 = jobs.len(), name = name, a3 = e.0));
                 }
                 ok.push(name.clone());
             }
-            Msg::TargetSent(format!("Nachtplan staat in NINA: {}.", ok.join(", ")))
+            Msg::TargetSent(tr!("Nachtplan staat in NINA: {a}.", a = ok.join(", ")))
         });
     }
 
@@ -616,7 +617,7 @@ fn fetch_weather(lat: f64, lon: f64) -> Result<(Vec<Hour>, serde_json::Value), S
         return Ok((weather::parse(&json)?, json));
     }
     if std::env::var_os("NACHTWACHT_OFFLINE").is_some() {
-        return Err("offline (NACHTWACHT_OFFLINE)".into());
+        return Err(tr!("offline (NACHTWACHT_OFFLINE)").into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(15)))
@@ -650,6 +651,11 @@ impl App {
         theme::install_fonts(&cc.egui_ctx);
         let (tx, rx) = channel();
         let settings = Settings::load_default();
+        let lang = std::env::var("NACHTWACHT_LANG")
+            .ok()
+            .or_else(|| settings.data["ui"]["lang"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        nachtwacht_i18n::set_lang(nachtwacht_i18n::Lang::from_code(&lang));
         let welcome = std::env::var_os("NACHTWACHT_WELCOME").is_some()
             || (!settings.path.exists() && std::env::var_os("NACHTWACHT_PAGE").is_none());
         let loc = settings.location();
@@ -774,28 +780,49 @@ impl App {
         let mut close: Option<Option<Page>> = None;
         egui::Modal::new(egui::Id::unique("welkom")).show(ctx, |ui| {
             ui.set_width(460.0);
-            ui.label(RichText::new("Welkom bij Nightgazer").size(20.0).strong());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(tr!("Welkom bij Nightgazer"))
+                        .size(20.0)
+                        .strong(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    for l in [nachtwacht_i18n::Lang::En, nachtwacht_i18n::Lang::Nl] {
+                        if ui
+                            .selectable_label(nachtwacht_i18n::lang() == l, l.name())
+                            .clicked()
+                        {
+                            nachtwacht_i18n::set_lang(l);
+                            self.sh.settings.section_mut("ui")["lang"] =
+                                serde_json::json!(l.code());
+                        }
+                    }
+                });
+            });
             ui.add_space(6.0);
-            ui.label(
+            ui.label(tr!(
                 "Nightgazer helpt je van planning tot eindbeeld: is het vannacht helder, welk \
-                 doel past in je beeld, en hoe maak je van je opnames een foto.",
-            );
-            ui.add_space(8.0);
-            ui.label(RichText::new("Controleer eerst deze twee dingen:").strong());
-            ui.label(format!(
-                "• Je plek: nu {}, {:.2}° N {:.2}° O. Hiermee rekent de app de nacht, de \
-                 maan en het weer uit.",
-                loc.name, loc.lat, loc.lon
+                 doel past in je beeld, en hoe maak je van je opnames een foto."
             ));
-            ui.label(format!(
-                "• Je uitrusting en horizon: nu {} met {}. Hiermee bepaalt de app wat in je \
+            ui.add_space(8.0);
+            ui.label(RichText::new(tr!("Controleer eerst deze twee dingen:")).strong());
+            ui.label(tr!(
+                "• Je plek: nu {a}, {a2}° N {a3}° O. Hiermee rekent de app de nacht, de \
+                 maan en het weer uit.",
+                a = loc.name,
+                a2 = format!("{:.2}", loc.lat),
+                a3 = format!("{:.2}", loc.lon)
+            ));
+            ui.label(tr!(
+                "• Je uitrusting en horizon: nu {a} met {a2}. Hiermee bepaalt de app wat in je \
                  beeld past en wanneer een doel vrij staat.",
-                eq.telescope, eq.camera
+                a = eq.telescope,
+                a2 = eq.camera
             ));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 let b = egui::Button::new(
-                    RichText::new("Naar Instellingen")
+                    RichText::new(tr!("Naar Instellingen"))
                         .strong()
                         .color(egui::Color32::from_rgb(11, 11, 20)),
                 )
@@ -803,7 +830,7 @@ impl App {
                 if ui.add(b).clicked() {
                     close = Some(Some(Page::Settings));
                 }
-                if ui.button("Later").clicked() {
+                if ui.button(tr!("Later")).clicked() {
                     close = Some(None);
                 }
             });
@@ -906,7 +933,7 @@ impl eframe::App for App {
                 Msg::ImageSaved(res) => {
                     self.sh.image.busy = false;
                     self.sh.image.message = Some(match res {
-                        Ok(p) => (format!("Opgeslagen: {p}"), false),
+                        Ok(p) => (tr!("Opgeslagen: {p}", p = p), false),
                         Err(e) => (e, true),
                     });
                 }
@@ -917,7 +944,7 @@ impl eframe::App for App {
                 Msg::EditSaved(res) => {
                     self.sh.edit.busy = false;
                     self.sh.edit.message = Some(match res {
-                        Ok(p) => (format!("Opgeslagen: {p}"), false),
+                        Ok(p) => (tr!("Opgeslagen: {p}", p = p), false),
                         Err(e) => (e, true),
                     });
                 }
@@ -940,8 +967,8 @@ impl eframe::App for App {
                     match res {
                         Ok(p) => st.result = Some(p),
                         Err(e) => {
-                            st.error = Some(files::friendly("Stapelen", &e));
-                            st.log.push(format!("Mislukt: {e}"));
+                            st.error = Some(files::friendly(tr!("Stapelen"), &e));
+                            st.log.push(tr!("Mislukt: {e}", e = e));
                         }
                     }
                 }
@@ -949,11 +976,11 @@ impl eframe::App for App {
                     let st = &mut self.sh.stack;
                     st.running = false;
                     match res {
-                        Ok(0) => st
-                            .log
-                            .push("Geen groepen van minstens twee darks of bias gevonden.".into()),
-                        Ok(n) => st.log.push(format!("{n} masters toegevoegd.")),
-                        Err(e) => st.log.push(format!("Mislukt: {e}")),
+                        Ok(0) => st.log.push(
+                            tr!("Geen groepen van minstens twee darks of bias gevonden.").into(),
+                        ),
+                        Ok(n) => st.log.push(tr!("{n} masters toegevoegd.", n = n)),
+                        Err(e) => st.log.push(tr!("Mislukt: {e}", e = e)),
                     }
                     // het plan kan nu een master uit de bibliotheek gebruiken
                     if self.sh.stack.plan.is_some() {
@@ -964,7 +991,7 @@ impl eframe::App for App {
                     self.sh
                         .pipeline
                         .log
-                        .push_str(&format!("■ Klaar (code {code})\n"));
+                        .push_str(&tr!("■ Klaar (code {code})\n", code = code));
                     self.sh.pipeline.child = None;
                     self.sh.pipeline.checked = false;
                 }
@@ -1027,9 +1054,11 @@ impl eframe::App for App {
                     .truncate()
                     .sense(egui::Sense::click()),
                 );
-                if r.on_hover_text(format!(
-                    "{}\n{}\n{}\nKlik om te wijzigen",
-                    eq.telescope, eq.camera, eq.mount
+                if r.on_hover_text(tr!(
+                    "{a}\n{a2}\n{a3}\nKlik om te wijzigen",
+                    a = eq.telescope,
+                    a2 = eq.camera,
+                    a3 = eq.mount
                 ))
                 .clicked()
                 {
@@ -1042,7 +1071,7 @@ impl eframe::App for App {
                         ui.add_space(10.0);
                     }
                     ui.label(
-                        RichText::new(*group)
+                        RichText::new(nachtwacht_i18n::t(group))
                             .size(10.0)
                             .family(egui::FontFamily::Monospace)
                             .color(p.faint),
@@ -1056,18 +1085,18 @@ impl eframe::App for App {
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.label(
-                        RichText::new(format!("Versie {}", nachtwacht_core::VERSION))
+                        RichText::new(tr!("Versie {a}", a = nachtwacht_core::VERSION))
                             .size(11.0)
                             .color(p.faint),
                     );
                     let label = if self.red {
-                        "Rode modus aan (Ctrl+R)"
+                        tr!("Rode modus aan (Ctrl+R)")
                     } else {
-                        "Rode modus (Ctrl+R)"
+                        tr!("Rode modus (Ctrl+R)")
                     };
                     if ui
                         .add(egui::Button::new(RichText::new(label).color(p.muted)).frame(false))
-                        .on_hover_text("Ctrl+R")
+                        .on_hover_text(tr!("Ctrl+R"))
                         .clicked()
                     {
                         self.red = !self.red;
@@ -1077,7 +1106,7 @@ impl eframe::App for App {
                         go = Some(Page::Settings);
                     }
                     if let UpdatePhase::Available(i) = &self.sh.update.phase {
-                        let t = RichText::new(format!("Update {} beschikbaar", i.version))
+                        let t = RichText::new(tr!("Update {a} beschikbaar", a = i.version))
                             .color(p.accent)
                             .strong();
                         if ui.add(egui::Button::new(t).fill(p.accent_soft)).clicked() {
@@ -1156,10 +1185,10 @@ fn alert_banner(ui: &mut egui::Ui, p: &theme::Palette, sh: &mut Shared) -> bool 
                     widgets::dot(ui, col);
                     ui.label(RichText::new(&a.text).color(p.ink));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("Negeren").clicked() {
+                        if ui.small_button(tr!("Negeren")).clicked() {
                             sh.nina.dismissed.insert(a.key);
                         }
-                        if ui.small_button("Bekijken").clicked() {
+                        if ui.small_button(tr!("Bekijken")).clicked() {
                             open = true;
                         }
                     });
@@ -1198,7 +1227,7 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "Nightgazer",
+        tr!("Nightgazer"),
         opts,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )

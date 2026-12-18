@@ -224,4 +224,6 @@ pipeline staat (*Bladeren…* opent een mapkiezer).
 - **Bewaking**: grenzen voor de meldingen (guiding-RMS, dikkere sterren, dauwmarge, bewolking)
   en de telefoonpagina met poort (standaard 8642).
 - **Rode modus**: helderheid van 20 tot 100%.
+- **Taal · Language**: Nederlands of English, voor de hele app en de telefoonpagina. De wissel
+  werkt direct; `nachtwacht-cli` blijft Nederlands.
 - **Updates**: zie [installeren.md](installeren.md#bijwerken).

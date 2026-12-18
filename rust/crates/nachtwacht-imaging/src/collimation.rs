@@ -164,13 +164,13 @@ impl DonutResult {
 
     pub fn quality(&self) -> &'static str {
         if self.offset_frac < 0.02 {
-            "Uitstekend"
+            nachtwacht_i18n::n_("Uitstekend")
         } else if self.offset_frac < 0.05 {
-            "Goed"
+            nachtwacht_i18n::n_("Goed")
         } else if self.offset_frac < 0.10 {
-            "Matig"
+            nachtwacht_i18n::n_("Matig")
         } else {
-            "Slecht"
+            nachtwacht_i18n::n_("Slecht")
         }
     }
 }
@@ -206,11 +206,11 @@ pub fn advice(r: &DonutResult) -> String {
 /// Effect van de laatste draai vergeleken met de vorige meting.
 pub fn effect(prev_frac: f64, now_frac: f64) -> &'static str {
     if now_frac < prev_frac * 0.85 {
-        "beter"
+        nachtwacht_i18n::n_("beter")
     } else if now_frac > prev_frac * 1.15 {
-        "slechter"
+        nachtwacht_i18n::n_("slechter")
     } else {
-        "gelijk"
+        nachtwacht_i18n::n_("gelijk")
     }
 }
 

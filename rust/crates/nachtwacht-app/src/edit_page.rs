@@ -12,6 +12,7 @@ use crate::{Msg, Shared};
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, ColorImage, FontId, Rect, RichText, Stroke, Ui,
 };
+use nachtwacht_i18n::tr;
 use nachtwacht_imaging::debayer::{self, Bayer};
 use nachtwacht_imaging::stretch::{auto_stf, mtf};
 use nachtwacht_imaging::workflow::{Kind, Step, StretchKind, Workflow};
@@ -197,11 +198,11 @@ fn save_full(path: &str, wf: Workflow, progress: impl Fn(String)) -> Result<Stri
         None => img,
     };
     let (res, linear) = wf.run(&img, |i, n, s| {
-        progress(format!(
-            "Volle resolutie: stap {} van {}, {}…",
-            i + 1,
-            n,
-            s.summary()
+        progress(tr!(
+            "Volle resolutie: stap {a} van {n}, {a2}…",
+            a = i + 1,
+            n = n,
+            a2 = s.summary()
         ))
     })?;
     let base = std::path::Path::new(path);
@@ -227,7 +228,7 @@ fn save_full(path: &str, wf: Workflow, progress: impl Fn(String)) -> Result<Stri
         png.height as u32,
         buf,
     )
-    .ok_or("kan het beeld niet maken")?;
+    .ok_or(tr!("kan het beeld niet maken"))?;
     rgb16.save(&png_out).map_err(|e| e.to_string())?;
     // JPG om te delen of te mailen (8 bit, kwaliteit 92)
     let rgb8 = image::DynamicImage::ImageRgb16(rgb16).to_rgb8();
@@ -236,7 +237,7 @@ fn save_full(path: &str, wf: Workflow, progress: impl Fn(String)) -> Result<Stri
     image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), 92)
         .encode_image(&rgb8)
         .map_err(|e| e.to_string())?;
-    Ok(format!("{} (ook .png en .jpg)", fits_out.display()))
+    Ok(tr!("{a} (ook .png en .jpg)", a = fits_out.display()))
 }
 
 /// Schermbeeld: lineair met een automatische schermstretch, anders zoals het is.
@@ -279,7 +280,7 @@ impl Shared {
             return;
         }
         self.edit.busy = true;
-        self.edit.message = Some(("Laden…".into(), false));
+        self.edit.message = Some((tr!("Laden…").into(), false));
         self.spawn(ctx, move || Msg::EditLoaded(load(&path)));
     }
 
@@ -326,7 +327,10 @@ impl Shared {
         s.busy = false;
         match res {
             Ok(v) => {
-                s.message = Some((format!("Werkstroom toegepast ({} stappen)", v.len()), false));
+                s.message = Some((
+                    tr!("Werkstroom toegepast ({a} stappen)", a = v.len()),
+                    false,
+                ));
                 s.cursor = v.len();
                 s.hist = v;
                 s.invalidate();
@@ -388,7 +392,7 @@ impl Shared {
         let path = src.path.clone();
         let wf = self.edit.workflow();
         self.edit.busy = true;
-        self.edit.message = Some(("Volle resolutie: bezig…".into(), false));
+        self.edit.message = Some((tr!("Volle resolutie: bezig…").into(), false));
         let tx = self.tx.clone();
         let c2 = ctx.clone();
         self.spawn(ctx, move || {
@@ -403,7 +407,7 @@ impl Shared {
         let Some(src) = &self.edit.src else { return };
         let (img, scale) = (src.work.clone(), src.scale);
         self.edit.busy = true;
-        self.edit.message = Some(("Werkstroom toepassen…".into(), false));
+        self.edit.message = Some((tr!("Werkstroom toepassen…").into(), false));
         self.spawn(ctx, move || {
             let mut cur = img;
             let mut linear = true;
@@ -501,7 +505,7 @@ fn uslider(
 }
 
 fn layer_label(j: usize) -> String {
-    format!("Laag {} ({} px)", j + 1, 1usize << j)
+    tr!("Laag {a} ({a2} px)", a = j + 1, a2 = 1usize << j)
 }
 
 /// Instellingen van een stap; `true` als er iets veranderde.
@@ -510,12 +514,12 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
     match step {
         Step::Banding { lagen } => {
             let mut l = *lagen as usize;
-            ch |= uslider(ui, p, "Lagen", &mut l, 5..=10);
+            ch |= uslider(ui, p, tr!("Lagen"), &mut l, 5..=10);
             *lagen = l as u32;
             hint(
                 ui,
                 p,
-                "Haalt horizontale strepen van de 6D weg (lineair, vóór de stretch).",
+                tr!("Haalt horizontale strepen van de 6D weg (lineair, vóór de stretch)."),
             );
         }
         Step::Achtergrond {
@@ -523,13 +527,13 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             raster,
             tolerantie,
         } => {
-            ch |= uslider(ui, p, "Graad", graad, 1..=4);
-            ch |= uslider(ui, p, "Raster", raster, 8..=48);
-            ch |= slider(ui, p, "Tolerantie (σ)", tolerantie, 0.3..=3.0, false);
+            ch |= uslider(ui, p, tr!("Graad"), graad, 1..=4);
+            ch |= uslider(ui, p, tr!("Raster"), raster, 8..=48);
+            ch |= slider(ui, p, tr!("Tolerantie (σ)"), tolerantie, 0.3..=3.0, false);
             hint(
                 ui,
                 p,
-                "Graad 1 = helling; hoger = gebogen gradiënten (stadslicht, maan).",
+                tr!("Graad 1 = helling; hoger = gebogen gradiënten (stadslicht, maan)."),
             );
         }
         Step::Kleurbalans {
@@ -542,16 +546,16 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
                 ui,
                 p,
                 neutraal,
-                RichText::new("Achtergrond neutraal").color(p.ink),
+                RichText::new(tr!("Achtergrond neutraal")).color(p.ink),
             )
             .changed();
-            ch |= slider(ui, p, "Rood ×", rood, 0.5..=2.0, false);
-            ch |= slider(ui, p, "Blauw ×", blauw, 0.5..=2.0, false);
-            ch |= slider(ui, p, "Groen weg", groen_weg, 0.0..=1.0, false);
+            ch |= slider(ui, p, tr!("Rood ×"), rood, 0.5..=2.0, false);
+            ch |= slider(ui, p, tr!("Blauw ×"), blauw, 0.5..=2.0, false);
+            ch |= slider(ui, p, tr!("Groen weg"), groen_weg, 0.0..=1.0, false);
             hint(
                 ui,
                 p,
-                "Fotometrisch met sterren: nachtwacht-cli kleur (vraagt internet).",
+                tr!("Fotometrisch met sterren: nachtwacht-cli kleur (vraagt internet)."),
             );
         }
         Step::Ruis {
@@ -562,15 +566,15 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             for (j, t) in drempels.iter_mut().enumerate() {
                 ch |= slider(ui, p, &layer_label(j), t, 0.0..=6.0, false);
             }
-            ch |= slider(ui, p, "Sterkte", sterkte, 0.0..=1.0, false);
+            ch |= slider(ui, p, tr!("Sterkte"), sterkte, 0.0..=1.0, false);
             ch |= check(
                 ui,
                 p,
                 kleurruis,
-                RichText::new("Ook kleurruis").color(p.ink),
+                RichText::new(tr!("Ook kleurruis")).color(p.ink),
             )
             .changed();
-            hint(ui, p, "Drempel per laag in σ; 0 = laag ongemoeid.");
+            hint(ui, p, tr!("Drempel per laag in σ; 0 = laag ongemoeid."));
         }
         Step::Verscherpen { versterking } => {
             for (j, g) in versterking.iter_mut().enumerate() {
@@ -579,7 +583,7 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             hint(
                 ui,
                 p,
-                "Alleen waar signaal is; de achtergrondruis blijft zoals hij is.",
+                tr!("Alleen waar signaal is; de achtergrondruis blijft zoals hij is."),
             );
         }
         Step::Stretch(k) => {
@@ -589,7 +593,10 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
                 StretchKind::Hdr { .. } => 2,
             };
             ui.horizontal(|ui| {
-                for (i, name) in ["Automatisch", "Masked", "HDR"].iter().enumerate() {
+                for (i, name) in [tr!("Automatisch"), tr!("Masked"), "HDR"]
+                    .iter()
+                    .enumerate()
+                {
                     if ui.selectable_value(&mut sel, i, *name).changed() {
                         ch = true;
                     }
@@ -603,20 +610,20 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             }
             match k {
                 StretchKind::Auto { achtergrond } => {
-                    ch |= slider(ui, p, "Achtergrond", achtergrond, 0.05..=0.4, false);
+                    ch |= slider(ui, p, tr!("Achtergrond"), achtergrond, 0.05..=0.4, false);
                     hint(
                         ui,
                         p,
-                        "Zoals de schermstretch, per kanaal (neutrale achtergrond).",
+                        tr!("Zoals de schermstretch, per kanaal (neutrale achtergrond)."),
                     );
                 }
                 StretchKind::Masked { iteraties, mediaan } => {
-                    ch |= uslider(ui, p, "Rondes", iteraties, 5..=60);
-                    ch |= slider(ui, p, "Achtergrond", mediaan, 0.05..=0.45, false);
+                    ch |= uslider(ui, p, tr!("Rondes"), iteraties, 5..=60);
+                    ch |= slider(ui, p, tr!("Achtergrond"), mediaan, 0.05..=0.45, false);
                     hint(
                         ui,
                         p,
-                        "Sterren blijven klein en de kern van een nevel brandt niet door.",
+                        tr!("Sterren blijven klein en de kern van een nevel brandt niet door."),
                     );
                 }
                 StretchKind::Hdr {
@@ -625,14 +632,14 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
                     clahe,
                     deringing,
                 } => {
-                    ch |= uslider(ui, p, "Rondes", iteraties, 5..=60);
-                    ch |= slider(ui, p, "Achtergrond", mediaan, 0.05..=0.45, false);
-                    ch |= slider(ui, p, "CLAHE-limiet", clahe, 1.0..=3.0, false);
-                    ch |= slider(ui, p, "Deringing", deringing, 0.0..=0.4, false);
+                    ch |= uslider(ui, p, tr!("Rondes"), iteraties, 5..=60);
+                    ch |= slider(ui, p, tr!("Achtergrond"), mediaan, 0.05..=0.45, false);
+                    ch |= slider(ui, p, tr!("CLAHE-limiet"), clahe, 1.0..=3.0, false);
+                    ch |= slider(ui, p, tr!("Deringing"), deringing, 0.0..=0.4, false);
                     hint(
                         ui,
                         p,
-                        "Masked stretch plus nevelverloop, lokaal contrast en deringing.",
+                        tr!("Masked stretch plus nevelverloop, lokaal contrast en deringing."),
                     );
                 }
             }
@@ -642,17 +649,17 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             limiet,
             hoeveelheid,
         } => {
-            ch |= uslider(ui, p, "Straal (px)", straal, 16..=256);
-            ch |= slider(ui, p, "Limiet", limiet, 1.0..=4.0, false);
-            ch |= slider(ui, p, "Hoeveelheid", hoeveelheid, 0.0..=1.0, false);
-            hint(ui, p, "CLAHE op de helderheid; na de stretch.");
+            ch |= uslider(ui, p, tr!("Straal (px)"), straal, 16..=256);
+            ch |= slider(ui, p, tr!("Limiet"), limiet, 1.0..=4.0, false);
+            ch |= slider(ui, p, tr!("Hoeveelheid"), hoeveelheid, 0.0..=1.0, false);
+            hint(ui, p, tr!("CLAHE op de helderheid; na de stretch."));
         }
         Step::Verzadiging { factor } => {
-            ch |= slider(ui, p, "Factor", factor, 0.5..=2.5, false);
+            ch |= slider(ui, p, tr!("Factor"), factor, 0.5..=2.5, false);
             hint(
                 ui,
                 p,
-                "In Lab; de donkere achtergrond krijgt geen extra kleur.",
+                tr!("In Lab; de donkere achtergrond krijgt geen extra kleur."),
             );
         }
         Step::Curven { kanaal, punten } => {
@@ -667,7 +674,7 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
                         ch = true;
                     }
                 }
-                if ui.small_button("Recht").clicked() {
+                if ui.small_button(tr!("Recht")).clicked() {
                     *punten = vec![[0.0, 0.0], [1.0, 1.0]];
                     ch = true;
                 }
@@ -676,19 +683,21 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             hint(
                 ui,
                 p,
-                "Klik om een punt toe te voegen, sleep om te verschuiven, dubbelklik om weg te halen. Na de stretch.",
+                tr!("Klik om een punt toe te voegen, sleep om te verschuiven, dubbelklik om weg te halen. Na de stretch."),
             );
         }
         Step::SterrenKleiner {
             hoeveelheid,
             iteraties,
         } => {
-            ch |= slider(ui, p, "Hoeveelheid", hoeveelheid, 0.0..=1.0, false);
-            ch |= uslider(ui, p, "Stappen", iteraties, 1..=4);
+            ch |= slider(ui, p, tr!("Hoeveelheid"), hoeveelheid, 0.0..=1.0, false);
+            ch |= uslider(ui, p, tr!("Stappen"), iteraties, 1..=4);
             hint(
                 ui,
                 p,
-                "Sterren worden kleiner en minder overheersend; nevels blijven. Na de stretch.",
+                tr!(
+                    "Sterren worden kleiner en minder overheersend; nevels blijven. Na de stretch."
+                ),
             );
         }
         Step::Bijsnijden {
@@ -698,10 +707,10 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             onder,
         } => {
             for (label, v) in [
-                ("Links", links),
-                ("Boven", boven),
-                ("Rechts", rechts),
-                ("Onder", onder),
+                (tr!("Links"), links),
+                (tr!("Boven"), boven),
+                (tr!("Rechts"), rechts),
+                (tr!("Onder"), onder),
             ] {
                 let mut pct = *v * 100.0;
                 if slider(ui, p, label, &mut pct, 0.0..=45.0, false) {
@@ -712,7 +721,7 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             hint(
                 ui,
                 p,
-                "In procenten van breedte en hoogte, zodat het ook op het volle beeld klopt. Handig tegen stapelranden.",
+                tr!("In procenten van breedte en hoogte, zodat het ook op het volle beeld klopt. Handig tegen stapelranden."),
             );
         }
     }
@@ -856,7 +865,7 @@ fn compare(ui: &mut Ui, p: &Palette, s: &mut EditState, max: egui::Vec2) {
     // andere maat (bijsnijden): voor en na passen niet over elkaar, dus alleen "na"
     if before.resolution() != after.resolution() {
         let g = painter.layout_no_wrap(
-            "Na het bijsnijden".into(),
+            tr!("Na het bijsnijden").into(),
             FontId::proportional(12.0),
             p.ink,
         );
@@ -913,7 +922,7 @@ fn compare(ui: &mut Ui, p: &Palette, s: &mut EditState, max: egui::Vec2) {
         painter.galley(r.min + vec2(7.0, 3.0), g, p.ink);
     };
     if s.split > 0.12 {
-        chip(rect.left() + 8.0, Align2::LEFT_TOP, "Voor");
+        chip(rect.left() + 8.0, Align2::LEFT_TOP, tr!("Voor"));
     }
     if s.split < 0.88 {
         chip(rect.right() - 8.0, Align2::RIGHT_TOP, "Na");
@@ -943,8 +952,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     page_header(
         ui,
         p,
-        "Bewerken",
-        "Stap voor stap bewerken met een direct voor/na-voorbeeld; opslaan draait dezelfde stappen op het volle beeld",
+        tr!("Bewerken"),
+        tr!("Stap voor stap bewerken met een direct voor/na-voorbeeld; opslaan draait dezelfde stappen op het volle beeld"),
     );
     ui.horizontal(|ui| {
         let busy = sh.edit.busy;
@@ -954,7 +963,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             "bewerken",
             &mut sh.edit.path,
             busy,
-            "Pad naar een gestapeld .fits-bestand (of sleep het op het venster)",
+            tr!("Pad naar een gestapeld .fits-bestand (of sleep het op het venster)"),
             crate::files::FITS,
             460.0,
         ) {
@@ -971,13 +980,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if sh.edit.src.is_none() {
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Nog geen beeld geopend.").color(p.ink));
+            ui.label(RichText::new(tr!("Nog geen beeld geopend.")).color(p.ink));
             ui.label(
-                RichText::new(
+                RichText::new(tr!(
                     "Open een gestapeld, lineair beeld (nachtwacht-cli stapel). Kies links \
                      een proces, schuif rechts aan de instellingen en vergelijk voor en na; \
-                     met Toepassen komt de stap in de historie.",
-                )
+                     met Toepassen komt de stap in de historie."
+                ))
                 .color(p.muted),
             );
         });
@@ -1023,13 +1032,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let linear = sh.edit.current().map(|c| c.1).unwrap_or(true);
                 let groups: [(&str, &[Kind]); 5] = [
                     (
-                        "LINEAIR",
+                        tr!("LINEAIR"),
                         &[Kind::Banding, Kind::Achtergrond, Kind::Kleurbalans],
                     ),
-                    ("DETAIL", &[Kind::Ruis, Kind::Verscherpen]),
-                    ("STRETCH", &[Kind::Stretch]),
+                    (tr!("DETAIL"), &[Kind::Ruis, Kind::Verscherpen]),
+                    (tr!("STRETCH"), &[Kind::Stretch]),
                     (
-                        "NA DE STRETCH",
+                        tr!("NA DE STRETCH"),
                         &[
                             Kind::LokaalContrast,
                             Kind::Verzadiging,
@@ -1037,7 +1046,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             Kind::SterrenKleiner,
                         ],
                     ),
-                    ("AFWERKEN", &[Kind::Bijsnijden]),
+                    (tr!("AFWERKEN"), &[Kind::Bijsnijden]),
                 ];
                 for (gi, (title, kinds)) in groups.iter().enumerate() {
                     if gi > 0 {
@@ -1062,9 +1071,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new(if linear {
-                        "Beeld: lineair"
+                        tr!("Beeld: lineair")
                     } else {
-                        "Beeld: gestretcht"
+                        tr!("Beeld: gestretcht")
                     })
                     .size(11.5)
                     .color(p.muted),
@@ -1080,16 +1089,17 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(4.0);
             let s = &sh.edit;
             let status = if s.running.is_some() || s.pending.is_some() {
-                "Voorbeeld berekenen…".to_string()
+                tr!("Voorbeeld berekenen…").to_string()
             } else if let Some(e) = &s.trial_err {
                 e.clone()
             } else if let Some((_, _, _, ms)) = &s.trial {
-                format!(
-                    "Voorbeeld klaar ({ms} ms). Sleep de scheiding om te vergelijken. {}.",
-                    s.zoom.status()
+                tr!(
+                    "Voorbeeld klaar ({ms} ms). Sleep de scheiding om te vergelijken. {a}.",
+                    ms = ms,
+                    a = s.zoom.status()
                 )
             } else {
-                "Verander een instelling voor een voorbeeld.".into()
+                tr!("Verander een instelling voor een voorbeeld.").into()
             };
             ui.label(
                 RichText::new(status)
@@ -1117,9 +1127,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             dot(ui, p.warning);
                             ui.label(
                                 RichText::new(if w {
-                                    "Hoort vóór de stretch (beeld is al gestretcht)"
+                                    tr!("Hoort vóór de stretch (beeld is al gestretcht)")
                                 } else {
-                                    "Hoort na de stretch (beeld is nog lineair)"
+                                    tr!("Hoort na de stretch (beeld is nog lineair)")
                                 })
                                 .size(11.5)
                                 .color(p.ink),
@@ -1131,9 +1141,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let mut chosen: Option<Step> = None;
                 let user = sh.presets_value()["presets"][kind.key()].clone();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Preset").color(p.muted));
+                    ui.label(RichText::new(tr!("Preset")).color(p.muted));
                     egui::ComboBox::from_id_salt("preset")
-                        .selected_text("kiezen…")
+                        .selected_text(tr!("kiezen…"))
                         .width(ui.available_width() - 8.0)
                         .show_ui(ui, |ui| {
                             for (name, st) in kind.presets() {
@@ -1169,12 +1179,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     let ready = matches!(&s.trial, Some((id, ..)) if *id == s.trial_id)
                         && s.pending.is_none()
                         && s.running.is_none();
-                    let b = egui::Button::new(RichText::new("Toepassen").strong().color(p.page))
-                        .fill(p.accent);
+                    let b =
+                        egui::Button::new(RichText::new(tr!("Toepassen")).strong().color(p.page))
+                            .fill(p.accent);
                     if ui.add_enabled(ready, b).clicked() {
                         apply = true;
                     }
-                    if ui.button("Standaard").clicked() {
+                    if ui.button(tr!("Standaard")).clicked() {
                         s.draft = kind.default_step();
                         s.touch();
                     }
@@ -1183,13 +1194,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut s.preset_name)
-                            .hint_text("naam van preset")
+                            .hint_text(tr!("naam van preset"))
                             .desired_width(ui.available_width() - 84.0),
                     );
                     if ui
                         .add_enabled(
                             !s.preset_name.trim().is_empty(),
-                            egui::Button::new("Bewaren"),
+                            egui::Button::new(tr!("Bewaren")),
                         )
                         .clicked()
                     {
@@ -1200,7 +1211,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(10.0);
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "HISTORIE");
+                section(ui, p, tr!("HISTORIE"));
                 let s = &mut sh.edit;
                 let mut jump = None;
                 let row = |ui: &mut Ui,
@@ -1223,7 +1234,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     })
                     .inner
                 };
-                if row(ui, 0, "Origineel".into(), None, s.cursor == 0, false) {
+                if row(ui, 0, tr!("Origineel").into(), None, s.cursor == 0, false) {
                     jump = Some(0);
                 }
                 for (i, e) in s.hist.iter().enumerate() {
@@ -1247,15 +1258,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(s.cursor > 0, egui::Button::new("Ongedaan maken"))
-                        .on_hover_text("Ctrl+Z")
+                        .add_enabled(s.cursor > 0, egui::Button::new(tr!("Ongedaan maken")))
+                        .on_hover_text(tr!("Ctrl+Z"))
                         .clicked()
                     {
                         s.undo();
                     }
                     if ui
-                        .add_enabled(s.cursor < s.hist.len(), egui::Button::new("Opnieuw"))
-                        .on_hover_text("Ctrl+Y")
+                        .add_enabled(s.cursor < s.hist.len(), egui::Button::new(tr!("Opnieuw")))
+                        .on_hover_text(tr!("Ctrl+Y"))
                         .clicked()
                     {
                         s.redo();
@@ -1265,12 +1276,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(10.0);
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "WERKSTROOM");
+                section(ui, p, tr!("WERKSTROOM"));
                 let flows = sh.presets_value()["werkstromen"].clone();
                 let busy = sh.edit.busy;
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("werkstroom")
-                        .selected_text("Werkstroom toepassen…")
+                        .selected_text(tr!("Werkstroom toepassen…"))
                         .width(ui.available_width() - 40.0)
                         .show_ui(ui, |ui| {
                             let mut any = false;
@@ -1286,7 +1297,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             }
                             if !any {
                                 ui.label(
-                                    RichText::new("Nog geen bewaarde werkstromen").color(p.muted),
+                                    RichText::new(tr!("Nog geen bewaarde werkstromen"))
+                                        .color(p.muted),
                                 );
                             }
                         });
@@ -1295,13 +1307,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut s.flow_name)
-                            .hint_text("naam van werkstroom")
+                            .hint_text(tr!("naam van werkstroom"))
                             .desired_width(ui.available_width() - 84.0),
                     );
                     if ui
                         .add_enabled(
                             s.cursor > 0 && !s.flow_name.trim().is_empty(),
-                            egui::Button::new("Bewaren"),
+                            egui::Button::new(tr!("Bewaren")),
                         )
                         .clicked()
                     {
@@ -1312,7 +1324,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 if ui
                     .add_enabled(
                         !busy && s.cursor > 0,
-                        egui::Button::new("Opslaan op volle resolutie (FITS, PNG, JPG)"),
+                        egui::Button::new(tr!("Opslaan op volle resolutie (FITS, PNG, JPG)")),
                     )
                     .clicked()
                 {
@@ -1321,13 +1333,16 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 if let Some(src) = &s.src {
                     let (w, h, _) = src.full;
                     ui.label(
-                        RichText::new(format!(
-                            "Voorbeeld op {}×{} (volle beeld {w}×{h}{}).",
-                            src.work.width,
-                            src.work.height,
-                            src.bayer
+                        RichText::new(tr!(
+                            "Voorbeeld op {a}×{a2} (volle beeld {w}×{h}{a3}).",
+                            a = src.work.width,
+                            a2 = src.work.height,
+                            w = w,
+                            h = h,
+                            a3 = src
+                                .bayer
                                 .as_ref()
-                                .map(|b| format!(", mozaïek {b}"))
+                                .map(|b| tr!(", mozaïek {b}", b = b))
                                 .unwrap_or_default()
                         ))
                         .size(11.5)
@@ -1357,14 +1372,14 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         sh.save_user("presets", "", Value::Null);
         sh.settings.data["bewerken"]["presets"] = all;
         let _ = sh.settings.save();
-        sh.edit.message = Some((format!("Preset “{name}” bewaard"), false));
+        sh.edit.message = Some((tr!("Preset “{name}” bewaard", name = name), false));
         sh.edit.preset_name.clear();
     }
     if save_flow {
         let name = sh.edit.flow_name.trim().to_string();
         let v = serde_json::to_value(sh.edit.workflow()).unwrap_or(Value::Null);
         sh.save_user("werkstromen", &name, v);
-        sh.edit.message = Some((format!("Werkstroom “{name}” bewaard"), false));
+        sh.edit.message = Some((tr!("Werkstroom “{name}” bewaard", name = name), false));
         sh.edit.flow_name.clear();
     }
     if let Some(wf) = replay {

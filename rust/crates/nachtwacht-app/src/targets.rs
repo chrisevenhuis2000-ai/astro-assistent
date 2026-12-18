@@ -12,6 +12,7 @@ use nachtwacht_core::catalog::{self, Found, Target};
 use nachtwacht_core::plan;
 use nachtwacht_core::sky::{dec_str, deproject, ra_str};
 use nachtwacht_core::skyimages as sky;
+use nachtwacht_i18n::tr;
 use serde_json::json;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,9 +28,9 @@ pub enum SortKey {
 
 pub fn fill_text(f: f64) -> String {
     if f > 1.0 {
-        "te groot".into()
+        tr!("te groot").into()
     } else if f < 0.15 {
-        "klein".into()
+        tr!("klein").into()
     } else {
         format!("{:.0}%", f * 100.0)
     }
@@ -69,7 +70,7 @@ pub fn resolved(sh: &mut Shared, name: String, r: Result<(f64, f64), String>) {
             f.dec = nachtwacht_core::sky::dec_str(dec);
             f.error = None;
         }
-        Err(e) => f.error = Some(crate::files::friendly("Opzoeken", &e)),
+        Err(e) => f.error = Some(crate::files::friendly(tr!("Opzoeken"), &e)),
     }
 }
 
@@ -136,18 +137,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             page_header(
                 ui,
                 p,
-                "Doelen",
-                &format!(
-                    "Beeldveld {:.2}° × {:.2}° · {:.2}\"/pixel · bruikbaar = in het donker en boven je balkonhorizon",
-                    fov.0,
-                    fov.1,
-                    pixel_scale(&optics)
-                ),
+                tr!("Doelen"),
+                &tr!("Beeldveld {a}° × {a2}° · {a3}\"/pixel · bruikbaar = in het donker en boven je balkonhorizon", a = format!("{:.2}", fov.0), a2 = format!("{:.2}", fov.1), a3 = format!("{:.2}", pixel_scale(&optics))),
             );
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = egui::Button::new(RichText::new("Zet in NINA-sequence").strong().color(egui::Color32::from_rgb(11, 11, 20))).fill(p.accent);
-            send = ui.add(b).on_hover_text("Zet het gekozen doel (met je uitsnede) in de eerste target-container van de geladen sequence").clicked();
+            let b = egui::Button::new(RichText::new(tr!("Zet in NINA-sequence")).strong().color(egui::Color32::from_rgb(11, 11, 20))).fill(p.accent);
+            send = ui.add(b).on_hover_text(tr!("Zet het gekozen doel (met je uitsnede) in de eerste target-container van de geladen sequence")).clicked();
         });
     });
     if send {
@@ -163,22 +159,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let r = egui::Modal::new(egui::Id::unique("doel-naar-nina")).show(ui.ctx(), |ui| {
             ui.set_width(380.0);
             ui.label(
-                RichText::new(format!("{name} naar NINA sturen?"))
+                RichText::new(tr!("{name} naar NINA sturen?", name = name))
                     .size(17.0)
                     .strong(),
             );
             ui.add_space(6.0);
-            ui.label(
+            ui.label(tr!(
                 "Het doel komt in de eerste target-container van de sequence die nu in NINA \
-                 geladen is. Wat daar staat, wordt vervangen.",
-            );
+                 geladen is. Wat daar staat, wordt vervangen."
+            ));
             if !sh.settings.data["framing"][&name].is_null() {
-                ui.label(RichText::new("Met jouw uitsnede en draaiing.").color(p.muted));
+                ui.label(RichText::new(tr!("Met jouw uitsnede en draaiing.")).color(p.muted));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let b = egui::Button::new(
-                    RichText::new("Versturen")
+                    RichText::new(tr!("Versturen"))
                         .strong()
                         .color(egui::Color32::from_rgb(11, 11, 20)),
                 )
@@ -186,7 +182,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 if ui.add(b).clicked() {
                     go = true;
                 }
-                if ui.button("Annuleren").clicked() {
+                if ui.button(tr!("Annuleren")).clicked() {
                     sh.target_confirm = None;
                 }
             });
@@ -222,6 +218,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 || catalog::norm(&t.name).starts_with(&qn)
                 || t.label().to_lowercase().contains(&q)
                 || t.kind.to_lowercase().contains(&q)
+                || nachtwacht_i18n::t_dyn(&t.kind).to_lowercase().contains(&q)
         })
         .collect();
     if !q.is_empty()
@@ -248,18 +245,23 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .columns(Column::remainder(), 7)
             .header(28.0, |mut h| {
                 h.col(|ui| {
-                    ui.label(RichText::new("Plan").size(11.5).strong().color(p.muted))
-                        .on_hover_text("Vink doelen aan voor het nachtplan");
+                    ui.label(
+                        RichText::new(tr!("Plan"))
+                            .size(11.5)
+                            .strong()
+                            .color(p.muted),
+                    )
+                    .on_hover_text(tr!("Vink doelen aan voor het nachtplan"));
                 });
                 for (t, k) in [
-                    ("Doel", Some(SortKey::Name)),
-                    ("Score", Some(SortKey::Score)),
-                    ("Bruikbaar", Some(SortKey::Usable)),
-                    ("Venster", None),
-                    ("Meridian flip", Some(SortKey::Flip)),
-                    ("Max hoogte", Some(SortKey::MaxAlt)),
-                    ("Maan-afstand", Some(SortKey::Moon)),
-                    ("In beeld", Some(SortKey::Fill)),
+                    (tr!("Doel"), Some(SortKey::Name)),
+                    (tr!("Score"), Some(SortKey::Score)),
+                    (tr!("Bruikbaar"), Some(SortKey::Usable)),
+                    (tr!("Venster"), None),
+                    (tr!("Meridian flip"), Some(SortKey::Flip)),
+                    (tr!("Max hoogte"), Some(SortKey::MaxAlt)),
+                    (tr!("Maan-afstand"), Some(SortKey::Moon)),
+                    (tr!("In beeld"), Some(SortKey::Fill)),
                 ] {
                     h.col(|ui| {
                         let r = ui.add(
@@ -281,7 +283,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                 egui::Stroke::NONE,
                             ));
                         }
-                        let r = r.on_hover_text("Klik om te sorteren");
+                        let r = r.on_hover_text(tr!("Klik om te sorteren"));
                         if r.clicked() {
                             new_sort = k;
                         }
@@ -315,8 +317,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         let sc = plan::score(pl, &night);
                         let (c, word) = crate::theme::status(p, sc);
                         ui.label(RichText::new(format!("{sc:.0}")).color(c))
-                            .on_hover_text(format!(
-                                "{word}: bruikbare uren, hoogte, maan en beeldvulling samen"
+                            .on_hover_text(tr!(
+                                "{word}: bruikbare uren, hoogte, maan en beeldvulling samen",
+                                word = word
                             ));
                     });
                     row.col(|ui| {
@@ -327,7 +330,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         } else {
                             p.faint
                         };
-                        ui.label(RichText::new(format!("{:.1} u", pl.usable_hours)).color(c));
+                        ui.label(
+                            RichText::new(tr!("{a} u", a = format!("{:.1}", pl.usable_hours)))
+                                .color(c),
+                        );
                     });
                     row.col(|ui| {
                         ui.label(match (pl.usable_from, pl.usable_to) {
@@ -356,7 +362,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             sh.selected = Some(c);
         }
         if rows.is_empty() {
-            ui.label(RichText::new("Geen doel in je lijst past bij de zoekterm.").color(p.muted));
+            ui.label(
+                RichText::new(tr!("Geen doel in je lijst past bij de zoekterm.")).color(p.muted),
+            );
         }
         if let Some(k) = new_sort {
             if k == sh.sort_key {
@@ -388,9 +396,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!("{} is een eigen doel.", plan.target.name)).color(p.muted),
+                RichText::new(tr!("{a} is een eigen doel.", a = plan.target.name)).color(p.muted),
             );
-            if ui.small_button("Verwijderen uit mijn doelen").clicked() {
+            if ui
+                .small_button(tr!("Verwijderen uit mijn doelen"))
+                .clicked()
+            {
                 remove_own(sh, &plan.target.name);
             }
         });
@@ -402,17 +413,25 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let t = &plan.target;
     ui.columns(4, |cols| {
         let kind = if t.common.is_empty() {
-            t.kind.clone()
+            nachtwacht_i18n::t_dyn(&t.kind).to_string()
         } else {
-            format!("{} · {}", t.common, t.kind)
+            format!(
+                "{} · {}",
+                nachtwacht_i18n::t_dyn(&t.common),
+                nachtwacht_i18n::t_dyn(&t.kind)
+            )
         };
         kpi(
             &mut cols[0],
             p,
-            "DOEL",
+            tr!("DOEL"),
             &t.name,
             &if t.mag < 90.0 {
-                format!("{kind} · mag. {:.1}", t.mag)
+                tr!(
+                    "{kind} · mag. {a}",
+                    kind = kind,
+                    a = format!("{:.1}", t.mag)
+                )
             } else {
                 kind.clone()
             },
@@ -427,34 +446,34 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         };
         let win = match (plan.usable_from, plan.usable_to) {
             (Some(a), Some(b)) => format!("{} – {}", local(a), local(b)),
-            _ => "Niet in het donker boven je horizon".into(),
+            _ => tr!("Niet in het donker boven je horizon").into(),
         };
         kpi(
             &mut cols[1],
             p,
-            "BRUIKBAAR",
-            &format!("{:.1} uur", plan.usable_hours),
+            tr!("BRUIKBAAR"),
+            &tr!("{a} u", a = format!("{:.1}", plan.usable_hours)),
             &win,
             Some(dot),
         );
         kpi(
             &mut cols[2],
             p,
-            "MERIDIAN FLIP",
+            tr!("MERIDIAN FLIP"),
             &local_opt(plan.transit),
-            &format!("Hoogste punt {:.0}°", plan.max_alt),
+            &tr!("Hoogste punt {a}°", a = format!("{:.0}", plan.max_alt)),
             None,
         );
         kpi(
             &mut cols[3],
             p,
-            "IN BEELD",
+            tr!("IN BEELD"),
             &format!("{}' × {}'", t.size_w, t.size_h),
-            &format!(
-                "Vult {} van {:.1}° × {:.1}°",
-                fill_text(plan.fov_fill),
-                fov.0,
-                fov.1
+            &tr!(
+                "Vult {a} van {a2}° × {a3}°",
+                a = fill_text(plan.fov_fill),
+                a2 = format!("{:.1}", fov.0),
+                a3 = format!("{:.1}", fov.1)
             ),
             None,
         );
@@ -468,13 +487,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let td = egui::Layout::top_down(egui::Align::Min);
         ui.allocate_ui_with_layout(egui::vec2(w * 0.62 - 6.0, h), td, |ui| {
             card(p).show(ui, |ui| {
-                section(ui, p, "HOOGTE DOOR DE NACHT");
+                section(ui, p, tr!("HOOGTE DOOR DE NACHT"));
                 altitude_chart(ui, p, &n, &plan, &horizon, h - 70.0);
                 if let Some(tr) = plan.transit.filter(|x| *x >= n.sunset && *x <= n.sunrise) {
                     ui.label(
-                        RichText::new(format!(
-                            "NINA flipt rond {}: laat de kabels genoeg speling.",
-                            local(tr)
+                        RichText::new(tr!(
+                            "NINA flipt rond {a}: laat de kabels genoeg speling.",
+                            a = local(tr)
                         ))
                         .color(p.muted),
                     );
@@ -524,13 +543,13 @@ fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (
         for (i, name, tip) in [
             (
                 0u8,
-                "In je camera",
-                "Survey-opname met het kader van je camera erop",
+                tr!("In je camera"),
+                tr!("Survey-opname met het kader van je camera erop"),
             ),
             (
                 1u8,
-                "Foto",
-                "De foto uit het Wikipedia-artikel over dit object",
+                tr!("Foto"),
+                tr!("De foto uit het Wikipedia-artikel over dit object"),
             ),
         ] {
             if ui
@@ -554,9 +573,9 @@ fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (
                     }
                 })
                 .response
-                .on_hover_text(
-                    "DSS2 werkt overal; Pan-STARRS is scherper maar alleen boven declinatie -30°",
-                );
+                .on_hover_text(tr!(
+                    "DSS2 werkt overal; Pan-STARRS is scherper maar alleen boven declinatie -30°"
+                ));
             if survey != before {
                 sh.settings.section_mut("sky")["survey"] = json!(survey);
                 let _ = sh.settings.save();
@@ -569,9 +588,9 @@ fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (
                         .max_decimals(0)
                         .suffix("°"),
                 )
-                .on_hover_text(
-                    "Draaiing van de camera (positiehoek, tegen de klok in vanaf noord)",
-                );
+                .on_hover_text(tr!(
+                    "Draaiing van de camera (positiehoek, tegen de klok in vanaf noord)"
+                ));
             if r.changed() {
                 new_framing = Some(((xi, eta, rot), false));
             }
@@ -579,8 +598,8 @@ fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (
                 new_framing = Some(((xi, eta, rot), true));
             }
             if ui
-                .button("Midden")
-                .on_hover_text("Kader terug op het object, zonder draaiing")
+                .button(tr!("Midden"))
+                .on_hover_text(tr!("Kader terug op het object, zonder draaiing"))
                 .clicked()
             {
                 new_framing = Some(((0.0, 0.0, 0.0), true));
@@ -625,7 +644,7 @@ fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (
                 fov_preview(ui, p, plan, fov, img_h);
             }
             ui.label(
-                RichText::new(format!("Geen beeld: {e}"))
+                RichText::new(tr!("Geen beeld: {e}", e = e))
                     .size(11.5)
                     .color(p.warning),
             );
@@ -640,7 +659,7 @@ fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (
             ui.painter().text(
                 r.center(),
                 egui::Align2::CENTER_CENTER,
-                format!("{} wordt opgehaald…", t.name),
+                tr!("{a} wordt opgehaald…", a = t.name),
                 egui::FontId::proportional(14.0),
                 p.muted,
             );
@@ -654,17 +673,19 @@ fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (
         let moved = !sh.settings.data["framing"][&t.name].is_null();
         let (ra, dec) = deproject(t.ra_h * 15.0, t.dec_d, xi, eta);
         let head = if moved {
-            format!(
-                "Kadermidden {}, {} · draaiing {rot:+.0}°. ",
-                ra_str(ra),
-                dec_str(dec)
+            tr!(
+                "Kadermidden {a}, {a2} · draaiing {rot}°. ",
+                a = ra_str(ra),
+                a2 = dec_str(dec),
+                rot = format!("{:+.0}", rot)
             )
         } else {
-            "Kader staat midden op het object. ".into()
+            tr!("Kader staat midden op het object. ").into()
         };
         ui.label(
-            RichText::new(format!(
-                "{head}Sleep het kader, draai met het muiswiel (Shift = 5°), dubbelklik = terug."
+            RichText::new(tr!(
+                "{head}Sleep het kader, draai met het muiswiel (Shift = 5°), dubbelklik = terug.",
+                head = head
             ))
             .size(11.5)
             .color(p.muted),
@@ -678,27 +699,29 @@ fn toolbar(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.horizontal(|ui| {
         let r = ui.add(
             egui::TextEdit::singleline(&mut sh.tg.query)
-                .hint_text("Zoek: M101, NGC 7000, Caldwell 49, Rozetnevel, bolhoop…")
+                .hint_text(tr!(
+                    "Zoek: M101, NGC 7000, Caldwell 49, Rozetnevel, bolhoop…"
+                ))
                 .desired_width(380.0),
         );
         if r.changed() {
             sh.selected = None;
         }
-        if !sh.tg.query.is_empty() && ui.small_button("Wissen").clicked() {
+        if !sh.tg.query.is_empty() && ui.small_button(tr!("Wissen")).clicked() {
             sh.tg.query.clear();
         }
         if ui
-            .button("Eigen doel…")
-            .on_hover_text(
-                "Een doel dat niet in de catalogus staat: met coördinaten of online opzoeken",
-            )
+            .button(tr!("Eigen doel…"))
+            .on_hover_text(tr!(
+                "Een doel dat niet in de catalogus staat: met coördinaten of online opzoeken"
+            ))
             .clicked()
         {
             sh.tg.add = Some(AddForm {
                 name: sh.tg.query.trim().to_string(),
                 size_w: 30.0,
                 size_h: 30.0,
-                kind: "Nevel".into(),
+                kind: nachtwacht_i18n::n_("Nevel").into(),
                 ..Default::default()
             });
         }
@@ -725,9 +748,9 @@ fn search_hits(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.add_space(6.0);
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        section(ui, p, "IN DE CATALOGUS");
+        section(ui, p, tr!("IN DE CATALOGUS"));
         if hits.is_empty() {
-            ui.label(RichText::new("Niets anders gevonden in de catalogus.").color(p.muted));
+            ui.label(RichText::new(tr!("Niets anders gevonden in de catalogus.")).color(p.muted));
         }
         let mut add: Option<Target> = None;
         egui::Grid::new("zoek-treffers")
@@ -747,18 +770,20 @@ fn search_hits(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         .join(", ");
                     ui.label(RichText::new(also).color(p.muted));
                     let mag = if t.mag < 90.0 {
-                        format!(" · mag. {:.1}", t.mag)
+                        tr!(" · mag. {a}", a = format!("{:.1}", t.mag))
                     } else {
                         String::new()
                     };
                     ui.label(
                         RichText::new(format!(
                             "{} · {:.0}' × {:.0}'{mag}",
-                            t.kind, t.size_w, t.size_h
+                            nachtwacht_i18n::t_dyn(&t.kind),
+                            t.size_w,
+                            t.size_h
                         ))
                         .color(p.muted),
                     );
-                    if ui.small_button("Toevoegen").clicked() {
+                    if ui.small_button(tr!("Toevoegen")).clicked() {
                         add = Some(t.clone());
                     }
                     ui.end_row();
@@ -766,17 +791,17 @@ fn search_hits(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             });
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("Staat het er niet bij?")
+                RichText::new(tr!("Staat het er niet bij?"))
                     .size(11.5)
                     .color(p.muted),
             );
-            if ui.small_button("Online opzoeken…").clicked() {
+            if ui.small_button(tr!("Online opzoeken…")).clicked() {
                 let name = q.clone();
                 sh.tg.add = Some(AddForm {
                     name: name.clone(),
                     size_w: 30.0,
                     size_h: 30.0,
-                    kind: "Nevel".into(),
+                    kind: nachtwacht_i18n::n_("Nevel").into(),
                     busy: true,
                     ..Default::default()
                 });
@@ -784,7 +809,7 @@ fn search_hits(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         });
         ui.label(
-            RichText::new(format!("Catalogus: {}", catalog::SEARCH_SOURCE))
+            RichText::new(tr!("Catalogus: {a}", a = catalog::SEARCH_SOURCE))
                 .size(10.5)
                 .color(p.faint),
         );
@@ -814,21 +839,21 @@ fn add_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let mut look = false;
     let r = egui::Modal::new(egui::Id::unique("eigen-doel")).show(ui.ctx(), |ui| {
         ui.set_width(420.0);
-        ui.label(RichText::new("Eigen doel").size(17.0).strong());
+        ui.label(RichText::new(tr!("Eigen doel")).size(17.0).strong());
         ui.add_space(6.0);
         egui::Grid::new("eigen-doel-velden")
             .num_columns(2)
             .spacing([12.0, 8.0])
             .show(ui, |ui| {
-                ui.label("Naam");
+                ui.label(tr!("Naam"));
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(200.0));
                     if ui
                         .add_enabled(
                             !f.busy && !f.name.trim().is_empty(),
-                            egui::Button::new("Online opzoeken"),
+                            egui::Button::new(tr!("Online opzoeken")),
                         )
-                        .on_hover_text("Zoekt de naam op bij CDS (Simbad, NED, VizieR)")
+                        .on_hover_text(tr!("Zoekt de naam op bij CDS (Simbad, NED, VizieR)"))
                         .clicked()
                     {
                         look = true;
@@ -845,14 +870,14 @@ fn add_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         .desired_width(140.0),
                 );
                 ui.end_row();
-                ui.label("Dec");
+                ui.label(tr!("Dec"));
                 ui.add(
                     egui::TextEdit::singleline(&mut f.dec)
                         .hint_text("+59:59:00")
                         .desired_width(140.0),
                 );
                 ui.end_row();
-                ui.label("Grootte");
+                ui.label(tr!("Grootte"));
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::DragValue::new(&mut f.size_w)
@@ -867,23 +892,23 @@ fn add_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     );
                 });
                 ui.end_row();
-                ui.label("Soort");
+                ui.label(tr!("Soort"));
                 egui::ComboBox::from_id_salt("eigen-soort")
-                    .selected_text(f.kind.clone())
+                    .selected_text(nachtwacht_i18n::t_dyn(&f.kind).to_string())
                     .show_ui(ui, |ui| {
                         for k in [
-                            "Nevel",
-                            "Emissienevel",
-                            "Reflectienevel",
-                            "Donkere nevel",
-                            "Supernovarest",
-                            "Planetaire nevel",
-                            "Sterrenstelsel",
-                            "Open sterrenhoop",
-                            "Bolhoop",
-                            "Komeet of ander",
+                            nachtwacht_i18n::n_("Nevel"),
+                            nachtwacht_i18n::n_("Emissienevel"),
+                            nachtwacht_i18n::n_("Reflectienevel"),
+                            nachtwacht_i18n::n_("Donkere nevel"),
+                            nachtwacht_i18n::n_("Supernovarest"),
+                            nachtwacht_i18n::n_("Planetaire nevel"),
+                            nachtwacht_i18n::n_("Sterrenstelsel"),
+                            nachtwacht_i18n::n_("Open sterrenhoop"),
+                            nachtwacht_i18n::n_("Bolhoop"),
+                            nachtwacht_i18n::n_("Komeet of ander"),
                         ] {
-                            ui.selectable_value(&mut f.kind, k.to_string(), k);
+                            ui.selectable_value(&mut f.kind, k.to_string(), nachtwacht_i18n::t(k));
                         }
                     });
                 ui.end_row();
@@ -894,12 +919,12 @@ fn add_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.label(RichText::new(e).color(p.warning));
         } else if (!f.ra.is_empty() && ra.is_none()) || (!f.dec.is_empty() && dec.is_none()) {
             ui.label(
-                RichText::new("RA als uu:mm:ss (of graden met °), Dec als ±gg:mm:ss.")
+                RichText::new(tr!("RA als uu:mm:ss (of graden met °), Dec als ±gg:mm:ss."))
                     .color(p.warning),
             );
         } else {
             ui.label(
-                RichText::new("Coördinaten J2000, zoals in Stellarium of Simbad.")
+                RichText::new(tr!("Coördinaten J2000, zoals in Stellarium of Simbad."))
                     .size(11.5)
                     .color(p.muted),
             );
@@ -908,7 +933,7 @@ fn add_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.horizontal(|ui| {
             let ok = !f.name.trim().is_empty() && ra.is_some() && dec.is_some();
             let b = egui::Button::new(
-                RichText::new("Toevoegen")
+                RichText::new(tr!("Toevoegen"))
                     .strong()
                     .color(egui::Color32::from_rgb(11, 11, 20)),
             )
@@ -925,7 +950,7 @@ fn add_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     mag: 99.0,
                 });
             }
-            if ui.button("Annuleren").clicked() {
+            if ui.button(tr!("Annuleren")).clicked() {
                 keep = false;
             }
         });
@@ -1007,12 +1032,12 @@ fn plan_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            section(ui, p, "NACHTPLAN");
+            section(ui, p, tr!("NACHTPLAN"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                clear = ui.small_button("Plan wissen").clicked();
+                clear = ui.small_button(tr!("Plan wissen")).clicked();
                 send = ui
-                    .add_enabled(!order.is_empty(), egui::Button::new("Plan naar NINA"))
-                    .on_hover_text("Doel 1 in de eerste target-container van de sequence, doel 2 in de tweede, enz.")
+                    .add_enabled(!order.is_empty(), egui::Button::new(tr!("Plan naar NINA")))
+                    .on_hover_text(tr!("Doel 1 in de eerste target-container van de sequence, doel 2 in de tweede, enz."))
                     .clicked();
             });
         });
@@ -1025,15 +1050,12 @@ fn plan_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.label(RichText::new(text).family(egui::FontFamily::Monospace).size(11.5));
         if !missing.is_empty() {
             ui.label(
-                RichText::new(format!(
-                    "Geen tijd over voor: {}.",
-                    missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
-                ))
+                RichText::new(tr!("Geen tijd over voor: {a}.", a = missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")))
                 .color(p.warning),
             );
         }
         ui.label(
-            RichText::new("Wie het eerst ondergaat, gaat eerst; elk doel krijgt een eerlijk deel van de donkere tijd. Dun = wanneer het doel bruikbaar is.")
+            RichText::new(tr!("Wie het eerst ondergaat, gaat eerst; elk doel krijgt een eerlijk deel van de donkere tijd. Dun = wanneer het doel bruikbaar is."))
                 .size(11.5)
                 .color(p.muted),
         );
@@ -1049,21 +1071,17 @@ fn plan_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let mut go = false;
         let r = egui::Modal::new(egui::Id::unique("plan-naar-nina")).show(ui.ctx(), |ui| {
             ui.set_width(400.0);
-            ui.label(RichText::new("Nachtplan naar NINA sturen?").size(17.0).strong());
+            ui.label(RichText::new(tr!("Nachtplan naar NINA sturen?")).size(17.0).strong());
             ui.add_space(6.0);
-            ui.label(format!(
-                "De geladen sequence heeft {} target-containers nodig. Ze worden in deze volgorde gevuld: {}. Wat er stond, wordt vervangen. De wisseltijden stel je in NINA in (bijvoorbeeld met een tijdsvoorwaarde per container).",
-                order.len(),
-                order.join(", ")
-            ));
+            ui.label(tr!("De geladen sequence heeft {a} target-containers nodig. Ze worden in deze volgorde gevuld: {a2}. Wat er stond, wordt vervangen. De wisseltijden stel je in NINA in (bijvoorbeeld met een tijdsvoorwaarde per container).", a = order.len(), a2 = order.join(", ")));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let b = egui::Button::new(RichText::new("Versturen").strong().color(egui::Color32::from_rgb(11, 11, 20)))
+                let b = egui::Button::new(RichText::new(tr!("Versturen")).strong().color(egui::Color32::from_rgb(11, 11, 20)))
                     .fill(p.accent);
                 if ui.add(b).clicked() {
                     go = true;
                 }
-                if ui.button("Annuleren").clicked() {
+                if ui.button(tr!("Annuleren")).clicked() {
                     sh.tg.plan_confirm = false;
                 }
             });

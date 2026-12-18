@@ -6,6 +6,7 @@ use crate::widgets::*;
 use crate::{Msg, Shared};
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_core::pipeline::{latest_result, read_work_dir};
+use nachtwacht_i18n::tr;
 use serde_json::json;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -48,9 +49,9 @@ fn load_preview(ctx: &egui::Context, path: &Path) -> Option<egui::TextureHandle>
 fn start(sh: &mut Shared, ctx: &egui::Context, folder: &str, cmd: &str) {
     let dir = PathBuf::from(folder);
     if !dir.join("astro_pipeline").exists() {
-        sh.pipeline
-            .log
-            .push_str("⚠ In deze map staat geen astro_pipeline. Kies de juiste map.\n");
+        sh.pipeline.log.push_str(tr!(
+            "⚠ In deze map staat geen astro_pipeline. Kies de juiste map.\n"
+        ));
         return;
     }
     let mut args = vec!["-m", "astro_pipeline", cmd, "--config", "config.yaml"];
@@ -118,7 +119,7 @@ fn start(sh: &mut Shared, ctx: &egui::Context, folder: &str, cmd: &str) {
         Err(e) => sh
             .pipeline
             .log
-            .push_str(&format!("⚠ Starten mislukt: {e}\n")),
+            .push_str(&tr!("⚠ Starten mislukt: {e}\n", e = e)),
     }
 }
 
@@ -126,22 +127,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     page_header(
         ui,
         p,
-        "Pipeline",
-        "Sorteren, kalibreren, stacken en mailen met Siril",
+        tr!("Pipeline"),
+        tr!("Sorteren, kalibreren, stacken en mailen met Siril"),
     );
     let mut folder = sh.settings.data["pipeline"]["folder"]
         .as_str()
         .unwrap_or("")
         .to_string();
     ui.horizontal(|ui| {
-        ui.label("Pipeline-map:");
+        ui.label(tr!("Pipeline-map:"));
         let r = ui.add(
             egui::TextEdit::singleline(&mut folder)
-                .hint_text("Map van astro-pipeline (waar config.yaml staat)")
+                .hint_text(tr!("Map van astro-pipeline (waar config.yaml staat)"))
                 .desired_width(ui.available_width() - 110.0),
         );
         let mut changed = r.changed();
-        if ui.button("Bladeren…").clicked() {
+        if ui.button(tr!("Bladeren…")).clicked() {
             if let Some(d) = crate::files::pick_folder(&folder) {
                 folder = d;
                 changed = true;
@@ -161,15 +162,17 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .exists();
     if !folder.trim().is_empty() && !has_config {
         ui.label(
-            RichText::new("In deze map staat geen config.yaml. Kies de map van astro-pipeline.")
-                .color(p.warning),
+            RichText::new(tr!(
+                "In deze map staat geen config.yaml. Kies de map van astro-pipeline."
+            ))
+            .color(p.warning),
         );
     }
     ui.horizontal(|ui| {
         let can = !running && has_config;
-        let why = "Kies eerst de map van astro-pipeline (waar config.yaml staat)";
+        let why = tr!("Kies eerst de map van astro-pipeline (waar config.yaml staat)");
         let b = egui::Button::new(
-            RichText::new("Pipeline nu draaien")
+            RichText::new(tr!("Pipeline nu draaien"))
                 .strong()
                 .color(egui::Color32::from_rgb(11, 11, 20)),
         )
@@ -178,30 +181,30 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             start(sh, ui.ctx(), folder.trim(), "run");
         }
         if ui
-            .add_enabled(can, egui::Button::new("Alleen sorteren"))
+            .add_enabled(can, egui::Button::new(tr!("Alleen sorteren")))
             .on_disabled_hover_text(why)
             .clicked()
         {
             start(sh, ui.ctx(), folder.trim(), "sort");
         }
         if ui
-            .add_enabled(can, egui::Button::new("Testmail"))
+            .add_enabled(can, egui::Button::new(tr!("Testmail")))
             .on_disabled_hover_text(why)
             .clicked()
         {
             start(sh, ui.ctx(), folder.trim(), "test-email");
         }
         if ui
-            .add_enabled(running, egui::Button::new("Stoppen"))
+            .add_enabled(running, egui::Button::new(tr!("Stoppen")))
             .clicked()
         {
             if let Some(c) = &sh.pipeline.child {
                 let _ = c.lock().unwrap().kill();
             }
         }
-        check(ui, p, &mut sh.pipeline.no_mail, "Geen e-mail sturen");
+        check(ui, p, &mut sh.pipeline.no_mail, tr!("Geen e-mail sturen"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Resultatenmap openen").clicked() {
+            if ui.button(tr!("Resultatenmap openen")).clicked() {
                 if let Some(wd) = work_dir(sh, folder.trim()).filter(|w| w.exists()) {
                     let opener = if cfg!(windows) {
                         "explorer"
@@ -237,7 +240,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(if sh.pipeline.log.is_empty() {
-                                "Nog niets gestart."
+                                tr!("Nog niets gestart.")
                             } else {
                                 &sh.pipeline.log
                             })
@@ -250,7 +253,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), h), td, |ui| {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "LAATSTE RESULTAAT");
+                section(ui, p, tr!("LAATSTE RESULTAAT"));
                 match &sh.pipeline.preview {
                     Some((path, tex)) => {
                         ui.add(
@@ -264,7 +267,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         );
                     }
                     None => {
-                        ui.label(RichText::new("Nog geen resultaat gevonden").color(p.muted));
+                        ui.label(RichText::new(tr!("Nog geen resultaat gevonden")).color(p.muted));
                     }
                 }
             });

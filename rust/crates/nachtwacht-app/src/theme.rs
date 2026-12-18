@@ -3,6 +3,7 @@
 //! SIL Open Font License (assets/fonts).
 
 use eframe::egui::{self, Color32, CornerRadius, Stroke, Visuals};
+use nachtwacht_i18n::tr;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
@@ -131,11 +132,11 @@ pub fn is_red(p: &Palette) -> bool {
 /// (kleur, woord) voor een score 0..100.
 pub fn status(p: &Palette, score: f64) -> (Color32, &'static str) {
     if score >= 70.0 {
-        (p.good_text, "Helder")
+        (p.good_text, tr!("Helder"))
     } else if score >= 40.0 {
-        (p.warning, "Matig")
+        (p.warning, tr!("Matig"))
     } else {
-        (p.critical, "Bewolkt")
+        (p.critical, tr!("Bewolkt"))
     }
 }
 

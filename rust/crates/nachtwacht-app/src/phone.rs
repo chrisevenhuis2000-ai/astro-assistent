@@ -6,6 +6,7 @@
 //! `/laatste.jpg`) is alles wat nodig is.
 
 use nachtwacht_core::watch::Level;
+use nachtwacht_i18n::tr;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,8 +61,10 @@ impl Phone {
         let listener = match TcpListener::bind(("0.0.0.0", port)) {
             Ok(l) => l,
             Err(e) => {
-                self.error = Some(format!(
-                    "Poort {port} is niet vrij ({e}). Kies een andere poort."
+                self.error = Some(tr!(
+                    "Poort {port} is niet vrij ({e}). Kies een andere poort.",
+                    port = port,
+                    e = e
                 ));
                 return;
             }
@@ -164,7 +167,9 @@ fn json(v: &View) -> String {
 /// (knop rechtsboven, onthouden in de browser). Ververst elke 15 s.
 pub fn page(v: &View) -> String {
     let mut h = String::new();
-    h.push_str(r#"<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8">
+    h.push_str(r#"<!DOCTYPE html><html lang=""#);
+    h.push_str(nachtwacht_i18n::lang().code());
+    h.push_str(r#""><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="15"><title>Nightgazer</title><style>
 :root{--g:#0e1022;--p:#15182f;--r:#272c50;--i:#eef2fb;--m:#9aa6c8;--a:#378add;--ok:#4fd39b;--w:#e5a93c;--c:#e0685a}
@@ -182,12 +187,13 @@ html.red img{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightn
 </style><script>if(localStorage.red==='1')document.documentElement.classList.add('red')</script></head><body>
 <div class="top"><div><h1>Nightgazer</h1>"#);
     h.push_str(&format!(
-        r#"<div class="sub">{}</div></div><button onclick="localStorage.red=localStorage.red==='1'?'0':'1';location.reload()">Rood</button></div>"#,
+        r#"<div class="sub">{}</div></div><button onclick="localStorage.red=localStorage.red==='1'?'0':'1';location.reload()">{}</button></div>"#,
         if v.connected {
-            format!("Bijgewerkt {}", esc(&v.updated))
+            tr!("Bijgewerkt {a}", a = esc(&v.updated))
         } else {
-            "NINA niet verbonden".into()
-        }
+            tr!("NINA niet verbonden").into()
+        },
+        tr!("Rood")
     ));
     for (l, t) in &v.alerts {
         let cls = match l {
@@ -202,21 +208,29 @@ html.red img{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightn
             .unwrap_or_else(|| "–".into())
     };
     h.push_str(&format!(
-        r#"<div class="kpis"><div class="card kpi"><span class="sub">Guiding</span><b>{}</b></div><div class="card kpi"><span class="sub">HFR</span><b>{}</b></div><div class="card kpi"><span class="sub">Flip over</span><b>{}</b></div></div>"#,
+        r#"<div class="kpis"><div class="card kpi"><span class="sub">Guiding</span><b>{}</b></div><div class="card kpi"><span class="sub">HFR</span><b>{}</b></div><div class="card kpi"><span class="sub">{}</span><b>{}</b></div></div>"#,
         f(v.rms, 2, "\""),
         f(v.hfr, 2, ""),
+        tr!("Flip over"),
         esc(v.flip.as_deref().unwrap_or("–"))
     ));
     if v.jpg.is_some() {
         h.push_str(&format!(
-            r#"<div class="lbl">LAATSTE OPNAME · {} DEZE NACHT</div><img src="/laatste.jpg?{}" alt="Laatste opname">"#,
-            v.frames,
-            esc(&v.updated)
+            r#"<div class="lbl">{}</div><img src="/laatste.jpg?{}" alt="{}">"#,
+            tr!("LAATSTE OPNAME · {n} DEZE NACHT", n = v.frames),
+            esc(&v.updated),
+            tr!("Laatste opname")
         ));
     }
-    h.push_str(r#"<div class="lbl">APPARATUUR</div><div class="card">"#);
+    h.push_str(&format!(
+        r#"<div class="lbl">{}</div><div class="card">"#,
+        tr!("APPARATUUR")
+    ));
     if v.rows.is_empty() {
-        h.push_str(r#"<span class="sub">Geen status van NINA.</span>"#);
+        h.push_str(&format!(
+            r#"<span class="sub">{}</span>"#,
+            tr!("Geen status van NINA.")
+        ));
     }
     for (n, t, ok) in &v.rows {
         h.push_str(&format!(
@@ -228,11 +242,16 @@ html.red img{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightn
     }
     h.push_str("</div>");
     if !v.weather.is_empty() {
-        h.push_str(r#"<div class="lbl">KOMENDE UREN</div><div class="card"><table>"#);
+        h.push_str(&format!(
+            r#"<div class="lbl">{}</div><div class="card"><table>"#,
+            tr!("KOMENDE UREN")
+        ));
         for (t, c, d) in &v.weather {
             h.push_str(&format!(
-                "<tr><td>{}</td><td>wolken {c:.0}%</td><td>dauwmarge {d:.1}°</td></tr>",
-                esc(t)
+                "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+                esc(t),
+                tr!("wolken {c}%", c = format!("{c:.0}")),
+                tr!("dauwmarge {d}°", d = format!("{d:.1}"))
             ));
         }
         h.push_str("</table></div>");

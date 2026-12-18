@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 nachtwacht-core = { path = "../nachtwacht-core" }
+nachtwacht-i18n = { path = "../nachtwacht-i18n" }
 nachtwacht-update = { path = "../nachtwacht-update" }
 nachtwacht-imaging = { path = "../nachtwacht-imaging" }
 chrono.workspace = true

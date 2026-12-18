@@ -8,6 +8,7 @@ use eframe::egui::{
 };
 use nachtwacht_core::astro::{Night, TargetPlan};
 use nachtwacht_core::weather::Hour;
+use nachtwacht_i18n::tr;
 use std::f32::consts::PI;
 
 pub fn local(t: DateTime<Utc>) -> String {
@@ -18,16 +19,39 @@ pub fn local_opt(t: Option<DateTime<Utc>>) -> String {
     t.map(local).unwrap_or_else(|| "–".into())
 }
 
-const DAYS: [&str; 7] = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+const DAYS: [&str; 7] = [
+    nachtwacht_i18n::n_("ma"),
+    nachtwacht_i18n::n_("di"),
+    nachtwacht_i18n::n_("wo"),
+    nachtwacht_i18n::n_("do"),
+    nachtwacht_i18n::n_("vr"),
+    nachtwacht_i18n::n_("za"),
+    nachtwacht_i18n::n_("zo"),
+];
 
 pub fn weekday(t: DateTime<Utc>) -> &'static str {
     use chrono::Datelike;
-    DAYS[t.with_timezone(&Local).weekday().num_days_from_monday() as usize]
+    nachtwacht_i18n::t(DAYS[t.with_timezone(&Local).weekday().num_days_from_monday() as usize])
 }
 
 const MONTHS: [&str; 12] = [
-    "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
+    nachtwacht_i18n::n_("jan"),
+    nachtwacht_i18n::n_("feb"),
+    nachtwacht_i18n::n_("mrt"),
+    nachtwacht_i18n::n_("apr"),
+    nachtwacht_i18n::n_("mei"),
+    nachtwacht_i18n::n_("jun"),
+    nachtwacht_i18n::n_("jul"),
+    nachtwacht_i18n::n_("aug"),
+    nachtwacht_i18n::n_("sep"),
+    nachtwacht_i18n::n_("okt"),
+    nachtwacht_i18n::n_("nov"),
+    nachtwacht_i18n::n_("dec"),
 ];
+
+fn month(m0: u32) -> &'static str {
+    nachtwacht_i18n::t(MONTHS[m0 as usize])
+}
 
 /// Bv. "Nacht van do 17 op vr 18 dec" (of "… 31 dec op vr 1 jan").
 pub fn night_label(evening: DateTime<Utc>, morning: DateTime<Utc>) -> String {
@@ -36,18 +60,14 @@ pub fn night_label(evening: DateTime<Utc>, morning: DateTime<Utc>) -> String {
     let first = if a.month() == b.month() {
         format!("{} {}", weekday(evening), a.day())
     } else {
-        format!(
-            "{} {} {}",
-            weekday(evening),
-            a.day(),
-            MONTHS[a.month0() as usize]
-        )
+        format!("{} {} {}", weekday(evening), a.day(), month(a.month0()))
     };
-    format!(
-        "Nacht van {first} op {} {} {}",
-        weekday(morning),
-        b.day(),
-        MONTHS[b.month0() as usize]
+    tr!(
+        "Nacht van {first} op {a} {a2} {a3}",
+        first = first,
+        a = weekday(morning),
+        a2 = b.day(),
+        a3 = month(b.month0())
     )
 }
 
@@ -167,7 +187,7 @@ pub fn score_ring(ui: &mut Ui, p: &Palette, score: Option<f64>, size: f32) {
     painter.text(
         c + vec2(0.0, 22.0),
         Align2::CENTER_CENTER,
-        "VAN 100",
+        tr!("VAN 100"),
         FontId::proportional(10.5),
         p.muted,
     );
@@ -281,7 +301,7 @@ pub fn night_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: 
     painter.text(
         pos2(outer.left() + 4.0, outer.top() + 10.0),
         Align2::LEFT_CENTER,
-        "maan",
+        tr!("maan"),
         FontId::proportional(10.0),
         p.muted,
     );
@@ -311,10 +331,7 @@ pub fn night_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: 
     hour_axis(&painter, p, n, r);
     if let Some(h) = hover {
         let (_, w) = status(p, h.score() as f64);
-        resp.on_hover_text(format!(
-            "{}: {w} (score {})\nBewolking {:.0}% (laag {:.0}, midden {:.0}, hoog {:.0})\n{:.0}° / dauwpunt {:.0}°, wind {:.0} km/u",
-            local(h.time), h.score(), h.cloud, h.low, h.mid, h.high, h.temp, h.dew, h.wind
-        ));
+        resp.on_hover_text(tr!("{a}: {w} (score {a2})\nBewolking {a3}% (laag {a4}, midden {a5}, hoog {a6})\n{a7}° / dauwpunt {a8}°, wind {a9} km/u", a = local(h.time), w = w, a2 = h.score(), a3 = format!("{:.0}", h.cloud), a4 = format!("{:.0}", h.low), a5 = format!("{:.0}", h.mid), a6 = format!("{:.0}", h.high), a7 = format!("{:.0}", h.temp), a8 = format!("{:.0}", h.dew), a9 = format!("{:.0}", h.wind)));
     }
 }
 
@@ -412,7 +429,7 @@ pub fn altitude_chart(
         painter.text(
             pos2(x + 8.0, y - 10.0),
             Align2::LEFT_CENTER,
-            format!("flip {}", local(tr)),
+            tr!("flip {a}", a = local(tr)),
             FontId::proportional(11.0),
             p.ink,
         );
@@ -423,9 +440,9 @@ pub fn altitude_chart(
     let y = outer.bottom() - 10.0;
     for (name, col) in [
         (plan.target.name.as_str(), p.series1),
-        ("Balkonhorizon", p.horizon),
-        ("Maan", p.moon),
-        ("Meridian flip", p.flip),
+        (tr!("Balkonhorizon"), p.horizon),
+        (tr!("Maan"), p.moon),
+        (tr!("Meridian flip"), p.flip),
     ] {
         painter.line_segment([pos2(x, y), pos2(x + 14.0, y)], Stroke::new(2.0, col));
         let g = painter.text(
@@ -485,7 +502,11 @@ pub fn fov_preview(ui: &mut Ui, p: &Palette, plan: &TargetPlan, fov: (f64, f64),
     painter.text(
         frame.left_top() + vec2(6.0, 6.0),
         Align2::LEFT_TOP,
-        format!("Beeldveld {:.2}° × {:.2}°", fov.0, fov.1),
+        tr!(
+            "Beeldveld {a}° × {a2}°",
+            a = format!("{:.2}", fov.0),
+            a2 = format!("{:.2}", fov.1)
+        ),
         FontId::proportional(11.0),
         p.accent,
     );
@@ -505,7 +526,16 @@ pub fn fov_preview(ui: &mut Ui, p: &Palette, plan: &TargetPlan, fov: (f64, f64),
     );
 }
 
-const COMPASS: [&str; 8] = ["N", "NO", "O", "ZO", "Z", "ZW", "W", "NW"];
+const COMPASS: [&str; 8] = [
+    "N",
+    nachtwacht_i18n::n_("NO"),
+    nachtwacht_i18n::n_("O"),
+    nachtwacht_i18n::n_("ZO"),
+    nachtwacht_i18n::n_("Z"),
+    nachtwacht_i18n::n_("ZW"),
+    "W",
+    "NW",
+];
 
 /// Horizon tekenen: per richting (elke 22,5°) de laagste bruikbare hoogte. Klik of sleep in de
 /// grafiek om een richting hoger of lager te zetten. Geeft `true` als het profiel veranderde;
@@ -550,7 +580,7 @@ pub fn horizon_editor(ui: &mut Ui, p: &Palette, horizon: &mut Vec<[f64; 2]>, hei
         painter.text(
             pos2(x, plot.bottom() + 4.0),
             Align2::CENTER_TOP,
-            *name,
+            nachtwacht_i18n::t(name),
             FontId::proportional(10.5),
             p.muted,
         );
@@ -591,14 +621,15 @@ pub fn horizon_editor(ui: &mut Ui, p: &Palette, horizon: &mut Vec<[f64; 2]>, hei
         let i = ((az / (360.0 / N as f64)).round() as usize) % N;
         let dir = i as f64 * 360.0 / N as f64;
         painter.circle_stroke(pts[i], 7.0, Stroke::new(1.5, p.ink));
-        resp.clone().on_hover_text(format!(
-            "{dir:.1}°{}: vrij boven {:.0}°",
-            if i.is_multiple_of(2) {
-                format!(" ({})", COMPASS[i / 2])
+        resp.clone().on_hover_text(tr!(
+            "{dir}°{a}: vrij boven {a2}°",
+            dir = format!("{:.1}", dir),
+            a = if i.is_multiple_of(2) {
+                format!(" ({})", nachtwacht_i18n::t(COMPASS[i / 2]))
             } else {
                 String::new()
             },
-            alts[i]
+            a2 = format!("{:.0}", alts[i])
         ));
     }
     if changed {
@@ -687,11 +718,11 @@ impl Zoom {
     /// Korte uitleg plus zoomniveau, voor onder het beeld.
     pub fn status(&self) -> String {
         if self.level <= 1.001 {
-            "Muiswiel = inzoomen".into()
+            tr!("Muiswiel = inzoomen").into()
         } else {
-            format!(
-                "Zoom {:.1}× · slepen = verschuiven · dubbelklik = passend",
-                self.level
+            tr!(
+                "Zoom {a}× · slepen = verschuiven · dubbelklik = passend",
+                a = format!("{:.1}", self.level)
             )
         }
     }
@@ -766,7 +797,7 @@ pub fn time_series(
         painter.text(
             r.center(),
             Align2::CENTER_CENTER,
-            "Nog te weinig metingen",
+            tr!("Nog te weinig metingen"),
             FontId::proportional(12.0),
             p.muted,
         );

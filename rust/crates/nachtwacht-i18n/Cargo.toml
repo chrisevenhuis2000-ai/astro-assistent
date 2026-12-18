@@ -1,0 +1,8 @@
+[package]
+name = "nachtwacht-i18n"
+description = "Taal van Nightgazer: Nederlands (bron) en Engels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

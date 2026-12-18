@@ -4,6 +4,7 @@
 //! kern zonder netwerk te testen is. Zelfde regels als `astroassist/weather.py`.
 
 use chrono::{DateTime, Duration, NaiveDateTime, Utc};
+use nachtwacht_i18n::tr;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -72,15 +73,17 @@ impl Hour {
 
 pub fn parse(data: &Value) -> Result<Vec<Hour>, String> {
     let h = &data["hourly"];
-    let times = h["time"].as_array().ok_or("geen uurdata in het antwoord")?;
+    let times = h["time"]
+        .as_array()
+        .ok_or(tr!("geen uurdata in het antwoord"))?;
     let g = |k: &str, i: usize| h[k].get(i).and_then(Value::as_f64).unwrap_or(0.0);
     times
         .iter()
         .enumerate()
         .map(|(i, t)| {
-            let s = t.as_str().ok_or("ongeldige tijd")?;
+            let s = t.as_str().ok_or(tr!("ongeldige tijd"))?;
             let time = NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M")
-                .map_err(|e| format!("ongeldige tijd {s}: {e}"))?
+                .map_err(|e| tr!("ongeldige tijd {s}: {e}", s = s, e = e))?
                 .and_utc();
             Ok(Hour {
                 time,
@@ -110,10 +113,10 @@ pub enum Verdict {
 impl Verdict {
     pub fn title(self) -> &'static str {
         match self {
-            Verdict::Go => "Goede nacht",
-            Verdict::Maybe => "Wisselend",
-            Verdict::No => "Geen goede nacht",
-            Verdict::Unknown => "Onbekend",
+            Verdict::Go => tr!("Goede nacht"),
+            Verdict::Maybe => tr!("Wisselend"),
+            Verdict::No => tr!("Geen goede nacht"),
+            Verdict::Unknown => tr!("Onbekend"),
         }
     }
 }
@@ -123,7 +126,7 @@ pub fn verdict(hours: &[Hour]) -> (Verdict, String) {
     if hours.is_empty() {
         return (
             Verdict::Unknown,
-            "Geen weerdata voor de donkere uren.".into(),
+            tr!("Geen weerdata voor de donkere uren.").into(),
         );
     }
     let good = hours.iter().filter(|h| h.score() >= 70).count();
@@ -133,24 +136,37 @@ pub fn verdict(hours: &[Hour]) -> (Verdict, String) {
         .map(Hour::dew_margin)
         .fold(f64::INFINITY, f64::min);
     let dew = if min_margin < 3.0 {
-        " Let op dauw: zet de dauwverwarming aan."
+        tr!(" Let op dauw: zet de dauwverwarming aan.")
     } else {
         ""
     };
     if good >= 4 {
         (
             Verdict::Go,
-            format!("{good} heldere uren (gemiddelde score {avg:.0}).{dew}"),
+            tr!(
+                "{good} heldere uren (gemiddelde score {avg}).{dew}",
+                good = good,
+                avg = format!("{:.0}", avg),
+                dew = dew
+            ),
         )
     } else if good >= 2 {
         (
             Verdict::Maybe,
-            format!("Maar {good} goede uren, wisselvallig.{dew}"),
+            tr!(
+                "Maar {good} goede uren, wisselvallig.{dew}",
+                good = good,
+                dew = dew
+            ),
         )
     } else {
         (
             Verdict::No,
-            format!("Te veel bewolking (gemiddelde score {avg:.0}).{dew}"),
+            tr!(
+                "Te veel bewolking (gemiddelde score {avg}).{dew}",
+                avg = format!("{:.0}", avg),
+                dew = dew
+            ),
         )
     }
 }

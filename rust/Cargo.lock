@@ -1779,13 +1779,14 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-app"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "eframe",
  "egui_extras",
  "image",
  "nachtwacht-core",
+ "nachtwacht-i18n",
  "nachtwacht-imaging",
  "nachtwacht-update",
  "rfd",
@@ -1796,7 +1797,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-cli"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "image",
@@ -1806,9 +1807,10 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-core"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "chrono",
+ "nachtwacht-i18n",
  "serde",
  "serde_json",
  "sha1",
@@ -1818,9 +1820,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nachtwacht-i18n"
+version = "0.15.0"
+
+[[package]]
 name = "nachtwacht-imaging"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
+ "nachtwacht-i18n",
  "serde",
  "serde_json",
  "tempfile",
@@ -1829,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-update"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "nachtwacht-core",
  "serde",

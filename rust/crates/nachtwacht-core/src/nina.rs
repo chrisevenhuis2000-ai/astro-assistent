@@ -3,6 +3,7 @@
 //! In NINA: Plugins > Available > "Advanced API", API aan (poort 1888).
 //! Documentatie: <https://github.com/christian-photo/ninaAPI>
 
+use nachtwacht_i18n::tr;
 use serde_json::Value;
 use std::time::Duration;
 
@@ -32,7 +33,7 @@ pub fn unwrap_response(data: &Value, status: u16) -> Result<Value, NinaError> {
             .filter(|e| !e.is_empty())
             .map(String::from);
         return Err(NinaError(
-            err.unwrap_or_else(|| format!("NINA gaf fout {status}")),
+            err.unwrap_or_else(|| tr!("NINA gaf fout {status}", status = status)),
         ));
     }
     Ok(data["Response"].clone())
@@ -65,9 +66,10 @@ impl NinaClient {
             req = req.query(*k, v);
         }
         let mut resp = req.call().map_err(|e| {
-            NinaError(format!(
-                "NINA niet bereikbaar op {} ({e}). Draait NINA met de Advanced API-plugin aan?",
-                self.base
+            NinaError(tr!(
+                "NINA niet bereikbaar op {a} ({e}). Draait NINA met de Advanced API-plugin aan?",
+                a = self.base,
+                e = e
             ))
         })?;
         let status = resp.status().as_u16();
@@ -75,8 +77,12 @@ impl NinaClient {
             .body_mut()
             .read_to_string()
             .map_err(|e| NinaError(e.to_string()))?;
-        let data: Value = serde_json::from_str(&text)
-            .map_err(|_| NinaError(format!("Onverwacht antwoord van NINA ({status})")))?;
+        let data: Value = serde_json::from_str(&text).map_err(|_| {
+            NinaError(tr!(
+                "Onverwacht antwoord van NINA ({status})",
+                status = status
+            ))
+        })?;
         unwrap_response(&data, status)
     }
 
@@ -149,9 +155,13 @@ impl NinaClient {
         for (k, v) in params {
             req = req.query(*k, v);
         }
-        let mut resp = req
-            .call()
-            .map_err(|e| NinaError(format!("NINA niet bereikbaar op {} ({e})", self.base)))?;
+        let mut resp = req.call().map_err(|e| {
+            NinaError(tr!(
+                "NINA niet bereikbaar op {a} ({e})",
+                a = self.base,
+                e = e
+            ))
+        })?;
         let status = resp.status().as_u16();
         let ctype = resp
             .headers()
@@ -171,7 +181,7 @@ impl NinaClient {
                 .and_then(|v| v["Error"].as_str().map(String::from))
                 .filter(|e| !e.is_empty());
             return Err(NinaError(
-                err.unwrap_or_else(|| "Geen beeld ontvangen van NINA".into()),
+                err.unwrap_or_else(|| tr!("Geen beeld ontvangen van NINA").into()),
             ));
         }
         Ok(body)
@@ -230,12 +240,12 @@ impl Action {
 
     pub fn label(self) -> &'static str {
         match self {
-            Action::SequenceStart => "Sequence starten",
-            Action::SequenceStop => "Sequence stoppen",
-            Action::GuiderStart => "Guiding starten",
-            Action::GuiderStop => "Guiding stoppen",
-            Action::MountUnpark => "Montering unparken",
-            Action::MountPark => "Montering parkeren",
+            Action::SequenceStart => tr!("Sequence starten"),
+            Action::SequenceStop => tr!("Sequence stoppen"),
+            Action::GuiderStart => tr!("Guiding starten"),
+            Action::GuiderStop => tr!("Guiding stoppen"),
+            Action::MountUnpark => tr!("Montering unparken"),
+            Action::MountPark => tr!("Montering parkeren"),
         }
     }
 
@@ -252,7 +262,7 @@ impl Action {
 pub fn describe(st: &NinaStatus) -> Vec<(String, String, bool)> {
     let mut rows = vec![(
         "NINA".to_string(),
-        format!("versie API {}", st.version),
+        tr!("versie API {a}", a = st.version),
         true,
     )];
     let connected = |v: &Option<Value>| {
@@ -267,66 +277,74 @@ pub fn describe(st: &NinaStatus) -> Vec<(String, String, bool)> {
     if connected(&st.camera) {
         let c = st.camera.as_ref().unwrap();
         let extra = match c["Battery"].as_f64() {
-            Some(b) if b >= 0.0 => format!(", accu {}%", b),
+            Some(b) if b >= 0.0 => tr!(", accu {b}%", b = b),
             _ => String::new(),
         };
         rows.push((
-            "Camera".into(),
-            format!(
-                "{} – {}, ISO {}{extra}",
-                s(c, "Name", ""),
-                s(c, "CameraState", ""),
-                s(c, "Gain", "?")
+            tr!("Camera").into(),
+            tr!(
+                "{a} – {a2}, ISO {a3}{extra}",
+                a = s(c, "Name", ""),
+                a2 = s(c, "CameraState", ""),
+                a3 = s(c, "Gain", "?"),
+                extra = extra
             ),
             true,
         ));
     } else {
-        rows.push(("Camera".into(), "niet verbonden".into(), false));
+        rows.push((tr!("Camera").into(), tr!("niet verbonden").into(), false));
     }
 
     if connected(&st.mount) {
         let m = st.mount.as_ref().unwrap();
-        let mut t = format!(
-            "{} – RA {}, Dec {}, hoogte {}",
-            s(m, "Name", ""),
-            s(m, "RightAscensionString", "?"),
-            s(m, "DeclinationString", "?"),
-            s(m, "AltitudeString", "?")
+        let mut t = tr!(
+            "{a} – RA {a2}, Dec {a3}, hoogte {a4}",
+            a = s(m, "Name", ""),
+            a2 = s(m, "RightAscensionString", "?"),
+            a3 = s(m, "DeclinationString", "?"),
+            a4 = s(m, "AltitudeString", "?")
         );
         if m["AtPark"].as_bool().unwrap_or(false) {
-            t.push_str(" (geparkeerd)");
+            t.push_str(tr!(" (geparkeerd)"));
         } else if m["TrackingEnabled"].as_bool().unwrap_or(false) {
-            t.push_str(", volgt");
+            t.push_str(tr!(", volgt"));
         }
         if let Some(f) = m["TimeToMeridianFlipString"]
             .as_str()
             .filter(|f| !f.is_empty())
         {
-            t.push_str(&format!(", meridian flip over {f}"));
+            t.push_str(&tr!(", meridian flip over {f}", f = f));
         }
-        rows.push(("Montering".into(), t, true));
+        rows.push((tr!("Montering").into(), t, true));
     } else {
-        rows.push(("Montering".into(), "niet verbonden".into(), false));
+        rows.push((tr!("Montering").into(), tr!("niet verbonden").into(), false));
     }
 
     if connected(&st.guider) {
         let g = st.guider.as_ref().unwrap();
         let mut t = s(g, "Name", "PHD2");
         match &g["RMSError"]["Total"]["Arcseconds"] {
-            Value::Number(n) => t.push_str(&format!(" – RMS {:.2}\"", n.as_f64().unwrap_or(0.0))),
+            Value::Number(n) => t.push_str(&tr!(
+                " – RMS {a}\"",
+                a = format!("{:.2}", n.as_f64().unwrap_or(0.0))
+            )),
             Value::Null => {}
-            other => t.push_str(&format!(" – RMS {}\"", as_text(other))),
+            other => t.push_str(&tr!(" – RMS {a}\"", a = as_text(other))),
         }
-        rows.push(("Guiding".into(), t, true));
+        rows.push((tr!("Guiding").into(), t, true));
     } else {
-        rows.push(("Guiding".into(), "niet verbonden".into(), false));
+        rows.push((tr!("Guiding").into(), tr!("niet verbonden").into(), false));
     }
 
     if connected(&st.focuser) {
         let f = st.focuser.as_ref().unwrap();
         rows.push((
-            "Focuser".into(),
-            format!("{} – positie {}", s(f, "Name", ""), s(f, "Position", "?")),
+            tr!("Focuser").into(),
+            tr!(
+                "{a} – positie {a2}",
+                a = s(f, "Name", ""),
+                a2 = s(f, "Position", "?")
+            ),
             true,
         ));
     }

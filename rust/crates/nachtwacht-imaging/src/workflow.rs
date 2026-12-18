@@ -4,6 +4,7 @@
 
 use crate::image::Image;
 use crate::{background, color, finish, hdr, lines, mmt, narrowband, stretch};
+use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 
 /// Soort stretch.
@@ -118,17 +119,17 @@ impl Kind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Banding => "Rijbanding",
-            Kind::Achtergrond => "Achtergrond",
-            Kind::Kleurbalans => "Kleurbalans",
-            Kind::Ruis => "Ruis",
-            Kind::Verscherpen => "Verscherpen",
-            Kind::Stretch => "Stretch",
-            Kind::LokaalContrast => "Lokaal contrast",
-            Kind::Verzadiging => "Verzadiging",
-            Kind::Curven => "Curven",
-            Kind::SterrenKleiner => "Sterren kleiner",
-            Kind::Bijsnijden => "Bijsnijden",
+            Kind::Banding => tr!("Rijbanding"),
+            Kind::Achtergrond => tr!("Achtergrond"),
+            Kind::Kleurbalans => tr!("Kleurbalans"),
+            Kind::Ruis => tr!("Ruis"),
+            Kind::Verscherpen => tr!("Verscherpen"),
+            Kind::Stretch => tr!("Stretch"),
+            Kind::LokaalContrast => tr!("Lokaal contrast"),
+            Kind::Verzadiging => tr!("Verzadiging"),
+            Kind::Curven => tr!("Curven"),
+            Kind::SterrenKleiner => tr!("Sterren kleiner"),
+            Kind::Bijsnijden => tr!("Bijsnijden"),
         }
     }
 
@@ -166,10 +167,10 @@ impl Kind {
     /// Ingebouwde presets; de eerste is de standaard.
     pub fn presets(self) -> Vec<(&'static str, Step)> {
         match self {
-            Kind::Banding => vec![("Standaard", Step::Banding { lagen: 9 })],
+            Kind::Banding => vec![(tr!("Standaard"), Step::Banding { lagen: 9 })],
             Kind::Achtergrond => vec![
                 (
-                    "Standaard",
+                    tr!("Standaard"),
                     Step::Achtergrond {
                         graad: 2,
                         raster: 24,
@@ -177,7 +178,7 @@ impl Kind {
                     },
                 ),
                 (
-                    "Alleen helling",
+                    tr!("Alleen helling"),
                     Step::Achtergrond {
                         graad: 1,
                         raster: 24,
@@ -185,7 +186,7 @@ impl Kind {
                     },
                 ),
                 (
-                    "Sterke gradiënt (stad)",
+                    tr!("Sterke gradiënt (stad)"),
                     Step::Achtergrond {
                         graad: 4,
                         raster: 32,
@@ -194,7 +195,7 @@ impl Kind {
                 ),
             ],
             Kind::Kleurbalans => vec![(
-                "Standaard",
+                tr!("Standaard"),
                 Step::Kleurbalans {
                     neutraal: true,
                     rood: 1.0,
@@ -204,7 +205,7 @@ impl Kind {
             )],
             Kind::Ruis => vec![
                 (
-                    "Standaard",
+                    tr!("Standaard"),
                     Step::Ruis {
                         drempels: vec![3.0, 2.5, 2.0, 1.5, 1.0],
                         sterkte: 0.95,
@@ -212,7 +213,7 @@ impl Kind {
                     },
                 ),
                 (
-                    "Licht",
+                    tr!("Licht"),
                     Step::Ruis {
                         drempels: vec![2.0, 1.5, 1.0, 0.5],
                         sterkte: 0.7,
@@ -220,7 +221,7 @@ impl Kind {
                     },
                 ),
                 (
-                    "Sterk",
+                    tr!("Sterk"),
                     Step::Ruis {
                         drempels: vec![4.0, 3.5, 3.0, 2.0, 1.5],
                         sterkte: 1.0,
@@ -230,19 +231,19 @@ impl Kind {
             ],
             Kind::Verscherpen => vec![
                 (
-                    "Standaard",
+                    tr!("Standaard"),
                     Step::Verscherpen {
                         versterking: vec![0.0, 0.3, 0.2, 0.0],
                     },
                 ),
                 (
-                    "Fijn detail",
+                    tr!("Fijn detail"),
                     Step::Verscherpen {
                         versterking: vec![0.2, 0.3, 0.0, 0.0],
                     },
                 ),
                 (
-                    "Nevelstructuur",
+                    tr!("Nevelstructuur"),
                     Step::Verscherpen {
                         versterking: vec![0.0, 0.0, 0.3, 0.3],
                     },
@@ -250,11 +251,11 @@ impl Kind {
             ],
             Kind::Stretch => vec![
                 (
-                    "Automatisch",
+                    tr!("Automatisch"),
                     Step::Stretch(StretchKind::Auto { achtergrond: 0.2 }),
                 ),
                 (
-                    "Masked stretch",
+                    tr!("Masked stretch"),
                     Step::Stretch(StretchKind::Masked {
                         iteraties: 40,
                         mediaan: 0.2,
@@ -271,7 +272,7 @@ impl Kind {
                 ),
             ],
             Kind::LokaalContrast => vec![(
-                "Standaard",
+                tr!("Standaard"),
                 Step::LokaalContrast {
                     straal: 64,
                     limiet: 1.7,
@@ -279,26 +280,26 @@ impl Kind {
                 },
             )],
             Kind::Verzadiging => vec![
-                ("Standaard", Step::Verzadiging { factor: 1.4 }),
-                ("Licht", Step::Verzadiging { factor: 1.2 }),
+                (tr!("Standaard"), Step::Verzadiging { factor: 1.4 }),
+                (tr!("Licht"), Step::Verzadiging { factor: 1.2 }),
             ],
             Kind::Curven => vec![
                 (
-                    "Meer contrast",
+                    tr!("Meer contrast"),
                     Step::Curven {
                         kanaal: "rgb".into(),
                         punten: vec![[0.0, 0.0], [0.25, 0.2], [0.75, 0.82], [1.0, 1.0]],
                     },
                 ),
                 (
-                    "Recht",
+                    tr!("Recht"),
                     Step::Curven {
                         kanaal: "rgb".into(),
                         punten: vec![[0.0, 0.0], [1.0, 1.0]],
                     },
                 ),
                 (
-                    "Achtergrond donkerder",
+                    tr!("Achtergrond donkerder"),
                     Step::Curven {
                         kanaal: "rgb".into(),
                         punten: vec![[0.0, 0.0], [0.15, 0.1], [1.0, 1.0]],
@@ -307,14 +308,14 @@ impl Kind {
             ],
             Kind::SterrenKleiner => vec![
                 (
-                    "Standaard",
+                    tr!("Standaard"),
                     Step::SterrenKleiner {
                         hoeveelheid: 0.6,
                         iteraties: 1,
                     },
                 ),
                 (
-                    "Sterk",
+                    tr!("Sterk"),
                     Step::SterrenKleiner {
                         hoeveelheid: 0.9,
                         iteraties: 2,
@@ -322,7 +323,7 @@ impl Kind {
                 ),
             ],
             Kind::Bijsnijden => vec![(
-                "Randen 3%",
+                tr!("Randen 3%"),
                 Step::Bijsnijden {
                     links: 0.03,
                     boven: 0.03,
@@ -360,53 +361,86 @@ impl Step {
                 .join("/")
         };
         match self {
-            Step::Banding { lagen } => format!("Rijbanding, {lagen} lagen"),
-            Step::Achtergrond { graad, .. } => format!("Achtergrond, graad {graad}"),
+            Step::Banding { lagen } => tr!("Rijbanding, {lagen} lagen", lagen = lagen),
+            Step::Achtergrond { graad, .. } => tr!("Achtergrond, graad {graad}", graad = graad),
             Step::Kleurbalans {
                 rood,
                 blauw,
                 groen_weg,
                 ..
-            } => format!("Kleurbalans R×{rood:.2} B×{blauw:.2} G−{groen_weg:.1}"),
+            } => tr!(
+                "Kleurbalans R×{rood} B×{blauw} G−{groen_weg}",
+                rood = format!("{:.2}", rood),
+                blauw = format!("{:.2}", blauw),
+                groen_weg = format!("{:.1}", groen_weg)
+            ),
             Step::Ruis {
                 drempels, sterkte, ..
-            } => format!("Ruis {} σ, {:.0} %", list(drempels), sterkte * 100.0),
-            Step::Verscherpen { versterking } => format!("Verscherpen {}", list(versterking)),
+            } => tr!(
+                "Ruis {a} σ, {a2} %",
+                a = list(drempels),
+                a2 = format!("{:.0}", sterkte * 100.0)
+            ),
+            Step::Verscherpen { versterking } => tr!("Verscherpen {a}", a = list(versterking)),
             Step::Stretch(StretchKind::Auto { achtergrond }) => {
-                format!("Stretch automatisch ({achtergrond:.2})")
+                tr!(
+                    "Stretch automatisch ({achtergrond})",
+                    achtergrond = format!("{:.2}", achtergrond)
+                )
             }
             Step::Stretch(StretchKind::Masked { iteraties, mediaan }) => {
-                format!("Masked stretch {iteraties}× ({mediaan:.2})")
+                tr!(
+                    "Masked stretch {iteraties}× ({mediaan})",
+                    iteraties = iteraties,
+                    mediaan = format!("{:.2}", mediaan)
+                )
             }
             Step::Stretch(StretchKind::Hdr { mediaan, .. }) => {
-                format!("HDR-stretch ({mediaan:.2})")
+                tr!(
+                    "HDR-stretch ({mediaan})",
+                    mediaan = format!("{:.2}", mediaan)
+                )
             }
             Step::LokaalContrast {
                 limiet,
                 hoeveelheid,
                 ..
             } => {
-                format!("Lokaal contrast {limiet:.1}, {:.0} %", hoeveelheid * 100.0)
+                tr!(
+                    "Lokaal contrast {limiet}, {a} %",
+                    limiet = format!("{:.1}", limiet),
+                    a = format!("{:.0}", hoeveelheid * 100.0)
+                )
             }
-            Step::Verzadiging { factor } => format!("Verzadiging ×{factor:.2}"),
+            Step::Verzadiging { factor } => {
+                tr!("Verzadiging ×{factor}", factor = format!("{:.2}", factor))
+            }
             Step::Curven { kanaal, punten } => {
-                format!("Curven {}, {} punten", kanaal.to_uppercase(), punten.len())
+                tr!(
+                    "Curven {a}, {a2} punten",
+                    a = kanaal.to_uppercase(),
+                    a2 = punten.len()
+                )
             }
             Step::SterrenKleiner {
                 hoeveelheid,
                 iteraties,
-            } => format!("Sterren kleiner {:.0} %, {iteraties}×", hoeveelheid * 100.0),
+            } => tr!(
+                "Sterren kleiner {a} %, {iteraties}×",
+                a = format!("{:.0}", hoeveelheid * 100.0),
+                iteraties = iteraties
+            ),
             Step::Bijsnijden {
                 links,
                 boven,
                 rechts,
                 onder,
-            } => format!(
-                "Bijsnijden {:.0}/{:.0}/{:.0}/{:.0} %",
-                links * 100.0,
-                boven * 100.0,
-                rechts * 100.0,
-                onder * 100.0
+            } => tr!(
+                "Bijsnijden {a}/{a2}/{a3}/{a4} %",
+                a = format!("{:.0}", links * 100.0),
+                a2 = format!("{:.0}", boven * 100.0),
+                a3 = format!("{:.0}", rechts * 100.0),
+                a4 = format!("{:.0}", onder * 100.0)
             ),
         }
     }
@@ -586,7 +620,7 @@ impl Step {
             }
         }
         if out.data.iter().any(|v| !v.is_finite()) {
-            return Err(format!("{}: ongeldige uitkomst", self.kind().label()));
+            return Err(tr!("{a}: ongeldige uitkomst", a = self.kind().label()));
         }
         Ok(out)
     }
@@ -609,7 +643,7 @@ impl Workflow {
     }
 
     pub fn from_json(text: &str) -> Result<Self, String> {
-        serde_json::from_str(text).map_err(|e| format!("werkstroom: {e}"))
+        serde_json::from_str(text).map_err(|e| tr!("werkstroom: {e}", e = e))
     }
 
     /// Alle stappen op het volle beeld; `progress(i, n, stap)` voor elke stap.
