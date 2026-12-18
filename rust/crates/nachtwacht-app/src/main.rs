@@ -7,6 +7,7 @@ mod edit_page;
 mod files;
 mod image_page;
 mod nina_page;
+mod phone;
 mod pipeline_page;
 mod polar_page;
 mod settings_page;
@@ -210,6 +211,8 @@ pub enum Msg {
     Update(UpdatePhase),
     Nina(Result<NinaStatus, String>),
     NinaAction(String),
+    NinaHistory(Result<serde_json::Value, String>),
+    NinaThumb(usize, Result<Vec<u8>, String>),
     TargetSent(String),
     PipelineLine(String),
     PipelineDone(i32),
@@ -238,6 +241,19 @@ pub struct NinaState {
     pub updated: String,
     pub log: String,
     pub confirm: Option<Action>,
+    /// Nachtbewaking: grafieken en meldingen.
+    pub monitor: nachtwacht_core::watch::Monitor,
+    pub history_busy: bool,
+    pub history_last: Option<std::time::Instant>,
+    /// Laatste opname als JPG, met het aantal opnames toen hij werd opgehaald.
+    pub thumb: Option<(usize, egui::TextureHandle, std::sync::Arc<Vec<u8>>)>,
+    pub thumb_busy: bool,
+    /// Aantal opnames bij de laatste poging, zodat een mislukte poging niet blijft herhalen.
+    pub thumb_tried: usize,
+    pub alerts: Vec<nachtwacht_core::watch::Alert>,
+    /// Meldingen die je hebt weggeklikt (tot ze vanzelf verdwijnen).
+    pub dismissed: std::collections::HashSet<&'static str>,
+    pub phone: phone::Phone,
 }
 
 /// Alles wat de schermen delen.
@@ -355,6 +371,117 @@ impl Shared {
         self.nina.last = Some(std::time::Instant::now());
         let cli = self.nina_client();
         self.spawn(ctx, move || Msg::Nina(cli.status().map_err(|e| e.0)));
+    }
+
+    fn refresh_history(&mut self, ctx: &egui::Context) {
+        self.nina.history_busy = true;
+        self.nina.history_last = Some(std::time::Instant::now());
+        let cli = self.nina_client();
+        self.spawn(ctx, move || {
+            Msg::NinaHistory(cli.image_history().map_err(|e| e.0))
+        });
+    }
+
+    fn refresh_thumb(&mut self, ctx: &egui::Context, count: usize) {
+        self.nina.thumb_busy = true;
+        self.nina.thumb_tried = count;
+        let cli = self.nina_client();
+        self.spawn(ctx, move || {
+            Msg::NinaThumb(count, cli.latest_image_jpg(70).map_err(|e| e.0))
+        });
+    }
+
+    /// Bewaking: status elke 5 s, beeldgeschiedenis elke 30 s, nieuwe opname ophalen
+    /// zodra er een bij is. Loopt op elk tabblad, zodat meldingen altijd komen.
+    fn watch_tick(&mut self, ctx: &egui::Context) {
+        let due =
+            |t: Option<std::time::Instant>, s: f32| t.is_none_or(|t| t.elapsed().as_secs_f32() > s);
+        if self.nina.auto && !self.nina.busy && due(self.nina.last, 5.0) {
+            self.refresh_nina(ctx);
+        }
+        let connected = self.nina.status.is_some();
+        if self.nina.auto
+            && connected
+            && !self.nina.history_busy
+            && due(self.nina.history_last, 30.0)
+        {
+            self.refresh_history(ctx);
+        }
+        let n = self.nina.monitor.frames.len();
+        if connected && n > 0 && !self.nina.thumb_busy && n > self.nina.thumb_tried {
+            self.refresh_thumb(ctx, n);
+        }
+        let lim = nachtwacht_core::watch::Limits::from_json(&self.settings.data["watch"]);
+        let alerts = self
+            .nina
+            .monitor
+            .alerts(&self.weather.hours, Utc::now(), &lim);
+        // weggeklikte meldingen komen pas terug als ze eerst zijn verdwenen
+        self.nina
+            .dismissed
+            .retain(|k| alerts.iter().any(|a| a.key == *k));
+        let new = alerts.iter().any(|a| {
+            a.level >= nachtwacht_core::watch::Level::Warning
+                && !self.nina.dismissed.contains(a.key)
+                && !self.nina.alerts.iter().any(|o| o.key == a.key)
+        });
+        if new {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Critical,
+            ));
+        }
+        self.nina.alerts = alerts;
+        let ph = &self.settings.data["phone"];
+        let (on, port) = (
+            ph["enabled"].as_bool().unwrap_or(false),
+            ph["port"].as_u64().unwrap_or(8642) as u16,
+        );
+        self.nina.phone.sync(on, port);
+        if self.nina.phone.running() {
+            self.update_phone_view();
+        }
+        if self.nina.auto {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+    }
+
+    fn update_phone_view(&mut self) {
+        let m = &self.nina.monitor;
+        let last = m.last();
+        let lights = m.lights();
+        let now = Utc::now();
+        let view = phone::View {
+            updated: self.nina.updated.clone(),
+            connected: self.nina.status.is_some(),
+            rows: self
+                .nina
+                .status
+                .as_ref()
+                .map(nachtwacht_core::nina::describe)
+                .unwrap_or_default(),
+            alerts: self
+                .nina
+                .alerts
+                .iter()
+                .map(|a| (a.level, a.text.clone()))
+                .collect(),
+            frames: lights.len(),
+            hfr: lights.last().and_then(|f| f.hfr),
+            rms: last.and_then(|s| s.rms_total),
+            flip: last.and_then(|s| s.flip.clone()),
+            weather: self
+                .weather
+                .hours
+                .iter()
+                .filter(|h| h.time + chrono::Duration::minutes(59) >= now)
+                .take(4)
+                .map(|h| (widgets::local(h.time), h.low.max(h.mid), h.dew_margin()))
+                .collect(),
+            jpg: self.nina.thumb.as_ref().map(|t| t.2.clone()),
+        };
+        if let Ok(mut v) = self.nina.phone.view.lock() {
+            *v = view;
+        }
     }
 
     pub fn nina_action(&mut self, ctx: &egui::Context, a: Action) {
@@ -678,11 +805,14 @@ impl eframe::App for App {
                     self.sh.nina.busy = false;
                     match r {
                         Ok(st) => {
+                            let s = nachtwacht_core::watch::sample(&st, Utc::now());
+                            self.sh.nina.monitor.push(s);
                             self.sh.nina.status = Some(st);
                             self.sh.nina.error = None;
                             self.sh.nina.updated = Local::now().format("%H:%M:%S").to_string();
                         }
                         Err(e) => {
+                            self.sh.nina.monitor.lost(Utc::now());
                             self.sh.nina.status = None;
                             self.sh.nina.error = Some(e);
                         }
@@ -691,6 +821,29 @@ impl eframe::App for App {
                 Msg::NinaAction(t) => {
                     self.sh.nina.log = t;
                     self.sh.nina.last = None; // meteen verversen
+                }
+                Msg::NinaHistory(r) => {
+                    self.sh.nina.history_busy = false;
+                    if let Ok(v) = r {
+                        self.sh.nina.monitor.frames = nachtwacht_core::watch::parse_history(&v);
+                    }
+                }
+                Msg::NinaThumb(n, r) => {
+                    self.sh.nina.thumb_busy = false;
+                    if let Some((bytes, img)) = r
+                        .ok()
+                        .and_then(|b| image::load_from_memory(&b).ok().map(|i| (b, i)))
+                    {
+                        {
+                            let rgba = img.to_rgba8();
+                            let ci = egui::ColorImage::from_rgba_unmultiplied(
+                                [rgba.width() as usize, rgba.height() as usize],
+                                rgba.as_raw(),
+                            );
+                            let tex = ctx.load_texture("nina-laatste", ci, Default::default());
+                            self.sh.nina.thumb = Some((n, tex, std::sync::Arc::new(bytes)));
+                        }
+                    }
                 }
                 Msg::TargetSent(t) => self.sh.target_msg = Some(t),
                 Msg::PipelineLine(l) => {
@@ -775,6 +928,7 @@ impl eframe::App for App {
                 }
             }
         }
+        self.sh.watch_tick(ctx);
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::R)) {
             self.red = !self.red;
         }
@@ -907,6 +1061,9 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::symmetric(24, 18)),
             )
             .show(ui, |ui| {
+                if alert_banner(ui, &p, &mut self.sh) {
+                    self.page = Page::Nina;
+                }
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| match self.page {
@@ -927,6 +1084,48 @@ impl eframe::App for App {
             self.page = pg;
         }
     }
+}
+
+/// Meldingen van de nachtbewaking boven elk scherm. Geeft `true` als je op "Bekijken" klikt.
+fn alert_banner(ui: &mut egui::Ui, p: &theme::Palette, sh: &mut Shared) -> bool {
+    use nachtwacht_core::watch::Level;
+    let mut open = false;
+    let shown: Vec<_> = sh
+        .nina
+        .alerts
+        .iter()
+        .filter(|a| !sh.nina.dismissed.contains(a.key))
+        .cloned()
+        .collect();
+    for a in shown {
+        let col = match a.level {
+            Level::Critical => p.critical,
+            Level::Warning => p.warning,
+            Level::Info => p.accent,
+        };
+        egui::Frame::new()
+            .fill(p.surface2)
+            .stroke(egui::Stroke::new(1.0, col.gamma_multiply(0.7)))
+            .corner_radius(8)
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    widgets::dot(ui, col);
+                    ui.label(RichText::new(&a.text).color(p.ink));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Negeren").clicked() {
+                            sh.nina.dismissed.insert(a.key);
+                        }
+                        if ui.small_button("Bekijken").clicked() {
+                            open = true;
+                        }
+                    });
+                });
+            });
+        ui.add_space(6.0);
+    }
+    open
 }
 
 fn main() -> eframe::Result<()> {

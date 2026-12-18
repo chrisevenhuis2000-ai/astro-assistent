@@ -702,6 +702,94 @@ pub fn remaining_height(ui: &Ui, reserve: f32, min: f32) -> f32 {
     (ui.clip_rect().bottom() - ui.cursor().top() - reserve).max(min)
 }
 
+/// Eenvoudige lijngrafiek over de tijd (guiding, HFR): één reeks, een stippellijn voor de
+/// grens en tijdlabels onderaan. Punten zonder waarde worden overgeslagen.
+pub fn time_series(
+    ui: &mut Ui,
+    p: &Palette,
+    points: &[(DateTime<Utc>, f64)],
+    limit: Option<f64>,
+    unit: &str,
+    height: f32,
+) {
+    let (outer, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(outer);
+    let r = Rect::from_min_max(outer.min + vec2(40.0, 6.0), outer.max - vec2(6.0, 20.0));
+    if points.len() < 2 {
+        painter.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            "Nog te weinig metingen",
+            FontId::proportional(12.0),
+            p.muted,
+        );
+        return;
+    }
+    let t0 = points[0].0;
+    let t1 = points[points.len() - 1].0;
+    let span = (t1 - t0).num_seconds().max(1) as f32;
+    let top = points
+        .iter()
+        .map(|x| x.1)
+        .chain(limit)
+        .fold(0.0f64, f64::max)
+        .max(0.1)
+        * 1.15;
+    let x_of = |t: DateTime<Utc>| r.left() + (t - t0).num_seconds() as f32 / span * r.width();
+    let y_of = |v: f64| r.bottom() - (v / top) as f32 * r.height();
+    for v in [0.0, top / 2.0] {
+        let y = y_of(v);
+        painter.line_segment(
+            [pos2(r.left(), y), pos2(r.right(), y)],
+            Stroke::new(1.0, p.grid),
+        );
+        painter.text(
+            pos2(r.left() - 6.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{v:.1}{unit}"),
+            FontId::monospace(10.0),
+            p.muted,
+        );
+    }
+    if let Some(l) = limit {
+        let y = y_of(l);
+        painter.extend(Shape::dashed_line(
+            &[pos2(r.left(), y), pos2(r.right(), y)],
+            Stroke::new(1.0, p.muted),
+            5.0,
+            4.0,
+        ));
+    }
+    let line: Vec<_> = points
+        .iter()
+        .map(|(t, v)| pos2(x_of(*t), y_of(*v)))
+        .collect();
+    painter.add(Shape::line(line.clone(), Stroke::new(1.6, p.series1)));
+    if points.len() <= 60 {
+        for q in &line {
+            painter.circle_filled(*q, 2.2, p.series1);
+        }
+    }
+    for (t, align) in [(t0, Align2::LEFT_TOP), (t1, Align2::RIGHT_TOP)] {
+        painter.text(
+            pos2(x_of(t), r.bottom() + 5.0),
+            align,
+            local(t),
+            FontId::monospace(10.0),
+            p.muted,
+        );
+    }
+    if let Some(m) = resp.hover_pos() {
+        if let Some((t, v)) = points
+            .iter()
+            .min_by(|a, b| (x_of(a.0) - m.x).abs().total_cmp(&(x_of(b.0) - m.x).abs()))
+        {
+            painter.circle_stroke(pos2(x_of(*t), y_of(*v)), 4.0, Stroke::new(1.5, p.ink));
+            resp.on_hover_text(format!("{}: {v:.2}{unit}", local(*t)));
+        }
+    }
+}
+
 #[cfg(test)]
 mod zoom_tests {
     use super::*;

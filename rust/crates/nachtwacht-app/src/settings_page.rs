@@ -64,6 +64,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
             ui.label(RichText::new("localhost als NINA op deze laptop draait, anders het IP-adres van de laptop.").size(11.5).color(p.muted));
         });
+        cols[0].add_space(8.0);
+        card(p).show(&mut cols[0], |ui| {
+            ui.set_width(ui.available_width());
+            watch_card(ui, p, sh);
+        });
         card(p).show(&mut cols[1], |ui| {
             ui.set_width(ui.available_width());
             if horizon_card(ui, p, sh) {
@@ -312,4 +317,104 @@ fn horizon_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
         let _ = sh.settings.save();
     }
     changed
+}
+
+/// Grenzen voor de meldingen en de telefoonpagina.
+fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    use nachtwacht_core::watch::Limits;
+    section(ui, p, "BEWAKING");
+    let mut l = Limits::from_json(&sh.settings.data["watch"]);
+    let mut c = false;
+    egui::Grid::new("bewaking")
+        .num_columns(2)
+        .spacing([14.0, 8.0])
+        .show(ui, |ui| {
+            ui.label("Guiding-RMS hoger dan");
+            c |= ui
+                .add(
+                    egui::DragValue::new(&mut l.rms_max)
+                        .speed(0.05)
+                        .range(0.3..=5.0)
+                        .suffix("\""),
+                )
+                .changed();
+            ui.end_row();
+            ui.label("Sterren dikker dan");
+            c |= ui
+                .add(
+                    egui::DragValue::new(&mut l.hfr_rise_pct)
+                        .speed(1.0)
+                        .range(5.0..=200.0)
+                        .suffix(" %"),
+                )
+                .changed();
+            ui.end_row();
+            ui.label("Dauwmarge kleiner dan");
+            c |= ui
+                .add(
+                    egui::DragValue::new(&mut l.dew_margin)
+                        .speed(0.1)
+                        .range(0.0..=10.0)
+                        .suffix(" °C"),
+                )
+                .changed();
+            ui.end_row();
+            ui.label("Bewolking meer dan");
+            c |= ui
+                .add(
+                    egui::DragValue::new(&mut l.cloud_max)
+                        .speed(1.0)
+                        .range(10.0..=100.0)
+                        .suffix(" %"),
+                )
+                .changed();
+            ui.end_row();
+        });
+    if c {
+        let w = sh.settings.section_mut("watch");
+        w["rms_max"] = json!(l.rms_max);
+        w["hfr_rise_pct"] = json!(l.hfr_rise_pct);
+        w["dew_margin"] = json!(l.dew_margin);
+        w["cloud_max"] = json!(l.cloud_max);
+        let _ = sh.settings.save();
+    }
+    ui.label(RichText::new("Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbalk. Bewaken loopt zolang \"Nacht bewaken\" op het tabblad NINA aan staat.").size(11.5).color(p.muted));
+    ui.add_space(10.0);
+    section(ui, p, "TELEFOONPAGINA");
+    let mut on = sh.settings.data["phone"]["enabled"]
+        .as_bool()
+        .unwrap_or(false);
+    let mut port = sh.settings.data["phone"]["port"].as_u64().unwrap_or(8642) as u32;
+    let mut pc = check(ui, p, &mut on, "Status tonen op je telefoon (thuisnetwerk)").changed();
+    ui.horizontal(|ui| {
+        ui.label("Poort");
+        pc |= ui
+            .add(egui::DragValue::new(&mut port).range(1024..=65535))
+            .changed();
+    });
+    if pc {
+        sh.settings.section_mut("phone")["enabled"] = json!(on);
+        sh.settings.section_mut("phone")["port"] = json!(port);
+        let _ = sh.settings.save();
+    }
+    let ph = &sh.nina.phone;
+    if let Some(e) = &ph.error {
+        ui.label(RichText::new(e).color(p.warning));
+        if ui.small_button("Opnieuw proberen").clicked() {
+            sh.nina.phone.error = None;
+        }
+    } else if let Some(url) = &ph.url {
+        ui.horizontal(|ui| {
+            ui.label("Open op je telefoon:");
+            ui.label(
+                RichText::new(url)
+                    .family(egui::FontFamily::Monospace)
+                    .color(p.accent),
+            );
+            if ui.small_button("Kopiëren").clicked() {
+                ui.ctx().copy_text(url.clone());
+            }
+        });
+    }
+    ui.label(RichText::new("Alleen lezen, zonder knoppen. Telefoon en laptop moeten op hetzelfde wifi zitten. Windows vraagt de eerste keer of Nightgazer het netwerk op mag: kies \"Particuliere netwerken\".").size(11.5).color(p.muted));
 }

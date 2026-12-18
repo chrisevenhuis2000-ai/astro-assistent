@@ -48,7 +48,9 @@ pub fn defaults() -> Value {
         "sky": {"survey": "dss"},
         "framing": {},
         "polar": {"inverted_view": true},
-        "checklist": {}
+        "checklist": {},
+        "watch": {"rms_max": 1.5, "hfr_rise_pct": 30, "dew_margin": 2.0, "cloud_max": 60},
+        "phone": {"enabled": false, "port": 8642}
     })
 }
 

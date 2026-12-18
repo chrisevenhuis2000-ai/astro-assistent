@@ -48,6 +48,10 @@ toestand zonder klikken:
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
 | `NACHTWACHT_WELCOME=1` | toon het welkom van de eerste start |
 | `NACHTWACHT_STACK_DIR` | doorzoek deze nachtmap in *Stapelen* |
+
+Zonder telescoop de nachtbewaking testen: start `python tools/nep_nina.py` (of `... bad` voor
+slechte guiding). Dat is een nep-Advanced-API op poort 1888 met status, beeldgeschiedenis en een
+laatste opname.
 | `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
 
 ```bash

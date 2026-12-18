@@ -143,6 +143,43 @@ ververst. Bediening: sequence starten en stoppen, montering parkeren, guiding aa
 knoppen werken alleen als NINA verbonden is. Zolang dat niet zo is, staat eronder hoe je de
 plugin eenmalig instelt.
 
+### Nachtbewaking
+
+Zolang **Nacht bewaken** aan staat, haalt Nightgazer elke 5 seconden de status op, ook als je op
+een ander tabblad zit. Op het tabblad NINA zie je dan:
+
+- kerncijfers: camerastand, guiding-RMS (met RA en Dec), tijd tot de meridian flip en het aantal
+  opnames met de laatste HFR;
+- grafieken van de guiding-RMS (laatste 3 uur) en de HFR per opname, met je grens als stippellijn;
+- de laatste opname (via NINA, wordt opgehaald zodra er een nieuwe is);
+- bewolking en dauwmarge van de komende uren.
+
+**Meldingen** verschijnen als balk boven elk scherm en laten Nightgazer knipperen in de taakbalk:
+
+| Melding | Wanneer |
+|---|---|
+| Guiding loopt niet meer | de camera neemt op maar PHD2 guidet niet |
+| Guiding onrustig | mediaan van de RMS over 2 minuten boven je grens |
+| Sterren worden dikker | HFR van de laatste 3 lichtframes ligt meer dan x% boven de mediaan van de nacht (vanaf 8 frames) |
+| Dauwkans / Wolken op komst | in het komende uur, volgens het weerbericht |
+| Camera stil | de camera maakt al 5 minuten geen opnames meer |
+| Sequence klaar | de montering is geparkeerd |
+| NINA antwoordt niet | langer dan 30 seconden geen antwoord na een verbinding |
+
+*Negeren* verbergt een melding tot hij vanzelf verdwijnt. De grenzen stel je in bij
+*Instellingen > Bewaking*. De beeldgeschiedenis komt uit `/image-history` van de Advanced API;
+oudere versies van de plugin zonder HFR geven gewoon geen HFR-melding.
+
+### Telefoonpagina
+
+Zet in *Instellingen > Bewaking* **Status tonen op je telefoon** aan. Nightgazer toont dan een
+adres als `http://192.168.1.20:8642`; open dat op je telefoon (zelfde wifi). De pagina ververst
+elke 15 seconden en toont de meldingen, guiding, HFR, tijd tot de flip, de laatste opname, de
+apparatuur en het weer. Er zitten geen knoppen op: alleen kijken. Met *Rood* rechtsboven wordt de
+pagina rood (onthouden op de telefoon). Windows vraagt de eerste keer om netwerktoegang: kies
+*Particuliere netwerken*. Voor eigen koppelingen staat dezelfde informatie als JSON op
+`/status.json`.
+
 ## Pipeline
 
 De oudere automatische pipeline (Python en Siril, met e-mail). Om alleen te stapelen heb je
@@ -163,5 +200,7 @@ pipeline staat (*Bladeren…* opent een mapkiezer).
   hoogte de lucht vrij is. *Overal op* zet alles op één hoogte; *Importeer NINA-horizon…* leest
   een `.hrz`-bestand (per regel azimut en hoogte).
 - **NINA**: adres van de laptop met NINA (`localhost` als het dezelfde is).
+- **Bewaking**: grenzen voor de meldingen (guiding-RMS, dikkere sterren, dauwmarge, bewolking)
+  en de telefoonpagina met poort (standaard 8642).
 - **Rode modus**: helderheid van 20 tot 100%.
 - **Updates**: zie [installeren.md](installeren.md#bijwerken).

@@ -12,6 +12,7 @@ pub mod settings;
 pub mod sky;
 pub mod skyimages;
 pub mod version;
+pub mod watch;
 pub mod weather;
 
 pub const APP_NAME: &str = "Nightgazer";
