@@ -770,3 +770,69 @@ slechter	worse
 gelijk	same
 wacht	idle
 guidet	guiding
+✓ Gekopieerd	✓ Copied
+Afwijking onder 2–3%.	Offset below 2–3%.
+Azimut- en hoogteknoppen tot de fout onder 1' zit.	Azimuth and altitude knobs until the error is below 1'.
+BEWOLKING PER UUR	CLOUD COVER PER HOUR
+Bijstellen	Adjust
+Binnen, telescoop horizontaal.	Indoors, telescope horizontal.
+Contragewicht omlaag, telescoop naar de pool. Zet Polaris met de azimut- en poolhoogteknoppen op de cirkel, op de klokstand hiernaast. Klopt het gespiegeld, zet dan het vinkje "omkerend beeld" om.	Counterweight down, telescope pointing at the pole. Use the azimuth and altitude knobs to put Polaris on the circle at the clock position shown. If it is mirrored, toggle the "inverted view" checkbox.
+Controleer nog één keer scherp op een ster: die moet overal rond zijn.	Check once more in focus on a star: it must be round everywhere.
+Controleren in PHD2	Check in PHD2
+DE HEMEL VANNACHT	TONIGHT'S SKY
+DONKER EN MAAN	DARKNESS AND MOON
+De Guiding Assistant in PHD2 geeft de restfout in boogminuten.	The Guiding Assistant in PHD2 gives the remaining error in arcminutes.
+De app tekent de rand (blauw) en het gat (oranje) en toont hoe ver het gat uit het midden zit.	The app draws the edge (blue) and the hole (orange) and shows how far the hole is off centre.
+De dikke corrector koelt traag. Met een warme buis worden de donuts onrustig en klopt de meting niet.	The thick corrector cools slowly. With a warm tube the donuts get restless and the measurement is off.
+Dec-correcties vooral één kant op? Dan nog niet goed.	Dec corrections mostly one way? Then it is not right yet.
+Fout wegdraaien	Turn out the error
+Grof met laser of Cheshire	Rough with laser or Cheshire
+Helder, hoog, in het midden, onscherp.	Bright, high, centred, defocused.
+Imaging > Three Point Polar Alignment, 2–4 s, ISO 1600.	Imaging > Three Point Polar Alignment, 2–4 s, ISO 1600.
+Kwartslag aan één schroef, opnieuw meten.	Quarter turn on one screw, measure again.
+Laserpunt op het midden van de hoofdspiegel: regel je met de vangspiegel. Teruggekaatste punt in het gat van de laser: regel je met de hoofdspiegel. Kleine stapjes, borgschroeven daarna licht vast.	Laser dot on the centre of the primary: adjust with the secondary. Reflected dot back in the laser's hole: adjust with the primary. Small steps, then lightly tighten the locking screws.
+Maan vannacht	Moon tonight
+Magnitude 2–3. Draai de focus uit tot je een ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte.	Magnitude 2–3. Defocus until you see a ring with a dark hole, about a tenth of the frame height.
+Mak-Newton: bijna altijd alleen de hoofdspiegel (schroeven achterop). De richting in beeld hangt af van de camerastand, daarom meten en vergelijken.	Mak-Newtonian: almost always only the primary (screws at the back). The direction in the image depends on the camera orientation, hence measure and compare.
+Maximaliseren	Maximise
+Meten	Measure
+Minimaliseren	Minimise
+Minstens een uur buiten.	At least an hour outside.
+Montering in nul-positie, Polaris op de getekende klokstand.	Mount in home position, Polaris at the drawn clock position.
+NINA niet bereikbaar	NINA not reachable
+NINA nog niet verbonden	NINA not connected yet
+NINA verbonden	NINA connected
+Niets gevonden	Nothing found
+Op 731 mm met guiding is onder 2' ook prima. Draai de knoppen daarna licht tegen elkaar vast.	At 731 mm with guiding, below 2' is fine too. Then lightly tighten the knobs against each other.
+Op een balkon: zet de pootjes op vaste punten (stickers), dan hoef je de volgende keer alleen fijn bij te stellen.	On a balcony: put the legs on fixed marks (stickers), so next time you only need to fine-tune.
+Opname via NINA, of Live.	Capture via NINA, or Live.
+Plugin nog niet geïnstalleerd? Plugins > Available. Verbind camera en montering; NINA draait drie keer een stukje en meet de fout.	Plugin not installed yet? Plugins > Available. Connect camera and mount; NINA rotates a little three times and measures the error.
+Polaris in de poolzoeker	Polaris in the polar scope
+STAPPEN	STEPS
+Score voor vannacht (van 100)	Score for tonight (out of 100)
+Slepen = draaien · dubbelklik = terug	Drag = rotate · double-click = reset
+Sluiten	Close
+Ster kiezen	Pick a star
+TABBLAD	TAB
+TEMPERATUUR EN DAUWPUNT	TEMPERATURE AND DEW POINT
+TPPA in NINA starten	Start TPPA in NINA
+Terug (Alt+←)	Back (Alt+←)
+Uitkoelen	Cool down
+Verkleinen	Restore
+Vink het af in de checklist.	Tick it off in the checklist.
+Vooruit (Alt+→)	Forward (Alt+→)
+Waterpas, poolhoogte op je breedtegraad, ongeveer noord.	Level, altitude at your latitude, roughly north.
+Weer en NINA vernieuwen	Refresh weather and NINA
+Zet de ster terug in het midden en kies in de tabel welke schroef je draaide. Slechter? Draai dezelfde schroef de andere kant op.	Put the star back in the centre and pick in the table which screw you turned. Worse? Turn the same screw the other way.
+Zoek een tabblad of doel (M42, Rozetnevel…)	Search a tab or target (M42, Rosette Nebula…)
+score	score
+zenit	zenith
+Beste venster	Best window
+Dauwpunt	Dew point
+Echt donker	Truly dark
+Maan op	Moon up
+Opnieuw beginnen	Start over
+Temperatuur	Temperature
+Volgende stap	Next step
+Zon onder	Sun down
+{a}: {t}° / dauwpunt {d}° (marge {m}°)	{a}: {t}° / dew point {d}° (margin {m}°)

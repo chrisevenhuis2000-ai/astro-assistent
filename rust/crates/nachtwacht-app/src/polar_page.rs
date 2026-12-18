@@ -13,27 +13,36 @@ use nachtwacht_i18n::tr;
 use serde_json::json;
 use std::f32::consts::PI;
 
-const STEPS: [(&str, &[&str]); 3] = [
+const STEPS: [(&str, &str, &str); 6] = [
     (
-        nachtwacht_i18n::n_("Stap 1 – Grof met de poolzoeker"),
-        &[
-            nachtwacht_i18n::n_("Zet de montering in de nul-positie (contragewicht omlaag, telescoop naar de pool)."),
-            nachtwacht_i18n::n_("Kijk door de poolzoeker en zet Polaris met de azimut- en poolhoogteknoppen op de plek die hiernaast getekend staat (op de cirkel, op de aangegeven klokstand)."),
-            nachtwacht_i18n::n_("Controleer de klokstand één keer met je handcontroller. Klopt hij gespiegeld, zet dan het vinkje \"omkerend beeld\" om; de app onthoudt dat."),
-        ],
+        nachtwacht_i18n::n_("Vooraf"),
+        nachtwacht_i18n::n_("Waterpas, poolhoogte op je breedtegraad, ongeveer noord."),
+        nachtwacht_i18n::n_("Op een balkon: zet de pootjes op vaste punten (stickers), dan hoef je de volgende keer alleen fijn bij te stellen."),
     ),
     (
-        nachtwacht_i18n::n_("Stap 2 – Fijn met NINA (TPPA)"),
-        &[
-            nachtwacht_i18n::n_("Installeer in NINA de plugin Three Point Polar Alignment (Plugins > Available)."),
-            nachtwacht_i18n::n_("Verbind camera en montering, open Imaging > Three Point Polar Alignment."),
-            nachtwacht_i18n::n_("Belichting 2–4 s, ISO 1600, start. NINA draait drie keer een stukje en meet de fout."),
-            nachtwacht_i18n::n_("Draai aan de azimut- en hoogteknoppen tot de totale fout onder de 1' zit (op 731 mm met guiding is < 2' ook prima). Draai de knoppen daarna licht tegen elkaar vast."),
-        ],
+        nachtwacht_i18n::n_("Polaris in de poolzoeker"),
+        nachtwacht_i18n::n_("Montering in nul-positie, Polaris op de getekende klokstand."),
+        nachtwacht_i18n::n_("Contragewicht omlaag, telescoop naar de pool. Zet Polaris met de azimut- en poolhoogteknoppen op de cirkel, op de klokstand hiernaast. Klopt het gespiegeld, zet dan het vinkje \"omkerend beeld\" om."),
     ),
     (
-        nachtwacht_i18n::n_("Stap 3 – Controleren"),
-        &[nachtwacht_i18n::n_("Start PHD2 en kijk naar de Dec-correcties: gaan die vooral één kant op, dan is de uitlijning nog niet goed. Een Guiding Assistant-run in PHD2 geeft de restfout in boogminuten.")],
+        nachtwacht_i18n::n_("TPPA in NINA starten"),
+        nachtwacht_i18n::n_("Imaging > Three Point Polar Alignment, 2–4 s, ISO 1600."),
+        nachtwacht_i18n::n_("Plugin nog niet geïnstalleerd? Plugins > Available. Verbind camera en montering; NINA draait drie keer een stukje en meet de fout."),
+    ),
+    (
+        nachtwacht_i18n::n_("Fout wegdraaien"),
+        nachtwacht_i18n::n_("Azimut- en hoogteknoppen tot de fout onder 1' zit."),
+        nachtwacht_i18n::n_("Op 731 mm met guiding is onder 2' ook prima. Draai de knoppen daarna licht tegen elkaar vast."),
+    ),
+    (
+        nachtwacht_i18n::n_("Controleren in PHD2"),
+        nachtwacht_i18n::n_("Dec-correcties vooral één kant op? Dan nog niet goed."),
+        nachtwacht_i18n::n_("De Guiding Assistant in PHD2 geeft de restfout in boogminuten."),
+    ),
+    (
+        nachtwacht_i18n::n_("Klaar"),
+        nachtwacht_i18n::n_("Vink het af in de checklist."),
+        "",
     ),
 ];
 
@@ -98,18 +107,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.allocate_ui_with_layout(vec2(w * 0.42, h), td, |ui| {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(tr!("Vooraf")).strong());
-                ui.label(tr!("Statief waterpas (libel op de montering), poolhoogteschaal grof op je breedtegraad, montering ongeveer op het noorden. Op een balkon: zet de pootjes op vaste punten (stickers), dan hoef je de volgende keer alleen fijn bij te stellen."));
-                for (title, items) in STEPS {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(nachtwacht_i18n::t(title)).strong().color(p.accent));
-                    for (i, t) in items.iter().enumerate() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(format!("{}.", i + 1)).color(p.muted));
-                            ui.label(nachtwacht_i18n::t(t));
-                        });
-                    }
-                }
+                section(ui, p, tr!("STAPPEN"));
+                ui.add_space(4.0);
+                step_list(ui, p, "pool", &STEPS);
             });
         });
         ui.allocate_ui_with_layout(vec2(ui.available_width(), h), td, |ui| {

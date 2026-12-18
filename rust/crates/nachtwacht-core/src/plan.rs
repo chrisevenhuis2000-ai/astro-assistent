@@ -151,6 +151,7 @@ mod tests {
             moonrise: None,
             moonset: None,
             moon_alt: vec![(t0(), 30.0)],
+            moon_az: vec![180.0],
             dark_hours: 10.0,
             moonless_dark_hours: 0.0,
             moon_waxing: true,

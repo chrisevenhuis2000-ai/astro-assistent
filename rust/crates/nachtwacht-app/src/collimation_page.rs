@@ -24,13 +24,37 @@ const NOTES: [&str; 9] = [
     nachtwacht_i18n::n_("Alleen ster gecentreerd"),
 ];
 
-const GUIDE: [(&str, &str); 6] = [
-    (nachtwacht_i18n::n_("Uitkoelen."), nachtwacht_i18n::n_("Zet de telescoop minstens een uur buiten. De dikke corrector koelt traag; een warme buis geeft onrustige donuts en dan meet je onzin.")),
-    (nachtwacht_i18n::n_("Grove controle met laser of Cheshire"), nachtwacht_i18n::n_("(binnen of in de schemering, telescoop horizontaal). De laserpunt moet op de middenmarkering van de hoofdspiegel vallen; dat regel je met de vangspiegel. De teruggekaatste punt moet terug in het gat van de laser vallen; dat regel je met de hoofdspiegel. Draai telkens een klein stukje en draai de borgschroeven daarna licht vast.")),
-    (nachtwacht_i18n::n_("Sterrentest"), nachtwacht_i18n::n_("(dit scherm). Kies een heldere ster (magnitude 2-3) hoog aan de hemel, zet hem precies in het midden van het beeld en draai de focus uit tot je een duidelijke ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte.")),
-    (nachtwacht_i18n::n_("Klik Opname via NINA"), nachtwacht_i18n::n_("(of Live). De app tekent de buitenrand (blauw) en het gat (oranje) en zegt hoe ver het gat uit het midden zit.")),
-    (nachtwacht_i18n::n_("Draai een kwartslag aan één schroef"), nachtwacht_i18n::n_("van de hoofdspiegel, zet de ster terug in het midden en meet opnieuw. Noteer in de tabel welke schroef je draaide; de app zegt of het beter of slechter werd. Slechter? Draai dezelfde schroef de andere kant op.")),
-    (nachtwacht_i18n::n_("Klaar"), nachtwacht_i18n::n_("als de afwijking onder de 2-3% zit. Controleer daarna een keer scherp gesteld op een ster: die moet overal in het midden rond zijn.")),
+const GUIDE: [(&str, &str, &str); 6] = [
+    (
+        nachtwacht_i18n::n_("Uitkoelen"),
+        nachtwacht_i18n::n_("Minstens een uur buiten."),
+        nachtwacht_i18n::n_("De dikke corrector koelt traag. Met een warme buis worden de donuts onrustig en klopt de meting niet."),
+    ),
+    (
+        nachtwacht_i18n::n_("Grof met laser of Cheshire"),
+        nachtwacht_i18n::n_("Binnen, telescoop horizontaal."),
+        nachtwacht_i18n::n_("Laserpunt op het midden van de hoofdspiegel: regel je met de vangspiegel. Teruggekaatste punt in het gat van de laser: regel je met de hoofdspiegel. Kleine stapjes, borgschroeven daarna licht vast."),
+    ),
+    (
+        nachtwacht_i18n::n_("Ster kiezen"),
+        nachtwacht_i18n::n_("Helder, hoog, in het midden, onscherp."),
+        nachtwacht_i18n::n_("Magnitude 2–3. Draai de focus uit tot je een ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte."),
+    ),
+    (
+        nachtwacht_i18n::n_("Meten"),
+        nachtwacht_i18n::n_("Opname via NINA, of Live."),
+        nachtwacht_i18n::n_("De app tekent de rand (blauw) en het gat (oranje) en toont hoe ver het gat uit het midden zit."),
+    ),
+    (
+        nachtwacht_i18n::n_("Bijstellen"),
+        nachtwacht_i18n::n_("Kwartslag aan één schroef, opnieuw meten."),
+        nachtwacht_i18n::n_("Zet de ster terug in het midden en kies in de tabel welke schroef je draaide. Slechter? Draai dezelfde schroef de andere kant op."),
+    ),
+    (
+        nachtwacht_i18n::n_("Klaar"),
+        nachtwacht_i18n::n_("Afwijking onder 2–3%."),
+        nachtwacht_i18n::n_("Controleer nog één keer scherp op een ster: die moet overal rond zijn."),
+    ),
 ];
 
 pub struct Row {
@@ -281,19 +305,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.allocate_ui_with_layout(vec2(w * 0.34, h), td, |ui| {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(tr!("Collimatie van de Explore Scientific 152 Mak-Newton")).strong().size(15.0));
-                ui.label(tr!("Een Mak-Newton houdt zijn collimatie meestal goed, omdat de vangspiegel vast aan de correctorlens zit. Bijstellen doe je dus bijna altijd alleen met de hoofdspiegel (de schroeven achterop). Raak de vangspiegel alleen aan als stap 2 laat zien dat die echt scheef staat."));
-                for (i, (head, rest)) in GUIDE.iter().enumerate() {
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(RichText::new(format!("{}.", i + 1)).color(p.muted));
-                        ui.label(RichText::new(nachtwacht_i18n::t(head)).strong().color(p.accent));
-                        ui.label(nachtwacht_i18n::t(rest));
-                    });
-                }
-                ui.add_space(6.0);
-                ui.label(RichText::new(tr!("Let op: de richting in het beeld hangt af van hoe de camera gedraaid zit. Daarom werkt de app met meten en vergelijken in plaats van vaste schroefnamen.")).italics().color(p.muted));
+                section(ui, p, tr!("STAPPEN"));
+                ui.add_space(4.0);
+                step_list(ui, p, "collimatie", &GUIDE);
+                ui.add_space(4.0);
+                ui.label(RichText::new(tr!("Mak-Newton: bijna altijd alleen de hoofdspiegel (schroeven achterop). De richting in beeld hangt af van de camerastand, daarom meten en vergelijken.")).size(11.5).color(p.muted));
                 ui.add_space(10.0);
                 section(ui, p, tr!("BEELD UIT EEN BESTAND"));
                 ui.horizontal(|ui| {

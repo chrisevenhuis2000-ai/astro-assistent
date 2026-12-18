@@ -438,8 +438,17 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .family(egui::FontFamily::Monospace)
                     .color(p.accent),
             );
-            if ui.small_button(tr!("Kopiëren")).clicked() {
+            // korte bevestiging, zodat je ziet dat het kopiëren lukte
+            let id = egui::Id::unique("telefoon-gekopieerd");
+            let now = ui.input(|i| i.time);
+            let at: Option<f64> = ui.data(|d| d.get_temp(id));
+            if at.is_some_and(|t| now - t < 2.0) {
+                ui.label(RichText::new(tr!("✓ Gekopieerd")).color(p.good_text));
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(250));
+            } else if ui.small_button(tr!("Kopiëren")).clicked() {
                 ui.ctx().copy_text(url.clone());
+                ui.data_mut(|d| d.insert_temp(id, now));
             }
         });
     }

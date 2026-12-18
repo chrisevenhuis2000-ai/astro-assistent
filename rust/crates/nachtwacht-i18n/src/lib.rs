@@ -186,10 +186,7 @@ mod tests {
                     }
                 } else if p.extension().is_some_and(|x| x == "rs") {
                     let src = std::fs::read_to_string(&p).unwrap();
-                    let code: String = src
-                        .split("#[cfg(test)]")
-                        .next()
-                        .unwrap_or("")
+                    let code: String = without_tests(&src)
                         .lines()
                         .filter(|l| !l.trim_start().starts_with("//"))
                         .collect::<Vec<_>>()
@@ -247,6 +244,38 @@ mod tests {
         missing.sort();
         missing.dedup();
         assert!(missing.is_empty(), "niet vertaald: {missing:?}");
+    }
+
+    /// Broncode zonder `#[cfg(test)]`-blokken (die mogen Nederlands blijven), ook als er
+    /// daarna nog gewone code staat.
+    fn without_tests(src: &str) -> String {
+        let mut out = String::new();
+        let mut rest = src;
+        while let Some(i) = rest.find("#[cfg(test)]") {
+            out.push_str(&rest[..i]);
+            let after = &rest[i..];
+            let Some(open) = after.find('{') else {
+                return out;
+            };
+            let mut depth = 0;
+            let mut end = after.len();
+            for (j, c) in after[open..].char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = open + j + 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            rest = &after[end..];
+        }
+        out.push_str(rest);
+        out
     }
 
     /// Letterlijke teksten na `tr!(` of `n_(`; `\"` wordt `"`, `\n` blijft zoals in de tabel

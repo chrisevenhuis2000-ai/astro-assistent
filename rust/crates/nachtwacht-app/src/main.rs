@@ -4,6 +4,7 @@ use nachtwacht_i18n::tr;
 
 mod checklist_page;
 mod collimation_page;
+mod dome;
 mod edit_page;
 mod files;
 mod image_page;
@@ -17,6 +18,7 @@ mod stack_page;
 mod targets;
 mod theme;
 mod tonight;
+mod topbar;
 mod widgets;
 
 use chrono::{DateTime, Duration, Local, TimeZone, Utc};
@@ -85,12 +87,16 @@ const GROUPS: [(&str, &[Page]); 4] = [
 
 /// Eén knop in de zijbalk; `true` als erop geklikt is.
 fn nav_button(ui: &mut egui::Ui, p: &theme::Palette, pg: Page, sel: bool) -> bool {
-    let fill = if sel {
-        p.surface2
-    } else {
-        egui::Color32::TRANSPARENT
-    };
-    let col = if sel { p.ink } else { p.muted };
+    // zacht oplichten bij hover (de hoverstand van het vorige frame stuurt de animatie)
+    let id = egui::Id::unique(("nav", pg.key()));
+    let was_hovered: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+    let t = ui
+        .ctx()
+        .animate_bool_with_time(id, was_hovered || sel, 0.14);
+    let fill = p.surface2.gamma_multiply(if sel { 1.0 } else { t * 0.7 });
+    let col = p
+        .muted
+        .lerp_to_gamma(p.ink, if sel { 1.0 } else { t * 0.6 });
     let b = egui::Button::new(
         RichText::new(nachtwacht_i18n::t(page_name(pg)))
             .size(13.5)
@@ -105,6 +111,7 @@ fn nav_button(ui: &mut egui::Ui, p: &theme::Palette, pg: Page, sel: bool) -> boo
             ui.add(b)
         })
         .inner;
+    ui.data_mut(|d| d.insert_temp(id, r.hovered()));
     if sel {
         // smalle accentstreep links
         let bar = egui::Rect::from_min_max(
@@ -644,6 +651,7 @@ struct App {
     first_frame: bool,
     /// Welkom tonen bij de allereerste start (nog geen instellingenbestand).
     welcome: bool,
+    bar: topbar::TopBar,
 }
 
 impl App {
@@ -769,6 +777,7 @@ impl App {
             logo,
             first_frame: true,
             welcome,
+            bar: topbar::TopBar::default(),
         }
     }
 }
@@ -1010,6 +1019,23 @@ impl eframe::App for App {
             theme::DARK
         };
         theme::apply(ctx, &p);
+        let now = ctx.input(|i| i.time);
+        self.bar.track(self.page, now);
+
+        egui::Panel::top("bovenbalk")
+            .exact_size(topbar::HEIGHT)
+            .resizable(false)
+            .frame(egui::Frame::new().fill(p.sidebar))
+            .show(ui, |ui| {
+                topbar::show(
+                    ui,
+                    &p,
+                    &mut self.bar,
+                    &mut self.page,
+                    &mut self.red,
+                    &mut self.sh,
+                )
+            });
 
         egui::Panel::left("zijbalk")
             .exact_size(210.0)
@@ -1132,27 +1158,75 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::symmetric(24, 18)),
             )
             .show(ui, |ui| {
+                // korte overgang bij een ander tabblad: invagen en een stukje omhoog schuiven
+                let f = ((now - self.bar.changed_at) / 0.22).clamp(0.0, 1.0) as f32;
+                let ease = 1.0 - (1.0 - f).powi(3);
+                if f < 1.0 {
+                    ui.ctx().request_repaint();
+                }
+                ui.multiply_opacity(ease);
                 if alert_banner(ui, &p, &mut self.sh) {
                     self.page = Page::Nina;
                 }
                 egui::ScrollArea::vertical()
+                    .id_salt(self.page.key())
                     .auto_shrink([false, false])
-                    .show(ui, |ui| match self.page {
-                        Page::Tonight => tonight::show(ui, &p, &mut self.sh),
-                        Page::Targets => targets::show(ui, &p, &mut self.sh),
-                        Page::Settings => settings_page::show(ui, &p, &mut self.sh),
-                        Page::Nina => nina_page::show(ui, &p, &mut self.sh),
-                        Page::Polar => polar_page::show(ui, &p, &mut self.sh),
-                        Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
-                        Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
-                        Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
-                        Page::Image => image_page::show(ui, &p, &mut self.sh),
-                        Page::Edit => edit_page::show(ui, &p, &mut self.sh),
-                        Page::Stack => stack_page::show(ui, &p, &mut self.sh),
+                    .show(ui, |ui| {
+                        ui.add_space((1.0 - ease) * 10.0);
+                        match self.page {
+                            Page::Tonight => tonight::show(ui, &p, &mut self.sh),
+                            Page::Targets => targets::show(ui, &p, &mut self.sh),
+                            Page::Settings => settings_page::show(ui, &p, &mut self.sh),
+                            Page::Nina => nina_page::show(ui, &p, &mut self.sh),
+                            Page::Polar => polar_page::show(ui, &p, &mut self.sh),
+                            Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
+                            Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
+                            Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
+                            Page::Image => image_page::show(ui, &p, &mut self.sh),
+                            Page::Edit => edit_page::show(ui, &p, &mut self.sh),
+                            Page::Stack => stack_page::show(ui, &p, &mut self.sh),
+                        }
                     });
             });
         if let Some(pg) = self.sh.goto.take() {
             self.page = pg;
+        }
+        resize_edges(ctx);
+    }
+}
+
+/// Het venster heeft geen systeemrand meer: aan de randen zelf het formaat laten wijzigen.
+fn resize_edges(ctx: &egui::Context) {
+    use egui::{CursorIcon, ResizeDirection as D};
+    if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+        return;
+    }
+    let Some(m) = ctx.input(|i| i.pointer.hover_pos()) else {
+        return;
+    };
+    let r = ctx.content_rect();
+    let e = 5.0;
+    let (l, rt, t, b) = (
+        m.x - r.left() < e,
+        r.right() - m.x < e,
+        m.y - r.top() < e,
+        r.bottom() - m.y < e,
+    );
+    let dir = match (l, rt, t, b) {
+        (true, _, true, _) => Some((D::NorthWest, CursorIcon::ResizeNorthWest)),
+        (_, true, true, _) => Some((D::NorthEast, CursorIcon::ResizeNorthEast)),
+        (true, _, _, true) => Some((D::SouthWest, CursorIcon::ResizeSouthWest)),
+        (_, true, _, true) => Some((D::SouthEast, CursorIcon::ResizeSouthEast)),
+        (true, ..) => Some((D::West, CursorIcon::ResizeWest)),
+        (_, true, ..) => Some((D::East, CursorIcon::ResizeEast)),
+        (_, _, true, _) => Some((D::North, CursorIcon::ResizeNorth)),
+        (.., true) => Some((D::South, CursorIcon::ResizeSouth)),
+        _ => None,
+    };
+    if let Some((d, cur)) = dir {
+        ctx.set_cursor_icon(cur);
+        if ctx.input(|i| i.pointer.primary_pressed()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(d));
         }
     }
 }
@@ -1216,7 +1290,9 @@ fn main() -> eframe::Result<()> {
     let mut vp = egui::ViewportBuilder::default()
         .with_title("Nightgazer")
         .with_inner_size([1320.0, 860.0])
-        .with_min_inner_size([980.0, 640.0]);
+        .with_min_inner_size([980.0, 640.0])
+        // eigen bovenbalk in plaats van de titelbalk van het systeem
+        .with_decorations(false);
     if let Some(i) = icon {
         vp = vp.with_icon(i);
     }

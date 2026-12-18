@@ -140,6 +140,8 @@ pub struct Night {
     pub moonset: Option<DateTime<Utc>>,
     /// Hoogte van de maan elke 10 minuten.
     pub moon_alt: Vec<(DateTime<Utc>, f64)>,
+    /// Azimut van de maan op dezelfde tijden als `moon_alt`.
+    pub moon_az: Vec<f64>,
     pub dark_hours: f64,
     pub moonless_dark_hours: f64,
     pub moon_waxing: bool,
@@ -163,9 +165,12 @@ pub fn night_for(lat: f64, lon: f64, elevation: f64, noon: DateTime<Utc>) -> Nig
     let moonset = moon_event(&o, sunset, false);
 
     let mut samples = Vec::new();
+    let mut moon_az = Vec::new();
     let mut t = sunset;
     while t <= sunrise {
-        samples.push((t, o.moon(t).alt));
+        let m = o.moon(t);
+        samples.push((t, m.alt));
+        moon_az.push(m.az);
         t += Duration::minutes(10);
     }
 
@@ -187,6 +192,7 @@ pub fn night_for(lat: f64, lon: f64, elevation: f64, noon: DateTime<Utc>) -> Nig
         moonrise,
         moonset,
         moon_alt: samples,
+        moon_az,
         dark_hours: dark_h,
         moonless_dark_hours: moonless,
         moon_waxing: waxing,

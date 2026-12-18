@@ -65,27 +65,75 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         }
         let night = obj.entry(key.clone()).or_insert_with(|| json!({}));
-        for (group, items) in ITEMS {
-            card(p).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(nachtwacht_i18n::t(group)).strong().size(15.0));
-                for t in items {
-                    let mut on = night[*t].as_bool().unwrap_or(false);
-                    // het standaardlettertype heeft geen ′; de opgeslagen sleutel blijft gelijk aan de Python-app
-                    let shown = nachtwacht_i18n::t(t).replace('′', "'");
-                    let text = if on {
-                        RichText::new(shown).color(p.muted)
-                    } else {
-                        RichText::new(shown)
-                    };
-                    if check(ui, p, &mut on, text).changed() {
-                        night[*t] = json!(on);
-                        changed = true;
+        // twee kolommen; een groep die af is klapt dicht
+        ui.columns(2, |cols| {
+            for (gi, (group, items)) in ITEMS.iter().enumerate() {
+                let ui = &mut cols[if gi < 2 { 0 } else { 1 }];
+                let n_done = items
+                    .iter()
+                    .filter(|t| night[**t].as_bool().unwrap_or(false))
+                    .count();
+                let all = n_done == items.len();
+                card(p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let id = egui::Id::unique(("checklist-groep", gi, all));
+                    let mut state =
+                        egui::collapsing_header::CollapsingState::load_with_default_open(
+                            ui.ctx(),
+                            id,
+                            !all,
+                        );
+                    let head = ui.horizontal(|ui| {
+                        state.show_toggle_button(ui, egui::collapsing_header::paint_default_icon);
+                        ui.label(RichText::new(nachtwacht_i18n::t(group)).strong().size(15.0));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                RichText::new(format!("{n_done}/{}", items.len()))
+                                    .family(egui::FontFamily::Monospace)
+                                    .color(if all { p.good_text } else { p.muted }),
+                            );
+                            // voortgangsbalkje, groeit zacht mee
+                            let f = ui.ctx().animate_value_with_time(
+                                id.with("f"),
+                                n_done as f32 / items.len() as f32,
+                                0.3,
+                            );
+                            let (r, _) =
+                                ui.allocate_exact_size(egui::vec2(70.0, 4.0), egui::Sense::hover());
+                            ui.painter().rect_filled(r, 2.0, p.surface3);
+                            ui.painter().rect_filled(
+                                egui::Rect::from_min_size(
+                                    r.min,
+                                    egui::vec2(r.width() * f, r.height()),
+                                ),
+                                2.0,
+                                if all { p.good } else { p.accent },
+                            );
+                        });
+                    });
+                    if head.response.interact(egui::Sense::click()).clicked() {
+                        state.toggle(ui);
                     }
-                }
-            });
-            ui.add_space(4.0);
-        }
+                    state.show_body_unindented(ui, |ui| {
+                        for t in items.iter() {
+                            let mut on = night[*t].as_bool().unwrap_or(false);
+                            // het standaardlettertype heeft geen ′; de opgeslagen sleutel blijft gelijk aan de Python-app
+                            let shown = nachtwacht_i18n::t(t).replace('′', "'");
+                            let text = if on {
+                                RichText::new(shown).color(p.muted)
+                            } else {
+                                RichText::new(shown)
+                            };
+                            if check(ui, p, &mut on, text).changed() {
+                                night[*t] = json!(on);
+                                changed = true;
+                            }
+                        }
+                    });
+                });
+                ui.add_space(4.0);
+            }
+        });
     }
     if changed {
         let _ = sh.settings.save();

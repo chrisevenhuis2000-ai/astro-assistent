@@ -6,6 +6,18 @@ Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
 
+Bovenin staat een balk zoals in een browser:
+
+- **‹ ›** gaan terug en vooruit door de tabbladen die je bekeek (ook `Alt+←` en `Alt+→`); de
+  draaiende pijl haalt het weer en de NINA-status opnieuw op.
+- De **adresbalk** laat zien waar je bent (*Plannen › Vannacht*). Klik erin of druk `Ctrl+K`
+  (of `Ctrl+L`) en typ een tabblad of een doel: `M42`, `Rozetnevel`, `Instellingen`. Enter
+  opent het eerste resultaat; een doel opent in *Doelen*.
+- **Chips** rechts: NINA (groen = verbonden), de score van vannacht en de maan. Klik erop om naar
+  dat tabblad te gaan. Het halve rondje zet de rode modus aan.
+- Daarnaast minimaliseren, maximaliseren en sluiten. Slepen in de balk verplaatst het venster,
+  dubbelklikken maximaliseert; aan de randen maak je het venster groter of kleiner.
+
 Waar je een bestand opent, kun je het pad typen, op *Bladeren…* klikken, het op het venster
 slepen of het kiezen uit *Recent* (de laatste acht).
 
@@ -20,8 +32,16 @@ Is het vannacht (of morgen, overmorgen) de moeite om op te bouwen?
 - **Maan**: fase, op- en ondergang.
 - **Dauw**: waarschuwt als de temperatuur binnen 3° van het dauwpunt komt (dauwband aan).
 - **Wind**: gemiddeld en in vlagen.
-- **De nacht in één oogopslag**: één grafiek met schemering, maan en bewolking.
-- **Weer per uur**: bewolking laag, midden en hoog, temperatuur, dauwpunt, neerslag, wind.
+- **De hemel vannacht**: een koepel in 3D met je balkonhorizon (oranje), de baan van de maan en
+  van de twee beste doelen (of de doelen uit je nachtplan). Sleep om hem te draaien,
+  dubbelklik om terug te gaan. Met de schuif eronder kies je een tijdstip; de maan en de doelen
+  staan dan op hun plek van dat moment.
+- **Bewolking per uur**: staafjes per uur, met eronder de score (groen, oranje, rood).
+- **Temperatuur en dauwpunt**: twee lijnen; waar ze binnen 3° van elkaar komen kleurt de ruimte
+  ertussen rood.
+- **Donker en maan**: tijdlijn met zon onder, echt donker, maan op en het beste venster.
+- **Weer per uur** (inklapbaar): bewolking laag, midden en hoog, temperatuur, dauwpunt, neerslag,
+  wind.
 
 Het weer komt van [Open-Meteo](https://open-meteo.com). *Vernieuwen* haalt het opnieuw op. De
 laatste verwachting wordt bewaard: zonder internet zie je die, met erbij van wanneer hij is.
@@ -67,7 +87,7 @@ zonder internet.
 ## Checklist
 
 Opbouw, uitlijnen, sequence en afbouw om af te vinken. Per nacht bewaard; *Alles uitvinken*
-begint opnieuw.
+begint opnieuw. Elke groep toont hoeveel er af is; een groep die helemaal af is klapt dicht.
 
 ## Pooluitlijning
 
@@ -76,6 +96,9 @@ begint opnieuw.
 - **Zoekkaart voor het blote oog**: Grote Beer en Cassiopeia, om de pool te vinden.
 - **Stap 2, fijn met NINA (TPPA)**: de stappen voor Three Point Polar Alignment.
 - **Stap 3, controleren.**
+
+Links staan de stappen kort onder elkaar. Klik op een stap voor de uitleg; *Volgende stap* gaat
+door.
 
 ## Collimatie
 
@@ -88,7 +111,8 @@ Voor de Mak-Newton. Eerst grof met laser of Cheshire, dan de sterrentest:
 4. Geef aan wat je deed (*Schroef 1 linksom*, enzovoort) en meet opnieuw. De lijst *Metingen*
    laat zien of elke draai hielp.
 
-Met *Live* neemt hij steeds opnieuw op en meet, tot je het uitzet.
+Met *Live* neemt hij steeds opnieuw op en meet, tot je het uitzet. Links staan de stappen kort
+onder elkaar; klik op een stap voor de uitleg.
 
 ## Stapelen
 

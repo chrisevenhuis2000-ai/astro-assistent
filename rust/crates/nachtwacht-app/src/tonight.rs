@@ -72,6 +72,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     };
     let dark = if dark.is_empty() { hours.clone() } else { dark };
 
+    let best = weather::best_window(&dark);
     ui.columns(2, |cols| {
         let (left, right) = cols.split_at_mut(1);
         let ui = &mut left[0];
@@ -141,8 +142,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 });
             });
         }
+        ui.add_space(2.0);
         // --- kerncijfers
-        let ui = &mut right[0];
         {
             ui.columns(2, |c| {
                 let ui = &mut c[0];
@@ -184,7 +185,18 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    moon_icon(ui, p, n.moon_illum, n.moon_waxing, 26.0);
+                                    let (r, _) = ui.allocate_exact_size(
+                                        egui::vec2(30.0, 30.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    crate::dome::moon_sphere(
+                                        ui.painter(),
+                                        p,
+                                        r.center(),
+                                        13.0,
+                                        n.moon_illum,
+                                        n.moon_waxing,
+                                    );
                                 },
                             );
                         });
@@ -287,15 +299,61 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
             });
         }
+        // --- hemelkoepel in 3D
+        let ui = &mut right[0];
+        card(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            section(ui, p, tr!("DE HEMEL VANNACHT"));
+            let paths = dome_paths(p, sh, &n);
+            let id = egui::Id::unique("koepel-tijd");
+            let span = (n.sunrise - n.sunset).num_seconds().max(1) as f32;
+            let start_at = {
+                let now = chrono::Utc::now();
+                let t = if now > n.sunset && now < n.sunrise {
+                    now
+                } else {
+                    n.dark_start.unwrap_or(n.sunset) + Duration::hours(1)
+                };
+                ((t - n.sunset).num_seconds() as f32 / span).clamp(0.0, 1.0)
+            };
+            let mut t_sel: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(start_at);
+            crate::dome::sky_dome(ui, p, &n, &sh.settings.horizon(), &paths, &mut t_sel, 318.0);
+            crate::dome::time_scrubber(ui, p, &n, &mut t_sel);
+            ui.data_mut(|d| d.insert_temp(id, t_sel));
+        });
     });
 
     ui.add_space(6.0);
     card(p).show(ui, |ui| {
-        section(ui, p, tr!("DE NACHT IN ÉÉN OOGOPSLAG"));
-        night_chart(ui, p, &n, &hours, 240.0);
+        section(ui, p, tr!("BEWOLKING PER UUR"));
+        night_chart(ui, p, &n, &hours, 190.0);
     });
     ui.add_space(6.0);
-    section(ui, p, tr!("WEER PER UUR · OPEN-METEO"));
+    ui.columns(2, |c| {
+        card(p).show(&mut c[0], |ui| {
+            section(ui, p, tr!("TEMPERATUUR EN DAUWPUNT"));
+            temp_chart(ui, p, &n, &hours, 170.0);
+        });
+        card(p).show(&mut c[1], |ui| {
+            section(ui, p, tr!("DONKER EN MAAN"));
+            ui.add_space(4.0);
+            night_timeline(ui, p, &n, best);
+        });
+    });
+    ui.add_space(6.0);
+    let open = egui::CollapsingHeader::new(
+        RichText::new(tr!("WEER PER UUR · OPEN-METEO"))
+            .size(10.5)
+            .family(egui::FontFamily::Monospace)
+            .color(p.muted),
+    )
+    .id_salt("weer-per-uur")
+    .default_open(false)
+    .show(ui, |_| {})
+    .fully_open();
+    if !open {
+        return;
+    }
     card(p).show(ui, |ui| {
         TableBuilder::new(ui)
             .striped(true)
@@ -357,4 +415,35 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 });
             });
     });
+}
+
+/// Banen voor de koepel: de doelen uit je nachtplan, anders de twee met de hoogste score.
+/// Twee doelen plus de balkonhorizon: zo blijven de kleuren (blauw, oranje, aqua) uit elkaar.
+fn dome_paths<'a>(
+    p: &Palette,
+    sh: &'a Shared,
+    n: &nachtwacht_core::astro::Night,
+) -> Vec<crate::dome::Path<'a>> {
+    let plan = sh.settings.night_plan();
+    let mut list: Vec<&nachtwacht_core::astro::TargetPlan> = sh
+        .plans
+        .iter()
+        .filter(|t| plan.contains(&t.target.name))
+        .collect();
+    if list.is_empty() {
+        list = sh.plans.iter().collect();
+        list.sort_by(|a, b| {
+            nachtwacht_core::plan::score(b, n).total_cmp(&nachtwacht_core::plan::score(a, n))
+        });
+    }
+    let colors = [p.series1, p.series3];
+    list.into_iter()
+        .take(2)
+        .zip(colors)
+        .map(|(t, color)| crate::dome::Path {
+            name: &t.target.name,
+            color,
+            points: t.curve.clone(),
+        })
+        .collect()
 }
