@@ -16,6 +16,7 @@ pub mod cosmetic;
 pub mod cr2;
 pub mod debayer;
 pub mod deconv;
+pub mod drizzle;
 pub mod finish;
 pub mod fits;
 pub mod gradient;
