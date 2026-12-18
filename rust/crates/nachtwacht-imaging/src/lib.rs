@@ -7,12 +7,14 @@
 //! module staat welke bron gebruikt is.
 
 pub mod background;
+pub mod bgspline;
 pub mod calibrate;
 pub mod collimation;
 pub mod color;
 pub mod compose;
 pub mod cr2;
 pub mod debayer;
+pub mod deconv;
 pub mod finish;
 pub mod fits;
 pub mod gradient;
@@ -24,11 +26,13 @@ pub mod mask;
 pub mod mmt;
 pub mod narrowband;
 pub mod night;
+pub mod nlm;
 pub mod pcc;
 pub mod region;
 pub mod register;
 pub mod session;
 pub mod stack;
+pub mod starless;
 pub mod stars;
 pub mod stats;
 pub mod stretch;
