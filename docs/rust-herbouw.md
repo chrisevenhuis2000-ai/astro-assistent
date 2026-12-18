@@ -170,3 +170,13 @@ cargo run -p nachtwacht-cli -- bewerk stack.fits uit.fits --ghs 6,2,0.05
 
 Of download de zip van de laatste *Rust-voorproef* op de releasepagina, pak hem uit en start
 `nachtwacht.exe`.
+
+## Installatie op Windows (v0.13.1)
+
+Elke Rust-release bevat naast de zip ook `Nightgazer-Setup-<versie>.exe`, gebouwd met Inno Setup
+uit `packaging/nightgazer-setup.iss`. De wizard installeert zonder beheerdersrechten in
+`%LOCALAPPDATA%\Programs\Nightgazer`, zet Nightgazer in het Start-menu (en desgewenst op het
+bureaublad) en registreert een verwijderprogramma in Windows-instellingen. Updates uit de app
+blijven werken zoals voorheen: ze komen in de datamap en de geïnstalleerde `nachtwacht.exe` start
+de nieuwste goede versie. De wizardafbeeldingen maak je opnieuw met
+`python tools/make_installer_images.py`.

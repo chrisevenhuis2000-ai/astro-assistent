@@ -1,0 +1,43 @@
+# Nightgazer: documentatie
+
+Nightgazer is een desktop-app voor de hele astrofoto-avond: de nacht plannen, de opstelling
+uitlijnen, NINA bedienen en de opnames verwerken tot een eindbeeld. De app draait op Windows en
+Linux, is geschreven in Rust en werkt zichzelf bij via GitHub Releases.
+
+Nightgazer is de opvolger van de Python-app *Nachtwacht* in dezelfde repository. Zolang de
+Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaard-app.
+
+## Voor gebruikers
+
+| Document | Waarover |
+|---|---|
+| [Installeren en bijwerken](installeren.md) | Setup-wizard, updates, terugzetten, verwijderen, waar je gegevens staan |
+| [Eerste stappen](eerste-stappen.md) | Locatie instellen, NINA koppelen, je eerste avond |
+| [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning, Collimatie, Beeld, Bewerken, NINA, Pipeline, Instellingen |
+| [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, stapelen, kleur, ruis, stretch |
+| [Opdrachtregel (nachtwacht-cli)](cli.md) | Alle commando's met voorbeelden |
+| [Vragen en problemen](problemen.md) | SmartScreen, virusscanner, NINA niet bereikbaar, update mislukt |
+
+## Voor ontwikkelaars
+
+| Document | Waarover |
+|---|---|
+| [Bouwen, testen en uitbrengen](ontwikkelen.md) | Rust installeren, tests, CI, release en installer |
+| [Architectuur](architectuur.md) | Crates, gegevensmap, updater, threads, testhaken |
+| [Algoritmen en bronnen](algoritmen.md) | Welke gepubliceerde methode achter elke stap zit (clean-room) |
+| [Versies](versies.md) | Wat er per versie bij kwam |
+| [Bijdragen](../../CONTRIBUTING.md) | Spelregels voor bijdragen |
+
+## Uitgangspunten
+
+- **Eén programma, geen afhankelijkheden.** Geen Python, Qt of Siril nodig: alles zit in
+  `nachtwacht.exe` (venster) en `nachtwacht-cli.exe` (opdrachtregel).
+- **Clean-room beeldverwerking.** De verwerkingsstappen zijn zelf geschreven op basis van
+  gepubliceerde artikelen, boeken en openbare tutorials. Er zit geen code van PixInsight of
+  van Siril (GPL) in, en de app kopieert het uiterlijk van PixInsight niet. Zie
+  [algoritmen.md](algoritmen.md).
+- **Je gegevens blijven van jou.** Alles staat lokaal in je gebruikersmap. De app maakt alleen
+  verbinding met het weerbericht, de hemelbeeld-diensten, de sterrencatalogus voor
+  kleurkalibratie, GitHub (updates) en NINA op je eigen netwerk.
+- **Licentie:** MIT (zie [LICENSE](../../LICENSE)). Lettertypen Inter en JetBrains Mono onder de
+  SIL Open Font License (meegeleverd in `licenties\`).

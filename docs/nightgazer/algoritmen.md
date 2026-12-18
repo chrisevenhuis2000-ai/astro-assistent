@@ -1,0 +1,32 @@
+# Algoritmen en bronnen
+
+Nightgazer bevat geen code van PixInsight en geen code van Siril (GPL). Elke stap is zelf
+geschreven op basis van gepubliceerde artikelen, boeken of openbare tutorials. Waar een
+PixInsight-tutorial de werkwijze beschrijft, volgt Nightgazer die werkwijze met een eigen
+implementatie; de naam van PixInsight-processen wordt alleen genoemd om te laten zien welke
+werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
+
+| Stap | Module | Methode en bron |
+|---|---|---|
+| Zon, maan, schemering, hoogte | `core::ephem` | J. Meeus, *Astronomical Algorithms* (2e druk, 1998). Getest tegen PyEphem. |
+| FITS lezen en schrijven | `imaging::fits` | IAU FITS Working Group, *Definition of the FITS Standard* 4.0 (2016). |
+| Robuuste statistiek | `imaging::stats`, `pcc` | Mediaan, MAD en Qn (P. Rousseeuw & C. Croux, *Alternatives to the median absolute deviation*, JASA 1993). |
+| Masters, Winsorized sigma-clipping | `imaging::calibrate`, `integrate` | V. Peris, *Master Calibration Frames* (PixInsight-tutorial); winsorisatie naar P. Huber, *Robust Statistics* (1981). |
+| Dark-optimalisatie | `imaging::calibrate` | Eigen schatter: schaalfactor k met kleinste kwadraten op de fijnste schaal (pixel min het gemiddelde van zijn buren van dezelfde kleur), zodat de fijne ruis minimaal is. |
+| Debayeren | `imaging::debayer` | H. Malvar, L. He, R. Cutler, *High-quality linear interpolation for demosaicing of Bayer-patterned color images* (ICASSP 2004); bilineair; superpixel. |
+| Defecte lijnen en banding | `imaging::lines` | Naar de beschrijving van V. Peris' LinearDefectDetection en LinearPatternSubtraction; eigen implementatie. |
+| Sterren vinden | `imaging::stars` | Zwaartepunt en tweede momenten zoals gangbaar sinds P. Stetson, *DAOPHOT* (PASP 99, 1987) en E. Bertin & S. Arnouts, *SExtractor* (A&AS 117, 1996). |
+| Registratie | `imaging::register` | Vierhoek-descriptoren naar J. Conejero's StarAlignment-tutorial en D. Lang e.a., *Astrometry.net* (AJ 139, 2010), met RANSAC (Fischler & Bolles 1981) en een affiene kleinste-kwadratenfit. |
+| Stapelen | `imaging::stack`, `integrate` | Additieve normalisatie, gewicht 1/σ², Winsorized sigma-clipping; bicubische interpolatie (Keys 1981). |
+| Achtergrondmodel | `imaging::background` | Raster van robuuste medianen, sterren en nevel weggeclipt, 2D-polynoom (graad 1 tot 4) met kleinste kwadraten. |
+| Gradiëntcorrectie | `imaging::gradient` | V. Peris, *Multiscale Gradient Correction* (2020). |
+| Ruis en verscherpen | `imaging::mmt` | J.-L. Starck, F. Murtagh, J. Fadili, *Sparse Image and Signal Processing* (2010): multiscale median transform; werkwijze uit de MMT-tutorials van A. Conejero. |
+| Fotometrische kleurkalibratie | `imaging::pcc`, `core::apass` | Werkwijze uit V. Peris & J. Conejero, PCC-tutorial; APASS DR9 (Henden e.a. 2016) via VizieR (CDS). |
+| Automatische stretch | `imaging::stretch` | Midtones transfer function `MTF(m,x) = (m−1)x / ((2m−1)x − m)`, zwartpunt een paar MAD onder de mediaan, achtergrond naar een vast doel. |
+| Generalized hyperbolic stretch | `imaging::stretch` | Formules zoals gepubliceerd door M. Cranfield en D. Payne (ghsastro.co.uk). |
+| Masked stretch, HDR, deringing | `imaging::hdr` | Werkwijze uit V. Peris' NGC 7023-tutorial; CLAHE naar K. Zuiderveld, *Graphics Gems IV* (1994). |
+| Hα + RGB | `imaging::narrowband` | Werkwijze uit V. Peris' narrowband-tutorial; CIE L\*a\*b\* (D65). |
+| Collimatiemeting | `imaging::collimation` | Eigen methode: verschil tussen het midden van de buitenrand van de donut en het midden van de schaduw. |
+
+Heb je een bron die beter of preciezer is, of zie je een fout in een formule, open dan een
+issue.

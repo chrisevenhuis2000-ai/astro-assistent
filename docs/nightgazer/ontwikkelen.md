@@ -1,0 +1,103 @@
+# Bouwen, testen en uitbrengen
+
+## Benodigd
+
+- [Rust](https://rustup.rs) (stable, 2021-editie).
+- Linux: de ontwikkelpakketten voor een venster, bijvoorbeeld op Ubuntu
+  `sudo apt install libxkbcommon-dev libxkbcommon-x11-0 libgl1-mesa-dev libwayland-dev`.
+- Windows: Visual Studio Build Tools (C++). Voor de installer: [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+
+## Bouwen en starten
+
+```bash
+cd rust
+cargo run -p nachtwacht-app            # het venster
+cargo run -p nachtwacht-cli -- --help  # de opdrachtregel
+cargo build --release -p nachtwacht-app -p nachtwacht-cli
+```
+
+De programma's komen in `rust/target/release/` als `nachtwacht(.exe)` en `nachtwacht-cli(.exe)`.
+
+## Testen
+
+```bash
+cd rust
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+De rekenkern wordt getest tegen referentiewaarden uit de Python-app
+(`tools/rust_parity_fixtures.py`). De beeldstappen worden getest op synthetische beelden met
+een bekende uitkomst (sterren op bekende plekken, een bekende gradiënt, bekende kleurfactoren).
+
+### Schermafbeeldingen zonder scherm
+
+Onder Linux kan het venster in Xvfb draaien. Omgevingsvariabelen sturen de app naar een
+toestand zonder klikken:
+
+| Variabele | Effect |
+|---|---|
+| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `nina`, `pipeline`, `instellingen` |
+| `NACHTWACHT_RED=1` | rode modus |
+| `NACHTWACHT_OFFLINE=1` | geen netwerk gebruiken |
+| `NACHTWACHT_WEATHER_FILE` | weer uit een Open-Meteo-JSON in plaats van online |
+| `NACHTWACHT_IMAGE_FILE` | open dit FITS in *Beeld* |
+| `NACHTWACHT_EDIT_FILE`, `_STEPS`, `_KIND` | open in *Bewerken*, speel een werkstroom-JSON af, kies een stap |
+| `NACHTWACHT_DONUT_FILE` | meet dit beeld in *Collimatie* |
+| `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
+| `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
+
+```bash
+Xvfb :99 -screen 0 1320x860x24 &
+DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=bewerken \
+  NACHTWACHT_EDIT_FILE=stack.fits ./target/release/nachtwacht
+```
+
+## Continue integratie
+
+`.github/workflows/rust.yml` draait bij elke push en pull request die `rust/` of `packaging/`
+raakt:
+
+- `test` op Ubuntu en Windows: fmt, clippy, tests, release-build van de CLI.
+- `installer` op Windows: bouwt de Setup-wizard, installeert hem stil, controleert de bestanden
+  en de snelkoppeling, verwijdert hem en controleert dat alles weg is. De installer staat als
+  artifact *Nightgazer-Setup* bij de run.
+
+## Een nieuwe versie uitbrengen
+
+1. Verhoog `version` onder `[workspace.package]` in `rust/Cargo.toml`.
+2. Merge naar `main`.
+3. `.github/workflows/rust-release.yml` test, bouwt Windows en Linux en publiceert pre-release
+   `rust-v<versie>` met:
+   - `nachtwacht-rs-<versie>-windows-x64.zip` en `-linux-x64.zip`, elk met `.sha256` (voor de
+     updater);
+   - `Nightgazer-Setup-<versie>.exe` (de wizard).
+
+Bestaat de tag al, dan doet de workflow niets. De release is een pre-release en nooit
+*latest*, zodat de updater van de Python-app hem niet oppakt.
+
+## De installer
+
+`packaging/nightgazer-setup.iss` (Inno Setup). Lokaal bouwen op Windows, na de release-build:
+
+```powershell
+iscc /DAppVersion=0.13.1 packaging\nightgazer-setup.iss   # -> dist\Nightgazer-Setup-0.13.1.exe
+```
+
+De wizardafbeeldingen in `packaging/wizard/` maak je opnieuw met
+`python tools/make_installer_images.py` (Pillow), uit het logo in
+`rust/crates/nachtwacht-app/assets/`.
+
+De AppId van de installer mag nooit veranderen: daaraan herkent Windows een bestaande
+installatie bij een upgrade.
+
+## Namen die niet mogen veranderen
+
+De app heet Nightgazer, maar een paar interne namen blijven zoals ze waren, anders breken
+updates of instellingen van bestaande gebruikers:
+
+- programmanamen `nachtwacht(.exe)` en `nachtwacht-cli(.exe)`;
+- release-assets `nachtwacht-rs-<versie>-<platform>.zip` en tags `rust-v<versie>`;
+- gegevensmap `AstroAssistent` / `astro-assistent` en `settings.json`;
+- crate-namen `nachtwacht-*`.
