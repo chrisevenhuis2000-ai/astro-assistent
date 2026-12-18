@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/nachtwacht-i18n", "crates/nachtwacht-core", "crates/nachtwacht-imaging", "crates/nachtwacht-update", "crates/nachtwacht-cli", "crates/nachtwacht-app"]
+members = ["crates/nachtwacht-i18n", "crates/nachtwacht-core", "crates/nachtwacht-imaging", "crates/nachtwacht-update", "crates/nachtwacht-devices", "crates/nachtwacht-cli", "crates/nachtwacht-app"]
 
 [workspace.package]
 version = "0.19.0"

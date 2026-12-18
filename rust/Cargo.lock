@@ -2051,6 +2051,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nachtwacht-devices"
+version = "0.19.0"
+dependencies = [
+ "chrono",
+ "nachtwacht-core",
+ "nachtwacht-i18n",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
 name = "nachtwacht-i18n"
 version = "0.19.0"
 
