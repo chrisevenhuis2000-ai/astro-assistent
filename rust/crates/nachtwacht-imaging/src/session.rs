@@ -1542,20 +1542,29 @@ pub(crate) mod tests {
             let grad = 0.01 * rnd() as f32;
             let mut img = Image::from_fn(w, h, 1, |x, y, _| {
                 let c = bayer.color(x, y) as usize;
-                let sky = 0.06 + grad * x as f32 / w as f32;
-                let mut v = 0f64;
                 let (fx, fy) = (x as f64 - dx, y as f64 - dy);
-                for (sx, sy, a, col) in &stars {
-                    let d2 = (fx - sx).powi(2) + (fy - sy).powi(2);
-                    if d2 < 9.0 * fwhm * fwhm {
-                        v += a * col[c] * (-d2 / sig2).exp();
-                    }
-                }
                 // nevel: zachte gloed rechtsonder
                 let (nx, ny) = (fx / w as f64 - 0.65, fy / h as f64 - 0.6);
-                v += 0.03 * [1.0, 0.35, 0.25][c] * (-(nx * nx + ny * ny) / 0.02).exp();
-                (sky + v as f32) * vign(x, y) + bias
+                let neb = 0.03 * [1.0, 0.35, 0.25][c] * (-(nx * nx + ny * ny) / 0.02).exp();
+                0.06 + grad * x as f32 / w as f32 + neb as f32
             });
+            // sterren alleen in hun eigen omgeving optellen
+            let rad = (3.0 * fwhm).ceil() as isize;
+            for (sx, sy, a, col) in &stars {
+                let (cx, cy) = (sx + dx, sy + dy);
+                let (x0, y0) = (cx.round() as isize, cy.round() as isize);
+                for y in (y0 - rad).max(0)..(y0 + rad + 1).min(h as isize) {
+                    for x in (x0 - rad).max(0)..(x0 + rad + 1).min(w as isize) {
+                        let d2 = (x as f64 - cx).powi(2) + (y as f64 - cy).powi(2);
+                        let c = bayer.color(x as usize, y as usize) as usize;
+                        img.data[y as usize * w + x as usize] +=
+                            (a * col[c] * (-d2 / sig2).exp()) as f32;
+                    }
+                }
+            }
+            for (i, v) in img.data.iter_mut().enumerate() {
+                *v = *v * vign(i % w, i / w) + bias;
+            }
             for (p, a) in hot.iter().zip(&hot_amp) {
                 img.data[p.1 * w + p.0] += a;
             }

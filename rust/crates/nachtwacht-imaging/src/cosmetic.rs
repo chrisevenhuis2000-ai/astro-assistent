@@ -26,7 +26,9 @@
 //!   krijgen elk hun overschot `eₙ` boven die achtergrond. Een kandidaat met overschot `E`
 //!   is een **ster** (en blijft staan) als
 //!   `Σeₙ > max(2,5·σ_Σ, 0,15·E)` én het op één na grootste `eₙ > max(σₙ, 0,03·E)`.
-//!   σ_Σ is de ruis van de som (√Σσₙ²). Onderbouwing: een Gaussische ster met FWHM 1,2 px
+//!   σ_Σ is de ruis van de som (√Σσₙ²). Ook geen heet pixel als een van de acht buren (elke
+//!   kleur) zelf boven `max(3σ, 0,25·E)` uitsteekt: dan hoort het bij een structuur (de flank
+//!   naast een sterkern, een zwakke scherpe ster). Onderbouwing: een Gaussische ster met FWHM 1,2 px
 //!   heeft op 1 px nog 15 % van zijn top (bij FWHM 2 px 50 %); ook een rode ster (groen half
 //!   zo sterk) haalt dan ruim 0,15·E. Een heet pixel heeft buren op ruisniveau. De tweede
 //!   voorwaarde zorgt dat twee hete pixels naast elkaar niet als ster tellen.
@@ -400,7 +402,23 @@ fn auto_detect(
                                 en.sort_by(|a, b| b.total_cmp(a));
                                 let star = sum > (2.5 * s_sum).max(0.15 * e)
                                     && en[1] > smean.max(0.03 * e);
-                                if !star {
+                                // deel van een structuur: een van de acht buren (elke kleur)
+                                // steekt zelf duidelijk boven zijn achtergrond uit (de kern
+                                // naast een pixel op de flank, of een zwakke scherpe ster)
+                                let mut near = false;
+                                for dy in -1isize..=1 {
+                                    for dx in -1isize..=1 {
+                                        if dx == 0 && dy == 0 {
+                                            continue;
+                                        }
+                                        let (xx, yy) =
+                                            ((x as isize + dx) as usize, (y as isize + dy) as usize);
+                                        let cn = class(bayer, xx, yy);
+                                        let en = p[yy * w + xx] - bg[cn];
+                                        near |= en > (3.0 * s[cn]).max(0.25 * e);
+                                    }
+                                }
+                                if !star && !near {
                                     out.push((i as u32, Found::Hot));
                                 }
                             } else {
