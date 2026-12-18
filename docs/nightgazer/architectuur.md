@@ -38,14 +38,18 @@ gekozen taal staat in `settings.json` onder `ui.lang`. Zie
 Eén beeldtype (`Image`: f32-waarden, meestal tussen 0 en 1, met 1 of 3 kanalen als losse vlakken) en per stap een module:
 `fits`, `stats`, `calibrate`, `debayer`, `stars`, `register`, `stack`/`integrate`,
 `background`, `gradient`, `lines`, `color`, `pcc`, `mmt` (ruis en verscherpen), `stretch`,
-`hdr`, `narrowband`, `collimation` en `workflow`.
+`hdr`, `narrowband`, `collimation`, `mask`, `region` en `workflow`.
 
 Grote stappen rekenen parallel met `std::thread::scope` over rijen of tegels. Stapelen leest
 subs in stroken, zodat vijftig subs van 20 MP in het geheugen passen.
 
 `workflow` beschrijft de stappen van het tabblad Bewerken als JSON (serde, `"stap": "ruis"`,
 enzovoort). Dezelfde JSON draait in de app (op een verkleinde kopie voor het voorbeeld) en in
-`nachtwacht-cli werkstroom` (op het volle beeld).
+`nachtwacht-cli werkstroom` (op het volle beeld). Elke stap is een `Task`: de `Step` plus een
+optioneel `masker`. `mask` bouwt een masker (helderheid, sterren, bereik, kleur) uit het beeld
+van dat moment en mengt voor en na (`blend`). `region` rekent een stap op een uitsnede op volle
+resolutie (de previews); stappen die statistiek van het hele beeld nodig hebben (automatische
+stretch, achtergrond, neutrale kleurbalans) krijgen die van het werkbeeld mee.
 
 ## nachtwacht-update
 
@@ -70,7 +74,7 @@ De toestand staat in `<gegevensmap>/rust/state.json`.
 ## nachtwacht-app
 
 egui/eframe 0.38. `main.rs` bevat de zijbalk, de berichtenlus en de tabbladen; elk tabblad is
-een eigen module (`tonight`, `targets`, `edit_page`, ...). Werk dat langer duurt dan een frame
+een eigen module (`tonight`, `targets`, `edit`, ...). `edit/` is opgedeeld in `mod.rs` (toestand en werk in threads), `view.rs` (scherm en sneltoetsen), `params.rs` (instellingen, histogram, masker), `project.rs` (`.ngproj`), `console.rs` (logboek en opdrachten) en `scripts.rs` (editor en batch). Werk dat langer duurt dan een frame
 (netwerk, beeldstappen) draait in een thread en meldt zich terug via een `Msg` op een kanaal.
 
 Uiterlijk: `theme.rs` bevat de kleuren (uit de huisstijl van nightgazer.space), de rode modus,

@@ -849,3 +849,231 @@ Nu herstarten	Restart now
 Automatisch naar updates zoeken (bij het starten en elke 6 uur)	Check for updates automatically (at start and every 6 hours)
 Herstarten voor {a}	Restart for {a}
 Naar Vannacht	Go to Tonight
++ Icoon	+ Icon
++ Preview	+ Preview
+Aan	On
+Aan favorieten toevoegen	Add to favourites
+Afbreken	Abort
+Afbreken gevraagd	Abort requested
+Afgebroken	Aborted
+Alt+K	Alt+K
+Auteur	Author
+Batch afgebroken: {a} klaar, {a2} mislukt	Batch aborted: {a} done, {a2} failed
+Batch bezig…	Batch running…
+Batch gestart: {a} beelden	Batch started: {a} images
+Batch klaar: {a} gelukt, {a2} mislukt	Batch finished: {a} succeeded, {a2} failed
+Batch op een map…	Batch on a folder…
+Batch: werkstroom op een map	Batch: workflow on a folder
+Beeld: {a}	Image: {a}
+Bereik	Range
+Beschrijving	Description
+Bestanden	Files
+Bewaar eerst een werkstroom (hierboven) of importeer er een.	Save a workflow first (above) or import one.
+Breedte (°)	Width (°)
+Bronbeeld van het project niet gevonden: {a}	Source image of the project not found: {a}
+Ctrl+0	Ctrl+0
+Ctrl+Shift+I	Ctrl+Shift+I
+Ctrl+Shift+M	Ctrl+Shift+M
+Ctrl+Shift+Z wisselt voor en na	Ctrl+Shift+Z toggles before and after
+De kanalen hebben nu eigen waarden; schuiven hier zet ze allemaal gelijk.	The channels now have their own values; moving a slider here makes them all equal.
+Deze instelling kan hier niet	This setting cannot be changed here
+Deze stap heeft geen instellingen	This step has no settings
+Drempel (σ)	Threshold (σ)
+Een werkstroom als JSON: per stap "stap" met zijn instellingen en eventueel een "masker". Fouten zie je meteen hieronder.	A workflow as JSON: per step "stap" with its settings and optionally a "masker" (mask). Errors show up right below.
+Even wachten: er loopt nog iets	Please wait: something is still running
+Exporteren…	Export…
+Eén beeldpixel per schermpixel (Ctrl+1)	One image pixel per screen pixel (Ctrl+1)
+FAVORIETEN	FAVOURITES
+Fout	Error
+Gebruik: preview of preview x0 y0 x1 y1	Usage: preview or preview x0 y0 x1 y1
+Gebruik: project opslaan [pad] of project open <pad>	Usage: project opslaan [path] or project open <path>
+Geen FITS-bestanden in {a}	No FITS files in {a}
+Geen beeld open	No image open
+Geen getal: {a}	Not a number: {a}
+Geen preset {a} bij {a2}	No preset {a} for {a2}
+Geen proces gevonden	No process found
+Geen werkstroom {a}	No workflow {a}
+Gekoppeld	Linked
+Geladen: {w}×{h}, {a} kanaal/kanalen{a2}; werkbeeld {a3}×{a4}	Loaded: {w}×{h}, {a} channel(s){a2}; working image {a3}×{a4}
+Getallen tussen 0 en 1	Numbers between 0 and 1
+Geëxporteerd: {a}	Exported: {a}
+Groei (px)	Grow (px)
+Heldere delen wit: de stap werkt vooral op nevel en sterren. Omkeren beschermt juist die en werkt op de achtergrond.	Bright parts white: the step mostly affects nebula and stars. Invert protects exactly those and works on the background.
+Hier komt elke stap met zijn instellingen en duur. Typ help voor de opdrachten.	Every step appears here with its settings and duration. Type help for the commands.
+Histogram	Histogram
+Histogram per kanaal, middentonen {a}	Histogram per channel, midtones {a}
+Histogram {a} / {a2} / {a3}	Histogram {a} / {a2} / {a3}
+Historie: {a} van {a2} stappen actief	History: {a} of {a2} steps active
+Hoofdbeeld	Main image
+Hoofdbeeld (werkbeeld)	Main image (working image)
+Hoort na de stretch	Belongs after the stretch
+Hoort vóór de stretch	Belongs before the stretch
+Huidige instellingen van het procespaneel als icoon bewaren	Save the current settings of the process panel as an icon
+ICONEN	ICONS
+Icoon gemaakt: {a}	Icon created: {a}
+Icoon verwijderd: {a}	Icon removed: {a}
+Importeren…	Import…
+In het paneel laden	Load into the panel
+Instelling ontbreekt	Setting missing
+Instellingen in het paneel laden	Load settings into the panel
+Inzoomen (Ctrl++)	Zoom in (Ctrl++)
+Kies eerst een masker in het procespaneel	Choose a mask in the process panel first
+Kleur	Colour
+Lege opdracht	Empty command
+Lineaire waarden zoals ze zijn (F12)	Linear values as they are (F12)
+Loslaten = toepassen	Release = apply
+Map	Folder
+Map ontbreekt	Folder missing
+Masker tonen	Show mask
+Masker: geen	Mask: none
+Masker: {a}	Mask: {a}
+Masker: {a} (uit)	Mask: {a} (off)
+Middentonen 0.5 = alleen knippen (blijft lineair). Met STF overnemen (in de werkbalk) vul je dit met de schermstretch.	Midtones 0.5 = clipping only (stays linear). STF → histogram (in the toolbar) fills this with the screen stretch.
+Min. verzadiging	Min. saturation
+Mono	Mono
+Na	After
+Netjes zetten	Tidy up
+Neutraal	Neutral
+Nieuw script	New script
+Nightgazer-project	Nightgazer project
+Niveau	Level
+Nog geen stappen	No steps yet
+Nog geen voorbeeld om toe te passen	No preview to apply yet
+Omkeren	Invert
+Onbekend masker: {a}	Unknown mask: {a}
+Onbekend proces: {a}	Unknown process: {a}
+Onbekende instelling {a}. Mogelijk: {a2}	Unknown setting {a}. Possible: {a2}
+Onbekende opdracht: {a} (typ help)	Unknown command: {a} (type help)
+Ongedaan: {a}	Undone: {a}
+Ook submappen	Include subfolders
+Op het beeld toepassen	Apply to the image
+Open een gestapeld, lineair beeld (tab Stapelen of nachtwacht-cli stapel) of een project (.ngproj). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen (F5) komt de stap in de historie.	Open a stacked, linear image (Stacking tab or nachtwacht-cli stapel) or a project (.ngproj). Pick a process on the left, move the settings on the right and compare before and after; Apply (F5) adds the step to the history.
+Open eerst een beeld	Open an image first
+Openen: {a}	Opening: {a}
+Openen…  (Ctrl+J)	Open…  (Ctrl+J)
+Opnieuw: {a}	Redone: {a}
+Opslaan  (Ctrl+Shift+J)	Save  (Ctrl+Shift+J)
+Opslaan als…	Save as…
+Opslaan op volle resolutie ({a} stappen)…	Saving at full resolution ({a} steps)…
+PROCESCONSOLE	PROCESS CONSOLE
+PROCESSEN	PROCESSES
+Pad	Path
+Passend	Fit
+Preset geladen: {a}	Preset loaded: {a}
+Preview op volle resolutie berekenen…	Computing preview at full resolution…
+Preview op volle resolutie · rechtsklik = hernoemen of verwijderen	Preview at full resolution · right-click = rename or remove
+Preview sluiten	Close preview
+Preview tekenen	Draw preview
+Preview {a}	Preview {a}
+Previews: {a}	Previews: {a}
+Proces: {a}	Process: {a}
+Project	Project
+Project bewaard: {a}	Project saved: {a}
+Project geopend ({a} stappen)	Project opened ({a} steps)
+Project geopend: {a} stappen, {a2} previews	Project opened: {a} steps, {a2} previews
+Project openen: {a} ({a2} stappen)	Opening project: {a} ({a2} steps)
+Project: {a}	Project: {a}
+Rode waas = beschermd (Alt+K)	Red haze = protected (Alt+K)
+SCRIPTS	SCRIPTS
+STF → histogram	STF → histogram
+Schermstretch overgenomen in Histogram	Screen stretch copied into Histogram
+Schermstretch per kanaal (F12 = aan/uit)	Screen stretch per channel (F12 = on/off)
+Schermstretch: {a}	Screen stretch: {a}
+Script bewaard: {a}	Script saved: {a}
+Scripteditor	Script editor
+Sleep een rechthoek op het beeld	Drag a rectangle on the image
+Sleep een rechthoek op het beeld; dat stuk wordt op volle resolutie doorgerekend (Alt+N)	Drag a rectangle on the image; that part is computed at full resolution (Alt+N)
+Sleep een rechthoek op het hoofdbeeld (Alt+N)	Drag a rectangle on the main image (Alt+N)
+Sleep een rechthoek voor een preview · Esc = stoppen	Drag a rectangle for a preview · Esc = stop
+Sleep naar het beeld om meteen toe te passen, of naar Iconen om te bewaren	Drag onto the image to apply right away, or onto Icons to save
+Sleep ◆ Instantie uit het procespaneel hierheen om de instellingen als icoon te bewaren.	Drag ◆ Instance from the process panel here to save the settings as an icon.
+Spatie of middenknop + slepen = verschuiven.	Space or middle button + drag = pan.
+Stand	Mode
+Stap voor stap bewerken met maskers, previews op volle resolutie, historie en scripts; opslaan draait dezelfde stappen op het volle beeld	Edit step by step with masks, full-resolution previews, history and scripts; saving runs the same steps on the full image
+Start	Start
+Sterren	Stars
+Stopt het lopende werk na de huidige stap (Esc)	Stops the running work after the current step (Esc)
+Tint (°)	Hue (°)
+Toegepast: {a} ({ms} ms)	Applied: {a} ({ms} ms)
+Toepassen: {a}…	Applying: {a}…
+Tonen	Show
+Tot	To
+Uit	Off
+Uit favorieten	Remove from favourites
+Uitvoer	Output
+Uitzoomen (Ctrl+−)	Zoom out (Ctrl+−)
+VERGELIJK	COMPARE
+Van	From
+Versleepbare scheiding	Draggable divider
+Vervagen (px)	Blur (px)
+Verwacht een getal	Expected a number
+Verwacht een lijst getallen, bv. 3/2.5/2	Expected a list of numbers, e.g. 3/2.5/2
+Verwacht ja of nee	Expected yes or no
+Volle resolutie geladen voor previews ({w}×{h})	Full resolution loaded for previews ({w}×{h})
+Volle resolutie laden voor previews…	Loading full resolution for previews…
+Volle resolutie laden…	Loading full resolution…
+Voor | na	Before | after
+Voorbeeld klaar ({ms} ms). {a}.	Preview ready ({ms} ms). {a}.
+Waarde	Value
+Werkstroom	Workflow
+Werkstroom geïmporteerd: {a}	Workflow imported: {a}
+Werkstroom toepassen ({a} stappen)…	Applying workflow ({a} steps)…
+Werkstroom verwijderd: {a}	Workflow removed: {a}
+Wit voor helderheden tussen Van en Tot, met een zachte overgang.	White for brightness between From and To, with a soft transition.
+Wit waar de kleur in de buurt van de tint ligt: 0° rood (H-alfa), 180° cyaan (OIII), 240° blauw.	White where the colour is close to the hue: 0° red (H-alpha), 180° cyan (OIII), 240° blue.
+Wit waar sterren zitten. Omgekeerd beschermt het de sterren, bijvoorbeeld bij verscherpen of verzadiging.	White where stars are. Inverted it protects the stars, for example when sharpening or adding saturation.
+ZOOM	ZOOM
+Zachte rand	Soft edge
+Zachte rand (°)	Soft edge (°)
+Zelfde stretch voor alle kanalen: echte kleurverhouding	Same stretch for all channels: true colour ratio
+Zet de schermstretch als echte histogramstap klaar in het procespaneel	Puts the screen stretch into the process panel as a real histogram step
+Zonder masker werkt de stap op het hele beeld. Een masker beschermt delen: wit = volle stap, zwart = ongemoeid.	Without a mask the step works on the whole image. A mask protects parts: white = full step, black = untouched.
+Zoom {a}×	Zoom {a}×
+Zoom: passend, 1:1 of een getal	Zoom: passend (fit), 1:1 or a number
+Zwartpunt iets omhoog	Black point slightly up
+[{a}/{a2}] {a3}	[{a}/{a2}] {a3}
+bewaarde werkstroom toepassen	apply a saved workflow
+console leegmaken (clear)	clear the console
+deze lijst	this list
+een FITS-beeld openen	open a FITS image
+geen	none
+gestretcht	stretched
+historie terug of vooruit	history back or forward
+hoort na de stretch	belongs after the stretch
+hoort vóór de stretch	belongs before the stretch
+instelling van het open proces, bv. zet sterkte 0.8	setting of the open process, e.g. zet sterkte 0.8
+leeg = naast elk bestand	empty = next to each file
+lineair	linear
+lopend werk stoppen	stop running work
+map met FITS-beelden	folder with FITS images
+masker kiezen of schakelen	choose or toggle the mask
+naam	name
+nieuw script	new script
+op volle resolutie opslaan (FITS, PNG, JPG)	save at full resolution (FITS, PNG, JPG)
+opdracht, bv. proces ruis · zet sterkte 0.8 · toepassen · help	command, e.g. proces ruis · zet sterkte 0.8 · toepassen · help
+open proces toepassen (F5)	apply the open process (F5)
+preset van het open proces laden	load a preset of the open process
+preview maken (zonder getallen: tekenen)	create a preview (without numbers: draw)
+proces kiezen, bv. proces ruis	choose a process, e.g. proces ruis
+project bewaren of openen	save or open a project
+project: {e}	project: {e}
+schermstretch	screen stretch
+stf: auto, gekoppeld of uit	stf: auto, gekoppeld (linked) or uit (off)
+stretch van de uitsnede zelf: kan iets afwijken	stretch of the crop itself: may differ slightly
+volle resolutie	full resolution
+wat er open staat	what is open
+werkbeeld 1:{a}	working image 1:{a}
+werkstroom op alle FITS in een map	workflow on all FITS in a folder
+zoeken…	search…
+zoomniveau	zoom level
+{a} FITS-beelden gevonden. Elk beeld krijgt dezelfde stappen op volle resolutie; de werkstroom komt als .werkstroom.json mee.	{a} FITS images found. Each image gets the same steps at full resolution; the workflow is saved alongside as .werkstroom.json.
+{a} bijgewerkt op volle resolutie	{a} updated at full resolution
+{a} gemaakt: {a2}	{a} created: {a2}
+{a} ontbreekt	{a} missing
+{a} regels	{a} lines
+{a} stappen	{a} steps
+{a} van {a2}: {a3}	{a} of {a2}: {a3}
+{a} · masker {a2}	{a} · mask {a2}
+{a}, omgekeerd	{a}, inverted
+{a}\nSlepen naar het beeld = toepassen · dubbelklik = in het paneel laden · rechtsklik = meer	{a}\nDrag onto the image = apply · double-click = load into the panel · right-click = more
+◆ Instantie	◆ Instance

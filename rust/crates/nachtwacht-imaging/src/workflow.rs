@@ -3,6 +3,7 @@
 //! beeld of door de pipeline (`nachtwacht-cli werkstroom`) gedraaid kunnen worden.
 
 use crate::image::Image;
+use crate::mask::Mask;
 use crate::{background, color, finish, hdr, lines, mmt, narrowband, stretch};
 use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
@@ -56,6 +57,13 @@ pub enum Step {
         versterking: Vec<f32>,
     },
     Stretch(StretchKind),
+    /// Histogramtransformatie per kanaal (R, G, B): zwartpunt, middentonen (MTF) en witpunt.
+    /// Met middentonen 0.5 alleen knippen; "STF overnemen" vult hem met de schermstretch.
+    Histogram {
+        zwart: [f32; 3],
+        midden: [f32; 3],
+        wit: [f32; 3],
+    },
     /// CLAHE op de helderheid (na de stretch).
     LokaalContrast {
         straal: usize,
@@ -95,6 +103,7 @@ pub enum Kind {
     Ruis,
     Verscherpen,
     Stretch,
+    Histogram,
     LokaalContrast,
     Verzadiging,
     Curven,
@@ -103,13 +112,14 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 11] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Banding,
         Kind::Achtergrond,
         Kind::Kleurbalans,
         Kind::Ruis,
         Kind::Verscherpen,
         Kind::Stretch,
+        Kind::Histogram,
         Kind::LokaalContrast,
         Kind::Verzadiging,
         Kind::Curven,
@@ -125,6 +135,7 @@ impl Kind {
             Kind::Ruis => tr!("Ruis"),
             Kind::Verscherpen => tr!("Verscherpen"),
             Kind::Stretch => tr!("Stretch"),
+            Kind::Histogram => tr!("Histogram"),
             Kind::LokaalContrast => tr!("Lokaal contrast"),
             Kind::Verzadiging => tr!("Verzadiging"),
             Kind::Curven => tr!("Curven"),
@@ -141,6 +152,7 @@ impl Kind {
             Kind::Ruis => "ruis",
             Kind::Verscherpen => "verscherpen",
             Kind::Stretch => "stretch",
+            Kind::Histogram => "histogram",
             Kind::LokaalContrast => "lokaal-contrast",
             Kind::Verzadiging => "verzadiging",
             Kind::Curven => "curven",
@@ -156,7 +168,7 @@ impl Kind {
             Kind::LokaalContrast | Kind::Verzadiging | Kind::Curven | Kind::SterrenKleiner => {
                 Some(false)
             }
-            Kind::Ruis | Kind::Verscherpen | Kind::Bijsnijden => None,
+            Kind::Ruis | Kind::Verscherpen | Kind::Bijsnijden | Kind::Histogram => None,
         }
     }
 
@@ -271,6 +283,24 @@ impl Kind {
                     }),
                 ),
             ],
+            Kind::Histogram => vec![
+                (
+                    tr!("Neutraal"),
+                    Step::Histogram {
+                        zwart: [0.0; 3],
+                        midden: [0.5; 3],
+                        wit: [1.0; 3],
+                    },
+                ),
+                (
+                    tr!("Zwartpunt iets omhoog"),
+                    Step::Histogram {
+                        zwart: [0.03; 3],
+                        midden: [0.5; 3],
+                        wit: [1.0; 3],
+                    },
+                ),
+            ],
             Kind::LokaalContrast => vec![(
                 tr!("Standaard"),
                 Step::LokaalContrast {
@@ -344,6 +374,7 @@ impl Step {
             Step::Ruis { .. } => Kind::Ruis,
             Step::Verscherpen { .. } => Kind::Verscherpen,
             Step::Stretch(_) => Kind::Stretch,
+            Step::Histogram { .. } => Kind::Histogram,
             Step::LokaalContrast { .. } => Kind::LokaalContrast,
             Step::Verzadiging { .. } => Kind::Verzadiging,
             Step::Curven { .. } => Kind::Curven,
@@ -401,6 +432,26 @@ impl Step {
                     mediaan = format!("{:.2}", mediaan)
                 )
             }
+            Step::Histogram { zwart, midden, wit } => {
+                let same = |v: &[f32; 3]| (v[0] - v[1]).abs() < 1e-4 && (v[1] - v[2]).abs() < 1e-4;
+                if same(zwart) && same(midden) && same(wit) {
+                    tr!(
+                        "Histogram {a} / {a2} / {a3}",
+                        a = format!("{:.3}", zwart[0]),
+                        a2 = format!("{:.3}", midden[0]),
+                        a3 = format!("{:.3}", wit[0])
+                    )
+                } else {
+                    tr!(
+                        "Histogram per kanaal, middentonen {a}",
+                        a = midden
+                            .iter()
+                            .map(|m| format!("{m:.3}"))
+                            .collect::<Vec<_>>()
+                            .join("/")
+                    )
+                }
+            }
             Step::LokaalContrast {
                 limiet,
                 hoeveelheid,
@@ -447,7 +498,14 @@ impl Step {
 
     /// Is het beeld na deze stap nog lineair, gegeven dat het ervoor `linear` was?
     pub fn linear_after(&self, linear: bool) -> bool {
-        linear && !matches!(self, Step::Stretch(_))
+        match self {
+            Step::Stretch(_) => false,
+            // alleen knippen houdt het beeld lineair; andere middentonen rekken het op
+            Step::Histogram { midden, .. } => {
+                linear && midden.iter().all(|m| (m - 0.5).abs() < 1e-4)
+            }
+            _ => linear,
+        }
     }
 
     /// Voer de stap uit. `scale` = pixels van het volle beeld per pixel van dit beeld
@@ -558,6 +616,17 @@ impl Step {
                     out = hdr::hdr(img, &o).image;
                 }
             },
+            Step::Histogram { zwart, midden, wit } => {
+                for c in 0..out.channels {
+                    let k = c.min(2);
+                    let p = stretch::StfParams {
+                        shadows: zwart[k].clamp(0.0, 1.0),
+                        midtones: midden[k].clamp(1e-4, 1.0 - 1e-4),
+                        highlights: wit[k].clamp(zwart[k] + 1e-4, 1.0),
+                    };
+                    stretch::apply_stf(out.plane_mut(c), p);
+                }
+            }
             Step::LokaalContrast {
                 straal,
                 limiet,
@@ -626,16 +695,79 @@ impl Step {
     }
 }
 
+impl Step {
+    /// Histogramstap uit schermstretch-parameters (per kanaal), zoals "STF overnemen".
+    pub fn histogram_from_stf(params: &[stretch::StfParams]) -> Step {
+        let get = |c: usize| params[c.min(params.len().saturating_sub(1))];
+        Step::Histogram {
+            zwart: [0, 1, 2].map(|c| get(c).shadows),
+            midden: [0, 1, 2].map(|c| get(c).midtones),
+            wit: [0, 1, 2].map(|c| get(c).highlights),
+        }
+    }
+}
+
+/// Een stap in een werkstroom: de stap zelf plus eventueel een masker. In JSON staat het
+/// masker als `"masker": {...}` naast de velden van de stap; oudere werkstromen zonder
+/// masker blijven geldig.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Task {
+    #[serde(flatten)]
+    pub step: Step,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masker: Option<Mask>,
+}
+
+impl From<Step> for Task {
+    fn from(step: Step) -> Self {
+        Task { step, masker: None }
+    }
+}
+
+impl Task {
+    pub fn new(step: Step, masker: Option<Mask>) -> Self {
+        Task { step, masker }
+    }
+
+    /// Voer de stap uit en meng met het masker (afgeleid uit het beeld vóór de stap).
+    pub fn apply(&self, img: &Image, linear: bool, scale: f32) -> Result<Image, String> {
+        let out = self.step.apply(img, scale)?;
+        Ok(match &self.masker {
+            Some(m) => {
+                let mask = m.build(img, linear, scale);
+                crate::mask::blend(img, &out, &mask)
+            }
+            None => out,
+        })
+    }
+
+    /// Omschrijving, met het masker erbij.
+    pub fn summary(&self) -> String {
+        match &self.masker {
+            Some(m) => tr!(
+                "{a} · masker {a2}",
+                a = self.step.summary(),
+                a2 = m.summary()
+            ),
+            None => self.step.summary(),
+        }
+    }
+}
+
 /// Een bewaarde werkstroom.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Workflow {
     pub versie: u32,
-    pub stappen: Vec<Step>,
+    pub stappen: Vec<Task>,
 }
 
 impl Workflow {
-    pub fn new(stappen: Vec<Step>) -> Self {
-        Self { versie: 1, stappen }
+    pub fn new(stappen: Vec<Task>) -> Self {
+        Self { versie: 2, stappen }
+    }
+
+    pub fn from_steps(stappen: Vec<Step>) -> Self {
+        Self::new(stappen.into_iter().map(Task::from).collect())
     }
 
     pub fn to_json(&self) -> String {
@@ -650,14 +782,29 @@ impl Workflow {
     pub fn run(
         &self,
         img: &Image,
-        mut progress: impl FnMut(usize, usize, &Step),
+        progress: impl FnMut(usize, usize, &Task),
+    ) -> Result<(Image, bool), String> {
+        self.run_with(img, true, 1.0, None, progress)
+    }
+
+    /// Als `run`, maar met een begintoestand, schaal en een afbreekvlag die tussen de stappen
+    /// gecontroleerd wordt.
+    pub fn run_with(
+        &self,
+        img: &Image,
+        mut linear: bool,
+        scale: f32,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+        mut progress: impl FnMut(usize, usize, &Task),
     ) -> Result<(Image, bool), String> {
         let mut cur = img.clone();
-        let mut linear = true;
         for (i, s) in self.stappen.iter().enumerate() {
+            if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
+                return Err(tr!("Afgebroken").into());
+            }
             progress(i, self.stappen.len(), s);
-            cur = s.apply(&cur, 1.0)?;
-            linear = s.linear_after(linear);
+            cur = s.apply(&cur, linear, scale)?;
+            linear = s.step.linear_after(linear);
         }
         Ok((cur, linear))
     }
@@ -691,7 +838,7 @@ mod tests {
             .iter()
             .flat_map(|k| k.presets().into_iter().map(|(_, s)| s))
             .collect();
-        let wf = Workflow::new(steps.clone());
+        let wf = Workflow::from_steps(steps.clone());
         let back = Workflow::from_json(&wf.to_json()).unwrap();
         assert_eq!(back, wf);
         let img = sample();
@@ -705,7 +852,7 @@ mod tests {
 
     #[test]
     fn typical_workflow_ends_stretched() {
-        let wf = Workflow::new(vec![
+        let wf = Workflow::from_steps(vec![
             Kind::Achtergrond.default_step(),
             Kind::Kleurbalans.default_step(),
             Kind::Stretch.default_step(),
@@ -719,8 +866,78 @@ mod tests {
 
     #[test]
     fn json_is_readable() {
-        let j = Workflow::new(vec![Kind::Stretch.default_step()]).to_json();
+        let j = Workflow::from_steps(vec![Kind::Stretch.default_step()]).to_json();
         assert!(j.contains("\"stap\": \"stretch\""), "{j}");
         assert!(j.contains("\"soort\": \"auto\""), "{j}");
+    }
+
+    #[test]
+    fn old_json_without_mask_still_reads_and_mask_roundtrips() {
+        let old = r#"{"versie":1,"stappen":[{"stap":"verzadiging","factor":1.4},{"stap":"stretch","soort":"auto","achtergrond":0.2}]}"#;
+        let wf = Workflow::from_json(old).unwrap();
+        assert_eq!(wf.stappen.len(), 2);
+        assert!(wf.stappen.iter().all(|t| t.masker.is_none()));
+        let t = Task::new(
+            Kind::Ruis.default_step(),
+            Some(crate::mask::MaskType::Helderheid.default_mask()),
+        );
+        let wf = Workflow::new(vec![t, Kind::Stretch.default_step().into()]);
+        let back = Workflow::from_json(&wf.to_json()).unwrap();
+        assert_eq!(back, wf);
+        assert!(wf.to_json().contains("\"masker\""));
+    }
+
+    #[test]
+    fn masked_step_leaves_masked_out_pixels_alone() {
+        let img = sample();
+        let mut m = crate::mask::MaskType::Bereik.default_mask();
+        // alleen zeer heldere pixels (de ster) mogen veranderen
+        if let crate::mask::MaskKind::Bereik {
+            laag,
+            zachtheid,
+            vervagen,
+            ..
+        } = &mut m.soort
+        {
+            *laag = 0.95;
+            *zachtheid = 0.01;
+            *vervagen = 0.0;
+        }
+        let t = Task::new(Step::Verzadiging { factor: 1.0 }, None);
+        let _ = t;
+        let t = Task::new(
+            Step::Histogram {
+                zwart: [0.0; 3],
+                midden: [0.2; 3],
+                wit: [1.0; 3],
+            },
+            Some(m),
+        );
+        let out = t.apply(&img, true, 1.0).unwrap();
+        // een achtergrondpixel blijft gelijk
+        assert!((out.data[5] - img.data[5]).abs() < 1e-6);
+    }
+
+    #[test]
+    fn histogram_from_stf_matches_screen_stretch() {
+        let img = sample();
+        let params: Vec<_> = (0..3)
+            .map(|c| stretch::auto_stf(img.plane(c), -2.8, 0.25))
+            .collect();
+        let st = Step::histogram_from_stf(&params);
+        assert!(!st.linear_after(true));
+        let out = st.apply(&img, 1.0).unwrap();
+        let mut want = img.plane(1).to_vec();
+        stretch::apply_stf(&mut want, params[1]);
+        assert!((out.plane(1)[100] - want[100]).abs() < 1e-5);
+    }
+
+    #[test]
+    fn run_can_be_cancelled() {
+        let wf = Workflow::from_steps(vec![Kind::Stretch.default_step()]);
+        let c = std::sync::atomic::AtomicBool::new(true);
+        assert!(wf
+            .run_with(&sample(), true, 1.0, Some(&c), |_, _, _| {})
+            .is_err());
     }
 }

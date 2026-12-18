@@ -154,31 +154,103 @@ het op het venster.
 ## Bewerken
 
 Hier maak je van een gestapeld beeld een eindbeeld, stap voor stap, met direct een voorbeeld.
+Het scherm heeft drie kolommen met de procesconsole eronder. Alles wat je ziet kun je ook
+typen of als script draaien.
 
-- **Links: de processen**, in de volgorde waarin je ze meestal doet:
-  - *Lineair*: rijbanding, achtergrond, kleurbalans, ruis.
-  - *Detail*: verscherpen.
-  - *Stretch*: automatisch, masked, of HDR.
-  - *Na de stretch*: lokaal contrast, verzadiging, **curven** (RGB of één kanaal; klik om een
-    punt toe te voegen, sleep, dubbelklik om weg te halen) en **sterren kleiner** (alleen waar
-    sterren zitten; nevels blijven).
-  - *Afwerken*: **bijsnijden** in procenten per rand, bijvoorbeeld tegen stapelranden.
+### Werkbalk
 
+- **Zoom**: `−`, `+`, *Passend* (`Ctrl+0`), *1:1* (`Ctrl+1`, één beeldpixel per schermpixel);
+  ook `Ctrl+Plus` en `Ctrl+Min`. Muiswiel zoomt, **spatie of middelste muisknop + slepen** verschuift.
+- **STF** (schermstretch, verandert de gegevens niet): *Auto* per kanaal, *Gekoppeld* (zelfde
+  stretch voor alle kanalen, echte kleurverhouding) of *Uit*. `F12` zet hem aan en uit.
+  **STF → histogram** zet de schermstretch klaar als echte stap *Histogram*.
+- **Vergelijk**: *Voor | na* met versleepbare lijn, alleen *Voor* of alleen *Na*
+  (`Ctrl+Shift+Z` wisselt).
+- **Preview tekenen** (`Alt+N`) en **Masker tonen** (`Alt+K`).
+
+### Links: procesverkenner en iconen
+
+- Alle processen per groep (*Lineair*, *Detail*, *Stretch*, *Na de stretch*, *Afwerken*), met
+  een zoekveld. Met het sterretje zet je een proces bij je **favorieten** bovenaan.
   Kies je een stap op het verkeerde moment (bijvoorbeeld ruis op een al gestretcht beeld), dan
   zie je een waarschuwing.
-- **Midden: voor en na.** Versleep de scheidingslijn om te vergelijken. Met het muiswiel zoom
-  je in (beide kanten tegelijk), slepen buiten de lijn verschuift, dubbelklik = passend. Het voorbeeld wordt een
-  kwart seconde na je laatste schuifbeweging opnieuw berekend, op een verkleinde kopie (max.
-  1200 pixels).
-- **Rechts: de instellingen** van de gekozen stap, met **presets** (ingebouwd en je eigen,
-  met *Bewaren*).
-- **Historie**: elke toegepaste stap. *Ongedaan maken* (`Ctrl+Z`), *Opnieuw* (`Ctrl+Y`), of
-  klik op een eerdere stap om terug te springen.
+- **Iconen**: sleep **◆ Instantie** uit het procespaneel naar het vak *Iconen* om de
+  instellingen te bewaren. Een icoon sleep je weer op het beeld om de stap meteen toe te passen;
+  dubbelklik laadt hem in het paneel, rechtsklik hernoemt of verwijdert. Iconen blijven bewaard
+  en gaan mee in een project.
+
+### Midden: beeld en previews
+
+- Tabbladen boven het beeld: het hoofdbeeld (verkleinde werkkopie, max. 1200 pixels) en je
+  **previews**. Een preview is een rechthoek die je op het hoofdbeeld tekent; dat stuk wordt op
+  **volle resolutie** doorgerekend, zodat je ruis en verscherpen op ware grootte beoordeelt.
+  De rechthoeken staan met naam op het hoofdbeeld (klik = openen), rechtsklik op een tabblad
+  hernoemt of verwijdert. Wat je toepast, wordt ook op alle previews bijgewerkt. Een paar stappen
+  (automatische stretch, achtergrond, neutrale kleurbalans) krijgen de statistiek van het hele
+  beeld mee. Bij de andere stretches staat in de regel boven het beeld *stretch van de uitsnede
+  zelf: kan iets afwijken*.
+- Het voorbeeld wordt een kwart seconde na je laatste schuifbeweging opnieuw berekend.
+- Een instantie of icoon kun je op het beeld neerzetten: dan wordt de stap direct toegepast.
+
+### Rechts: proces, masker, historie, werkstroom
+
+- **Procespaneel**: de instellingen van de gekozen stap, met **presets** (ingebouwd en je eigen,
+  met *Bewaren*). *Toepassen* (`F5`) zet de stap in de historie, *Standaard* zet alles terug.
+- **Histogram**: zwartpunt, middentonen en witpunt per kanaal (RGB of R, G, B apart), met het
+  histogram en de overdrachtscurve. Middentonen 0,5 = alleen knippen, het beeld blijft lineair.
+- **Masker** (uitklapbaar onder elk proces): bepaalt waar een stap werkt. Wit = volle werking,
+  zwart = beschermd. Soorten:
+  - *Helderheid*: zwartpunt, witpunt en middentonen van de helderheid (nevel, niet de achtergrond);
+  - *Sterren*: sterren gevonden met de wavelets, met groeien en vervagen;
+  - *Bereik*: een helderheidsband met zachte randen;
+  - *Kleur*: een tint met breedte, bijvoorbeeld rood voor Hα-gebieden.
+
+  Met *Omkeren* (`Ctrl+Shift+I`) beschermt hij juist het andere deel, *Sterkte* maakt hem zwakker.
+  *Masker aan* (`Ctrl+Shift+M`) schakelt hem tijdelijk uit, *Masker tonen* (`Alt+K`) legt een
+  rode waas over de beschermde delen. Het masker wordt bij elke stap opnieuw gemaakt uit het
+  beeld van dat moment en gaat mee in de historie, de werkstroom en het project.
+- **Historie**: elke toegepaste stap met zijn duur. *Ongedaan maken* (`Ctrl+Z`), *Opnieuw*
+  (`Ctrl+Y`), klik op een eerdere stap om terug te springen, rechtsklik om de instellingen van die
+  stap opnieuw in het paneel te laden.
 - **Werkstroom**: bewaar de stappen onder een naam en pas ze later toe op een ander beeld.
-- **Opslaan op volle resolutie** draait alle stappen op het hele beeld en schrijft vier
-  bestanden naast het origineel: `.bewerkt.fits`, `.bewerkt.png` (16 bit), `.bewerkt.jpg`
-  (om te delen of te mailen) en `.werkstroom.json`. Die JSON kun je ook zonder venster draaien met
-  `nachtwacht-cli werkstroom` (zie [cli.md](cli.md)).
+- **Opslaan op volle resolutie** draait alle stappen op het hele beeld en schrijft naast het
+  origineel `.bewerkt.fits`, `.bewerkt.png` (16 bit), `.bewerkt.jpg` en `.werkstroom.json`.
+  Die JSON kun je ook zonder venster draaien met `nachtwacht-cli werkstroom` (zie [cli.md](cli.md)).
+
+### Scripts en batch
+
+Onder *Werkstroom* staan je **scripts** (bewaarde werkstromen). *Bewerken* opent een editor met
+de JSON, een controle terwijl je typt en een lijst van de stappen; *Exporteren* en *Importeren*
+wisselen bestanden uit. **Batch op een map…** draait een script op alle FITS in een map (eventueel
+met submappen) en schrijft FITS, PNG en/of JPG in een uitvoermap; een voortgangsbalk en
+*Afbreken* staan in het venster.
+
+### Projecten
+
+Onder **Project** in de bestandsregel: *Openen* (`Ctrl+J`), *Opslaan* (`Ctrl+Shift+J`),
+*Opslaan als*, recente projecten, auteur en beschrijving. Een project (`.ngproj`, JSON) bewaart
+het bronbeeld (ook als relatief pad), de historie, de previews, de iconen, het proces dat open
+stond met zijn masker en de weergave (zoom, STF, scheiding). Bij openen worden de stappen opnieuw
+op het bronbeeld gerekend. Een `.ngproj` kun je ook op het venster slepen.
+
+### Procesconsole
+
+Onderaan staat een logboek van alles wat er gebeurt, met tijd en duur. *Afbreken* (of `Esc`)
+stopt lopend werk, *Kopiëren* zet het logboek op het klembord. In de invoerregel typ je
+opdrachten (pijltje omhoog haalt eerdere terug), bijvoorbeeld:
+
+```
+proces ruis
+zet sterkte 0.8
+masker sterren
+masker omkeren
+toepassen
+preview 0.3 0.25 0.6 0.6
+project opslaan m42.ngproj
+batch D:\astro\m42 mijn-werkstroom
+```
+
+`help` toont de hele lijst. Engelse namen werken ook (`process`, `set`, `apply`, `undo`).
 
 Meer over wat elke stap doet: [beeldverwerking.md](beeldverwerking.md).
 
