@@ -1,0 +1,72 @@
+# Architectuur
+
+Nightgazer is een Cargo-werkruimte in `rust/` met vijf crates:
+
+```
+nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, instellingen)
+                 ├── nachtwacht-imaging   (FITS en alle beeldstappen)
+                 └── nachtwacht-update    (GitHub Releases, installeren, terugvallen)
+nachtwacht-cli ──┴── core + imaging
+```
+
+## nachtwacht-core
+
+Alles zonder venster of beeld:
+
+- `ephem`, `astro`: eigen efemeriden naar Meeus (zon, maan, schemering, hoogte en azimut,
+  meridian flip, Polaris-uurhoek). Getest tegen PyEphem-waarden.
+- `catalog`, `sky`, `skyimages`: de doelencatalogus, beeldveld van de camera en het ophalen
+  en cachen van hemelbeelden (CDS hips2fits, Wikipedia).
+- `weather`: Open-Meteo per uur en het oordeel voor de nacht.
+- `nina`: client voor de Advanced API van NINA (REST, poort 1888).
+- `apass`: sterkleuren uit APASS DR9 via VizieR, gecachet.
+- `settings`: `settings.json` in de gegevensmap, gedeeld met de Python-app. Onbekende sleutels
+  blijven bewaard, zodat beide apps naast elkaar kunnen bestaan.
+- `checklist`, `pipeline`, `version`.
+
+## nachtwacht-imaging
+
+Eén beeldtype (`Image`: f32-waarden, meestal tussen 0 en 1, met 1 of 3 kanalen als losse vlakken) en per stap een module:
+`fits`, `stats`, `calibrate`, `debayer`, `stars`, `register`, `stack`/`integrate`,
+`background`, `gradient`, `lines`, `color`, `pcc`, `mmt` (ruis en verscherpen), `stretch`,
+`hdr`, `narrowband`, `collimation` en `workflow`.
+
+Grote stappen rekenen parallel met `std::thread::scope` over rijen of tegels. Stapelen leest
+subs in stroken, zodat vijftig subs van 20 MP in het geheugen passen.
+
+`workflow` beschrijft de stappen van het tabblad Bewerken als JSON (serde, `"stap": "ruis"`,
+enzovoort). Dezelfde JSON draait in de app (op een verkleinde kopie voor het voorbeeld) en in
+`nachtwacht-cli werkstroom` (op het volle beeld).
+
+## nachtwacht-update
+
+1. `check()` vraagt de GitHub-releases op en kiest de nieuwste `rust-v*` met een asset voor dit
+   platform.
+2. `download_and_install()` downloadt de zip, controleert de SHA-256 en pakt hem uit in
+   `<gegevensmap>/rust/versions/<versie>/`. Het geïnstalleerde programma wordt nooit
+   overschreven.
+3. Bij elke start roept de app `launch_newer_if_any()` aan. Staat er een nieuwere versie klaar,
+   dan start die (met `NACHTWACHT_LAUNCHED_BY` gezet, zodat die zelf niet verder springt) en
+   stopt het geïnstalleerde programma.
+4. Draait het venster goed, dan markeert de app de versie als goed (`mark_boot_ok`). Na drie
+   starts zonder dat merkteken gaat de versie op de zwarte lijst en start de vorige.
+
+De toestand staat in `<gegevensmap>/rust/state.json`.
+
+## nachtwacht-app
+
+egui/eframe 0.38. `main.rs` bevat de zijbalk, de berichtenlus en de tabbladen; elk tabblad is
+een eigen module (`tonight`, `targets`, `edit_page`, ...). Werk dat langer duurt dan een frame
+(netwerk, beeldstappen) draait in een thread en meldt zich terug via een `Msg` op een kanaal.
+
+Uiterlijk: `theme.rs` bevat de kleuren (uit de huisstijl van nightgazer.space), de rode modus,
+de lettertypen (Inter, JetBrains Mono) en de vormen; `widgets.rs` de gedeelde onderdelen
+(kaart, sectiekop, KPI, scorering). UI-wijzigingen gaan langs een designkeuring: kleuren door
+`validate_palette.js` van de dataviz-skill, statuskleuren niet voor identiteit, tekst in
+tekstkleuren, legenda of directe labels, geen overlap, en schermafbeeldingen in normale en
+rode modus.
+
+## nachtwacht-cli
+
+Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept. Geen
+venster, dus ook bruikbaar op een server of vanuit NINA's *External Script*.

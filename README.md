@@ -18,10 +18,18 @@ iOptron CEM25P. Werkt op Windows en Linux en werkt zichzelf bij zonder opnieuw t
 
 `Ctrl+R` zet de rode nachtmodus aan.
 
-## Rust-versie in aanbouw
+## Nightgazer (Rust-versie)
 
-In `rust/` wordt Nachtwacht opnieuw gebouwd in Rust; zie [docs/rust-herbouw.md](docs/rust-herbouw.md).
-De Python-app hieronder blijft de gewone app tot de Rust-versie alles kan.
+In `rust/` wordt de app opnieuw gebouwd in Rust onder de naam **Nightgazer**, met
+beeldverwerking erbij (kalibreren, stapelen, kleurkalibratie, ruis, stretch en een tabblad
+*Bewerken*). Windows-gebruikers installeren hem met `Nightgazer-Setup-<versie>.exe` van de
+[releasepagina](https://github.com/chrisevenhuis2000-ai/astro-assistent/releases).
+
+Documentatie: **[docs/nightgazer](docs/nightgazer/README.md)** (handleiding, opdrachtregel,
+bouwen, architectuur, bronnen). Bijdragen: [CONTRIBUTING.md](CONTRIBUTING.md). Het bouwplan
+staat in [docs/rust-herbouw.md](docs/rust-herbouw.md).
+
+De Python-app hieronder (*Nachtwacht*) blijft de gewone app tot de Rust-versie alles kan.
 
 ## Installeren
 

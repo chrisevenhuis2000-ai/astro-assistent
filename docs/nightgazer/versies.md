@@ -1,0 +1,20 @@
+# Versies
+
+De Rust-versie van Nightgazer verschijnt als pre-release met tag `rust-v<versie>`.
+
+| Versie | Wat er bij kwam |
+|---|---|
+| 0.13.1 | Installatie met Setup-wizard voor Windows (Start-menu, bureaublad, verwijderen); deze documentatie. |
+| 0.13.0 | Nieuwe naam **Nightgazer**, logo en huisstijl van nightgazer.space, lettertypen Inter en JetBrains Mono. |
+| 0.12.0 | Tabblad **Bewerken**: processen, voor/na, presets, historie met ongedaan maken, werkstromen; `werkstroom` op de opdrachtregel. |
+| 0.11.0 | Dynamisch bereik (masked stretch, CLAHE, deringing; `hdr`) en Hα + RGB (`ha`). |
+| 0.10.0 | Fotometrische kleurkalibratie met APASS-sterren (`kleur`). |
+| 0.9.0 | Ruisonderdrukking en verscherpen met de multiscale median transform (`ruis`, `verscherp`). |
+| 0.8.0 | Tabblad **Beeld**: FITS bekijken met stretch-sliders en histogram. |
+| 0.7.0 | Uitlijnen en stapelen (`stapel`). |
+| 0.6.0 | Masters, kalibreren en debayeren (`master`, `kalibreer`, `debayer`). |
+| 0.5.0 | Defecte lijnen en rij-banding van de 6D (`lijnen`, `banding`). |
+| 0.4.0 | Collimatie en hemelbeelden bij de doelen; alle tabbladen van de Python-app overgezet. |
+| 0.3.0 | NINA-bediening, pooluitlijning, checklist, pipeline; Multiscale Gradient Correction. |
+| 0.2.0 | Eerste venster (Vannacht, Doelen, Instellingen) en automatische updates. |
+| 0.1.0 | Rekenkern en eerste beeldstappen, opdrachtregel. |

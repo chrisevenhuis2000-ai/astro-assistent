@@ -1,0 +1,140 @@
+# Opdrachtregel: nachtwacht-cli
+
+Naast het venster (`nachtwacht.exe`) installeert Nightgazer `nachtwacht-cli.exe`. Daarmee draai
+je dezelfde berekeningen en beeldstappen zonder venster: handig voor grote batches, scripts,
+de automatische pipeline of een taak die 's nachts na de sequence start.
+
+In de hulptekst heet het programma kortweg `nachtwacht`; het bestand heet `nachtwacht-cli`.
+
+```
+nachtwacht-cli --help
+```
+
+Na installatie met de wizard staat het in `%LOCALAPPDATA%\Programs\Nightgazer`. Start het vanuit
+PowerShell met het volle pad, of zet die map in je `PATH`:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Nightgazer\nachtwacht-cli.exe" vannacht
+```
+
+Alle beeldcommando's lezen FITS met BITPIX 8, 16, 32, -32 en -64 (mono of RGB) en schrijven 32-bit float.
+Waar een lijst frames gevraagd wordt, mag je ook een map opgeven.
+
+## Een complete avond, van subs tot eindbeeld
+
+```powershell
+# 1. Masters (één keer per sessie of uit je bibliotheek)
+nachtwacht-cli master bias  masters\bias.fits  ruw\bias
+nachtwacht-cli master dark  masters\dark.fits  ruw\darks
+nachtwacht-cli master flat  masters\flat.fits  ruw\flats --bias masters\bias.fits
+
+# 2. (6D) rij-banding vinden en wegwerken: zie "Defecte kolommen/rijen" hieronder
+
+# 3. Kalibreren en meteen debayeren
+nachtwacht-cli kalibreer gekal ruw\lights --bias masters\bias.fits --dark masters\dark.fits --flat masters\flat.fits --debayer
+
+# 4. Uitlijnen en stapelen, slechte subs eruit
+nachtwacht-cli stapel stapel.fits gekal --max-fwhm 1.5
+
+# 5. Kleurkalibratie met sterkleuren (positie uit de NINA-header)
+nachtwacht-cli kleur stapel.fits kleur.fits
+
+# 6. Ruis eraf, nog lineair
+nachtwacht-cli ruis kleur.fits ruis.fits
+
+# 7. Stretch met behoud van heldere kernen
+nachtwacht-cli hdr ruis.fits eind.fits
+
+# Of: dezelfde stappen als je in het tabblad Bewerken bewaarde
+nachtwacht-cli werkstroom kleur.fits eind.fits mijn-werkstroom.json
+```
+
+Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
+
+## Alle commando's
+
+Dit is de hulptekst van versie 0.13.1 (`nachtwacht-cli --help`):
+
+```
+Gebruik:
+  nachtwacht vannacht [JJJJ-MM-DD]     duisternis en maan voor vannacht
+  nachtwacht doelen [JJJJ-MM-DD]       beste doelen boven je balkonhorizon
+  nachtwacht polaris                   klokstand van Polaris in de poolzoeker
+  nachtwacht bewerk IN.fits UIT.fits   achtergrond weg, kleur, groen weg, automatische stretch
+      [--ghs D,b,SP]                   GHS in plaats van de automatische stretch
+      [--graad N]                      graad van het achtergrondmodel (1..4, standaard 2)
+  nachtwacht gradient T1.fits T2.fits UIT.fits
+                                       Multiscale Gradient Correction (Vicent Peris): T2 is een
+                                       groothoekopname van hetzelfde veld, lineair en al op T1
+                                       uitgelijnd. Schrijft ook UIT-model.fits.
+      [--k 0.2 | --k R,G,B]            schaal van T2 (zoek de beste waarde door te proberen)
+      [--lagen N]                      schaal 2^N pixels (standaard 8)
+  nachtwacht collimatie BEELD.fits     meet de schaduw in een onscherpe ster (donut)
+
+  Defecte kolommen/rijen en banding (methode van Vicent Peris):
+  nachtwacht lijnen referentie REF.fits SUB1.fits SUB2.fits ...
+                                       gemiddelde van NIET uitgelijnde subframes
+  nachtwacht lijnen zoek REF.fits TABEL.txt
+                                       defecte lijnen zoeken; tabel zoals CosmeticCorrection
+      [--deels N]                      ook deels defecte lijnen, verschuiving N pixels (50..100)
+      [--drempel S] [--deels-drempel S] drempel in sigma (standaard 4 en 4)
+  nachtwacht lijnen corrigeer IN.fits UIT.fits
+      [--tabel TABEL.txt]              alleen deze lijnstukken
+      [--alles]                        alle lijnen (bv. banding); met --tabel per stuk
+      [--globaal S | --globaal uit]    heldere nevels weggooien boven S sigma (standaard 5)
+  nachtwacht banding IN.fits UIT.fits  kort voor: lijnen corrigeer --rijen --alles
+  Gemeenschappelijk: [--rijen] (rijen in plaats van kolommen) [--lagen N] (standaard 9)
+      [--afwijzen S] (sterren per lijn boven S sigma, standaard 2)
+
+  Kalibratie (methode van Vicent Peris, Master Calibration Frames):
+  nachtwacht master bias|dark|flat UIT.fits FRAMES... (bestanden of een map)
+      [--bias MB.fits] [--dark MD.fits] voor flats: bias en geschaalde dark eraf
+      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+                                       standaard winsor 3/3; flats < 15 stuks percentiel 0.1/0.02
+  nachtwacht kalibreer UITMAP LIGHTS... (bestanden of een map)
+      [--bias MB.fits] [--dark MD.fits] [--flat MF.fits]
+      [--geen-optimalisatie]           dark niet schalen (k = 1)
+      [--debayer [mhc|bilineair|superpixel]] meteen naar RGB (standaard mhc)
+  nachtwacht debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
+
+  Stapelen:
+  nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
+      [--referentie N]                 dit frame (vanaf 1) als referentie; anders automatisch
+      [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
+      [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
+      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+
+  Ruis en scherpte (multiscale median transform, lineair of gestretcht):
+  nachtwacht ruis IN.fits UIT.fits     helderheid en kleurruis apart
+      [--drempels 3,2.5,2,1.5,1]       per laag in σ (laag 1 = fijnste)
+      [--kleur 5,4,3.5,3,2.5 | --kleur uit]
+      [--sterkte 0.95]                 1 = ruis helemaal weg
+      [--geen-bescherming]             ook sterren en nevelkern volle sterkte
+  nachtwacht verscherp IN.fits UIT.fits [--versterking 0,0.3,0.2,0]
+                                       per laag; alleen waar signaal is
+
+  Kleur (fotometrische kleurkalibratie met APASS-sterren, lineair beeld):
+  nachtwacht kleur IN.fits UIT.fits    beeldmidden en schaal uit de NINA-header
+      [--ra GRADEN --dec GRADEN]       als de header ze niet heeft
+      [--schaal BOOGSEC/PX]            standaard uit FOCALLEN/XPIXSZ, anders 1,845 (731 mm, 6D)
+      [--catalogus apass.tsv]          eigen VizieR-TSV in plaats van downloaden
+      [--wit zon | B-V,r-V]            witreferentie (standaard de zon, G2V)
+      [--verzadiging 0.9]              sterren met hogere piek tellen niet mee
+
+  Dynamisch bereik (lineair in, gestretcht uit):
+  nachtwacht hdr IN.fits UIT.fits      masked stretch + kleine schalen, CLAHE, deringing
+      [--iteraties 40] [--mediaan 0.25] [--herhalingen 5]
+      [--clahe 1.7 | --clahe uit] [--straal 64] [--hoeveelheid 0.5]
+      [--deringing 0.15]
+
+  Hα + RGB (lineair, geregistreerd; Hα mag het rode kanaal van een dualbandopname zijn):
+  nachtwacht ha RGB.fits HA.fits UIT.fits
+      [--k 4]                          Hα-versterking (1 = zoals breedband-rood)
+      [--iteraties 2]                  rondes voor het synthetische rood
+      [--achtergrond 0.2]              gezamenlijke stretch
+      [--lineair HARGB.fits]           ook het lineaire HaRGB opslaan
+
+  Werkstroom (bewaard in het tabblad Bewerken):
+  nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json
+                                       dezelfde stappen op het volle beeld; ook een PNG
+```
