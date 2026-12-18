@@ -211,6 +211,8 @@ pub struct TargetPlan {
     pub target: Target,
     /// (tijd, hoogte, azimut) elke 10 minuten.
     pub curve: Vec<(DateTime<Utc>, f64, f64)>,
+    /// Per punt van `curve`: in het donker en boven de horizon.
+    pub usable: Vec<bool>,
     /// Doorgang door de meridiaan (= moment van de meridian flip).
     pub transit: Option<DateTime<Utc>>,
     pub transit_alt: f64,
@@ -261,6 +263,7 @@ pub fn plan_target(
     let (ra, dec) = (t.ra_h * 15.0, t.dec_d);
     let mut curve = Vec::new();
     let mut usable = Vec::new();
+    let mut mask = Vec::new();
     let mut t0 = night.sunset;
     while t0 <= night.sunrise {
         let h = o.horizontal(apparent_place(ra, dec, t0), t0);
@@ -269,7 +272,9 @@ pub fn plan_target(
             (Some(ds), Some(de)) => ds <= t0 && t0 <= de,
             _ => false,
         };
-        if dark && h.alt >= horizon_alt(horizon, h.az) {
+        let ok = dark && h.alt >= horizon_alt(horizon, h.az);
+        mask.push(ok);
+        if ok {
             usable.push(t0);
         }
         t0 += Duration::minutes(10);
@@ -299,6 +304,7 @@ pub fn plan_target(
         target: t.clone(),
         max_alt: curve.iter().map(|c| c.1).fold(-90.0, f64::max),
         curve,
+        usable: mask,
         transit,
         transit_alt,
         usable_hours: usable.len() as f64 * 10.0 / 60.0,

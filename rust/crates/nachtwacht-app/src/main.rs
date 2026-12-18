@@ -214,6 +214,7 @@ pub enum Msg {
     NinaHistory(Result<serde_json::Value, String>),
     NinaThumb(usize, Result<Vec<u8>, String>),
     TargetSent(String),
+    Resolved(String, Result<(f64, f64), String>),
     PipelineLine(String),
     PipelineDone(i32),
     Sky(String, Result<skyview::Loaded, String>),
@@ -274,6 +275,7 @@ pub struct Shared {
     /// Doel dat na bevestiging naar NINA gaat.
     pub target_confirm: Option<String>,
     pub sky: skyview::SkyState,
+    pub tg: targets::TargetsUi,
     /// Doelen: 0 = survey met je 6D-kader, 1 = foto van Wikipedia
     pub img_mode: u8,
     /// Pooluitlijning: 0 = poolzoeker, 1 = zoekkaart
@@ -308,8 +310,14 @@ impl Shared {
         let loc = self.settings.location();
         self.night = night_for(loc.lat, loc.lon, loc.elevation, night_noon(self.day_offset));
         let (hz, optics) = (self.settings.horizon(), self.settings.optics());
+        let own = self.settings.own_targets();
         self.plans = nachtwacht_core::catalog::targets()
             .iter()
+            .chain(own.iter().filter(|o| {
+                !nachtwacht_core::catalog::targets()
+                    .iter()
+                    .any(|t| t.name == o.name)
+            }))
             .map(|t| {
                 plan_target(
                     t,
@@ -521,6 +529,38 @@ impl Shared {
         });
     }
 
+    /// Zet het nachtplan in NINA: doel 1 in target-container 1, doel 2 in container 2, enz.
+    pub fn send_plan(&mut self, ctx: &egui::Context, names: Vec<String>) {
+        let cli = self.nina_client();
+        let jobs: Vec<(String, f64, f64, f64)> = names
+            .iter()
+            .filter_map(|n| self.plans.iter().find(|p| &p.target.name == n))
+            .map(|p| {
+                let t = &p.target;
+                let (xi, eta, rot) = targets::framing(self, &t.name);
+                let (ra, dec) = nachtwacht_core::sky::deproject(t.ra_h * 15.0, t.dec_d, xi, eta);
+                (t.name.clone(), ra, dec, rot)
+            })
+            .collect();
+        self.target_msg = Some("Nachtplan naar NINA sturen…".into());
+        self.spawn(ctx, move || {
+            let mut ok = Vec::new();
+            for (i, (name, ra, dec, rot)) in jobs.iter().enumerate() {
+                if let Err(e) = cli.set_sequence_target(name, *ra, *dec, i as u32, *rot) {
+                    return Msg::TargetSent(format!(
+                        "{} van de {} doelen staan in NINA. {name} lukte niet: {}. Heeft de sequence {} target-containers?",
+                        ok.len(),
+                        jobs.len(),
+                        e.0,
+                        jobs.len()
+                    ));
+                }
+                ok.push(name.clone());
+            }
+            Msg::TargetSent(format!("Nachtplan staat in NINA: {}.", ok.join(", ")))
+        });
+    }
+
     pub fn check_update(&mut self, ctx: &egui::Context) {
         let repo = self.settings.data["update"]["repo"]
             .as_str()
@@ -620,7 +660,7 @@ impl App {
             night,
             plans: vec![],
             selected: None,
-            sort_key: targets::SortKey::Usable,
+            sort_key: targets::SortKey::Score,
             sort_desc: true,
             weather: WeatherState::default(),
             update: UpdateState {
@@ -634,6 +674,7 @@ impl App {
             target_msg: None,
             target_confirm: None,
             sky: Default::default(),
+            tg: Default::default(),
             img_mode: 0,
             polar_view: 0,
             coll: Default::default(),
@@ -845,6 +886,7 @@ impl eframe::App for App {
                         }
                     }
                 }
+                Msg::Resolved(name, r) => targets::resolved(&mut self.sh, name, r),
                 Msg::TargetSent(t) => self.sh.target_msg = Some(t),
                 Msg::PipelineLine(l) => {
                     let log = &mut self.sh.pipeline.log;

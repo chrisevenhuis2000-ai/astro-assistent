@@ -702,6 +702,53 @@ pub fn remaining_height(ui: &Ui, reserve: f32, min: f32) -> f32 {
     (ui.clip_rect().bottom() - ui.cursor().top() - reserve).max(min)
 }
 
+/// Tijdvakken (van, tot).
+pub type Spans = Vec<(DateTime<Utc>, DateTime<Utc>)>;
+/// Een rij in het nachtplan: naam, bruikbare tijd, ingeplande tijd.
+pub type PlanRow = (String, Spans, Spans);
+
+/// Nachtplan als tijdlijn: één rij per doel, het blok waarin het aan de beurt is, en dun
+/// de rest van zijn bruikbare tijd.
+pub fn plan_chart(ui: &mut Ui, p: &Palette, n: &Night, rows: &[PlanRow]) {
+    let row_h = 26.0;
+    let height = 26.0 + rows.len() as f32 * row_h;
+    let (outer, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(outer);
+    let r = Rect::from_min_max(outer.min + vec2(110.0, 0.0), outer.max - vec2(8.0, 22.0));
+    night_background(&painter, p, n, r);
+    for (i, (name, usable, slots)) in rows.iter().enumerate() {
+        let y = r.top() + (i as f32 + 0.5) * row_h;
+        painter.text(
+            pos2(outer.left(), y),
+            Align2::LEFT_CENTER,
+            name,
+            FontId::proportional(12.5),
+            p.ink,
+        );
+        for (a, b) in usable {
+            let band =
+                Rect::from_x_y_ranges(x_of(*a, n, r)..=x_of(*b, n, r), (y - 2.0)..=(y + 2.0));
+            painter.rect_filled(band, CornerRadius::same(2), p.series1.gamma_multiply(0.35));
+        }
+        for (a, b) in slots {
+            let band =
+                Rect::from_x_y_ranges(x_of(*a, n, r)..=x_of(*b, n, r), (y - 8.0)..=(y + 8.0));
+            painter.rect_filled(band, CornerRadius::same(4), p.series1);
+            let label = format!("{} – {}", local(*a), local(*b));
+            if band.width() > 90.0 {
+                painter.text(
+                    band.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::monospace(10.5),
+                    Color32::from_rgb(11, 11, 20),
+                );
+            }
+        }
+    }
+    hour_axis(&painter, p, n, r);
+}
+
 /// Eenvoudige lijngrafiek over de tijd (guiding, HFR): één reeks, een stippellijn voor de
 /// grens en tijdlabels onderaan. Punten zonder waarde worden overgeslagen.
 pub fn time_series(

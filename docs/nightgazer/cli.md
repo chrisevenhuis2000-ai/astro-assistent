@@ -69,9 +69,12 @@ Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
 Dit is de hulptekst van versie 0.14.0 (`nachtwacht-cli --help`):
 
 ```
+Nightgazer
+
 Gebruik:
   nachtwacht vannacht [JJJJ-MM-DD]     duisternis en maan voor vannacht
-  nachtwacht doelen [JJJJ-MM-DD]       beste doelen boven je balkonhorizon
+  nachtwacht doelen [JJJJ-MM-DD]       beste doelen (op score) boven je balkonhorizon
+  nachtwacht zoek NAAM                 zoek in ruim 4000 objecten (M, NGC, IC, Caldwell, bijnaam)
   nachtwacht polaris                   klokstand van Polaris in de poolzoeker
   nachtwacht bewerk IN.fits UIT.fits   achtergrond weg, kleur, groen weg, automatische stretch
       [--ghs D,b,SP]                   GHS in plaats van de automatische stretch

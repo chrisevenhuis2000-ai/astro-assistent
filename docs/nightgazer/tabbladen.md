@@ -28,9 +28,27 @@ laatste verwachting wordt bewaard: zonder internet zie je die, met erbij van wan
 
 ## Doelen
 
-Een lijst van mooie objecten, gesorteerd op hoe lang ze vannacht in het donker boven jouw
-horizon staan. Klik op een kolomkop om anders te sorteren (bruikbare tijd, maximale hoogte,
-afstand tot de maan, hoe groot het in je beeld staat).
+Een lijst van mooie objecten (plus je eigen doelen), gesorteerd op **score**: 0 tot 100 voor
+hoe goed het doel vannacht bij jouw opstelling past. In de score tellen mee: bruikbare uren in
+het donker boven je horizon (tot 45 punten, vol bij 6 uur), hoogste stand (tot 20, vol vanaf
+65°), de maan (tot 15, minder als hij vol is en dichtbij staat) en hoe het in je beeld past (tot
+20, het best tussen 20% en 90% van het beeldveld). Klik op een kolomkop om anders te sorteren.
+
+**Zoeken**: typ in het zoekveld een naam (M101, NGC 7000, IC 1396, C49 voor Caldwell,
+Sh2-155) of een bijnaam (Rozetnevel, Crescent). De tabel toont je eigen doelen die passen;
+daaronder staan treffers uit een catalogus van ruim 4000 objecten (OpenNGC), met *Toevoegen*.
+Staat het er niet bij, dan zoekt *Online opzoeken…* de naam op bij CDS (Simbad, NED, VizieR);
+daarvoor is internet nodig.
+
+**Eigen doel…**: voer zelf een naam, RA en Dec (J2000, bijvoorbeeld `21:11:48` en
+`+59:59:00`, of in graden) en de grootte in. Een eigen doel krijgt het label *eigen* en kun je
+weer verwijderen.
+
+**Nachtplan**: vink in de kolom *Plan* twee of meer doelen aan. Nightgazer verdeelt de donkere
+tijd: wie het eerst ondergaat gaat eerst, en elk doel krijgt een eerlijk deel zolang een ander
+nog tijd nodig heeft. De tijdlijn toont per doel wanneer het bruikbaar is (dun) en wanneer het
+aan de beurt is (blok). *Plan naar NINA* zet doel 1 in de eerste target-container van de
+geladen sequence, doel 2 in de tweede, enzovoort; de wisseltijden stel je in NINA in.
 
 Kies een doel en je ziet:
 

@@ -14,7 +14,8 @@ const HELP: &str = "Nightgazer
 
 Gebruik:
   nachtwacht vannacht [JJJJ-MM-DD]     duisternis en maan voor vannacht
-  nachtwacht doelen [JJJJ-MM-DD]       beste doelen boven je balkonhorizon
+  nachtwacht doelen [JJJJ-MM-DD]       beste doelen (op score) boven je balkonhorizon
+  nachtwacht zoek NAAM                 zoek in ruim 4000 objecten (M, NGC, IC, Caldwell, bijnaam)
   nachtwacht polaris                   klokstand van Polaris in de poolzoeker
   nachtwacht bewerk IN.fits UIT.fits   achtergrond weg, kleur, groen weg, automatische stretch
       [--ghs D,b,SP]                   GHS in plaats van de automatische stretch
@@ -155,24 +156,54 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("doelen") => {
             let n = night_for(loc.lat, loc.lon, loc.elevation, noon_of(args.get(1))?);
             let (hz, optics) = (s.horizon(), s.optics());
+            let own = s.own_targets();
             let mut plans: Vec<_> = catalog::targets()
                 .iter()
+                .chain(own.iter())
                 .map(|t| plan_target(t, loc.lat, loc.lon, loc.elevation, &n, &hz, &optics))
                 .filter(|p| p.usable_hours > 0.0)
                 .collect();
-            plans.sort_by(|a, b| b.usable_hours.total_cmp(&a.usable_hours));
+            let score =
+                |p: &nachtwacht_core::astro::TargetPlan| nachtwacht_core::plan::score(p, &n);
+            plans.sort_by(|a, b| score(b).total_cmp(&score(a)));
             println!(
-                "{:<34} {:>5} {:>6} {:>6} {:>6}",
-                "Doel", "uren", "flip", "max°", "maan°"
+                "{:<34} {:>5} {:>5} {:>6} {:>6} {:>6}",
+                "Doel", "score", "uren", "flip", "max°", "maan°"
             );
             for p in plans.iter().take(15) {
                 println!(
-                    "{:<34} {:>5.1} {:>6} {:>6.0} {:>6.0}",
+                    "{:<34} {:>5.0} {:>5.1} {:>6} {:>6.0} {:>6.0}",
                     p.target.label(),
+                    score(p),
                     p.usable_hours,
                     opt(p.transit),
                     p.max_alt,
                     p.moon_sep
+                );
+            }
+        }
+        Some("zoek") => {
+            let q = args[1..].join(" ");
+            if q.trim().is_empty() {
+                return Err(
+                    "gebruik: nachtwacht zoek NAAM (bijv. M101, NGC 7000, Rozetnevel)".into(),
+                );
+            }
+            for f in catalog::search(&q, 15) {
+                let t = &f.target;
+                println!(
+                    "{:<34} {:<18} RA {:>8.4} h  Dec {:>+8.3}°  {:<12} {}",
+                    t.label(),
+                    t.kind,
+                    t.ra_h,
+                    t.dec_d,
+                    format!("{:.0}' × {:.0}'", t.size_w, t.size_h),
+                    f.aliases
+                        .iter()
+                        .take(2)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 );
             }
         }

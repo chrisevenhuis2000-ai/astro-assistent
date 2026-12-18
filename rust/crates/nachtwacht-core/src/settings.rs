@@ -310,6 +310,42 @@ impl Settings {
         serde_json::from_value(self.data["horizon"].clone()).unwrap_or_default()
     }
 
+    /// Eigen doelen (Doelen > toevoegen), naast de vaste lijst.
+    pub fn own_targets(&self) -> Vec<crate::catalog::Target> {
+        self.data["own_targets"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn set_own_targets(&mut self, list: &[crate::catalog::Target]) {
+        if let Some(o) = self.data.as_object_mut() {
+            o.insert("own_targets".into(), serde_json::json!(list));
+        }
+    }
+
+    /// Doelen in het nachtplan, op naam.
+    pub fn night_plan(&self) -> Vec<String> {
+        self.data["night_plan"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn set_night_plan(&mut self, names: &[String]) {
+        if let Some(o) = self.data.as_object_mut() {
+            o.insert("night_plan".into(), serde_json::json!(names));
+        }
+    }
+
     pub fn file(&self) -> &Path {
         &self.path
     }
@@ -318,6 +354,20 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_targets_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Settings::load(dir.path().join("s.json"));
+        assert!(s.own_targets().is_empty());
+        let t = crate::catalog::search("NGC 6888", 1)[0].target.clone();
+        s.set_own_targets(std::slice::from_ref(&t));
+        s.set_night_plan(&["M42".into(), t.name.clone()]);
+        s.save().unwrap();
+        let s2 = Settings::load(dir.path().join("s.json"));
+        assert_eq!(s2.own_targets(), vec![t]);
+        assert_eq!(s2.night_plan(), ["M42", "NGC 6888"]);
+    }
 
     #[test]
     fn short_names() {

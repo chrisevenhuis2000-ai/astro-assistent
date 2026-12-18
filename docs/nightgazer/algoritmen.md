@@ -28,6 +28,8 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 | Generalized hyperbolic stretch | `imaging::stretch` | Formules zoals gepubliceerd door M. Cranfield en D. Payne (ghsastro.co.uk). |
 | Masked stretch, HDR, deringing | `imaging::hdr` | Werkwijze uit V. Peris' NGC 7023-tutorial; CLAHE naar K. Zuiderveld, *Graphics Gems IV* (1994). |
 | Hα + RGB | `imaging::narrowband` | Werkwijze uit V. Peris' narrowband-tutorial; CIE L\*a\*b\* (D65). |
+| Zoekcatalogus | `core::catalog` | OpenNGC © 2017 Mattia Verga, CC-BY-SA 4.0 (github.com/mattiaverga/OpenNGC), via het pakket pyongc; uittreksel gemaakt met `tools/make_search_catalog.py`. Het bestand `data/zoekcatalogus.json` valt onder dezelfde licentie. Online namen opzoeken: CDS Sesame (Simbad, NED, VizieR). |
+| Score en nachtplan | `core::plan` | Eigen weging (zie *Doelen* in tabbladen.md); verdeling: eerst wie het eerst ondergaat, met een eerlijk deel per doel. |
 | Collimatiemeting | `imaging::collimation` | Eigen methode: verschil tussen het midden van de buitenrand van de donut en het midden van de schaduw. |
 
 Heb je een bron die beter of preciezer is, of zie je een fout in een formule, open dan een
