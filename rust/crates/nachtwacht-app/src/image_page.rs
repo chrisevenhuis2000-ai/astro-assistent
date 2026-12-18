@@ -404,9 +404,13 @@ fn slider(
 ) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        ui.add_sized(
-            [96.0, 18.0],
-            egui::Label::new(RichText::new(label).color(p.ink)),
+        ui.allocate_ui_with_layout(
+            egui::vec2(96.0, 18.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(96.0);
+                ui.add(egui::Label::new(RichText::new(label).color(p.ink)));
+            },
         );
         let s = egui::Slider::new(v, range)
             .logarithmic(log)
@@ -487,7 +491,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if let Some(tex) = &sh.image.tex {
             let s = tex.resolution_vec2();
             let k = (avail / s.x).min(620.0 / s.y);
-            ui.add(egui::Image::new((tex.id(), s * k)).corner_radius(8));
+            ui.add(egui::Image::new((tex.id(), s * k)).corner_radius(4));
         }
         ui.add_space(16.0);
         ui.vertical(|ui| {
@@ -529,7 +533,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let params = sh.image.params;
                 histogram(ui, p, l, &params, 120.0);
                 legend(ui, p);
-                ui.spacing_mut().slider_width = (ui.available_width() - 96.0 - 124.0).max(60.0);
+                ui.spacing_mut().slider_width = (ui.available_width() - 96.0 - 96.0).max(60.0);
                 ui.add_space(6.0);
                 let st = &mut sh.image;
                 let mut changed = false;

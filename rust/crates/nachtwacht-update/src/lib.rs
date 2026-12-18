@@ -113,7 +113,7 @@ pub fn select_release(releases: &serde_json::Value, platform: &str) -> Option<Re
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(60)))
-        .user_agent(concat!("Nachtwacht/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Nightgazer/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
 }

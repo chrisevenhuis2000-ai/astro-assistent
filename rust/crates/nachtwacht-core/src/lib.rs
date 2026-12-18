@@ -14,6 +14,6 @@ pub mod skyimages;
 pub mod version;
 pub mod weather;
 
-pub const APP_NAME: &str = "Nachtwacht";
+pub const APP_NAME: &str = "Nightgazer";
 pub const TAGLINE: &str = "Waakt over je nacht, van planning tot foto";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

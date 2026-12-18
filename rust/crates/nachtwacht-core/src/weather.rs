@@ -110,8 +110,8 @@ pub enum Verdict {
 impl Verdict {
     pub fn title(self) -> &'static str {
         match self {
-            Verdict::Go => "Go!",
-            Verdict::Maybe => "Misschien",
+            Verdict::Go => "Goede nacht",
+            Verdict::Maybe => "Wisselend",
             Verdict::No => "Geen goede nacht",
             Verdict::Unknown => "Onbekend",
         }

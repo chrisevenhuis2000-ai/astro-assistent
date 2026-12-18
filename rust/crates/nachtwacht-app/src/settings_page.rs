@@ -33,7 +33,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 changed |= ui.add(egui::DragValue::new(&mut loc.elevation).speed(1.0)).changed();
                 ui.end_row();
             });
-            ui.label(RichText::new("De balkonhorizon en de optiek stel je voorlopig in de gewone Nachtwacht in; ze worden hier gewoon gebruikt.").size(11.5).color(p.muted));
+            ui.label(RichText::new("De balkonhorizon en de optiek stel je voorlopig in de Python-versie in; ze worden hier gewoon gebruikt.").size(11.5).color(p.muted));
         });
         cols[0].add_space(8.0);
         card(p).show(&mut cols[0], |ui| {
