@@ -23,6 +23,7 @@ pub mod hdr;
 pub mod image;
 pub mod integrate;
 pub mod lines;
+pub mod localnorm;
 pub mod mask;
 pub mod mmt;
 pub mod narrowband;
