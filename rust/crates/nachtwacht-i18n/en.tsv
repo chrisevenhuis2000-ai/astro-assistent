@@ -306,9 +306,7 @@ Poort	Port
 localhost als NINA op deze laptop draait, anders het IP-adres van de laptop.	localhost if NINA runs on this laptop, otherwise the laptop's IP address.
 UPDATES	UPDATES
 Deze versie: {a}	This version: {a}
-Bij het starten naar updates zoeken	Check for updates at start-up
 Zoek naar update	Check for update
-Downloaden en installeren	Download and install
 Terug naar vorige versie	Back to the previous version
 Bij de volgende start draait versie {v}.	At the next start version {v} runs.
 Bij de volgende start draait de geïnstalleerde versie.	At the next start the installed version runs.
@@ -836,3 +834,17 @@ Temperatuur	Temperature
 Volgende stap	Next step
 Zon onder	Sun down
 {a}: {t}° / dauwpunt {d}° (marge {m}°)	{a}: {t}° / dew point {d}° (margin {m}°)
+Er wordt nog gestapeld.	Stacking is still running.
+De pijplijn draait nog.	The pipeline is still running.
+Een bewerking is nog bezig.	An edit is still running.
+Nightgazer {a} staat klaar	Nightgazer {a} is ready
+Je draait nu {a}.	You are running {a}.
+Update downloaden… {a}%	Downloading update… {a}%
+Nightgazer start daarna vanzelf opnieuw.	Nightgazer will restart by itself afterwards.
+Versie {a} is geïnstalleerd	Version {a} is installed
+Bijwerken lukte niet	Update failed
+Bijwerken en herstarten	Update and restart
+{a} Nightgazer herstart pas als je daarna op Nu herstarten klikt.	{a} Nightgazer only restarts once you then click Restart now.
+Nu herstarten	Restart now
+Automatisch naar updates zoeken (bij het starten en elke 6 uur)	Check for updates automatically (at start and every 6 hours)
+Herstarten voor {a}	Restart for {a}

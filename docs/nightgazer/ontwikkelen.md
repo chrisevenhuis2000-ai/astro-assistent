@@ -41,6 +41,7 @@ toestand zonder klikken:
 | `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `nina`, `pipeline`, `instellingen` |
 | `NACHTWACHT_RED=1` | rode modus |
 | `NACHTWACHT_OFFLINE=1` | geen netwerk gebruiken (geen updatecontrole, geen weer ophalen; het bewaarde weer uit `weer-cache.json` wordt wel getoond) |
+| `NACHTWACHT_UPDATE_DEMO=<versie>` | doe alsof die update klaarstaat (melding bovenaan); met `NACHTWACHT_UPDATE_DEMO_PHASE=downloading` of `installed` een latere stap |
 | `NACHTWACHT_WEATHER_FILE` | weer uit een Open-Meteo-JSON in plaats van online |
 | `NACHTWACHT_IMAGE_FILE` | open dit FITS in *Beeld* |
 | `NACHTWACHT_EDIT_FILE`, `_STEPS`, `_KIND` | open in *Bewerken*, speel een werkstroom-JSON af, kies een stap |
