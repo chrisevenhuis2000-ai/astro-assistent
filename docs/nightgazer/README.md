@@ -17,6 +17,8 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 | [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, stapelen, kleur, ruis, stretch |
 | [Opdrachtregel (nachtwacht-cli)](cli.md) | Alle commando's met voorbeelden |
 | [Vragen en problemen](problemen.md) | SmartScreen, virusscanner, NINA niet bereikbaar, update mislukt |
+| [Privacybeleid](../../PRIVACY.md) | Welke diensten Nightgazer gebruikt en hoe je dat uitzet |
+| [Code signing policy](ondertekening.md) | Hoe Windows-releases worden ondertekend |
 
 ## Voor ontwikkelaars
 

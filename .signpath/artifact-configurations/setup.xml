@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath-artifactconfiguratie voor Nightgazer (slug: setup). Plak deze in het SignPath-project.
+     Het GitHub-artifact is een zip met precies één bestand: Nightgazer-Setup-<versie>.exe.
+     Productnaam en -versie worden afgedwongen, zoals SignPath Foundation vraagt. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Nightgazer-Setup-*.exe" product-name="Nightgazer" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

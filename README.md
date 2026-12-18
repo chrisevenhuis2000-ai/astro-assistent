@@ -26,7 +26,7 @@ beeldverwerking erbij (kalibreren, stapelen, kleurkalibratie, ruis, stretch en e
 [releasepagina](https://github.com/chrisevenhuis2000-ai/astro-assistent/releases).
 
 Documentatie: **[docs/nightgazer](docs/nightgazer/README.md)** (handleiding, opdrachtregel,
-bouwen, architectuur, bronnen). Bijdragen: [CONTRIBUTING.md](CONTRIBUTING.md). Het bouwplan
+bouwen, architectuur, bronnen). Bijdragen: [CONTRIBUTING.md](CONTRIBUTING.md). [Privacybeleid](PRIVACY.md) · [Code signing policy](docs/nightgazer/ondertekening.md). Het bouwplan
 staat in [docs/rust-herbouw.md](docs/rust-herbouw.md).
 
 De Python-app hieronder (*Nachtwacht*) blijft de gewone app tot de Rust-versie alles kan.
