@@ -193,6 +193,11 @@ impl NinaClient {
         )
     }
 
+    /// Beeldgeschiedenis van deze sessie (HFR, sterren, belichting per opname).
+    pub fn image_history(&self) -> Result<Value, NinaError> {
+        self.get("/image-history", &[("all", "true".into())])
+    }
+
     /// Het laatste beeld zoals NINA het toont, als JPG.
     pub fn latest_image_jpg(&self, quality: u32) -> Result<Vec<u8>, NinaError> {
         self.image(

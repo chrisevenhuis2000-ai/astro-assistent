@@ -4,12 +4,15 @@
 mod checklist_page;
 mod collimation_page;
 mod edit_page;
+mod files;
 mod image_page;
 mod nina_page;
+mod phone;
 mod pipeline_page;
 mod polar_page;
 mod settings_page;
 mod skyview;
+mod stack_page;
 mod targets;
 mod theme;
 mod tonight;
@@ -25,7 +28,7 @@ use nachtwacht_update::{ReleaseInfo, Store};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Page {
+pub enum Page {
     Tonight,
     Targets,
     Checklist,
@@ -35,10 +38,82 @@ enum Page {
     Edit,
     Nina,
     Pipeline,
+    Stack,
     Settings,
 }
 
-const PAGES: [(Page, &str); 10] = [
+impl Page {
+    /// Sleutel voor NACHTWACHT_PAGE en voor het onthouden van het laatste tabblad.
+    fn key(self) -> &'static str {
+        match self {
+            Page::Tonight => "vannacht",
+            Page::Targets => "doelen",
+            Page::Checklist => "checklist",
+            Page::Polar => "pool",
+            Page::Collimation => "collimatie",
+            Page::Image => "beeld",
+            Page::Edit => "bewerken",
+            Page::Nina => "nina",
+            Page::Pipeline => "pipeline",
+            Page::Stack => "stapelen",
+            Page::Settings => "instellingen",
+        }
+    }
+
+    fn from_key(k: &str) -> Option<Page> {
+        PAGES.iter().map(|x| x.0).find(|p| p.key() == k)
+    }
+}
+
+/// Zijbalk in de volgorde van een avond; Instellingen staat los onderaan.
+const GROUPS: [(&str, &[Page]); 4] = [
+    ("PLANNEN", &[Page::Tonight, Page::Targets]),
+    (
+        "OPBOUWEN",
+        &[Page::Checklist, Page::Polar, Page::Collimation],
+    ),
+    ("OPNEMEN", &[Page::Nina]),
+    (
+        "VERWERKEN",
+        &[Page::Stack, Page::Image, Page::Edit, Page::Pipeline],
+    ),
+];
+
+/// Eén knop in de zijbalk; `true` als erop geklikt is.
+fn nav_button(ui: &mut egui::Ui, p: &theme::Palette, pg: Page, sel: bool) -> bool {
+    let fill = if sel {
+        p.surface2
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    let col = if sel { p.ink } else { p.muted };
+    let b = egui::Button::new(RichText::new(page_name(pg)).size(13.5).color(col))
+        .fill(fill)
+        .stroke(egui::Stroke::NONE)
+        .corner_radius(egui::CornerRadius::same(4))
+        .min_size(egui::vec2(ui.available_width(), 30.0));
+    let r = ui
+        .with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+            ui.add(b)
+        })
+        .inner;
+    if sel {
+        // smalle accentstreep links
+        let bar = egui::Rect::from_min_max(
+            egui::pos2(r.rect.left(), r.rect.top() + 7.0),
+            egui::pos2(r.rect.left() + 2.0, r.rect.bottom() - 7.0),
+        );
+        ui.painter()
+            .rect_filled(bar, egui::CornerRadius::same(1), p.accent);
+    }
+    r.clicked()
+}
+
+fn page_name(pg: Page) -> &'static str {
+    PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
+}
+
+const PAGES: [(Page, &str); 11] = [
     (Page::Tonight, "Vannacht"),
     (Page::Targets, "Doelen"),
     (Page::Checklist, "Checklist"),
@@ -47,6 +122,7 @@ const PAGES: [(Page, &str); 10] = [
     (Page::Image, "Beeld"),
     (Page::Edit, "Bewerken"),
     (Page::Nina, "NINA"),
+    (Page::Stack, "Stapelen"),
     (Page::Pipeline, "Pipeline"),
     (Page::Settings, "Instellingen"),
 ];
@@ -56,6 +132,41 @@ pub struct WeatherState {
     pub hours: Vec<Hour>,
     pub loading: bool,
     pub error: Option<String>,
+    /// Wanneer `hours` is opgehaald (ook als het uit de bewaarde kopie komt).
+    pub fetched: Option<DateTime<Utc>>,
+}
+
+/// Laatst opgehaalde weersverwachting, zodat Vannacht ook zonder internet iets laat zien.
+fn weather_cache_path() -> std::path::PathBuf {
+    nachtwacht_core::settings::data_dir().join("weer-cache.json")
+}
+
+fn save_weather_cache(lat: f64, lon: f64, raw: &serde_json::Value) {
+    let v = serde_json::json!({
+        "fetched": Utc::now().to_rfc3339(),
+        "lat": lat,
+        "lon": lon,
+        "data": raw,
+    });
+    let _ = std::fs::write(weather_cache_path(), v.to_string());
+}
+
+/// De bewaarde verwachting, als die voor deze plek is en niet ouder dan drie dagen.
+fn load_weather_cache(lat: f64, lon: f64) -> Option<(Vec<Hour>, DateTime<Utc>)> {
+    let text = std::fs::read_to_string(weather_cache_path()).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let near = |a: &serde_json::Value, b: f64| a.as_f64().is_some_and(|a| (a - b).abs() < 0.05);
+    if !near(&v["lat"], lat) || !near(&v["lon"], lon) {
+        return None;
+    }
+    let fetched = DateTime::parse_from_rfc3339(v["fetched"].as_str()?)
+        .ok()?
+        .with_timezone(&Utc);
+    if Utc::now() - fetched > Duration::days(3) {
+        return None;
+    }
+    let hours = weather::parse(&v["data"]).ok()?;
+    Some((hours, fetched))
 }
 
 #[derive(Debug, Clone)]
@@ -89,12 +200,21 @@ pub struct UpdateState {
     pub phase: UpdatePhase,
 }
 
+/// Uitkomst van het doorzoeken van een nachtmap.
+pub type StackScan = (
+    Vec<nachtwacht_imaging::session::FrameMeta>,
+    nachtwacht_imaging::session::Plan,
+);
+
 pub enum Msg {
     Weather(Result<Vec<Hour>, String>),
     Update(UpdatePhase),
     Nina(Result<NinaStatus, String>),
     NinaAction(String),
+    NinaHistory(Result<serde_json::Value, String>),
+    NinaThumb(usize, Result<Vec<u8>, String>),
     TargetSent(String),
+    Resolved(String, Result<(f64, f64), String>),
     PipelineLine(String),
     PipelineDone(i32),
     Sky(String, Result<skyview::Loaded, String>),
@@ -106,6 +226,10 @@ pub enum Msg {
     EditReplayed(Result<Vec<edit_page::Entry>, String>),
     EditProgress(String),
     EditSaved(Result<String, String>),
+    StackScanned(Result<Box<StackScan>, String>),
+    StackLine(String),
+    StackDone(Result<std::path::PathBuf, String>),
+    StackImported(Result<usize, String>),
 }
 
 #[derive(Default)]
@@ -118,6 +242,19 @@ pub struct NinaState {
     pub updated: String,
     pub log: String,
     pub confirm: Option<Action>,
+    /// Nachtbewaking: grafieken en meldingen.
+    pub monitor: nachtwacht_core::watch::Monitor,
+    pub history_busy: bool,
+    pub history_last: Option<std::time::Instant>,
+    /// Laatste opname als JPG, met het aantal opnames toen hij werd opgehaald.
+    pub thumb: Option<(usize, egui::TextureHandle, std::sync::Arc<Vec<u8>>)>,
+    pub thumb_busy: bool,
+    /// Aantal opnames bij de laatste poging, zodat een mislukte poging niet blijft herhalen.
+    pub thumb_tried: usize,
+    pub alerts: Vec<nachtwacht_core::watch::Alert>,
+    /// Meldingen die je hebt weggeklikt (tot ze vanzelf verdwijnen).
+    pub dismissed: std::collections::HashSet<&'static str>,
+    pub phone: phone::Phone,
 }
 
 /// Alles wat de schermen delen.
@@ -135,7 +272,10 @@ pub struct Shared {
     pub pipeline: pipeline_page::PipelineState,
     /// Uitkomst van "Zet in NINA-sequence" op het tabblad Doelen.
     pub target_msg: Option<String>,
+    /// Doel dat na bevestiging naar NINA gaat.
+    pub target_confirm: Option<String>,
     pub sky: skyview::SkyState,
+    pub tg: targets::TargetsUi,
     /// Doelen: 0 = survey met je 6D-kader, 1 = foto van Wikipedia
     pub img_mode: u8,
     /// Pooluitlijning: 0 = poolzoeker, 1 = zoekkaart
@@ -143,6 +283,9 @@ pub struct Shared {
     pub coll: collimation_page::CollState,
     pub image: image_page::ImageState,
     pub edit: edit_page::EditState,
+    pub stack: stack_page::StackState,
+    /// Een scherm vraagt om naar een ander tabblad te gaan.
+    pub goto: Option<Page>,
     pub tx: Sender<Msg>,
 }
 
@@ -167,8 +310,14 @@ impl Shared {
         let loc = self.settings.location();
         self.night = night_for(loc.lat, loc.lon, loc.elevation, night_noon(self.day_offset));
         let (hz, optics) = (self.settings.horizon(), self.settings.optics());
+        let own = self.settings.own_targets();
         self.plans = nachtwacht_core::catalog::targets()
             .iter()
+            .chain(own.iter().filter(|o| {
+                !nachtwacht_core::catalog::targets()
+                    .iter()
+                    .any(|t| t.name == o.name)
+            }))
             .map(|t| {
                 plan_target(
                     t,
@@ -183,6 +332,15 @@ impl Shared {
             .collect();
     }
 
+    /// Laat eerst het bewaarde weer zien (als dat er is) en haal daarna een nieuwe verwachting op.
+    pub fn load_cached_weather(&mut self) {
+        let loc = self.settings.location();
+        if let Some((hours, at)) = load_weather_cache(loc.lat, loc.lon) {
+            self.weather.hours = hours;
+            self.weather.fetched = Some(at);
+        }
+    }
+
     pub fn refresh_weather(&mut self, ctx: &egui::Context) {
         let loc = self.settings.location();
         self.weather.loading = true;
@@ -190,7 +348,10 @@ impl Shared {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let res = fetch_weather(loc.lat, loc.lon);
+            let res = fetch_weather(loc.lat, loc.lon).map(|(hours, raw)| {
+                save_weather_cache(loc.lat, loc.lon, &raw);
+                hours
+            });
             let _ = tx.send(Msg::Weather(res));
             ctx.request_repaint();
         });
@@ -218,6 +379,117 @@ impl Shared {
         self.nina.last = Some(std::time::Instant::now());
         let cli = self.nina_client();
         self.spawn(ctx, move || Msg::Nina(cli.status().map_err(|e| e.0)));
+    }
+
+    fn refresh_history(&mut self, ctx: &egui::Context) {
+        self.nina.history_busy = true;
+        self.nina.history_last = Some(std::time::Instant::now());
+        let cli = self.nina_client();
+        self.spawn(ctx, move || {
+            Msg::NinaHistory(cli.image_history().map_err(|e| e.0))
+        });
+    }
+
+    fn refresh_thumb(&mut self, ctx: &egui::Context, count: usize) {
+        self.nina.thumb_busy = true;
+        self.nina.thumb_tried = count;
+        let cli = self.nina_client();
+        self.spawn(ctx, move || {
+            Msg::NinaThumb(count, cli.latest_image_jpg(70).map_err(|e| e.0))
+        });
+    }
+
+    /// Bewaking: status elke 5 s, beeldgeschiedenis elke 30 s, nieuwe opname ophalen
+    /// zodra er een bij is. Loopt op elk tabblad, zodat meldingen altijd komen.
+    fn watch_tick(&mut self, ctx: &egui::Context) {
+        let due =
+            |t: Option<std::time::Instant>, s: f32| t.is_none_or(|t| t.elapsed().as_secs_f32() > s);
+        if self.nina.auto && !self.nina.busy && due(self.nina.last, 5.0) {
+            self.refresh_nina(ctx);
+        }
+        let connected = self.nina.status.is_some();
+        if self.nina.auto
+            && connected
+            && !self.nina.history_busy
+            && due(self.nina.history_last, 30.0)
+        {
+            self.refresh_history(ctx);
+        }
+        let n = self.nina.monitor.frames.len();
+        if connected && n > 0 && !self.nina.thumb_busy && n > self.nina.thumb_tried {
+            self.refresh_thumb(ctx, n);
+        }
+        let lim = nachtwacht_core::watch::Limits::from_json(&self.settings.data["watch"]);
+        let alerts = self
+            .nina
+            .monitor
+            .alerts(&self.weather.hours, Utc::now(), &lim);
+        // weggeklikte meldingen komen pas terug als ze eerst zijn verdwenen
+        self.nina
+            .dismissed
+            .retain(|k| alerts.iter().any(|a| a.key == *k));
+        let new = alerts.iter().any(|a| {
+            a.level >= nachtwacht_core::watch::Level::Warning
+                && !self.nina.dismissed.contains(a.key)
+                && !self.nina.alerts.iter().any(|o| o.key == a.key)
+        });
+        if new {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Critical,
+            ));
+        }
+        self.nina.alerts = alerts;
+        let ph = &self.settings.data["phone"];
+        let (on, port) = (
+            ph["enabled"].as_bool().unwrap_or(false),
+            ph["port"].as_u64().unwrap_or(8642) as u16,
+        );
+        self.nina.phone.sync(on, port);
+        if self.nina.phone.running() {
+            self.update_phone_view();
+        }
+        if self.nina.auto {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+    }
+
+    fn update_phone_view(&mut self) {
+        let m = &self.nina.monitor;
+        let last = m.last();
+        let lights = m.lights();
+        let now = Utc::now();
+        let view = phone::View {
+            updated: self.nina.updated.clone(),
+            connected: self.nina.status.is_some(),
+            rows: self
+                .nina
+                .status
+                .as_ref()
+                .map(nachtwacht_core::nina::describe)
+                .unwrap_or_default(),
+            alerts: self
+                .nina
+                .alerts
+                .iter()
+                .map(|a| (a.level, a.text.clone()))
+                .collect(),
+            frames: lights.len(),
+            hfr: lights.last().and_then(|f| f.hfr),
+            rms: last.and_then(|s| s.rms_total),
+            flip: last.and_then(|s| s.flip.clone()),
+            weather: self
+                .weather
+                .hours
+                .iter()
+                .filter(|h| h.time + chrono::Duration::minutes(59) >= now)
+                .take(4)
+                .map(|h| (widgets::local(h.time), h.low.max(h.mid), h.dew_margin()))
+                .collect(),
+            jpg: self.nina.thumb.as_ref().map(|t| t.2.clone()),
+        };
+        if let Ok(mut v) = self.nina.phone.view.lock() {
+            *v = view;
+        }
     }
 
     pub fn nina_action(&mut self, ctx: &egui::Context, a: Action) {
@@ -254,6 +526,38 @@ impl Shared {
                 Ok(_) => format!("{name} staat in de sequence."),
                 Err(e) => e.0,
             })
+        });
+    }
+
+    /// Zet het nachtplan in NINA: doel 1 in target-container 1, doel 2 in container 2, enz.
+    pub fn send_plan(&mut self, ctx: &egui::Context, names: Vec<String>) {
+        let cli = self.nina_client();
+        let jobs: Vec<(String, f64, f64, f64)> = names
+            .iter()
+            .filter_map(|n| self.plans.iter().find(|p| &p.target.name == n))
+            .map(|p| {
+                let t = &p.target;
+                let (xi, eta, rot) = targets::framing(self, &t.name);
+                let (ra, dec) = nachtwacht_core::sky::deproject(t.ra_h * 15.0, t.dec_d, xi, eta);
+                (t.name.clone(), ra, dec, rot)
+            })
+            .collect();
+        self.target_msg = Some("Nachtplan naar NINA sturen…".into());
+        self.spawn(ctx, move || {
+            let mut ok = Vec::new();
+            for (i, (name, ra, dec, rot)) in jobs.iter().enumerate() {
+                if let Err(e) = cli.set_sequence_target(name, *ra, *dec, i as u32, *rot) {
+                    return Msg::TargetSent(format!(
+                        "{} van de {} doelen staan in NINA. {name} lukte niet: {}. Heeft de sequence {} target-containers?",
+                        ok.len(),
+                        jobs.len(),
+                        e.0,
+                        jobs.len()
+                    ));
+                }
+                ok.push(name.clone());
+            }
+            Msg::TargetSent(format!("Nachtplan staat in NINA: {}.", ok.join(", ")))
         });
     }
 
@@ -304,12 +608,15 @@ impl Shared {
     }
 }
 
-fn fetch_weather(lat: f64, lon: f64) -> Result<Vec<Hour>, String> {
+fn fetch_weather(lat: f64, lon: f64) -> Result<(Vec<Hour>, serde_json::Value), String> {
     // Voor tests en schermafbeeldingen zonder internet: verwachting uit een bestand.
     if let Some(f) = std::env::var_os("NACHTWACHT_WEATHER_FILE") {
         let text = std::fs::read_to_string(f).map_err(|e| e.to_string())?;
         let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        return weather::parse(&json);
+        return Ok((weather::parse(&json)?, json));
+    }
+    if std::env::var_os("NACHTWACHT_OFFLINE").is_some() {
+        return Err("offline (NACHTWACHT_OFFLINE)".into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(15)))
@@ -324,7 +631,7 @@ fn fetch_weather(lat: f64, lon: f64) -> Result<Vec<Hour>, String> {
         .read_to_string()
         .map_err(|e| e.to_string())?;
     let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    weather::parse(&json)
+    Ok((weather::parse(&json)?, json))
 }
 
 struct App {
@@ -334,6 +641,8 @@ struct App {
     rx: Receiver<Msg>,
     logo: Option<egui::TextureHandle>,
     first_frame: bool,
+    /// Welkom tonen bij de allereerste start (nog geen instellingenbestand).
+    welcome: bool,
 }
 
 impl App {
@@ -341,6 +650,8 @@ impl App {
         theme::install_fonts(&cc.egui_ctx);
         let (tx, rx) = channel();
         let settings = Settings::load_default();
+        let welcome = std::env::var_os("NACHTWACHT_WELCOME").is_some()
+            || (!settings.path.exists() && std::env::var_os("NACHTWACHT_PAGE").is_none());
         let loc = settings.location();
         let night = night_for(loc.lat, loc.lon, loc.elevation, night_noon(0));
         let mut sh = Shared {
@@ -349,7 +660,7 @@ impl App {
             night,
             plans: vec![],
             selected: None,
-            sort_key: targets::SortKey::Usable,
+            sort_key: targets::SortKey::Score,
             sort_desc: true,
             weather: WeatherState::default(),
             update: UpdateState {
@@ -361,15 +672,20 @@ impl App {
             },
             pipeline: Default::default(),
             target_msg: None,
+            target_confirm: None,
             sky: Default::default(),
+            tg: Default::default(),
             img_mode: 0,
             polar_view: 0,
             coll: Default::default(),
             image: Default::default(),
             edit: Default::default(),
+            stack: Default::default(),
+            goto: None,
             tx,
         };
         sh.recompute();
+        sh.load_cached_weather();
         sh.refresh_weather(&cc.egui_ctx);
         // Voor tests en schermafbeeldingen: een donut-beeld meteen meten, of een andere weergave.
         if let Ok(f) = std::env::var("NACHTWACHT_DONUT_FILE") {
@@ -398,6 +714,10 @@ impl App {
             sh.edit.path = f;
             sh.edit_open(&cc.egui_ctx);
         }
+        if let Ok(d) = std::env::var("NACHTWACHT_STACK_DIR") {
+            sh.stack.dir = d;
+            sh.stack_scan(&cc.egui_ctx);
+        }
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
         }
@@ -419,18 +739,21 @@ impl App {
                 cc.egui_ctx
                     .load_texture("logo", ci, egui::TextureOptions::LINEAR)
             });
-        let page = match std::env::var("NACHTWACHT_PAGE").as_deref() {
-            Ok("doelen") => Page::Targets,
-            Ok("instellingen") => Page::Settings,
-            Ok("nina") => Page::Nina,
-            Ok("pool") => Page::Polar,
-            Ok("checklist") => Page::Checklist,
-            Ok("pipeline") => Page::Pipeline,
-            Ok("collimatie") => Page::Collimation,
-            Ok("beeld") => Page::Image,
-            Ok("bewerken") => Page::Edit,
-            _ => Page::Tonight,
-        };
+        // tabblad: uit de omgeving (tests), anders het laatst gebruikte
+        let page = std::env::var("NACHTWACHT_PAGE")
+            .ok()
+            .and_then(|k| Page::from_key(&k))
+            .or_else(|| {
+                std::env::var_os("NACHTWACHT_PAGE")
+                    .is_none()
+                    .then(|| {
+                        sh.settings.data["ui"]["page"]
+                            .as_str()
+                            .and_then(Page::from_key)
+                    })
+                    .flatten()
+            })
+            .unwrap_or(Page::Tonight);
         let red = std::env::var_os("NACHTWACHT_RED").is_some();
         Self {
             page,
@@ -439,6 +762,59 @@ impl App {
             rx,
             logo,
             first_frame: true,
+            welcome,
+        }
+    }
+}
+
+impl App {
+    fn show_welcome(&mut self, ctx: &egui::Context, p: &theme::Palette) {
+        let loc = self.sh.settings.location();
+        let eq = self.sh.settings.equipment();
+        let mut close: Option<Option<Page>> = None;
+        egui::Modal::new(egui::Id::unique("welkom")).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.label(RichText::new("Welkom bij Nightgazer").size(20.0).strong());
+            ui.add_space(6.0);
+            ui.label(
+                "Nightgazer helpt je van planning tot eindbeeld: is het vannacht helder, welk \
+                 doel past in je beeld, en hoe maak je van je opnames een foto.",
+            );
+            ui.add_space(8.0);
+            ui.label(RichText::new("Controleer eerst deze twee dingen:").strong());
+            ui.label(format!(
+                "• Je plek: nu {}, {:.2}° N {:.2}° O. Hiermee rekent de app de nacht, de \
+                 maan en het weer uit.",
+                loc.name, loc.lat, loc.lon
+            ));
+            ui.label(format!(
+                "• Je uitrusting en horizon: nu {} met {}. Hiermee bepaalt de app wat in je \
+                 beeld past en wanneer een doel vrij staat.",
+                eq.telescope, eq.camera
+            ));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let b = egui::Button::new(
+                    RichText::new("Naar Instellingen")
+                        .strong()
+                        .color(egui::Color32::from_rgb(11, 11, 20)),
+                )
+                .fill(p.accent);
+                if ui.add(b).clicked() {
+                    close = Some(Some(Page::Settings));
+                }
+                if ui.button("Later").clicked() {
+                    close = Some(None);
+                }
+            });
+        });
+        if let Some(go) = close {
+            self.welcome = false;
+            if let Some(pg) = go {
+                self.page = pg;
+            }
+            // vanaf nu bestaat het instellingenbestand, dus geen welkom meer
+            let _ = self.sh.settings.save();
         }
     }
 }
@@ -457,25 +833,27 @@ impl eframe::App for App {
                         hours: h,
                         loading: false,
                         error: None,
+                        fetched: Some(Utc::now()),
                     };
                 }
                 Msg::Weather(Err(e)) => {
-                    self.sh.weather = WeatherState {
-                        hours: vec![],
-                        loading: false,
-                        error: Some(e),
-                    };
+                    // het bewaarde weer blijft staan; alleen de fout erbij
+                    self.sh.weather.loading = false;
+                    self.sh.weather.error = Some(e);
                 }
                 Msg::Update(p) => self.sh.update.phase = p,
                 Msg::Nina(r) => {
                     self.sh.nina.busy = false;
                     match r {
                         Ok(st) => {
+                            let s = nachtwacht_core::watch::sample(&st, Utc::now());
+                            self.sh.nina.monitor.push(s);
                             self.sh.nina.status = Some(st);
                             self.sh.nina.error = None;
                             self.sh.nina.updated = Local::now().format("%H:%M:%S").to_string();
                         }
                         Err(e) => {
+                            self.sh.nina.monitor.lost(Utc::now());
                             self.sh.nina.status = None;
                             self.sh.nina.error = Some(e);
                         }
@@ -485,6 +863,30 @@ impl eframe::App for App {
                     self.sh.nina.log = t;
                     self.sh.nina.last = None; // meteen verversen
                 }
+                Msg::NinaHistory(r) => {
+                    self.sh.nina.history_busy = false;
+                    if let Ok(v) = r {
+                        self.sh.nina.monitor.frames = nachtwacht_core::watch::parse_history(&v);
+                    }
+                }
+                Msg::NinaThumb(n, r) => {
+                    self.sh.nina.thumb_busy = false;
+                    if let Some((bytes, img)) = r
+                        .ok()
+                        .and_then(|b| image::load_from_memory(&b).ok().map(|i| (b, i)))
+                    {
+                        {
+                            let rgba = img.to_rgba8();
+                            let ci = egui::ColorImage::from_rgba_unmultiplied(
+                                [rgba.width() as usize, rgba.height() as usize],
+                                rgba.as_raw(),
+                            );
+                            let tex = ctx.load_texture("nina-laatste", ci, Default::default());
+                            self.sh.nina.thumb = Some((n, tex, std::sync::Arc::new(bytes)));
+                        }
+                    }
+                }
+                Msg::Resolved(name, r) => targets::resolved(&mut self.sh, name, r),
                 Msg::TargetSent(t) => self.sh.target_msg = Some(t),
                 Msg::PipelineLine(l) => {
                     let log = &mut self.sh.pipeline.log;
@@ -519,6 +921,45 @@ impl eframe::App for App {
                         Err(e) => (e, true),
                     });
                 }
+                Msg::StackScanned(res) => {
+                    let st = &mut self.sh.stack;
+                    st.scanning = false;
+                    match res {
+                        Ok(b) => {
+                            let (frames, plan) = *b;
+                            st.frames = frames;
+                            st.plan = Some(plan);
+                        }
+                        Err(e) => st.error = Some(e),
+                    }
+                }
+                Msg::StackLine(l) => self.sh.stack.log.push(l),
+                Msg::StackDone(res) => {
+                    let st = &mut self.sh.stack;
+                    st.running = false;
+                    match res {
+                        Ok(p) => st.result = Some(p),
+                        Err(e) => {
+                            st.error = Some(files::friendly("Stapelen", &e));
+                            st.log.push(format!("Mislukt: {e}"));
+                        }
+                    }
+                }
+                Msg::StackImported(res) => {
+                    let st = &mut self.sh.stack;
+                    st.running = false;
+                    match res {
+                        Ok(0) => st
+                            .log
+                            .push("Geen groepen van minstens twee darks of bias gevonden.".into()),
+                        Ok(n) => st.log.push(format!("{n} masters toegevoegd.")),
+                        Err(e) => st.log.push(format!("Mislukt: {e}")),
+                    }
+                    // het plan kan nu een master uit de bibliotheek gebruiken
+                    if self.sh.stack.plan.is_some() {
+                        self.sh.stack_scan(ctx);
+                    }
+                }
                 Msg::PipelineDone(code) => {
                     self.sh
                         .pipeline
@@ -529,10 +970,18 @@ impl eframe::App for App {
                 }
             }
         }
+        self.sh.watch_tick(ctx);
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::R)) {
             self.red = !self.red;
         }
-        let p = if self.red { theme::RED } else { theme::DARK };
+        let p = if self.red {
+            let b = self.sh.settings.data["ui"]["red_brightness"]
+                .as_f64()
+                .unwrap_or(1.0);
+            theme::red(b as f32)
+        } else {
+            theme::DARK
+        };
         theme::apply(ctx, &p);
 
         egui::Panel::left("zijbalk")
@@ -559,52 +1008,57 @@ impl eframe::App for App {
                     );
                 }
                 ui.add_space(2.0);
-                ui.label(
-                    RichText::new("ES 152 · 6D · CEM25P")
-                        .size(10.5)
-                        .family(egui::FontFamily::Monospace)
-                        .color(p.faint),
+                let eq = self.sh.settings.equipment();
+                let o = self.sh.settings.optics();
+                let gear = format!(
+                    "{:.0} mm f/{:.1} · {} · {}",
+                    o.focal_length_mm,
+                    o.focal_length_mm / o.aperture_mm.max(1.0),
+                    eq.camera_short(),
+                    eq.mount_short()
                 );
+                let r = ui.add(
+                    egui::Label::new(
+                        RichText::new(&gear)
+                            .size(10.5)
+                            .family(egui::FontFamily::Monospace)
+                            .color(p.faint),
+                    )
+                    .truncate()
+                    .sense(egui::Sense::click()),
+                );
+                if r.on_hover_text(format!(
+                    "{}\n{}\n{}\nKlik om te wijzigen",
+                    eq.telescope, eq.camera, eq.mount
+                ))
+                .clicked()
+                {
+                    self.page = Page::Settings;
+                }
                 ui.add_space(18.0);
-                for (pg, name) in PAGES {
-                    let sel = self.page == pg;
-                    let fill = if sel {
-                        p.surface2
-                    } else {
-                        egui::Color32::TRANSPARENT
-                    };
-                    let col = if sel { p.ink } else { p.muted };
-                    let b = egui::Button::new(RichText::new(name).size(13.5).color(col))
-                        .fill(fill)
-                        .stroke(egui::Stroke::NONE)
-                        .corner_radius(egui::CornerRadius::same(4))
-                        .min_size(egui::vec2(ui.available_width(), 32.0));
-                    let r = ui
-                        .with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
-                            ui.add(b)
-                        })
-                        .inner;
-                    if sel {
-                        // smalle accentstreep links, geen bolletjes
-                        let bar = egui::Rect::from_min_max(
-                            egui::pos2(r.rect.left(), r.rect.top() + 7.0),
-                            egui::pos2(r.rect.left() + 2.0, r.rect.bottom() - 7.0),
-                        );
-                        ui.painter()
-                            .rect_filled(bar, egui::CornerRadius::same(1), p.accent);
+                let mut go: Option<Page> = None;
+                for (gi, (group, pages)) in GROUPS.iter().enumerate() {
+                    if gi > 0 {
+                        ui.add_space(10.0);
                     }
-                    if r.clicked() {
-                        self.page = pg;
+                    ui.label(
+                        RichText::new(*group)
+                            .size(10.0)
+                            .family(egui::FontFamily::Monospace)
+                            .color(p.faint),
+                    );
+                    ui.add_space(2.0);
+                    for pg in pages.iter() {
+                        if nav_button(ui, &p, *pg, self.page == *pg) {
+                            go = Some(*pg);
+                        }
                     }
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "Versie {} · Rust-voorproef",
-                            nachtwacht_core::VERSION
-                        ))
-                        .size(11.0)
-                        .color(p.faint),
+                        RichText::new(format!("Versie {}", nachtwacht_core::VERSION))
+                            .size(11.0)
+                            .color(p.faint),
                     );
                     let label = if self.red {
                         "Rode modus aan (Ctrl+R)"
@@ -618,6 +1072,10 @@ impl eframe::App for App {
                     {
                         self.red = !self.red;
                     }
+                    ui.add_space(2.0);
+                    if nav_button(ui, &p, Page::Settings, self.page == Page::Settings) {
+                        go = Some(Page::Settings);
+                    }
                     if let UpdatePhase::Available(i) = &self.sh.update.phase {
                         let t = RichText::new(format!("Update {} beschikbaar", i.version))
                             .color(p.accent)
@@ -627,7 +1085,16 @@ impl eframe::App for App {
                         }
                     }
                 });
+                if let Some(pg) = go.filter(|g| *g != self.page) {
+                    self.page = pg;
+                    self.sh.settings.section_mut("ui")["page"] = serde_json::json!(pg.key());
+                    let _ = self.sh.settings.save();
+                }
             });
+
+        if self.welcome {
+            self.show_welcome(ctx, &p);
+        }
 
         egui::CentralPanel::default()
             .frame(
@@ -636,6 +1103,9 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::symmetric(24, 18)),
             )
             .show(ui, |ui| {
+                if alert_banner(ui, &p, &mut self.sh) {
+                    self.page = Page::Nina;
+                }
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| match self.page {
@@ -649,9 +1119,55 @@ impl eframe::App for App {
                         Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
                         Page::Image => image_page::show(ui, &p, &mut self.sh),
                         Page::Edit => edit_page::show(ui, &p, &mut self.sh),
+                        Page::Stack => stack_page::show(ui, &p, &mut self.sh),
                     });
             });
+        if let Some(pg) = self.sh.goto.take() {
+            self.page = pg;
+        }
     }
+}
+
+/// Meldingen van de nachtbewaking boven elk scherm. Geeft `true` als je op "Bekijken" klikt.
+fn alert_banner(ui: &mut egui::Ui, p: &theme::Palette, sh: &mut Shared) -> bool {
+    use nachtwacht_core::watch::Level;
+    let mut open = false;
+    let shown: Vec<_> = sh
+        .nina
+        .alerts
+        .iter()
+        .filter(|a| !sh.nina.dismissed.contains(a.key))
+        .cloned()
+        .collect();
+    for a in shown {
+        let col = match a.level {
+            Level::Critical => p.critical,
+            Level::Warning => p.warning,
+            Level::Info => p.accent,
+        };
+        egui::Frame::new()
+            .fill(p.surface2)
+            .stroke(egui::Stroke::new(1.0, col.gamma_multiply(0.7)))
+            .corner_radius(8)
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    widgets::dot(ui, col);
+                    ui.label(RichText::new(&a.text).color(p.ink));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Negeren").clicked() {
+                            sh.nina.dismissed.insert(a.key);
+                        }
+                        if ui.small_button("Bekijken").clicked() {
+                            open = true;
+                        }
+                    });
+                });
+            });
+        ui.add_space(6.0);
+    }
+    open
 }
 
 fn main() -> eframe::Result<()> {
@@ -675,8 +1191,10 @@ fn main() -> eframe::Result<()> {
     if let Some(i) = icon {
         vp = vp.with_icon(i);
     }
+    // vensterstand (grootte, plek, gemaximaliseerd) wordt door eframe onthouden
     let opts = eframe::NativeOptions {
         viewport: vp,
+        persist_window: true,
         ..Default::default()
     };
     eframe::run_native(

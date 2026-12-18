@@ -10,6 +10,8 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 |---|---|---|
 | Zon, maan, schemering, hoogte | `core::ephem` | J. Meeus, *Astronomical Algorithms* (2e druk, 1998). Getest tegen PyEphem. |
 | FITS lezen en schrijven | `imaging::fits` | IAU FITS Working Group, *Definition of the FITS Standard* 4.0 (2016). |
+| Canon CR2 lezen | `imaging::cr2` | Adobe, *TIFF 6.0* (1992); ITU-T T.81 (ISO/IEC 10918-1), annex H (lossless JPEG); L. Clévy, *Understanding what is stored in a Canon RAW .CR2 file* (2016) voor de slices en SensorInfo. Geen code van dcraw, LibRaw of rawloader gebruikt. |
+| Nacht sorteren en masterbibliotheek | `imaging::session` | Eigen werk: soort uit `IMAGETYP` (NINA) of de naam, groeperen op ISO, belichting en formaat. |
 | Robuuste statistiek | `imaging::stats`, `pcc` | Mediaan, MAD en Qn (P. Rousseeuw & C. Croux, *Alternatives to the median absolute deviation*, JASA 1993). |
 | Masters, Winsorized sigma-clipping | `imaging::calibrate`, `integrate` | V. Peris, *Master Calibration Frames* (PixInsight-tutorial); winsorisatie naar P. Huber, *Robust Statistics* (1981). |
 | Dark-optimalisatie | `imaging::calibrate` | Eigen schatter: schaalfactor k met kleinste kwadraten op de fijnste schaal (pixel min het gemiddelde van zijn buren van dezelfde kleur), zodat de fijne ruis minimaal is. |
@@ -26,6 +28,9 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 | Generalized hyperbolic stretch | `imaging::stretch` | Formules zoals gepubliceerd door M. Cranfield en D. Payne (ghsastro.co.uk). |
 | Masked stretch, HDR, deringing | `imaging::hdr` | Werkwijze uit V. Peris' NGC 7023-tutorial; CLAHE naar K. Zuiderveld, *Graphics Gems IV* (1994). |
 | Hα + RGB | `imaging::narrowband` | Werkwijze uit V. Peris' narrowband-tutorial; CIE L\*a\*b\* (D65). |
+| Zoekcatalogus | `core::catalog` | OpenNGC © 2017 Mattia Verga, CC-BY-SA 4.0 (github.com/mattiaverga/OpenNGC), via het pakket pyongc; uittreksel gemaakt met `tools/make_search_catalog.py`. Het bestand `data/zoekcatalogus.json` valt onder dezelfde licentie. Online namen opzoeken: CDS Sesame (Simbad, NED, VizieR). |
+| Score en nachtplan | `core::plan` | Eigen weging (zie *Doelen* in tabbladen.md); verdeling: eerst wie het eerst ondergaat, met een eerlijk deel per doel. |
+| Curven, sterren kleiner, bijsnijden | `imaging::finish` | Monotone kubische interpolatie: F. N. Fritsch & R. E. Carlson, SIAM J. Numer. Anal. 17 (1980). Sterren kleiner: grijswaarden-erosie (J. Serra, *Image Analysis and Mathematical Morphology*, 1982) onder een sterrenmasker uit de fijne MMT-lagen. |
 | Collimatiemeting | `imaging::collimation` | Eigen methode: verschil tussen het midden van de buitenrand van de donut en het midden van de schaduw. |
 
 Heb je een bron die beter of preciezer is, of zie je een fout in een formule, open dan een

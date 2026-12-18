@@ -1,13 +1,17 @@
 # Eerste stappen
 
-## 1. Je locatie
+## 1. Je locatie, uitrusting en horizon
 
-*Instellingen* > *Locatie*: vul breedte (°N), lengte (°O) en hoogte in. Daarmee rekent
-Nightgazer de duisternis, de maan, de hoogte van je doelen en het weerbericht uit.
+Bij de eerste start vraagt Nightgazer je deze drie dingen te controleren; je vindt ze altijd
+onder *Instellingen*.
 
-De balkonhorizon (wat je vanaf je plek niet ziet) en de optiek (brandpuntsafstand, camera)
-stel je voorlopig in de Python-app in; Nightgazer leest ze uit hetzelfde instellingenbestand.
-Standaard rekent hij met de Explore Scientific 152 Mak-Newton (731 mm) en de Canon 6D.
+- **Locatie**: breedte (°N), lengte (°O) en hoogte. Daarmee rekent Nightgazer de duisternis, de
+  maan, de hoogte van je doelen en het weerbericht uit.
+- **Uitrusting**: telescoop, camera en montering. Kies je camera uit de lijst, dan worden
+  sensormaat en pixelgrootte ingevuld. Standaard staat de Explore Scientific 152 Mak-Newton
+  (731 mm) met de Canon 6D en de iOptron CEM25P erin.
+- **Horizon**: klik in de grafiek per richting hoe hoog muren, daken en bomen komen. Heb je al
+  een horizon in NINA, importeer dan het `.hrz`-bestand.
 
 ## 2. NINA koppelen (eenmalig)
 

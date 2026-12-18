@@ -8,10 +8,12 @@ pub mod checklist;
 pub mod ephem;
 pub mod nina;
 pub mod pipeline;
+pub mod plan;
 pub mod settings;
 pub mod sky;
 pub mod skyimages;
 pub mod version;
+pub mod watch;
 pub mod weather;
 
 pub const APP_NAME: &str = "Nightgazer";

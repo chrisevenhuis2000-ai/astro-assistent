@@ -12,7 +12,7 @@ use nachtwacht_imaging::stretch::{auto_stf, linked, mtf, StfLut, StfParams};
 use nachtwacht_imaging::{fits, Image};
 
 /// Langste zijde van het schermbeeld.
-const PREVIEW: usize = 1600;
+const PREVIEW: usize = 2400;
 /// Staven in het histogram.
 const BINS: usize = 160;
 
@@ -49,6 +49,7 @@ pub struct ImageState {
     pub tex: Option<egui::TextureHandle>,
     pub dirty: bool,
     pub red_drawn: bool,
+    pub zoom: Zoom,
 }
 
 impl Default for ImageState {
@@ -68,6 +69,7 @@ impl Default for ImageState {
             tex: None,
             dirty: false,
             red_drawn: false,
+            zoom: Zoom::default(),
         }
     }
 }
@@ -243,6 +245,7 @@ impl Shared {
                 s.params = linked(&l.auto);
                 s.loaded = Some(l);
                 s.dirty = true;
+                s.zoom = Zoom::default();
             }
             Err(e) => s.message = Some((e, true)),
         }
@@ -429,6 +432,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if let Some(f) = dropped {
         if !f.path().as_os_str().is_empty() {
             sh.image.path = f.path().display().to_string();
+            crate::files::remember(&mut sh.settings, "beeld", &sh.image.path.clone());
             sh.image_open(&ctx);
         }
     }
@@ -439,20 +443,24 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         "Bekijk een FITS-bestand met een schermstretch; de data zelf verandert niet",
     );
     ui.horizontal(|ui| {
-        let te = egui::TextEdit::singleline(&mut sh.image.path)
-            .hint_text("Pad naar een .fits-bestand (of sleep het op het venster)")
-            .desired_width(520.0);
-        let r = ui.add(te);
-        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if ui
-            .add_enabled(!sh.image.busy, egui::Button::new("Openen"))
-            .clicked()
-            || enter
-        {
+        let busy = sh.image.busy;
+        if crate::files::file_bar(
+            ui,
+            &mut sh.settings,
+            "beeld",
+            &mut sh.image.path,
+            busy,
+            "Pad naar een .fits-bestand (of sleep het op het venster)",
+            crate::files::FITS,
+            460.0,
+        ) {
             sh.image_open(&ctx);
         }
         if let Some((m, err)) = &sh.image.message {
-            ui.label(RichText::new(m).color(if *err { p.critical } else { p.muted }));
+            ui.add(
+                egui::Label::new(RichText::new(m).color(if *err { p.critical } else { p.muted }))
+                    .truncate(),
+            );
         }
     });
     ui.add_space(8.0);
@@ -490,8 +498,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         // beeld
         if let Some(tex) = &sh.image.tex {
             let s = tex.resolution_vec2();
-            let k = (avail / s.x).min(620.0 / s.y);
-            ui.add(egui::Image::new((tex.id(), s * k)).corner_radius(4));
+            let max_h = remaining_height(ui, 34.0, 420.0);
+            let k = (avail / s.x).min(max_h / s.y);
+            ui.vertical(|ui| {
+                let (rect, resp) = ui.allocate_exact_size(s * k, egui::Sense::click_and_drag());
+                sh.image.zoom.handle(ui, &resp, rect, true);
+                if sh.image.zoom.level > 1.0 && resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                }
+                ui.painter_at(rect)
+                    .image(tex.id(), rect, sh.image.zoom.uv(), egui::Color32::WHITE);
+                ui.label(
+                    RichText::new(sh.image.zoom.status())
+                        .size(11.5)
+                        .color(p.muted),
+                );
+            });
         }
         ui.add_space(16.0);
         ui.vertical(|ui| {
@@ -565,8 +587,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         st.dirty = true;
                     }
                     if l.preview.channels > 1
-                        && ui
-                            .checkbox(&mut st.unlinked, "Per kanaal")
+                        && check(ui, p, &mut st.unlinked, "Per kanaal")
                             .on_hover_text(
                                 "Auto per kleurkanaal: maakt de achtergrond neutraal grijs",
                             )

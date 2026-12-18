@@ -82,6 +82,15 @@ lagen, alleen waar echt signaal is, met veel minder donkere ringen dan een unsha
 **Lokaal contrast** (CLAHE) haalt structuur in nevels naar voren. **Verzadiging** werkt in
 Lab-kleur, zodat de donkere achtergrond geen extra kleurruis krijgt.
 
+## 10. Afwerken
+
+- **Curven**: fijn regelen van helderheid en contrast, of één kleurkanaal bijsturen. De curve
+  is monotoon (Fritsch–Carlson), dus hij keert nooit om en schiet niet over.
+- **Sterren kleiner**: een minimumfilter van 3×3 pixels, alleen waar het sterrenmasker zit
+  (fijne, heldere structuren uit de mediaantransformatie). Eén stap is meestal genoeg; met 731 mm
+  en de pixels van de 6D zijn sterren een paar pixels groot.
+- **Bijsnijden**: haal de randen weg waar na het uitlijnen niet alle subs overlappen.
+
 ## Hα en RGB combineren
 
 Heb je een opname door een Hα- of dualbandfilter, dan voegt `ha` die toe aan je RGB-beeld.

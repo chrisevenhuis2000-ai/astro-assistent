@@ -218,6 +218,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if let Some(f) = dropped {
         if !f.path().as_os_str().is_empty() {
             sh.coll.path = f.path().display().to_string();
+            crate::files::remember(&mut sh.settings, "collimatie", &sh.coll.path.clone());
             open_path(sh, &ctx);
         } else {
             sh.analyse_job(&ctx, move || f.bytes());
@@ -292,8 +293,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.add_space(10.0);
                 section(ui, p, "BEELD UIT EEN BESTAND");
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut sh.coll.path).hint_text("pad naar .fits, .jpg, .png of .tif").desired_width(ui.available_width() - 90.0));
-                    if ui.add_enabled(!sh.coll.busy, egui::Button::new("Openen")).clicked() {
+                    let busy = sh.coll.busy;
+                    let w = ui.available_width() - 250.0;
+                    if crate::files::file_bar(ui, &mut sh.settings, "collimatie", &mut sh.coll.path, busy, "pad naar .fits, .jpg, .png of .tif", crate::files::IMAGES, w.max(80.0)) {
                         open_path(sh, &ctx);
                     }
                 });

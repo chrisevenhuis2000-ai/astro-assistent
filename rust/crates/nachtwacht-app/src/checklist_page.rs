@@ -32,17 +32,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 sh.settings.section_mut("checklist")[&key] = json!({});
                 let _ = sh.settings.save();
             }
-            egui::Frame::new()
-                .fill(p.accent_soft)
-                .corner_radius(10)
-                .inner_margin(egui::Margin::symmetric(10, 4))
-                .show(ui, |ui| {
-                    ui.label(
-                        RichText::new(format!("{done} van {} klaar", total()))
-                            .color(p.accent)
-                            .strong(),
-                    );
-                });
+            ui.label(
+                RichText::new(format!("{done} van {} klaar", total()))
+                    .color(if done == total() {
+                        p.good_text
+                    } else {
+                        p.accent
+                    })
+                    .strong(),
+            );
         });
     });
     let mut changed = false;
@@ -76,7 +74,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     } else {
                         RichText::new(shown)
                     };
-                    if ui.checkbox(&mut on, text).changed() {
+                    if check(ui, p, &mut on, text).changed() {
                         night[*t] = json!(on);
                         changed = true;
                     }

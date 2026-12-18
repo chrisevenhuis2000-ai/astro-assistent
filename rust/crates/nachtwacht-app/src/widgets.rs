@@ -25,15 +25,56 @@ pub fn weekday(t: DateTime<Utc>) -> &'static str {
     DAYS[t.with_timezone(&Local).weekday().num_days_from_monday() as usize]
 }
 
-/// Bv. "wo 16-12".
-pub fn day_label(t: DateTime<Utc>) -> String {
-    format!("{} {}", weekday(t), t.with_timezone(&Local).format("%d-%m"))
+const MONTHS: [&str; 12] = [
+    "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
+];
+
+/// Bv. "Nacht van do 17 op vr 18 dec" (of "… 31 dec op vr 1 jan").
+pub fn night_label(evening: DateTime<Utc>, morning: DateTime<Utc>) -> String {
+    use chrono::Datelike;
+    let (a, b) = (evening.with_timezone(&Local), morning.with_timezone(&Local));
+    let first = if a.month() == b.month() {
+        format!("{} {}", weekday(evening), a.day())
+    } else {
+        format!(
+            "{} {} {}",
+            weekday(evening),
+            a.day(),
+            MONTHS[a.month0() as usize]
+        )
+    };
+    format!(
+        "Nacht van {first} op {} {} {}",
+        weekday(morning),
+        b.day(),
+        MONTHS[b.month0() as usize]
+    )
 }
 
 /// Gekleurd statusbolletje in de tekstregel.
 pub fn dot(ui: &mut Ui, c: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
     ui.painter().circle_filled(r.center(), 4.0, c);
+}
+
+/// Vinkvakje met een duidelijk zichtbare rand (het standaardvakje valt weg op de kaarten).
+pub fn check(
+    ui: &mut Ui,
+    p: &Palette,
+    on: &mut bool,
+    text: impl Into<egui::WidgetText>,
+) -> egui::Response {
+    ui.scope(|ui| {
+        let v = &mut ui.visuals_mut().widgets;
+        v.inactive.bg_stroke = Stroke::new(1.5, p.muted);
+        v.inactive.bg_fill = p.page;
+        v.inactive.weak_bg_fill = p.page;
+        v.hovered.bg_stroke = Stroke::new(1.5, p.accent);
+        ui.spacing_mut().icon_width = 16.0;
+        ui.spacing_mut().icon_width_inner = 9.0;
+        ui.checkbox(on, text)
+    })
+    .inner
 }
 
 pub fn card(p: &Palette) -> egui::Frame {
@@ -444,7 +485,7 @@ pub fn fov_preview(ui: &mut Ui, p: &Palette, plan: &TargetPlan, fov: (f64, f64),
     painter.text(
         frame.left_top() + vec2(6.0, 6.0),
         Align2::LEFT_TOP,
-        format!("6D · {:.2}° × {:.2}°", fov.0, fov.1),
+        format!("Beeldveld {:.2}° × {:.2}°", fov.0, fov.1),
         FontId::proportional(11.0),
         p.accent,
     );
@@ -462,4 +503,358 @@ pub fn fov_preview(ui: &mut Ui, p: &Palette, plan: &TargetPlan, fov: (f64, f64),
         FontId::proportional(11.0),
         p.ink,
     );
+}
+
+const COMPASS: [&str; 8] = ["N", "NO", "O", "ZO", "Z", "ZW", "W", "NW"];
+
+/// Horizon tekenen: per richting (elke 22,5°) de laagste bruikbare hoogte. Klik of sleep in de
+/// grafiek om een richting hoger of lager te zetten. Geeft `true` als het profiel veranderde;
+/// het wordt dan opgeslagen als 16 punten.
+pub fn horizon_editor(ui: &mut Ui, p: &Palette, horizon: &mut Vec<[f64; 2]>, height: f32) -> bool {
+    use nachtwacht_core::astro::horizon_alt;
+    const N: usize = 16;
+    const TOP: f64 = 60.0;
+    let mut alts: Vec<f64> = (0..N)
+        .map(|i| horizon_alt(horizon, i as f64 * 360.0 / N as f64))
+        .collect();
+    let w = ui.available_width();
+    let (resp, painter) = ui.allocate_painter(vec2(w, height), Sense::click_and_drag());
+    let rect = resp.rect;
+    let plot = Rect::from_min_max(
+        pos2(rect.left() + 30.0, rect.top() + 6.0),
+        pos2(rect.right() - 8.0, rect.bottom() - 20.0),
+    );
+    let x_of = |az: f64| plot.left() + (az / 360.0) as f32 * plot.width();
+    let y_of = |alt: f64| plot.bottom() - (alt.clamp(0.0, TOP) / TOP) as f32 * plot.height();
+    painter.rect_filled(plot, CornerRadius::same(2), p.night);
+    for a in [0.0, 15.0, 30.0, 45.0, 60.0] {
+        let y = y_of(a);
+        painter.line_segment(
+            [pos2(plot.left(), y), pos2(plot.right(), y)],
+            Stroke::new(1.0, p.grid),
+        );
+        painter.text(
+            pos2(plot.left() - 6.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{a:.0}°"),
+            FontId::proportional(10.5),
+            p.muted,
+        );
+    }
+    for (i, name) in COMPASS.iter().enumerate() {
+        let x = x_of(i as f64 * 45.0);
+        painter.line_segment(
+            [pos2(x, plot.top()), pos2(x, plot.bottom())],
+            Stroke::new(1.0, p.grid),
+        );
+        painter.text(
+            pos2(x, plot.bottom() + 4.0),
+            Align2::CENTER_TOP,
+            *name,
+            FontId::proportional(10.5),
+            p.muted,
+        );
+    }
+    // klikken of slepen: de dichtstbijzijnde richting krijgt de hoogte onder de muis
+    let mut changed = false;
+    if let Some(pos) = resp.interact_pointer_pos() {
+        if resp.is_pointer_button_down_on() && plot.expand(12.0).contains(pos) {
+            let az = ((pos.x - plot.left()) / plot.width()).clamp(0.0, 1.0) as f64 * 360.0;
+            let i = ((az / (360.0 / N as f64)).round() as usize) % N;
+            let alt = (((plot.bottom() - pos.y) / plot.height()) as f64 * TOP)
+                .clamp(0.0, TOP)
+                .round();
+            if (alts[i] - alt).abs() > 0.1 {
+                alts[i] = alt;
+                changed = true;
+            }
+        }
+    }
+    let pts: Vec<egui::Pos2> = (0..=N)
+        .map(|i| pos2(x_of(i as f64 * 360.0 / N as f64), y_of(alts[i % N])))
+        .collect();
+    // gevulde vorm per strook (een concave polygoon tekent egui niet goed)
+    for wnd in pts.windows(2) {
+        let (a, b) = (wnd[0], wnd[1]);
+        painter.add(Shape::convex_polygon(
+            vec![a, b, pos2(b.x, plot.bottom()), pos2(a.x, plot.bottom())],
+            p.horizon.gamma_multiply(0.22),
+            Stroke::NONE,
+        ));
+    }
+    painter.add(Shape::line(pts.clone(), Stroke::new(2.0, p.horizon)));
+    for pt in &pts[..N] {
+        painter.circle_filled(*pt, 4.0, p.horizon);
+    }
+    if let Some(h) = resp.hover_pos().filter(|h| plot.contains(*h)) {
+        let az = ((h.x - plot.left()) / plot.width()) as f64 * 360.0;
+        let i = ((az / (360.0 / N as f64)).round() as usize) % N;
+        let dir = i as f64 * 360.0 / N as f64;
+        painter.circle_stroke(pts[i], 7.0, Stroke::new(1.5, p.ink));
+        resp.clone().on_hover_text(format!(
+            "{dir:.1}°{}: vrij boven {:.0}°",
+            if i.is_multiple_of(2) {
+                format!(" ({})", COMPASS[i / 2])
+            } else {
+                String::new()
+            },
+            alts[i]
+        ));
+    }
+    if changed {
+        *horizon = (0..N)
+            .map(|i| [i as f64 * 360.0 / N as f64, alts[i]])
+            .collect();
+    }
+    changed
+}
+
+/// In- en uitzoomen op een beeld: `level` 1 = het hele beeld, `center` in beeldcoördinaten
+/// (0..1). Muiswiel = zoomen rond de muis, slepen = verschuiven, dubbelklik = passend.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Zoom {
+    pub level: f32,
+    pub center: egui::Vec2,
+}
+
+impl Default for Zoom {
+    fn default() -> Self {
+        Self {
+            level: 1.0,
+            center: vec2(0.5, 0.5),
+        }
+    }
+}
+
+impl Zoom {
+    pub const MAX: f32 = 16.0;
+
+    fn clamp(&mut self) {
+        self.level = self.level.clamp(1.0, Self::MAX);
+        let half = 0.5 / self.level;
+        self.center.x = self.center.x.clamp(half, 1.0 - half);
+        self.center.y = self.center.y.clamp(half, 1.0 - half);
+    }
+
+    /// Het zichtbare deel van het beeld (uv-coördinaten).
+    pub fn uv(&self) -> Rect {
+        let mut z = *self;
+        z.clamp();
+        let s = 1.0 / z.level;
+        Rect::from_center_size(pos2(z.center.x, z.center.y), vec2(s, s))
+    }
+
+    /// Positie op het scherm -> uv-coördinaat in het beeld.
+    pub fn screen_to_uv(&self, rect: Rect, pos: egui::Pos2) -> egui::Pos2 {
+        let uv = self.uv();
+        let f = (pos - rect.min) / rect.size();
+        uv.min + f * uv.size()
+    }
+
+    /// Zoomen naar `level` met het punt onder `anchor` (scherm) op dezelfde plek.
+    pub fn zoom_at(&mut self, rect: Rect, anchor: egui::Pos2, level: f32) {
+        let at = self.screen_to_uv(rect, anchor);
+        let f = (anchor - rect.min) / rect.size();
+        self.level = level.clamp(1.0, Self::MAX);
+        let s = 1.0 / self.level;
+        self.center = vec2(at.x - (f.x - 0.5) * s, at.y - (f.y - 0.5) * s);
+        self.clamp();
+    }
+
+    /// Muiswiel, slepen (als `pan`) en dubbelklik verwerken. Geeft `true` als er iets veranderde.
+    pub fn handle(&mut self, ui: &Ui, resp: &egui::Response, rect: Rect, pan: bool) -> bool {
+        let before = *self;
+        if resp.hovered() {
+            let dy = ui.input(|i| i.smooth_scroll_delta.y + i.zoom_delta().ln() * 400.0);
+            if dy.abs() > 0.0 {
+                if let Some(pos) = resp.hover_pos() {
+                    self.zoom_at(rect, pos, self.level * (dy * 0.003).exp());
+                }
+                ui.ctx()
+                    .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+            }
+        }
+        if pan && resp.dragged() && self.level > 1.0 {
+            self.center -= resp.drag_delta() / rect.size() / self.level;
+            self.clamp();
+        }
+        if resp.double_clicked() {
+            *self = Zoom::default();
+        }
+        *self != before
+    }
+
+    /// Korte uitleg plus zoomniveau, voor onder het beeld.
+    pub fn status(&self) -> String {
+        if self.level <= 1.001 {
+            "Muiswiel = inzoomen".into()
+        } else {
+            format!(
+                "Zoom {:.1}× · slepen = verschuiven · dubbelklik = passend",
+                self.level
+            )
+        }
+    }
+}
+
+/// Ruimte voor een beeld: de resterende hoogte van het venster, minstens `min`.
+pub fn remaining_height(ui: &Ui, reserve: f32, min: f32) -> f32 {
+    (ui.clip_rect().bottom() - ui.cursor().top() - reserve).max(min)
+}
+
+/// Tijdvakken (van, tot).
+pub type Spans = Vec<(DateTime<Utc>, DateTime<Utc>)>;
+/// Een rij in het nachtplan: naam, bruikbare tijd, ingeplande tijd.
+pub type PlanRow = (String, Spans, Spans);
+
+/// Nachtplan als tijdlijn: één rij per doel, het blok waarin het aan de beurt is, en dun
+/// de rest van zijn bruikbare tijd.
+pub fn plan_chart(ui: &mut Ui, p: &Palette, n: &Night, rows: &[PlanRow]) {
+    let row_h = 26.0;
+    let height = 26.0 + rows.len() as f32 * row_h;
+    let (outer, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(outer);
+    let r = Rect::from_min_max(outer.min + vec2(110.0, 0.0), outer.max - vec2(8.0, 22.0));
+    night_background(&painter, p, n, r);
+    for (i, (name, usable, slots)) in rows.iter().enumerate() {
+        let y = r.top() + (i as f32 + 0.5) * row_h;
+        painter.text(
+            pos2(outer.left(), y),
+            Align2::LEFT_CENTER,
+            name,
+            FontId::proportional(12.5),
+            p.ink,
+        );
+        for (a, b) in usable {
+            let band =
+                Rect::from_x_y_ranges(x_of(*a, n, r)..=x_of(*b, n, r), (y - 2.0)..=(y + 2.0));
+            painter.rect_filled(band, CornerRadius::same(2), p.series1.gamma_multiply(0.35));
+        }
+        for (a, b) in slots {
+            let band =
+                Rect::from_x_y_ranges(x_of(*a, n, r)..=x_of(*b, n, r), (y - 8.0)..=(y + 8.0));
+            painter.rect_filled(band, CornerRadius::same(4), p.series1);
+            let label = format!("{} – {}", local(*a), local(*b));
+            if band.width() > 90.0 {
+                painter.text(
+                    band.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::monospace(10.5),
+                    Color32::from_rgb(11, 11, 20),
+                );
+            }
+        }
+    }
+    hour_axis(&painter, p, n, r);
+}
+
+/// Eenvoudige lijngrafiek over de tijd (guiding, HFR): één reeks, een stippellijn voor de
+/// grens en tijdlabels onderaan. Punten zonder waarde worden overgeslagen.
+pub fn time_series(
+    ui: &mut Ui,
+    p: &Palette,
+    points: &[(DateTime<Utc>, f64)],
+    limit: Option<f64>,
+    unit: &str,
+    height: f32,
+) {
+    let (outer, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(outer);
+    let r = Rect::from_min_max(outer.min + vec2(40.0, 6.0), outer.max - vec2(6.0, 20.0));
+    if points.len() < 2 {
+        painter.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            "Nog te weinig metingen",
+            FontId::proportional(12.0),
+            p.muted,
+        );
+        return;
+    }
+    let t0 = points[0].0;
+    let t1 = points[points.len() - 1].0;
+    let span = (t1 - t0).num_seconds().max(1) as f32;
+    let top = points
+        .iter()
+        .map(|x| x.1)
+        .chain(limit)
+        .fold(0.0f64, f64::max)
+        .max(0.1)
+        * 1.15;
+    let x_of = |t: DateTime<Utc>| r.left() + (t - t0).num_seconds() as f32 / span * r.width();
+    let y_of = |v: f64| r.bottom() - (v / top) as f32 * r.height();
+    for v in [0.0, top / 2.0] {
+        let y = y_of(v);
+        painter.line_segment(
+            [pos2(r.left(), y), pos2(r.right(), y)],
+            Stroke::new(1.0, p.grid),
+        );
+        painter.text(
+            pos2(r.left() - 6.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{v:.1}{unit}"),
+            FontId::monospace(10.0),
+            p.muted,
+        );
+    }
+    if let Some(l) = limit {
+        let y = y_of(l);
+        painter.extend(Shape::dashed_line(
+            &[pos2(r.left(), y), pos2(r.right(), y)],
+            Stroke::new(1.0, p.muted),
+            5.0,
+            4.0,
+        ));
+    }
+    let line: Vec<_> = points
+        .iter()
+        .map(|(t, v)| pos2(x_of(*t), y_of(*v)))
+        .collect();
+    painter.add(Shape::line(line.clone(), Stroke::new(1.6, p.series1)));
+    if points.len() <= 60 {
+        for q in &line {
+            painter.circle_filled(*q, 2.2, p.series1);
+        }
+    }
+    for (t, align) in [(t0, Align2::LEFT_TOP), (t1, Align2::RIGHT_TOP)] {
+        painter.text(
+            pos2(x_of(t), r.bottom() + 5.0),
+            align,
+            local(t),
+            FontId::monospace(10.0),
+            p.muted,
+        );
+    }
+    if let Some(m) = resp.hover_pos() {
+        if let Some((t, v)) = points
+            .iter()
+            .min_by(|a, b| (x_of(a.0) - m.x).abs().total_cmp(&(x_of(b.0) - m.x).abs()))
+        {
+            painter.circle_stroke(pos2(x_of(*t), y_of(*v)), 4.0, Stroke::new(1.5, p.ink));
+            resp.on_hover_text(format!("{}: {v:.2}{unit}", local(*t)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod zoom_tests {
+    use super::*;
+
+    #[test]
+    fn zoom_keeps_point_under_mouse() {
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0));
+        let mut z = Zoom::default();
+        let anchor = pos2(100.0, 50.0);
+        let before = z.screen_to_uv(rect, anchor);
+        z.zoom_at(rect, anchor, 4.0);
+        let after = z.screen_to_uv(rect, anchor);
+        assert!((before - after).length() < 1e-5, "{before:?} {after:?}");
+        assert!((z.uv().width() - 0.25).abs() < 1e-6);
+        // niet buiten het beeld
+        z.zoom_at(rect, pos2(0.0, 0.0), 2.0);
+        assert!(z.uv().min.x >= 0.0 && z.uv().min.y >= 0.0);
+        z.zoom_at(rect, anchor, 0.5);
+        assert_eq!(z, Zoom::default());
+    }
 }

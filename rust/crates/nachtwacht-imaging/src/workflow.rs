@@ -3,7 +3,7 @@
 //! beeld of door de pipeline (`nachtwacht-cli werkstroom`) gedraaid kunnen worden.
 
 use crate::image::Image;
-use crate::{background, color, hdr, lines, mmt, narrowband, stretch};
+use crate::{background, color, finish, hdr, lines, mmt, narrowband, stretch};
 use serde::{Deserialize, Serialize};
 
 /// Soort stretch.
@@ -65,6 +65,24 @@ pub enum Step {
     Verzadiging {
         factor: f32,
     },
+    /// Curve op alle kanalen of één kanaal (na de stretch).
+    Curven {
+        /// "rgb", "r", "g" of "b"
+        kanaal: String,
+        punten: Vec<[f32; 2]>,
+    },
+    /// Sterren kleiner maken (na de stretch).
+    SterrenKleiner {
+        hoeveelheid: f32,
+        iteraties: usize,
+    },
+    /// Randen wegsnijden, als deel van breedte en hoogte.
+    Bijsnijden {
+        links: f32,
+        boven: f32,
+        rechts: f32,
+        onder: f32,
+    },
 }
 
 /// Welke soort stap (voor menu's en presets).
@@ -78,10 +96,13 @@ pub enum Kind {
     Stretch,
     LokaalContrast,
     Verzadiging,
+    Curven,
+    SterrenKleiner,
+    Bijsnijden,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Banding,
         Kind::Achtergrond,
         Kind::Kleurbalans,
@@ -90,6 +111,9 @@ impl Kind {
         Kind::Stretch,
         Kind::LokaalContrast,
         Kind::Verzadiging,
+        Kind::Curven,
+        Kind::SterrenKleiner,
+        Kind::Bijsnijden,
     ];
 
     pub fn label(self) -> &'static str {
@@ -102,6 +126,9 @@ impl Kind {
             Kind::Stretch => "Stretch",
             Kind::LokaalContrast => "Lokaal contrast",
             Kind::Verzadiging => "Verzadiging",
+            Kind::Curven => "Curven",
+            Kind::SterrenKleiner => "Sterren kleiner",
+            Kind::Bijsnijden => "Bijsnijden",
         }
     }
 
@@ -115,6 +142,9 @@ impl Kind {
             Kind::Stretch => "stretch",
             Kind::LokaalContrast => "lokaal-contrast",
             Kind::Verzadiging => "verzadiging",
+            Kind::Curven => "curven",
+            Kind::SterrenKleiner => "sterren-kleiner",
+            Kind::Bijsnijden => "bijsnijden",
         }
     }
 
@@ -122,8 +152,10 @@ impl Kind {
     pub fn wants_linear(self) -> Option<bool> {
         match self {
             Kind::Banding | Kind::Achtergrond | Kind::Kleurbalans | Kind::Stretch => Some(true),
-            Kind::LokaalContrast | Kind::Verzadiging => Some(false),
-            Kind::Ruis | Kind::Verscherpen => None,
+            Kind::LokaalContrast | Kind::Verzadiging | Kind::Curven | Kind::SterrenKleiner => {
+                Some(false)
+            }
+            Kind::Ruis | Kind::Verscherpen | Kind::Bijsnijden => None,
         }
     }
 
@@ -250,6 +282,54 @@ impl Kind {
                 ("Standaard", Step::Verzadiging { factor: 1.4 }),
                 ("Licht", Step::Verzadiging { factor: 1.2 }),
             ],
+            Kind::Curven => vec![
+                (
+                    "Meer contrast",
+                    Step::Curven {
+                        kanaal: "rgb".into(),
+                        punten: vec![[0.0, 0.0], [0.25, 0.2], [0.75, 0.82], [1.0, 1.0]],
+                    },
+                ),
+                (
+                    "Recht",
+                    Step::Curven {
+                        kanaal: "rgb".into(),
+                        punten: vec![[0.0, 0.0], [1.0, 1.0]],
+                    },
+                ),
+                (
+                    "Achtergrond donkerder",
+                    Step::Curven {
+                        kanaal: "rgb".into(),
+                        punten: vec![[0.0, 0.0], [0.15, 0.1], [1.0, 1.0]],
+                    },
+                ),
+            ],
+            Kind::SterrenKleiner => vec![
+                (
+                    "Standaard",
+                    Step::SterrenKleiner {
+                        hoeveelheid: 0.6,
+                        iteraties: 1,
+                    },
+                ),
+                (
+                    "Sterk",
+                    Step::SterrenKleiner {
+                        hoeveelheid: 0.9,
+                        iteraties: 2,
+                    },
+                ),
+            ],
+            Kind::Bijsnijden => vec![(
+                "Randen 3%",
+                Step::Bijsnijden {
+                    links: 0.03,
+                    boven: 0.03,
+                    rechts: 0.03,
+                    onder: 0.03,
+                },
+            )],
         }
     }
 }
@@ -265,6 +345,9 @@ impl Step {
             Step::Stretch(_) => Kind::Stretch,
             Step::LokaalContrast { .. } => Kind::LokaalContrast,
             Step::Verzadiging { .. } => Kind::Verzadiging,
+            Step::Curven { .. } => Kind::Curven,
+            Step::SterrenKleiner { .. } => Kind::SterrenKleiner,
+            Step::Bijsnijden { .. } => Kind::Bijsnijden,
         }
     }
 
@@ -306,6 +389,25 @@ impl Step {
                 format!("Lokaal contrast {limiet:.1}, {:.0} %", hoeveelheid * 100.0)
             }
             Step::Verzadiging { factor } => format!("Verzadiging ×{factor:.2}"),
+            Step::Curven { kanaal, punten } => {
+                format!("Curven {}, {} punten", kanaal.to_uppercase(), punten.len())
+            }
+            Step::SterrenKleiner {
+                hoeveelheid,
+                iteraties,
+            } => format!("Sterren kleiner {:.0} %, {iteraties}×", hoeveelheid * 100.0),
+            Step::Bijsnijden {
+                links,
+                boven,
+                rechts,
+                onder,
+            } => format!(
+                "Bijsnijden {:.0}/{:.0}/{:.0}/{:.0} %",
+                links * 100.0,
+                boven * 100.0,
+                rechts * 100.0,
+                onder * 100.0
+            ),
         }
     }
 
@@ -455,6 +557,33 @@ impl Step {
                     }
                 }
             }
+            Step::Curven { kanaal, punten } => {
+                let ch = match kanaal.as_str() {
+                    "r" => Some(0),
+                    "g" => Some(1),
+                    "b" => Some(2),
+                    _ => None,
+                }
+                .filter(|c| *c < img.channels);
+                finish::apply_curve(&mut out, punten, ch);
+            }
+            Step::SterrenKleiner {
+                hoeveelheid,
+                iteraties,
+            } => {
+                // in een verkleind voorbeeld is één pixel al groter: minder hard
+                let it = ((*iteraties as f32) / scale).round().max(1.0) as usize;
+                let amt = hoeveelheid * (*iteraties as f32 / scale).min(1.0);
+                out = finish::reduce_stars(img, amt, it);
+            }
+            Step::Bijsnijden {
+                links,
+                boven,
+                rechts,
+                onder,
+            } => {
+                out = finish::crop(img, [*links, *boven, *rechts, *onder]);
+            }
         }
         if out.data.iter().any(|v| !v.is_finite()) {
             return Err(format!("{}: ongeldige uitkomst", self.kind().label()));
@@ -534,7 +663,9 @@ mod tests {
         let img = sample();
         for s in &steps {
             let out = s.apply(&img, 2.0).unwrap_or_else(|e| panic!("{e}"));
-            assert_eq!(out.data.len(), img.data.len(), "{}", s.summary());
+            if s.kind() != Kind::Bijsnijden {
+                assert_eq!(out.data.len(), img.data.len(), "{}", s.summary());
+            }
         }
     }
 
