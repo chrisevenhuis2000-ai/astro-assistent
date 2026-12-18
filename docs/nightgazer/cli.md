@@ -22,6 +22,19 @@ Waar een lijst frames gevraagd wordt, mag je ook een map opgeven.
 
 ## Een complete avond, van subs tot eindbeeld
 
+Het kortst: laat Nightgazer de map zelf uitzoeken (FITS of CR2; zie *Stapelen* in
+[tabbladen.md](tabbladen.md)).
+
+```powershell
+nachtwacht-cli sessie D:\Astro\2026-12-17 --alleen-plan   # eerst kijken wat hij gaat doen
+nachtwacht-cli sessie D:\Astro\2026-12-17                 # -> D:\Astro\2026-12-17\nightgazer\M42_stapel.fits
+nachtwacht-cli bibliotheek importeer D:\Astro\oude-darks   # losse darks/bias als masters bewaren
+```
+
+Dit kun je ook aan het eind van een NINA-sequence laten draaien (*External Script*).
+
+Stap voor stap, met alles zelf in de hand:
+
 ```powershell
 # 1. Masters (één keer per sessie of uit je bibliotheek)
 nachtwacht-cli master bias  masters\bias.fits  ruw\bias
@@ -96,6 +109,14 @@ Gebruik:
       [--geen-optimalisatie]           dark niet schalen (k = 1)
       [--debayer [mhc|bilineair|superpixel]] meteen naar RGB (standaard mhc)
   nachtwacht debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
+
+  Een hele nacht in één keer (lights, darks, flats, bias herkennen; FITS of Canon .CR2):
+  nachtwacht sessie MAP                masters maken of uit de bibliotheek, kalibreren,
+                                       debayeren en stapelen; uitvoer in MAP/nightgazer/
+      [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
+      [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
+  nachtwacht bibliotheek               masters in de bibliotheek tonen
+  nachtwacht bibliotheek importeer MAP darks en bias uit MAP als masters toevoegen
 
   Stapelen:
   nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)

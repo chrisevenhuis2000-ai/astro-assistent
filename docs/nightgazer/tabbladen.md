@@ -72,6 +72,29 @@ Voor de Mak-Newton. Eerst grof met laser of Cheshire, dan de sterrentest:
 
 Met *Live* neemt hij steeds opnieuw op en meet, tot je het uitzet.
 
+## Stapelen
+
+Van de subs van een nacht naar één gestapeld beeld, zonder opdrachtregel.
+
+1. Kies de map van de nacht (*Bladeren…*). Nightgazer zoekt tot drie mappen diep naar FITS- en
+   Canon **CR2**-bestanden en herkent lights, darks, flats en bias aan de header van NINA
+   (`IMAGETYP`) of aan namen als `darks` of `flat_001.cr2`.
+2. Onder **Gevonden** zie je per soort het aantal, de belichting, de ISO en het formaat. Onder
+   **Plan** staat wat er gaat gebeuren: welke masters hij maakt en wat hij uit de bibliotheek
+   haalt. Lights met een afwijkende belichting of ISO laat hij weg (*overgeslagen* toont welke).
+3. **Stapelen**: masters maken, kalibreren, debayeren, uitlijnen en stapelen (subs met een veel
+   slechtere FWHM vallen af). Alles komt in `<nacht>\nightgazer\`, het eindbeeld als
+   `<object>_stapel.fits`. Met *Bewerken* ga je er meteen mee verder.
+
+**Masterbibliotheek.** Master darks en bias worden bewaard per ISO, belichting en formaat (in de
+gegevensmap, onder `masters`). Heeft een nacht geen eigen darks of bias, dan pakt Nightgazer de
+passende master uit de bibliotheek. Met *Darks en bias importeren…* zet je losse darks en bias
+uit een oude map (FITS of CR2) er in één keer in.
+
+Over CR2: Nightgazer leest het ruwe sensorbeeld zelf (alleen het actieve deel), met belichting,
+ISO en tijdstip uit de EXIF. Dit is nieuw en nog niet op veel camera's getest; meld het als een
+bestand niet opent.
+
 ## Beeld
 
 Een FITS-bestand bekijken zonder het te veranderen (*schermstretch*). Open een bestand of sleep
@@ -121,6 +144,9 @@ knoppen werken alleen als NINA verbonden is. Zolang dat niet zo is, staat eronde
 plugin eenmalig instelt.
 
 ## Pipeline
+
+De oudere automatische pipeline (Python en Siril, met e-mail). Om alleen te stapelen heb je
+die niet meer nodig: gebruik *Stapelen*.
 
 Start de bestaande automatische pipeline (sorteren, kalibreren, stapelen met Siril en het
 resultaat mailen), volg het logboek live en bekijk het laatste resultaat. Opties: *Alleen

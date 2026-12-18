@@ -47,6 +47,7 @@ toestand zonder klikken:
 | `NACHTWACHT_DONUT_FILE` | meet dit beeld in *Collimatie* |
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
 | `NACHTWACHT_WELCOME=1` | toon het welkom van de eerste start |
+| `NACHTWACHT_STACK_DIR` | doorzoek deze nachtmap in *Stapelen* |
 | `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
 
 ```bash

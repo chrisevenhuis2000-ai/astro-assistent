@@ -11,6 +11,7 @@ mod pipeline_page;
 mod polar_page;
 mod settings_page;
 mod skyview;
+mod stack_page;
 mod targets;
 mod theme;
 mod tonight;
@@ -26,7 +27,7 @@ use nachtwacht_update::{ReleaseInfo, Store};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Page {
+pub enum Page {
     Tonight,
     Targets,
     Checklist,
@@ -36,6 +37,7 @@ enum Page {
     Edit,
     Nina,
     Pipeline,
+    Stack,
     Settings,
 }
 
@@ -52,6 +54,7 @@ impl Page {
             Page::Edit => "bewerken",
             Page::Nina => "nina",
             Page::Pipeline => "pipeline",
+            Page::Stack => "stapelen",
             Page::Settings => "instellingen",
         }
     }
@@ -69,7 +72,10 @@ const GROUPS: [(&str, &[Page]); 4] = [
         &[Page::Checklist, Page::Polar, Page::Collimation],
     ),
     ("OPNEMEN", &[Page::Nina]),
-    ("VERWERKEN", &[Page::Pipeline, Page::Image, Page::Edit]),
+    (
+        "VERWERKEN",
+        &[Page::Stack, Page::Image, Page::Edit, Page::Pipeline],
+    ),
 ];
 
 /// Eén knop in de zijbalk; `true` als erop geklikt is.
@@ -106,7 +112,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 10] = [
+const PAGES: [(Page, &str); 11] = [
     (Page::Tonight, "Vannacht"),
     (Page::Targets, "Doelen"),
     (Page::Checklist, "Checklist"),
@@ -115,6 +121,7 @@ const PAGES: [(Page, &str); 10] = [
     (Page::Image, "Beeld"),
     (Page::Edit, "Bewerken"),
     (Page::Nina, "NINA"),
+    (Page::Stack, "Stapelen"),
     (Page::Pipeline, "Pipeline"),
     (Page::Settings, "Instellingen"),
 ];
@@ -192,6 +199,12 @@ pub struct UpdateState {
     pub phase: UpdatePhase,
 }
 
+/// Uitkomst van het doorzoeken van een nachtmap.
+pub type StackScan = (
+    Vec<nachtwacht_imaging::session::FrameMeta>,
+    nachtwacht_imaging::session::Plan,
+);
+
 pub enum Msg {
     Weather(Result<Vec<Hour>, String>),
     Update(UpdatePhase),
@@ -209,6 +222,10 @@ pub enum Msg {
     EditReplayed(Result<Vec<edit_page::Entry>, String>),
     EditProgress(String),
     EditSaved(Result<String, String>),
+    StackScanned(Result<Box<StackScan>, String>),
+    StackLine(String),
+    StackDone(Result<std::path::PathBuf, String>),
+    StackImported(Result<usize, String>),
 }
 
 #[derive(Default)]
@@ -248,6 +265,9 @@ pub struct Shared {
     pub coll: collimation_page::CollState,
     pub image: image_page::ImageState,
     pub edit: edit_page::EditState,
+    pub stack: stack_page::StackState,
+    /// Een scherm vraagt om naar een ander tabblad te gaan.
+    pub goto: Option<Page>,
     pub tx: Sender<Msg>,
 }
 
@@ -492,6 +512,8 @@ impl App {
             coll: Default::default(),
             image: Default::default(),
             edit: Default::default(),
+            stack: Default::default(),
+            goto: None,
             tx,
         };
         sh.recompute();
@@ -523,6 +545,10 @@ impl App {
             }
             sh.edit.path = f;
             sh.edit_open(&cc.egui_ctx);
+        }
+        if let Ok(d) = std::env::var("NACHTWACHT_STACK_DIR") {
+            sh.stack.dir = d;
+            sh.stack_scan(&cc.egui_ctx);
         }
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
@@ -700,6 +726,45 @@ impl eframe::App for App {
                         Err(e) => (e, true),
                     });
                 }
+                Msg::StackScanned(res) => {
+                    let st = &mut self.sh.stack;
+                    st.scanning = false;
+                    match res {
+                        Ok(b) => {
+                            let (frames, plan) = *b;
+                            st.frames = frames;
+                            st.plan = Some(plan);
+                        }
+                        Err(e) => st.error = Some(e),
+                    }
+                }
+                Msg::StackLine(l) => self.sh.stack.log.push(l),
+                Msg::StackDone(res) => {
+                    let st = &mut self.sh.stack;
+                    st.running = false;
+                    match res {
+                        Ok(p) => st.result = Some(p),
+                        Err(e) => {
+                            st.error = Some(files::friendly("Stapelen", &e));
+                            st.log.push(format!("Mislukt: {e}"));
+                        }
+                    }
+                }
+                Msg::StackImported(res) => {
+                    let st = &mut self.sh.stack;
+                    st.running = false;
+                    match res {
+                        Ok(0) => st
+                            .log
+                            .push("Geen groepen van minstens twee darks of bias gevonden.".into()),
+                        Ok(n) => st.log.push(format!("{n} masters toegevoegd.")),
+                        Err(e) => st.log.push(format!("Mislukt: {e}")),
+                    }
+                    // het plan kan nu een master uit de bibliotheek gebruiken
+                    if self.sh.stack.plan.is_some() {
+                        self.sh.stack_scan(ctx);
+                    }
+                }
                 Msg::PipelineDone(code) => {
                     self.sh
                         .pipeline
@@ -855,8 +920,12 @@ impl eframe::App for App {
                         Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
                         Page::Image => image_page::show(ui, &p, &mut self.sh),
                         Page::Edit => edit_page::show(ui, &p, &mut self.sh),
+                        Page::Stack => stack_page::show(ui, &p, &mut self.sh),
                     });
             });
+        if let Some(pg) = self.sh.goto.take() {
+            self.page = pg;
+        }
     }
 }
 

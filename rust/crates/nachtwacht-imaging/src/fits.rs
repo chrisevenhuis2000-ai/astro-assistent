@@ -76,10 +76,31 @@ fn parse_card(card: &str) -> Option<(String, String, String)> {
     }
 }
 
+/// Een beeld lezen: FITS, of een Canon RAW (.CR2) als ruw mozaïek met een FITS-achtige header.
 pub fn read(path: impl AsRef<Path>) -> Result<(Image, Header), FitsError> {
+    if crate::cr2::is_cr2(path.as_ref()) {
+        return crate::cr2::read(path).map_err(|e| FitsError::Invalid(e.to_string()));
+    }
     let mut bytes = Vec::new();
     std::fs::File::open(path)?.read_to_end(&mut bytes)?;
     parse(&bytes)
+}
+
+/// Alleen de header lezen (snel, voor het sorteren van een map vol frames). Voor een CR2 een
+/// FITS-achtige header uit de EXIF.
+pub fn read_header(path: impl AsRef<Path>) -> Result<Header, FitsError> {
+    let path = path.as_ref();
+    if crate::cr2::is_cr2(path) {
+        return crate::cr2::read_info(path)
+            .map(|i| i.header())
+            .map_err(|e| FitsError::Invalid(e.to_string()));
+    }
+    let mut f = std::fs::File::open(path)?;
+    let (h, _) = parse_header(|_| {
+        let mut b = vec![0u8; BLOCK];
+        f.read_exact(&mut b).ok().map(|_| b)
+    })?;
+    Ok(h)
 }
 
 pub fn parse(bytes: &[u8]) -> Result<(Image, Header), FitsError> {

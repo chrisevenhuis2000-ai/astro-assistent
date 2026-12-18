@@ -10,7 +10,7 @@ use nachtwacht_imaging::{
 };
 use std::process::ExitCode;
 
-const HELP: &str = "Nightgazer (Rust-voorproef)
+const HELP: &str = "Nightgazer
 
 Gebruik:
   nachtwacht vannacht [JJJJ-MM-DD]     duisternis en maan voor vannacht
@@ -52,6 +52,14 @@ Gebruik:
       [--geen-optimalisatie]           dark niet schalen (k = 1)
       [--debayer [mhc|bilineair|superpixel]] meteen naar RGB (standaard mhc)
   nachtwacht debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
+
+  Een hele nacht in één keer (lights, darks, flats, bias herkennen; FITS of Canon .CR2):
+  nachtwacht sessie MAP                masters maken of uit de bibliotheek, kalibreren,
+                                       debayeren en stapelen; uitvoer in MAP/nightgazer/
+      [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
+      [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
+  nachtwacht bibliotheek               masters in de bibliotheek tonen
+  nachtwacht bibliotheek importeer MAP darks en bias uit MAP als masters toevoegen
 
   Stapelen:
   nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
@@ -285,6 +293,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("kalibreer") => calibrate_cmd(&args[1..])?,
         Some("debayer") => debayer_cmd(&args[1..])?,
         Some("stapel") => stack_cmd(&args[1..])?,
+        Some("sessie") => session_cmd(&args[1..])?,
+        Some("bibliotheek") => library_cmd(&args[1..])?,
         Some("ruis") => denoise_cmd(&args[1..])?,
         Some("verscherp") => sharpen_cmd(&args[1..])?,
         Some("kleur") => pcc_cmd(&args[1..])?,
@@ -627,6 +637,74 @@ fn rejection_from(
         },
         R::None => R::None,
     })
+}
+
+fn library_dir(fl: &std::collections::HashMap<String, String>) -> std::path::PathBuf {
+    fl.get("bibliotheek")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| nachtwacht_core::settings::data_dir().join("masters"))
+}
+
+/// `nachtwacht sessie MAP`
+fn session_cmd(args: &[String]) -> Result<(), String> {
+    use nachtwacht_imaging::session;
+    let (pos, fl) = split_flags(args, &["alleen-plan"], &[])?;
+    let dir = std::path::PathBuf::from(pos.first().ok_or("MAP ontbreekt")?);
+    let mut lib = session::Library::open(library_dir(&fl));
+    let frames = session::scan(&dir);
+    if frames.is_empty() {
+        return Err(format!("geen FITS- of CR2-bestanden in {}", dir.display()));
+    }
+    let plan = session::plan(&dir, &frames, &lib);
+    println!("Lights: {}", plan.lights.len());
+    for (k, src) in [
+        (session::FrameKind::Bias, &plan.bias),
+        (session::FrameKind::Dark, &plan.dark),
+        (session::FrameKind::Flat, &plan.flat),
+    ] {
+        println!("{}", src.describe(k));
+    }
+    for (p, why) in &plan.skipped {
+        println!("Overgeslagen: {} ({why})", p.display());
+    }
+    for w in &plan.warnings {
+        println!("Let op: {w}");
+    }
+    if fl.contains_key("alleen-plan") {
+        return Ok(());
+    }
+    let out = session::run(&plan, &mut lib, |m| println!("{m}")).map_err(|e| e.to_string())?;
+    println!("Resultaat: {}", out.stack.display());
+    Ok(())
+}
+
+/// `nachtwacht bibliotheek [importeer MAP]`
+fn library_cmd(args: &[String]) -> Result<(), String> {
+    use nachtwacht_imaging::session;
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let mut lib = session::Library::open(library_dir(&fl));
+    match pos.first().map(String::as_str) {
+        None => {
+            if lib.entries.is_empty() {
+                println!("De bibliotheek in {} is leeg.", lib.dir.display());
+            }
+            for e in &lib.entries {
+                println!("{}  ({})", e.describe(), e.file);
+            }
+        }
+        Some("importeer") => {
+            let dir = pos.get(1).ok_or("MAP ontbreekt")?;
+            let added = session::import_to_library(std::path::Path::new(dir), &mut lib, |m| {
+                println!("{m}")
+            })
+            .map_err(|e| e.to_string())?;
+            if added.is_empty() {
+                println!("Geen groepen van minstens twee darks of bias gevonden.");
+            }
+        }
+        Some(x) => return Err(format!("onbekend: bibliotheek {x}")),
+    }
+    Ok(())
 }
 
 /// `nachtwacht stapel UIT.fits LIGHTS...`
