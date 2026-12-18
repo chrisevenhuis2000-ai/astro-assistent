@@ -8,6 +8,7 @@ je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het 
 
 Bovenin staat een balk zoals in een browser:
 
+- Links het **Nightgazer-logo**, boven de zijbalk. Klikken gaat naar *Vannacht*.
 - **‹ ›** gaan terug en vooruit door de tabbladen die je bekeek (ook `Alt+←` en `Alt+→`); de
   draaiende pijl haalt het weer en de NINA-status opnieuw op.
 - De **adresbalk** laat zien waar je bent (*Plannen › Vannacht*). Klik erin of druk `Ctrl+K`
