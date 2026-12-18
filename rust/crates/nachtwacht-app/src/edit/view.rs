@@ -6,7 +6,9 @@ use super::console::{self, Level};
 use super::params::{self, hint, mask_ui, params_ui};
 use super::project::Icon;
 use super::scripts;
-use super::{render, render_mask, Compare, DragItem, EditState, Stf, ViewSel};
+use super::{
+    render, render_like, render_mask, Compare, DragItem, EditState, Overlay, Stf, ViewSel,
+};
 use crate::theme::{is_red, Palette};
 use crate::widgets::*;
 use crate::Shared;
@@ -14,7 +16,7 @@ use eframe::egui::{
     self, pos2, vec2, Align2, Color32, FontId, Key, Modifiers, Rect, RichText, Stroke, Ui,
 };
 use nachtwacht_i18n::tr;
-use nachtwacht_imaging::workflow::{Kind, Step, Task, Workflow};
+use nachtwacht_imaging::workflow::{Kind, Step, StepInfo, Task, Workflow};
 use serde_json::{json, Value};
 
 const LEFT_W: f32 = 196.0;
@@ -22,13 +24,28 @@ const RIGHT_W: f32 = 330.0;
 const GAP: f32 = 14.0;
 
 /// Groepen in de procesverkenner.
-fn groups() -> [(&'static str, &'static [Kind]); 5] {
+fn groups() -> [(&'static str, &'static [Kind]); 6] {
     [
         (
             tr!("LINEAIR"),
-            &[Kind::Banding, Kind::Achtergrond, Kind::Kleurbalans],
+            &[
+                Kind::Banding,
+                Kind::Achtergrond,
+                Kind::GradientPunten,
+                Kind::Kleurbalans,
+                Kind::Kleurkalibratie,
+            ],
         ),
-        (tr!("DETAIL"), &[Kind::Ruis, Kind::Verscherpen]),
+        (
+            tr!("DETAIL"),
+            &[
+                Kind::Deconvolutie,
+                Kind::Ruis,
+                Kind::RuisNlm,
+                Kind::Verscherpen,
+            ],
+        ),
+        (tr!("STERREN"), &[Kind::SterrenWeg, Kind::SterrenTerug]),
         (tr!("STRETCH"), &[Kind::Stretch, Kind::Histogram]),
         (
             tr!("NA DE STRETCH"),
@@ -123,7 +140,7 @@ fn shortcuts(ctx: &egui::Context, sh: &mut Shared) {
 /// Texturen bijwerken voor de actieve weergave.
 fn textures(ctx: &egui::Context, p: &Palette, s: &mut EditState) {
     let red = is_red(p);
-    let key = (red, s.stf, s.view, s.mask_show);
+    let key = (red, s.stf, s.view, s.mask_show, s.overlay);
     if !s.dirty && s.drawn_key == key {
         return;
     }
@@ -136,9 +153,13 @@ fn textures(ctx: &egui::Context, p: &Palette, s: &mut EditState) {
                 return;
             };
             let before = render(cur, lin, s.stf, red);
+            let keep = same_stf(s.draft.kind());
             let after = match &s.trial {
-                Some((id, img, l, _)) if *id == s.trial_id => render(img, *l, s.stf, red),
-                _ => before.clone(),
+                Some((id, img, st, _)) if *id == s.trial_id => overlay_image(s, cur, lin, red)
+                    .unwrap_or_else(|| {
+                        render_like(img, if keep { cur } else { img }, st.linear, s.stf, red)
+                    }),
+                _ => overlay_image(s, cur, lin, red).unwrap_or_else(|| before.clone()),
             };
             (Some(before), Some(after))
         }
@@ -149,12 +170,19 @@ fn textures(ctx: &egui::Context, p: &Palette, s: &mut EditState) {
                     let before = pv
                         .states
                         .get(cursor)
-                        .map(|(img, l)| render(img, *l, s.stf, red));
+                        .map(|(img, st)| render(img, st.linear, s.stf, red));
+                    let base = pv.states.get(cursor);
+                    let ov = base.and_then(|(img, st)| overlay_image(s, img, st.linear, red));
+                    let keep = same_stf(s.draft.kind());
                     let after = match &pv.trial {
-                        Some((tid, img, l)) if *tid == trial_id => {
-                            Some(render(img, *l, s.stf, red))
-                        }
-                        _ => before.clone(),
+                        Some((tid, img, st)) if *tid == trial_id => ov.or_else(|| {
+                            let like = match base {
+                                Some((b, _)) if keep => b,
+                                _ => img,
+                            };
+                            Some(render_like(img, like, st.linear, s.stf, red))
+                        }),
+                        _ => ov.or_else(|| before.clone()),
                     };
                     (before, after)
                 }
@@ -171,6 +199,51 @@ fn textures(ctx: &egui::Context, p: &Palette, s: &mut EditState) {
                 s.tex_mask =
                     Some(ctx.load_texture("bewerken-masker", render_mask(m, *w, *h), opts));
             }
+        }
+    }
+}
+
+/// Stappen die het achtergrondniveau laten staan maar de ruis sterk verlagen: hun resultaat
+/// krijgt in de vergelijking de schermstretch van het beeld ervóór. Een eigen automatische
+/// stretch zou de lagere ruis meteen veel harder oprekken, en dan lijkt "na" lichter en
+/// vlakker dan het is.
+fn same_stf(k: Kind) -> bool {
+    matches!(
+        k,
+        Kind::Ruis | Kind::RuisNlm | Kind::Deconvolutie | Kind::Verscherpen
+    )
+}
+
+/// Model of sterrenlaag in plaats van het resultaat (als dat gevraagd is en er is), met de
+/// schermstretch van het huidige beeld `like`.
+fn overlay_image(
+    s: &EditState,
+    like: &nachtwacht_imaging::Image,
+    linear: bool,
+    red: bool,
+) -> Option<egui::ColorImage> {
+    match s.overlay {
+        Overlay::None => None,
+        Overlay::Model => match s.trial_info() {
+            Some(StepInfo::Gradient { model, .. }) => {
+                Some(render_like(model, like, linear, s.stf, red))
+            }
+            _ => None,
+        },
+        Overlay::Stars => {
+            let from_trial = s.trial_state().and_then(|t| t.stars.clone());
+            let layer = from_trial.or_else(|| match s.view {
+                ViewSel::Main => s.current_state().stars,
+                ViewSel::Preview(id) => s
+                    .preview(id)
+                    .and_then(|p| p.states.get(s.cursor))
+                    .and_then(|x| x.1.stars.clone()),
+            })?;
+            Some(if layer.linear {
+                render_like(&layer.image, like, true, s.stf, red)
+            } else {
+                render(&layer.image, false, s.stf, red)
+            })
         }
     }
 }
@@ -539,15 +612,15 @@ fn explorer_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if !any {
             ui.label(RichText::new(tr!("Geen proces gevonden")).color(p.muted));
         }
-        ui.label(
-            RichText::new(if linear {
-                tr!("Beeld: lineair")
-            } else {
-                tr!("Beeld: gestretcht")
-            })
-            .size(11.5)
-            .color(p.muted),
-        );
+        let mut state = if linear {
+            tr!("Beeld: lineair").to_string()
+        } else {
+            tr!("Beeld: gestretcht").to_string()
+        };
+        if sh.edit.current_state().stars.is_some() {
+            state.push_str(&format!(" · {}", tr!("sterren apart")));
+        }
+        ui.label(RichText::new(state).size(11.5).color(p.muted));
         if let Some(k) = toggle {
             sh.edit_toggle_favourite(k);
         }
@@ -771,7 +844,7 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
     {
         let s = &sh.edit;
         let linear = match s.active_preview() {
-            Some(pv) => pv.states.get(s.cursor).map(|x| x.1).unwrap_or(true),
+            Some(pv) => pv.states.get(s.cursor).map(|x| x.1.linear).unwrap_or(true),
             None => s.is_linear(),
         };
         let (w, h) = s
@@ -853,7 +926,10 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
     sh.edit.last_rect_w = Some(rect.width());
     let painter = ui.painter_at(rect);
     let s = &mut sh.edit;
-    let split_mode = s.compare == Compare::Split && before.resolution() == after.resolution();
+    // een laag (model, sterren) vult het hele beeld; voor/na-scheiding zou verwarren
+    let split_mode = s.compare == Compare::Split
+        && s.overlay == Overlay::None
+        && before.resolution() == after.resolution();
     let sx = rect.left() + s.split * rect.width();
     // slepen: tekenen, de scheiding verplaatsen of verschuiven
     let id = egui::Id::unique("bewerken-scheiding");
@@ -867,6 +943,12 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
             ui.data_mut(|d| d.insert_temp(id.with("start"), resp.interact_pointer_pos()));
         }
     }
+    // steunpunten van "Gradiënt (steunpunten)" op het hoofdbeeld
+    let point_mode = s.kind == Kind::GradientPunten
+        && s.view == ViewSel::Main
+        && !s.drawing
+        && s.overlay == Overlay::None
+        && matches!(s.draft, Step::GradientPunten { .. });
     let moving_split: bool = !s.drawing && ui.data(|d| d.get_temp(id)).unwrap_or(false);
     s.zoom.handle(ui, &resp, rect, !moving_split && !s.drawing);
     let uv = s.zoom.uv();
@@ -887,6 +969,11 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
     if let Some(m) = &s.tex_mask {
         painter.image(m.id(), rect, uv, Color32::WHITE);
     }
+    let overlay_label = match s.overlay {
+        Overlay::Model => Some(tr!("Achtergrondmodel")),
+        Overlay::Stars => Some(tr!("Sterrenlaag")),
+        Overlay::None => None,
+    };
     if split_mode {
         painter.line_segment(
             [pos2(sx, rect.top()), pos2(sx, rect.bottom())],
@@ -894,7 +981,7 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
         );
         painter.circle_filled(pos2(sx, rect.center().y), 7.0, p.accent);
         if let Some(pos) = resp.interact_pointer_pos() {
-            let click_moves = resp.clicked() && s.zoom.level <= 1.0 && !s.drawing;
+            let click_moves = resp.clicked() && s.zoom.level <= 1.0 && !s.drawing && !point_mode;
             if (resp.dragged() && moving_split) || click_moves {
                 s.split = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
             }
@@ -902,6 +989,70 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
     }
     // previews op het hoofdbeeld tonen; klikken op het label opent ze
     let to_screen = |u: egui::Pos2| rect.min + ((u - uv.min) / uv.size()) * rect.size();
+    if point_mode {
+        let auto_pts: Vec<[f32; 2]> = match s.trial_info() {
+            Some(StepInfo::Gradient {
+                samples,
+                automatic: true,
+                ..
+            }) => samples.clone(),
+            _ => vec![],
+        };
+        let (own, auto) = match &s.draft {
+            Step::GradientPunten {
+                punten,
+                automatisch,
+                ..
+            } => (punten.clone(), *automatisch || punten.is_empty()),
+            _ => (vec![], true),
+        };
+        let shown: &[[f32; 2]] = if auto { &auto_pts } else { &own };
+        for q in shown {
+            let c = to_screen(pos2(q[0], q[1]));
+            if !rect.contains(c) {
+                continue;
+            }
+            if auto {
+                painter.circle_stroke(c, 4.0, Stroke::new(1.5, egui::Color32::from_gray(200)));
+            } else {
+                painter.circle_filled(c, 4.5, p.accent);
+                painter.circle_stroke(c, 4.5, Stroke::new(1.2, p.page));
+            }
+        }
+        if resp.hovered() {
+            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        if resp.clicked() {
+            if let Some(pos) = resp.interact_pointer_pos() {
+                let uvp = s.zoom.screen_to_uv(rect, pos);
+                // automatisch → eigen lijst, beginnend met de punten die nu gekozen zijn
+                let mut list = if auto { auto_pts.clone() } else { own.clone() };
+                let near = list
+                    .iter()
+                    .enumerate()
+                    .map(|(i, q)| (i, to_screen(pos2(q[0], q[1])).distance(pos)))
+                    .filter(|(_, d)| *d < 8.0)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|x| x.0);
+                match near {
+                    Some(i) => {
+                        list.remove(i);
+                    }
+                    None => list.push([uvp.x.clamp(0.0, 1.0), uvp.y.clamp(0.0, 1.0)]),
+                }
+                if let Step::GradientPunten {
+                    punten,
+                    automatisch,
+                    ..
+                } = &mut s.draft
+                {
+                    *punten = list;
+                    *automatisch = false;
+                }
+                s.touch();
+            }
+        }
+    }
     let mut open_preview = None;
     if s.view == ViewSel::Main
         && !s.hist[..s.cursor]
@@ -957,6 +1108,8 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
             rect.left_top() + vec2(8.0, 8.0),
             tr!("Sleep een rechthoek voor een preview · Esc = stoppen"),
         );
+    } else if let (Some(t), true) = (overlay_label, s.compare != Compare::Before) {
+        chip(&painter, p, rect.left_top() + vec2(8.0, 8.0), t);
     } else if split_mode {
         if s.split > 0.12 {
             chip(&painter, p, rect.left_top() + vec2(8.0, 8.0), tr!("Voor"));
@@ -1081,8 +1234,21 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.spacing_mut().slider_width = (ui.available_width() - 104.0 - 64.0).max(60.0);
         let kind = sh.edit.kind;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(kind.label()).size(16.0).strong().color(p.ink));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // lange namen ("Kleurkalibratie (fotometrisch)") lopen door op een tweede regel
+            let w = (ui.available_width() - 104.0).max(80.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(w, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(kind.label()).size(16.0).strong().color(p.ink),
+                        )
+                        .wrap(),
+                    );
+                },
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                 // nieuwe instantie: slepen naar het beeld (toepassen) of naar Iconen (bewaren)
                 let task = sh.edit.draft_task();
                 ui.dnd_drag_source(
@@ -1151,7 +1317,8 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 });
         });
         ui.add_space(4.0);
-        if let Some(st) = chosen {
+        if let Some(mut st) = chosen {
+            st.keep_measurement(&sh.edit.draft);
             sh.edit.draft = st;
             sh.edit.touch();
         }
@@ -1166,6 +1333,8 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if params_ui(ui, p, &mut s.draft, histo.as_ref()) {
             s.touch();
         }
+        super::tools::extras_ui(ui, p, sh);
+        let s = &mut sh.edit;
         ui.add_space(6.0);
         let mask_title = match &s.mask {
             Some(m) if s.mask_on => tr!("Masker: {a}", a = m.summary()),
@@ -1333,6 +1502,24 @@ fn workflow_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 if flows.is_empty() {
                     ui.label(RichText::new(tr!("Nog geen bewaarde werkstromen")).color(p.muted));
+                }
+                ui.separator();
+                for (name, wf) in sh.edit_examples() {
+                    let tip = wf
+                        .stappen
+                        .iter()
+                        .enumerate()
+                        .map(|(i, t)| format!("{}. {}", i + 1, t.summary()))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    if ui
+                        .selectable_label(false, name)
+                        .on_hover_text(tip)
+                        .clicked()
+                        && !busy
+                    {
+                        replay = Some(wf);
+                    }
                 }
             });
         let s = &mut sh.edit;

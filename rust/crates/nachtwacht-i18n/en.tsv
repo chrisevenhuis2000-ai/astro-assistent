@@ -1191,3 +1191,169 @@ Mailserver niet gevonden. Controleer de servernaam. ({e})	Mail server not found.
 Versturen mislukt: {e}	Sending failed: {e}
 Nightgazer: testmail	Nightgazer: test mail
 Dit is een testbericht van Nightgazer. Komt dit aan, dan krijg je na een automatische nacht hier ook je eindbeeld.	This is a test message from Nightgazer. If it arrives, you'll also get your final image here after an automatic night.
+Leeg beeld.	Empty image.
+Te weinig bruikbare meetpunten (minstens 3 nodig).	Too few usable sample points (at least 3 needed).
+Meetpunten liggen op één lijn; het model is niet te bepalen.	Sample points lie on one line; the model cannot be determined.
+Ongeldige PSF: FWHM moet tussen 0,3 en 60 pixels liggen	Invalid PSF: FWHM must be between 0.3 and 60 pixels
+Ongeldige PSF: Moffat-β moet tussen 0,5 en 50 liggen	Invalid PSF: Moffat β must be between 0.5 and 50
+Leeg beeld	Empty image
+Beeldgegevens kloppen niet met de afmetingen	Image data do not match the dimensions
+Te veel iteraties (hoogstens 500)	Too many iterations (at most 500)
+Ongeldige instelling voor deconvolutie	Invalid deconvolution setting
+Regularisatie te sterk (hoogstens 0,1)	Regularisation too strong (at most 0.1)
+Kleurverwerking mislukt	Colour processing failed
+automatisch	automatic
+optellen	add
+Ruis (MMT)	Noise (MMT)
+Gradiënt (steunpunten)	Gradient (sample points)
+Kleurkalibratie (fotometrisch)	Colour calibration (photometric)
+Deconvolutie	Deconvolution
+Ruis (NLM)	Noise (NLM)
+Sterren weg	Remove stars
+Sterren terug	Restore stars
+Grote nevel in beeld	Large nebula in frame
+Vignettering (delen)	Vignetting (divide)
+Standaard (zon, G2V)	Default (Sun, G2V)
+Zonder achtergrond neutraal	Without neutral background
+Voorzichtig	Gentle
+Sterk (goede seeing)	Strong (good seeing)
+Handmatige PSF	Manual PSF
+Ook zwakke sterren	Faint stars too
+Grote heldere sterren	Large bright stars
+Sterren zachter	Softer stars
+Optellen (lineair)	Add (linear)
+Gradiënt (steunpunten) automatisch, gladheid {a}	Gradient (sample points) automatic, smoothness {a}
+Gradiënt (steunpunten) {n} punten, gladheid {a}	Gradient (sample points) {n} points, smoothness {a}
+{a}, delen	{a}, divide
+Kleurkalibratie: nog niet gemeten	Colour calibration: not measured yet
+Kleurkalibratie R×{r} G×{g} B×{b} ({n} sterren)	Colour calibration R×{r} G×{g} B×{b} ({n} stars)
+Deconvolutie {n}×, PSF automatisch, {a} %	Deconvolution {n}×, automatic PSF, {a} %
+Deconvolutie {n}×, FWHM {f} px, {a} %	Deconvolution {n}×, FWHM {f} px, {a} %
+Ruis (NLM) {a}/{a2}, {a3} %	Noise (NLM) {a}/{a2}, {a3} %
+Sterren weg (drempel {a} σ)	Remove stars (threshold {a} σ)
+Sterren terug {a} %, {m}	Restore stars {a} %, {m}
+Sterren terug kan niet: de sterren zijn uit lineaire data gehaald en daarna kwam "{a}", die niet per pixel werkt en dus niet op de sterrenlaag kan. Haal de sterren weg ná de stretch, of gebruik de automatische stretch of Histogram.	Cannot restore stars: they were removed from linear data and then came "{a}", which does not work per pixel and so cannot be applied to the star layer. Remove the stars after the stretch, or use the automatic stretch or Histogram.
+Deconvolutie: PSF meten mislukt, te weinig geschikte (ronde, onverzadigde, losse) sterren. Kies een handmatige PSF.	Deconvolution: measuring the PSF failed, too few suitable (round, unsaturated, isolated) stars. Choose a manual PSF.
+Sterren terug: er zijn geen sterren apart gezet. Zet eerder in de werkstroom een stap "Sterren weg".	Restore stars: no stars have been set aside. Put a "Remove stars" step earlier in the workflow.
+Sterren terug: de sterrenlaag ({a}) past niet bij het beeld ({a2}).	Restore stars: the star layer ({a}) does not match the image ({a2}).
+Sterren terug kan niet: de sterren zijn lineair, het beeld is gestretcht. Haal de sterren weg ná de stretch.	Cannot restore stars: the stars are linear, the image is stretched. Remove the stars after the stretch.
+Stap {a} ({a2}): {e}	Step {a} ({a2}): {e}
+Voorbeeld: nevel apart bewerken	Example: edit the nebula separately
+kleurkalibratie vraagt een RGB-beeld (eerst debayeren)	colour calibration needs an RGB image (debayer first)
+Te weinig sterren gevonden in het beeld ({a}; minstens 10 nodig).	Too few stars found in the image ({a}; at least 10 needed).
+Plate solve mislukt: de catalogus past niet op de sterren in het beeld. Klopt het beeldmidden (RA/Dec) en de pixelschaal (brandpuntsafstand en pixelgrootte)?	Plate solve failed: the catalogue does not match the stars in the image. Are the image centre (RA/Dec) and the pixel scale (focal length and pixel size) correct?
+Te weinig bruikbare sterren voor de kleur ({a}; minstens 8 nodig): verzadigd, te zwak of zonder kleur in de catalogus.	Too few usable stars for colour ({a}; at least 8 needed): saturated, too faint or without colour in the catalogue.
+lijnfit mislukt	line fit failed
+STERREN	STARS
+sterren apart	stars set aside
+Achtergrondmodel	Background model
+Sterrenlaag	Star layer
+Verwacht punten als x y; x y (0..1)	Expected points as x y; x y (0..1)
+Geen beeldpositie: de FITS-header heeft geen RA/Dec. Vul het beeldmidden in (RA in graden of uu mm ss, Dec in graden).	No image position: the FITS header has no RA/Dec. Enter the image centre (RA in degrees or hh mm ss, Dec in degrees).
+Vul brandpuntsafstand (mm) en pixelgrootte (µm) in voor de pixelschaal.	Enter focal length (mm) and pixel size (µm) for the pixel scale.
+Ongeldige positie of optiek.	Invalid position or optics.
+Kleurkalibratie meten: RA {a}°, Dec {a2}°, {a3}″/px…	Measuring colour calibration: RA {a}°, Dec {a2}°, {a3}″/px…
+Kleurkalibratie gemeten: R×{r} G×{g} B×{b}, {n} van {n2} sterren	Colour calibration measured: R×{r} G×{g} B×{b}, {n} of {n2} stars
+{a} steunpunten geplaatst; klik om te wijzigen	{a} sample points placed; click to change
+Kleurkalibratie: volle resolutie laden…	Colour calibration: loading full resolution…
+Kleurkalibratie: stap {a} van {n} op volle resolutie, {a2}…	Colour calibration: step {a} of {n} at full resolution, {a2}…
+Kleurkalibratie hoort op lineaire data: het beeld is op dit punt al gestretcht. Zet de stap vóór de stretch (klik eerder in de historie).	Colour calibration belongs on linear data: the image is already stretched at this point. Put the step before the stretch (click earlier in the history).
+Kleurkalibratie vraagt een kleurenbeeld (RGB).	Colour calibration needs a colour image (RGB).
+Kleurkalibratie: APASS-sterren ophalen (straal {a}°)…	Colour calibration: fetching APASS stars (radius {a}°)…
+Offline (NACHTWACHT_OFFLINE): de sterrencatalogus kan niet worden opgehaald. Meten vraagt één keer internet; daarna werkt de stap offline.	Offline (NACHTWACHT_OFFLINE): the star catalogue cannot be fetched. Measuring needs internet once; after that the step works offline.
+Geen verbinding met de sterrencatalogus (APASS via VizieR). Controleer de internetverbinding en probeer opnieuw. ({e})	No connection to the star catalogue (APASS via VizieR). Check the internet connection and try again. ({e})
+Te weinig catalogussterren rond deze positie ({a}). Klopt het beeldmidden?	Too few catalogue stars around this position ({a}). Is the image centre correct?
+Kleurkalibratie: plate solve en fotometrie…	Colour calibration: plate solve and photometry…
+Automatisch plaatsen	Place automatically
+Kies punten op het huidige beeld en zet ze in de lijst, zodat je ze daarna kunt aanpassen	Choose points on the current image and put them in the list, so you can then adjust them
+Alle eigen punten weg (dan weer automatisch)	Remove all own points (automatic again)
+Achtergrondmodel tonen	Show background model
+{a} punten automatisch gekozen (grijs).	{a} points chosen automatically (grey).
+Punten worden automatisch gekozen.	Points are chosen automatically.
+{a} eigen punten.	{a} own points.
+Klik op het beeld om een punt toe te voegen, op een punt om het weg te halen. Zet punten op lege hemel, niet op nevel of sterren.	Click the image to add a point, click a point to remove it. Put points on empty sky, not on nebula or stars.
+uit de FITS-header	from the FITS header
+niet in de header: vul in	not in the header: enter it
+uit Instellingen (uitrusting)	from Settings (equipment)
+Factoren R {r} · G {g} · B {b}	Factors R {r} · G {g} · B {b}
+{n} van {n2} sterren gebruikt; spreiding B−G {a} mag, R−G {a2} mag	{n} of {n2} stars used; scatter B−G {a} mag, R−G {a2} mag
+Nog niet gemeten: de stap doet nu niets aan de kleur. Klik op Meten.	Not measured yet: the step does nothing to the colour now. Click Measure.
+METEN	MEASURE
+Brandpunt mm	Focal mm
+Pixel µm	Pixel µm
+Positie {a}; optiek {a2}.	Position {a}; optics {a2}.
+Op het volle beeld: sterren zoeken, op de APASS-catalogus leggen en hun kleur vergelijken (vraagt één keer internet)	On the full image: find stars, match them to the APASS catalogue and compare their colour (needs internet once)
+Alleen op lineaire data (vóór de stretch)	Only on linear data (before the stretch)
+bezig…	working…
+Plate solve: {n} sterren, {a}″/px, draaiing {a2}°, rest {a3} px	Plate solve: {n} stars, {a}″/px, rotation {a2}°, residual {a3} px
+{n} catalogussterren, {n2} gekoppeld, {n3} gebruikt	{n} catalogue stars, {n2} matched, {n3} used
+Punten: sterren (instrumentkleur tegen cataloguskleur), lijn: robuuste fit, streep: witreferentie.	Dots: stars (instrument colour against catalogue colour), line: robust fit, dashes: white reference.
+afwijking	residual
+PSF: FWHM {a} px (volle beeld){a2}, rondheid {a3}{a4}	PSF: FWHM {a} px (full image){a2}, roundness {a3}{a4}
+, gemeten aan {n} sterren	, measured on {n} stars
+De PSF is hier {a} px: te klein om te deconvolueren. Het beeld blijft ongewijzigd.	The PSF is {a} px here: too small to deconvolve. The image stays unchanged.
+Het werkbeeld is {a}× verkleind; de sterren zijn daarin te klein (FWHM onder {a2} px) om te deconvolueren, dus het voorbeeld blijft ongewijzigd. Teken een preview (Preview tekenen) om het effect op volle resolutie te zien. Opslaan op volle resolutie deconvolueert wel.	The working image is reduced {a}×; its stars are too small (FWHM below {a2} px) to deconvolve, so the preview stays unchanged. Draw a preview (Draw preview) to see the effect at full resolution. Saving at full resolution does deconvolve.
+Tip: het effect is alleen op volle resolutie te zien; teken een preview.	Tip: the effect is only visible at full resolution; draw a preview.
+{a} sterren en kleine bronnen weggehaald.	{a} stars and small sources removed.
+Sterren staan apart (lineair; terug met optellen).	Stars are set aside (linear; restored by adding).
+Sterren staan apart (gestretcht; terug met screen).	Stars are set aside (stretched; restored with screen).
+Er staan geen sterren apart: zet eerst "Sterren weg" in de historie.	No stars are set aside: put "Remove stars" in the history first.
+Sterrenlaag tonen	Show star layer
+Punten automatisch kiezen	Choose points automatically
+Aan: elke keer opnieuw gekozen op het beeld zoals het dan is. Uit: de eigen punten hieronder (op het beeld).	On: chosen anew each time on the image as it is then. Off: your own points (on the image).
+Punten per rij	Points per row
+Meetvak (%)	Sample box (%)
+Gladheid	Smoothness
+Model	Model
+Aftrekken	Subtract
+Lichtvervuiling, maan, gradiënten	Light pollution, moon, gradients
+Delen	Divide
+Vignettering (als er geen goede flats waren)	Vignetting (when there were no good flats)
+Een gladde spline door meetvakken op lege hemel; volgt ook gloed die geen veelterm is. Lineair, vóór de kleur en de stretch. Gladheid 0 = precies door de punten.	A smooth spline through sample boxes on empty sky; also follows glow that is not a polynomial. Linear, before colour and stretch. Smoothness 0 = exactly through the points.
+Wit	White
+Zon (G2V)	Sun (G2V)
+B−V 0,65, r'−V −0,17: een zonachtige ster wordt grijs	B−V 0.65, r'−V −0.17: a Sun-like star becomes grey
+Eigen	Custom
+Eigen kleurindices voor wit	Custom colour indices for white
+Witbalans uit de kleuren van echte sterren (APASS). Meten gebeurt één keer op het volle, lineaire beeld; daarna past de stap alleen de factoren toe. Een andere witreferentie geldt na opnieuw meten.	White balance from the colours of real stars (APASS). Measuring happens once on the full, linear image; after that the step only applies the factors. A different white reference applies after measuring again.
+PSF meten aan de sterren	Measure PSF on the stars
+FWHM (px)	FWHM (px)
+Moffat-β	Moffat β
+Iteraties	Iterations
+Regularisatie	Regularisation
+Ruisdrempel (σ)	Noise threshold (σ)
+Sterren sparen	Spare stars
+Elk kanaal apart	Each channel separately
+Standaard alleen de helderheid (kleur blijft); apart kan kleurranden geven	By default only the luminance (colour is kept); separately can give colour fringes
+Richardson–Lucy: maakt sterren en detail scherper. Lineair, vóór ruisreductie en stretch. FWHM in pixels van het volle beeld.	Richardson–Lucy: sharpens stars and detail. Linear, before noise reduction and stretch. FWHM in pixels of the full image.
+Kleurruis	Colour noise
+Patch (straal)	Patch (radius)
+Zoekstraal (px)	Search radius (px)
+Non-local means: middelt pixels met gelijke omgeving, dus structuur blijft. Sterkte in × de gemeten ruis. Werkt lineair (dan eerst ruisstabilisatie) en gestretcht.	Non-local means: averages pixels with similar surroundings, so structure is kept. Strength in × the measured noise. Works linear (then with noise stabilisation first) and stretched.
+Groei	Growth
+Rand (px)	Edge (px)
+Max. ster (px)	Max. star (px)
+Ruis in de gaten	Noise in the holes
+Het beeld wordt sterloos; de sterren blijven apart tot "Sterren terug". Zo bewerk je de nevel zonder de sterren. Klassieke methode: in dichte Melkwegvelden minder goed dan neurale gereedschappen.	The image becomes starless; the stars are kept aside until "Restore stars". This way you edit the nebula without the stars. Classical method: in dense Milky Way fields weaker than neural-network tools.
+Menging	Blend
+Optellen als alles lineair is, anders screen	Add when everything is linear, otherwise screen
+Optellen	Add
+Voor lineaire data	For linear data
+Voor gestretchte data: brandt niet door	For stretched data: does not burn out
+Zet de sterren van "Sterren weg" terug. Hoeveelheid onder 1 = rustiger sterrenveld.	Puts back the stars from "Remove stars". Amount below 1 = calmer star field.
+Verwacht een geheel getal	Expected a whole number
+{a}. In dit voorbeeld: patch {a2}, zoekstraal {a3} px, {a4} sterren beschermd.	{a}. In this preview: patch {a2}, search radius {a3} px, {a4} stars protected.
+Ruis groeit met het signaal (Anscombe-stabilisatie)	Noise grows with the signal (Anscombe stabilisation)
+Ruis gelijk over het beeld	Noise uniform across the image
+kleurkalibratie meten, of bij Deconvolutie de PSF op het hele beeld	measure colour calibration, or for Deconvolution the PSF on the whole image
+achtergrondmodel of sterrenlaag over het beeld tonen	show the background model or star layer over the image
+toon: model, sterren of uit	show: model, sterren or uit
+Laag (model, sterren of uit)	Layer (model, sterren or uit)
+RA (graden of uu mm ss)	RA (degrees or hh mm ss)
+Dec (graden)	Dec (degrees)
+PSF meten op het hele beeld…	Measuring the PSF on the whole image…
+PSF meten mislukt: te weinig geschikte (ronde, onverzadigde, losse) sterren in het beeld.	PSF measurement failed: too few suitable (round, unsaturated, isolated) stars in the image.
+PSF gemeten aan {n} sterren: FWHM {a} px{a2}; ingevuld als handmatige PSF	PSF measured on {n} stars: FWHM {a} px{a2}; filled in as manual PSF
+PSF meten op het hele beeld	Measure PSF on the whole image
+Meet de sterren op volle resolutie en zet FWHM en β vast in de stap; dan gebruiken previews en opslaan dezelfde PSF	Measures the stars at full resolution and fixes FWHM and β in the step, so previews and saving use the same PSF
+In een preview meet de automatische PSF alleen de sterren in dat stukje. Te weinig? Gebruik PSF meten op het hele beeld.	In a preview the automatic PSF only measures the stars in that piece. Too few? Use Measure PSF on the whole image.

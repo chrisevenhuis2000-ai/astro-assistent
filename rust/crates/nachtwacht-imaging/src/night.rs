@@ -305,7 +305,7 @@ pub fn finish(
 ) -> Result<(PathBuf, PathBuf, PathBuf, Vec<String>), String> {
     let (img, _) = fits::read(stack).map_err(|e| e.to_string())?;
     let mut steps = vec![];
-    let (mut out, linear) = wf.run(&img, |i, n, t| {
+    let (mut out, end) = wf.run(&img, |i, n, t| {
         let s = t.summary();
         progress(&tr!(
             "Afwerken {a}/{n}: {s}",
@@ -315,7 +315,7 @@ pub fn finish(
         ));
         steps.push(s);
     })?;
-    if linear {
+    if end.linear {
         // werkstroom zonder stretch: dan toch een bekijkbaar beeld
         stretch::auto_stretch(&mut out, false, 0.2);
         steps.push(tr!("automatische stretch (de werkstroom had er geen)").into());

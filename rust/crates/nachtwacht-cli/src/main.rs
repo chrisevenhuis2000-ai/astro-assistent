@@ -109,9 +109,38 @@ Gebruik:
       [--achtergrond 0.2]              gezamenlijke stretch
       [--lineair HARGB.fits]           ook het lineaire HaRGB opslaan
 
+  Gradiënt met steunpunten (thin-plate spline; lineair):
+  nachtwacht gradient-punten IN.fits UIT.fits
+      [--punten x,y;x,y;...]           eigen steunpunten (0..1 van breedte en hoogte);
+                                       zonder: automatisch gekozen
+      [--per-rij 16] [--tolerantie 2] [--vak 0.02] [--gladheid 0.25]
+      [--delen]                        delen door het model (vignettering) i.p.v. aftrekken
+      [--model MODEL.fits]             het achtergrondmodel ook opslaan
+
+  Deconvolutie (Richardson-Lucy; lineair):
+  nachtwacht deconvolutie IN.fits UIT.fits
+                                       PSF gemeten aan de sterren in het beeld
+      [--fwhm PX [--beta 4]]           eigen PSF (Moffat) in plaats van meten
+      [--iteraties 20] [--regularisatie 0.002] [--ruisdrempel 2]
+      [--sterbescherming 1] [--hoeveelheid 1] [--per-kanaal]
+
+  Ruis met non-local means (naast `ruis`, de MMT-ruisreductie):
+  nachtwacht ruis-nlm IN.fits UIT.fits [--helderheid 0.8] [--kleur 2] [--patch 2]
+      [--zoekstraal 8] [--hoeveelheid 1] [--sterbescherming 0.5]
+      [--gestretcht]                   het beeld is al gestretcht (standaard: lineair)
+
+  Sterren apart (klassiek, zonder neuraal netwerk):
+  nachtwacht sterren-weg IN.fits STERLOOS.fits STERREN.fits
+      [--drempel 5] [--groei 1.15] [--rand 2] [--max 80] [--geen-ruis] [--gestretcht]
+  nachtwacht sterren-terug STERLOOS.fits STERREN.fits UIT.fits
+      [--hoeveelheid 1] [--menging automatisch|optellen|screen]
+      [--gestretcht]                   beide bestanden gestretcht (automatisch = screen)
+
   Werkstroom (bewaard in het tabblad Bewerken):
   nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json
-                                       dezelfde stappen op het volle beeld; ook een PNG
+                                       dezelfde stappen op het volle beeld; ook een PNG.
+                                       Haalt hij sterren weg zonder ze terug te zetten, dan
+                                       komt de sterrenlaag in UIT.sterren.fits.
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -344,6 +373,11 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("hdr") => hdr_cmd(&args[1..])?,
         Some("ha") => ha_cmd(&args[1..])?,
         Some("werkstroom") => workflow_cmd(&args[1..])?,
+        Some("gradient-punten") => gradient_points_cmd(&args[1..])?,
+        Some("deconvolutie") => deconv_cmd(&args[1..])?,
+        Some("ruis-nlm") => nlm_cmd(&args[1..])?,
+        Some("sterren-weg") => stars_out_cmd(&args[1..])?,
+        Some("sterren-terug") => stars_back_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -990,53 +1024,15 @@ fn sharpen_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// "05 35 17.3" of "-05 23 28" (ook met : of h/m/s) → getal in eenheden van het eerste veld.
-fn sexagesimal(v: &str) -> Option<f64> {
-    let t: String = v
-        .trim()
-        .trim_matches('\'')
-        .chars()
-        .map(|c| {
-            if c.is_ascii_digit() || c == '.' || c == '-' || c == '+' {
-                c
-            } else {
-                ' '
-            }
-        })
-        .collect();
-    let parts: Vec<f64> = t
-        .split_whitespace()
-        .filter_map(|x| x.parse().ok())
-        .collect();
-    let first = *parts.first()?;
-    let neg = v.trim().trim_matches('\'').trim().starts_with('-');
-    let mag =
-        first.abs() + parts.get(1).unwrap_or(&0.0) / 60.0 + parts.get(2).unwrap_or(&0.0) / 3600.0;
-    Some(if neg { -mag } else { mag })
-}
+use pcc::header_center;
 
-/// Beeldmidden (graden) uit de header: RA/DEC in graden, anders OBJCTRA/OBJCTDEC.
-fn header_center(hdr: &fits::Header) -> Option<(f64, f64)> {
-    if let (Some(ra), Some(dec)) = (hdr.get_f64("RA"), hdr.get_f64("DEC")) {
-        return Some((ra, dec));
-    }
-    let ra = sexagesimal(hdr.get("OBJCTRA")?)? * 15.0;
-    let dec = sexagesimal(hdr.get("OBJCTDEC")?)?;
-    Some((ra, dec))
-}
-
-/// Pixelschaal in boogseconden: 206,265 · pixel (µm) / brandpunt (mm) × binning.
+/// Pixelschaal in boogseconden uit de header; zonder FOCALLEN/XPIXSZ de 6D op 731 mm.
 fn header_scale(hdr: &fits::Header) -> f64 {
-    let focal = hdr
-        .get_f64("FOCALLEN")
-        .filter(|f| *f > 0.0)
-        .unwrap_or(731.0);
-    // XPIXSZ van NINA is al inclusief binning; de 6D-standaard (6,54 µm) nog niet
-    let pix = hdr
-        .get_f64("XPIXSZ")
-        .filter(|p| *p > 0.0)
-        .unwrap_or_else(|| 6.54 * hdr.get_f64("XBINNING").filter(|b| *b >= 1.0).unwrap_or(1.0));
-    206.265 * pix / focal
+    let (focal, pix) = pcc::header_optics(hdr);
+    // de 6D-standaard (6,54 µm) is nog zonder binning
+    let pix =
+        pix.unwrap_or_else(|| 6.54 * hdr.get_f64("XBINNING").filter(|b| *b >= 1.0).unwrap_or(1.0));
+    pcc::pixel_scale(focal.unwrap_or(731.0), pix)
 }
 
 /// `nachtwacht kleur IN.fits UIT.fits`
@@ -1235,10 +1231,20 @@ fn workflow_cmd(args: &[String]) -> Result<(), String> {
         None => img,
     };
     let t = std::time::Instant::now();
-    let (res, linear) = wf.run(&img, |i, n, s| {
+    let (res, end) = wf.run(&img, |i, n, s| {
         println!("[{}/{}] {}", i + 1, n, s.summary());
     })?;
+    let linear = end.linear;
     fits::write(out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    if let Some(layer) = &end.stars {
+        // sterren weggehaald maar niet teruggezet: dan apart bewaren
+        let p = std::path::Path::new(out).with_extension("sterren.fits");
+        fits::write(&p, &layer.image, Some(&hdr)).map_err(|e| e.to_string())?;
+        println!(
+            "Let op: de werkstroom zet de sterren niet terug; sterrenlaag in {}",
+            p.display()
+        );
+    }
     let mut png = res.clone();
     if linear {
         stretch::auto_stretch(&mut png, false, 0.2);
@@ -1255,6 +1261,240 @@ fn workflow_cmd(args: &[String]) -> Result<(), String> {
             ""
         }
     );
+    Ok(())
+}
+
+/// Lees een (lineair) beeld; mozaïek wordt eerst gedebayerd (MHC), zoals in `werkstroom`.
+fn read_rgb(path: &str) -> Result<(nachtwacht_imaging::Image, fits::Header), String> {
+    let (img, mut hdr) = fits::read(path).map_err(|e| e.to_string())?;
+    let img = match (img.channels == 1)
+        .then(|| debayer::Bayer::from_header(&hdr))
+        .flatten()
+    {
+        Some(b) => {
+            debayer::strip_bayer_keys(&mut hdr);
+            debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc)
+        }
+        None => img,
+    };
+    Ok((img, hdr))
+}
+
+/// Eén werkstroomstap op een bestand; `linear` = beginstand.
+fn run_step(
+    step: &workflow::Step,
+    img: &nachtwacht_imaging::Image,
+    st: &mut workflow::FlowState,
+) -> Result<nachtwacht_imaging::Image, String> {
+    let t = std::time::Instant::now();
+    let out = step.apply(img, st, 1.0)?;
+    println!("{} ({:.1} s)", step.summary(), t.elapsed().as_secs_f32());
+    Ok(out)
+}
+
+fn two_paths(pos: &[String], usage: &str) -> Result<(String, String), String> {
+    match pos {
+        [a, b] => Ok((a.clone(), b.clone())),
+        _ => Err(format!("gebruik: {usage}")),
+    }
+}
+
+fn usize_flag(
+    fl: &std::collections::HashMap<String, String>,
+    k: &str,
+) -> Result<Option<usize>, String> {
+    fl.get(k)
+        .map(|v| {
+            v.parse::<usize>()
+                .map_err(|_| format!("--{k}: geen geheel getal: {v}"))
+        })
+        .transpose()
+}
+
+/// `nachtwacht gradient-punten IN.fits UIT.fits`
+fn gradient_points_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &["delen"], &[])?;
+    let (inp, out) = two_paths(&pos, "gradient-punten IN.fits UIT.fits")?;
+    let mut punten = vec![];
+    if let Some(v) = fl.get("punten") {
+        for pair in v.split(';').filter(|p| !p.trim().is_empty()) {
+            let xy = list(pair)?;
+            if xy.len() != 2 || xy.iter().any(|q| !(0.0..=1.0).contains(q)) {
+                return Err(format!(
+                    "--punten: per punt x,y tussen 0 en 1, gescheiden door ; (fout bij {pair})"
+                ));
+            }
+            punten.push([xy[0], xy[1]]);
+        }
+    }
+    let step = workflow::Step::GradientPunten {
+        automatisch: punten.is_empty(),
+        punten,
+        per_rij: usize_flag(&fl, "per-rij")?.unwrap_or(16),
+        tolerantie: fnum(&fl, "tolerantie")?.unwrap_or(2.0),
+        vakgrootte: fnum(&fl, "vak")?.unwrap_or(0.02),
+        gladheid: fnum(&fl, "gladheid")?.unwrap_or(0.25),
+        modus: if fl.contains_key("delen") {
+            workflow::GradientMode::Delen
+        } else {
+            workflow::GradientMode::Aftrekken
+        },
+    };
+    let (img, hdr) = read_rgb(&inp)?;
+    let mut st = workflow::FlowState::new(true);
+    let res = run_step(&step, &img, &mut st)?;
+    fits::write(&out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    if let Some(workflow::StepInfo::Gradient { samples, model, .. }) = &st.info {
+        println!("{} steunpunten", samples.len());
+        if let Some(m) = fl.get("model") {
+            fits::write(m, model, None).map_err(|e| e.to_string())?;
+            println!("Model: {m}");
+        }
+    }
+    println!("Klaar: {out}");
+    Ok(())
+}
+
+/// `nachtwacht deconvolutie IN.fits UIT.fits`
+fn deconv_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &["per-kanaal"], &[])?;
+    let (inp, out) = two_paths(&pos, "deconvolutie IN.fits UIT.fits")?;
+    let fwhm = fnum(&fl, "fwhm")?;
+    let step = workflow::Step::Deconvolutie {
+        psf_automatisch: fwhm.is_none(),
+        fwhm: fwhm.unwrap_or(3.0),
+        beta: fnum(&fl, "beta")?.unwrap_or(4.0),
+        iteraties: usize_flag(&fl, "iteraties")?.unwrap_or(20),
+        regularisatie: fnum(&fl, "regularisatie")?.unwrap_or(0.002),
+        ruisdrempel: fnum(&fl, "ruisdrempel")?.unwrap_or(2.0),
+        sterbescherming: fnum(&fl, "sterbescherming")?.unwrap_or(1.0),
+        hoeveelheid: fnum(&fl, "hoeveelheid")?.unwrap_or(1.0),
+        per_kanaal: fl.contains_key("per-kanaal"),
+    };
+    let (img, hdr) = read_rgb(&inp)?;
+    let mut st = workflow::FlowState::new(true);
+    let res = run_step(&step, &img, &mut st)?;
+    if let Some(workflow::StepInfo::Psf {
+        fwhm,
+        beta,
+        stars,
+        roundness,
+        measured,
+        skipped,
+        ..
+    }) = st.info
+    {
+        println!(
+            "PSF: FWHM {fwhm:.2} px{}{}, rondheid {roundness:.2}{}",
+            beta.map(|b| format!(", β {b:.2}")).unwrap_or_default(),
+            if measured {
+                format!(", gemeten aan {stars} sterren")
+            } else {
+                String::new()
+            },
+            if skipped {
+                " — te klein, beeld ongewijzigd"
+            } else {
+                ""
+            }
+        );
+    }
+    fits::write(&out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!("Klaar: {out}");
+    Ok(())
+}
+
+/// `nachtwacht ruis-nlm IN.fits UIT.fits`
+fn nlm_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &["gestretcht"], &[])?;
+    let (inp, out) = two_paths(&pos, "ruis-nlm IN.fits UIT.fits")?;
+    let step = workflow::Step::RuisNlm {
+        helderheid: fnum(&fl, "helderheid")?.unwrap_or(0.8),
+        kleur: fnum(&fl, "kleur")?.unwrap_or(2.0),
+        patch: usize_flag(&fl, "patch")?.unwrap_or(2),
+        zoekstraal: usize_flag(&fl, "zoekstraal")?.unwrap_or(8),
+        hoeveelheid: fnum(&fl, "hoeveelheid")?.unwrap_or(1.0),
+        sterbescherming: fnum(&fl, "sterbescherming")?.unwrap_or(0.5),
+    };
+    let (img, hdr) = read_rgb(&inp)?;
+    let mut st = workflow::FlowState::new(!fl.contains_key("gestretcht"));
+    let res = run_step(&step, &img, &mut st)?;
+    if let Some(workflow::StepInfo::Nlm { stabilised, .. }) = st.info {
+        println!(
+            "{}",
+            if stabilised {
+                "Ruis groeit met het signaal: Anscombe-stabilisatie gebruikt"
+            } else {
+                "Ruis gelijk over het beeld"
+            }
+        );
+    }
+    fits::write(&out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!("Klaar: {out}");
+    Ok(())
+}
+
+/// `nachtwacht sterren-weg IN.fits STERLOOS.fits STERREN.fits`
+fn stars_out_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &["geen-ruis", "gestretcht"], &[])?;
+    let (inp, out, stars) = match pos.as_slice() {
+        [a, b, c] => (a, b, c),
+        _ => return Err("gebruik: sterren-weg IN.fits STERLOOS.fits STERREN.fits".into()),
+    };
+    let step = workflow::Step::SterrenWeg {
+        drempel: fnum(&fl, "drempel")?.unwrap_or(5.0),
+        groei: fnum(&fl, "groei")?.unwrap_or(1.15),
+        rand: fnum(&fl, "rand")?.unwrap_or(2.0),
+        max_grootte: fnum(&fl, "max")?.unwrap_or(80.0),
+        ruis_vullen: !fl.contains_key("geen-ruis"),
+    };
+    let (img, hdr) = read_rgb(inp)?;
+    let mut st = workflow::FlowState::new(!fl.contains_key("gestretcht"));
+    let res = run_step(&step, &img, &mut st)?;
+    if let Some(workflow::StepInfo::Starless { count }) = st.info {
+        println!("{count} sterren en kleine bronnen weggehaald");
+    }
+    fits::write(out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    let layer = st.stars.ok_or("geen sterrenlaag")?;
+    fits::write(stars, &layer.image, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!("Klaar: {out} (sterloos) en {stars} (sterren)");
+    Ok(())
+}
+
+/// `nachtwacht sterren-terug STERLOOS.fits STERREN.fits UIT.fits`
+fn stars_back_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (base, stars, out) = match pos.as_slice() {
+        [a, b, c] => (a, b, c),
+        _ => return Err("gebruik: sterren-terug STERLOOS.fits STERREN.fits UIT.fits".into()),
+    };
+    let menging = match fl.get("menging").map(String::as_str) {
+        None | Some("automatisch") => workflow::StarBlend::Automatisch,
+        Some("optellen") => workflow::StarBlend::Optellen,
+        Some("screen") => workflow::StarBlend::Screen,
+        Some(m) => {
+            return Err(format!(
+                "--menging: optellen, screen of automatisch, niet {m}"
+            ))
+        }
+    };
+    // zonder keuze: optellen voor lineaire bestanden, screen met --gestretcht
+    let linear = !fl.contains_key("gestretcht");
+    let step = workflow::Step::SterrenTerug {
+        hoeveelheid: fnum(&fl, "hoeveelheid")?.unwrap_or(1.0),
+        menging,
+    };
+    let (img, hdr) = read_rgb(base)?;
+    let (layer, _) = fits::read(stars).map_err(|e| e.to_string())?;
+    let mut st = workflow::FlowState::new(linear);
+    st.stars = Some(workflow::StarLayer {
+        image: layer,
+        linear,
+        blocked: None,
+    });
+    let res = run_step(&step, &img, &mut st)?;
+    fits::write(out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    println!("Klaar: {out}");
     Ok(())
 }
 

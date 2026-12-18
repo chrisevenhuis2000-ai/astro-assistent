@@ -102,6 +102,10 @@ pub enum Command {
     Batch(String, String),
     Abort,
     Status,
+    /// Kleurkalibratie meten (zoals de knop Meten), of bij Deconvolutie de PSF.
+    Measure,
+    /// Laag over het beeld: model, sterren of uit.
+    Show(String),
 }
 
 /// Lijst voor `help`: opdracht en uitleg.
@@ -140,6 +144,14 @@ pub fn help() -> Vec<(&'static str, &'static str)> {
         (
             "batch <map> <werkstroom>",
             tr!("werkstroom op alle FITS in een map"),
+        ),
+        (
+            "meten",
+            tr!("kleurkalibratie meten, of bij Deconvolutie de PSF op het hele beeld"),
+        ),
+        (
+            "toon <model|sterren|uit>",
+            tr!("achtergrondmodel of sterrenlaag over het beeld tonen"),
         ),
         ("afbreken", tr!("lopend werk stoppen")),
         ("status", tr!("wat er open staat")),
@@ -211,6 +223,10 @@ pub fn parse(line: &str) -> Result<Command, String> {
         }
         "afbreken" | "abort" | "stop" => Command::Abort,
         "status" => Command::Status,
+        "meten" | "measure" => Command::Measure,
+        "toon" | "show" => {
+            Command::Show(need(1, tr!("Laag (model, sterren of uit)"))?.to_lowercase())
+        }
         _ => return Err(tr!("Onbekende opdracht: {a} (typ help)", a = first)),
     })
 }
@@ -266,8 +282,44 @@ pub fn set_param(
             "false" | "nee" | "uit" | "0" => serde_json::Value::Bool(false),
             _ => return Err(tr!("Verwacht ja of nee").into()),
         },
+        serde_json::Value::Number(n) if n.is_u64() || n.is_i64() => {
+            // gehele instelling (iteraties, raster…): geen 30.0 maar 30
+            let v = num(value).map_err(|_| tr!("Verwacht een getal"))?;
+            if v.fract() != 0.0 || v < 0.0 {
+                return Err(tr!("Verwacht een geheel getal").into());
+            }
+            serde_json::json!(v as u64)
+        }
         serde_json::Value::Number(_) => {
             serde_json::json!(num(value).map_err(|_| tr!("Verwacht een getal"))?)
+        }
+        // lijst van punten (steunpunten): "x y; x y; …" (of met |), of "geen"
+        serde_json::Value::Array(a)
+            if a.first().is_some_and(|v| v.is_array()) || key == "punten" =>
+        {
+            let v = value.trim().to_lowercase();
+            if v == "geen" || v == "leeg" || v == "none" {
+                serde_json::json!([])
+            } else {
+                let pts: Result<Vec<[f64; 2]>, String> = value
+                    .split([';', '|'])
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|pair| {
+                        let xy: Vec<f64> = pair
+                            .split_whitespace()
+                            .map(num)
+                            .collect::<Result<_, _>>()
+                            .map_err(|_| tr!("Verwacht punten als x y; x y (0..1)").to_string())?;
+                        match xy.as_slice() {
+                            [x, y] if (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y) => {
+                                Ok([*x, *y])
+                            }
+                            _ => Err(tr!("Verwacht punten als x y; x y (0..1)").into()),
+                        }
+                    })
+                    .collect();
+                serde_json::json!(pts?)
+            }
         }
         serde_json::Value::Array(_) => {
             let list: Result<Vec<f64>, _> = value
@@ -459,6 +511,12 @@ mod tests {
         assert!(parse("vlieg").is_err());
         assert!(parse("zet sterkte").is_err());
         assert_eq!(parse("undo").unwrap(), Command::Undo);
+        assert_eq!(parse("meten").unwrap(), Command::Measure);
+        assert_eq!(
+            parse("toon Sterren").unwrap(),
+            Command::Show("sterren".into())
+        );
+        assert!(parse("toon").is_err());
     }
 
     #[test]
@@ -477,6 +535,46 @@ mod tests {
         );
         assert!(set_param(&s, "vliegen", "1").is_err());
         assert!(set_param(&s, "sterkte", "veel").is_err());
+    }
+
+    #[test]
+    fn set_param_handles_the_new_steps() {
+        let g = Kind::GradientPunten.default_step();
+        let g = set_param(&g, "punten", "0.1 0.2; 0,5 0,9").unwrap();
+        let g = set_param(&g, "automatisch", "nee").unwrap();
+        let g = set_param(&g, "modus", "delen").unwrap();
+        match &g {
+            Step::GradientPunten {
+                punten,
+                automatisch,
+                modus,
+                ..
+            } => {
+                assert_eq!(punten.len(), 2);
+                assert!((punten[1][0] - 0.5).abs() < 1e-6);
+                assert!(!automatisch);
+                assert_eq!(*modus, nachtwacht_imaging::workflow::GradientMode::Delen);
+            }
+            s => panic!("{s:?}"),
+        }
+        assert!(set_param(&g, "punten", "2 2").is_err());
+        assert!(set_param(&g, "modus", "vermenigvuldigen").is_err());
+        // | mag ook (NACHTWACHT_EDIT_CMDS splitst zelf al op ;)
+        let g3 = set_param(&g, "punten", "0.1 0.1|0.9 0.1|0.5 0.9").unwrap();
+        assert!(matches!(g3, Step::GradientPunten { ref punten, .. } if punten.len() == 3));
+        let g = set_param(&g, "punten", "geen").unwrap();
+        assert!(matches!(g, Step::GradientPunten { ref punten, .. } if punten.is_empty()));
+        let k = set_param(
+            &Kind::Kleurkalibratie.default_step(),
+            "factoren",
+            "1.1/1/0.9",
+        )
+        .unwrap();
+        assert!(k.is_measured());
+        let t = set_param(&Kind::SterrenTerug.default_step(), "menging", "screen").unwrap();
+        assert!(t.summary().contains("screen"));
+        let d = set_param(&Kind::Deconvolutie.default_step(), "iteraties", "30").unwrap();
+        assert!(d.summary().contains("30"));
     }
 
     #[test]

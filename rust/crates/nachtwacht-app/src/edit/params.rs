@@ -5,7 +5,7 @@ use crate::widgets::*;
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_i18n::tr;
 use nachtwacht_imaging::mask::{Mask, MaskKind, MaskType};
-use nachtwacht_imaging::workflow::{Kind, Step, StretchKind};
+use nachtwacht_imaging::workflow::{GradientMode, Kind, StarBlend, Step, StretchKind, WhiteRef};
 
 // --- Bediening ------------------------------------------------------------------------------
 
@@ -283,6 +283,269 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
                 ui,
                 p,
                 tr!("In procenten van breedte en hoogte, zodat het ook op het volle beeld klopt. Handig tegen stapelranden."),
+            );
+        }
+        Step::GradientPunten {
+            automatisch,
+            per_rij,
+            tolerantie,
+            vakgrootte,
+            gladheid,
+            modus,
+            ..
+        } => {
+            ch |= check(
+                ui,
+                p,
+                automatisch,
+                RichText::new(tr!("Punten automatisch kiezen")).color(p.ink),
+            )
+            .on_hover_text(tr!(
+                "Aan: elke keer opnieuw gekozen op het beeld zoals het dan is. Uit: de eigen punten hieronder (op het beeld)."
+            ))
+            .changed();
+            ch |= uslider(ui, p, tr!("Punten per rij"), per_rij, 6..=40);
+            ch |= slider(ui, p, tr!("Tolerantie (σ)"), tolerantie, 0.5..=5.0, false);
+            let mut pct = *vakgrootte * 100.0;
+            if slider(ui, p, tr!("Meetvak (%)"), &mut pct, 0.5..=6.0, false) {
+                *vakgrootte = pct / 100.0;
+                ch = true;
+            }
+            ch |= slider(ui, p, tr!("Gladheid"), gladheid, 0.0..=1.0, false);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr!("Model")).color(p.ink));
+                for (m, name, tip) in [
+                    (
+                        GradientMode::Aftrekken,
+                        tr!("Aftrekken"),
+                        tr!("Lichtvervuiling, maan, gradiënten"),
+                    ),
+                    (
+                        GradientMode::Delen,
+                        tr!("Delen"),
+                        tr!("Vignettering (als er geen goede flats waren)"),
+                    ),
+                ] {
+                    if ui
+                        .add(egui::Button::new(name).selected(*modus == m))
+                        .on_hover_text(tip)
+                        .clicked()
+                        && *modus != m
+                    {
+                        *modus = m;
+                        ch = true;
+                    }
+                }
+            });
+            hint(
+                ui,
+                p,
+                tr!("Een gladde spline door meetvakken op lege hemel; volgt ook gloed die geen veelterm is. Lineair, vóór de kleur en de stretch. Gladheid 0 = precies door de punten."),
+            );
+        }
+        Step::Kleurkalibratie {
+            wit,
+            wit_bv,
+            wit_rv,
+            neutraal,
+            ..
+        } => {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr!("Wit")).color(p.ink));
+                for (w, name, tip) in [
+                    (
+                        WhiteRef::Zon,
+                        tr!("Zon (G2V)"),
+                        tr!("B−V 0,65, r'−V −0,17: een zonachtige ster wordt grijs"),
+                    ),
+                    (
+                        WhiteRef::Eigen,
+                        tr!("Eigen"),
+                        tr!("Eigen kleurindices voor wit"),
+                    ),
+                ] {
+                    if ui
+                        .add(egui::Button::new(name).selected(*wit == w))
+                        .on_hover_text(tip)
+                        .clicked()
+                        && *wit != w
+                    {
+                        *wit = w;
+                        ch = true;
+                    }
+                }
+            });
+            if *wit == WhiteRef::Eigen {
+                ch |= slider(ui, p, "B−V", wit_bv, -0.3..=1.6, false);
+                ch |= slider(ui, p, "r'−V", wit_rv, -0.8..=0.4, false);
+            }
+            ch |= check(
+                ui,
+                p,
+                neutraal,
+                RichText::new(tr!("Achtergrond neutraal")).color(p.ink),
+            )
+            .changed();
+            hint(
+                ui,
+                p,
+                tr!("Witbalans uit de kleuren van echte sterren (APASS). Meten gebeurt één keer op het volle, lineaire beeld; daarna past de stap alleen de factoren toe. Een andere witreferentie geldt na opnieuw meten."),
+            );
+        }
+        Step::Deconvolutie {
+            psf_automatisch,
+            fwhm,
+            beta,
+            iteraties,
+            regularisatie,
+            ruisdrempel,
+            sterbescherming,
+            hoeveelheid,
+            per_kanaal,
+        } => {
+            ch |= check(
+                ui,
+                p,
+                psf_automatisch,
+                RichText::new(tr!("PSF meten aan de sterren")).color(p.ink),
+            )
+            .changed();
+            if !*psf_automatisch {
+                ch |= slider(ui, p, tr!("FWHM (px)"), fwhm, 1.0..=12.0, false);
+                ch |= slider(ui, p, tr!("Moffat-β"), beta, 1.5..=10.0, false);
+            }
+            ch |= uslider(ui, p, tr!("Iteraties"), iteraties, 1..=100);
+            ch |= slider(
+                ui,
+                p,
+                tr!("Regularisatie"),
+                regularisatie,
+                0.0..=0.02,
+                false,
+            );
+            ch |= slider(ui, p, tr!("Ruisdrempel (σ)"), ruisdrempel, 0.0..=5.0, false);
+            ch |= slider(
+                ui,
+                p,
+                tr!("Sterren sparen"),
+                sterbescherming,
+                0.0..=1.0,
+                false,
+            );
+            ch |= slider(ui, p, tr!("Hoeveelheid"), hoeveelheid, 0.0..=1.0, false);
+            ch |= check(
+                ui,
+                p,
+                per_kanaal,
+                RichText::new(tr!("Elk kanaal apart")).color(p.ink),
+            )
+            .on_hover_text(tr!(
+                "Standaard alleen de helderheid (kleur blijft); apart kan kleurranden geven"
+            ))
+            .changed();
+            hint(
+                ui,
+                p,
+                tr!("Richardson–Lucy: maakt sterren en detail scherper. Lineair, vóór ruisreductie en stretch. FWHM in pixels van het volle beeld."),
+            );
+        }
+        Step::RuisNlm {
+            helderheid,
+            kleur,
+            patch,
+            zoekstraal,
+            hoeveelheid,
+            sterbescherming,
+        } => {
+            ch |= slider(ui, p, tr!("Helderheid"), helderheid, 0.0..=3.0, false);
+            ch |= slider(ui, p, tr!("Kleurruis"), kleur, 0.0..=6.0, false);
+            ch |= uslider(ui, p, tr!("Patch (straal)"), patch, 1..=3);
+            ch |= uslider(ui, p, tr!("Zoekstraal (px)"), zoekstraal, 5..=12);
+            ch |= slider(ui, p, tr!("Hoeveelheid"), hoeveelheid, 0.0..=1.0, false);
+            ch |= slider(
+                ui,
+                p,
+                tr!("Sterren sparen"),
+                sterbescherming,
+                0.0..=1.0,
+                false,
+            );
+            hint(
+                ui,
+                p,
+                tr!("Non-local means: middelt pixels met gelijke omgeving, dus structuur blijft. Sterkte in × de gemeten ruis. Werkt lineair (dan eerst ruisstabilisatie) en gestretcht."),
+            );
+        }
+        Step::SterrenWeg {
+            drempel,
+            groei,
+            rand,
+            max_grootte,
+            ruis_vullen,
+        } => {
+            ch |= slider(ui, p, tr!("Drempel (σ)"), drempel, 3.0..=10.0, false);
+            ch |= slider(ui, p, tr!("Groei"), groei, 1.0..=2.0, false);
+            ch |= slider(ui, p, tr!("Rand (px)"), rand, 0.0..=8.0, false);
+            ch |= slider(
+                ui,
+                p,
+                tr!("Max. ster (px)"),
+                max_grootte,
+                16.0..=300.0,
+                true,
+            );
+            ch |= check(
+                ui,
+                p,
+                ruis_vullen,
+                RichText::new(tr!("Ruis in de gaten")).color(p.ink),
+            )
+            .changed();
+            hint(
+                ui,
+                p,
+                tr!("Het beeld wordt sterloos; de sterren blijven apart tot \"Sterren terug\". Zo bewerk je de nevel zonder de sterren. Klassieke methode: in dichte Melkwegvelden minder goed dan neurale gereedschappen."),
+            );
+        }
+        Step::SterrenTerug {
+            hoeveelheid,
+            menging,
+        } => {
+            ch |= slider(ui, p, tr!("Hoeveelheid"), hoeveelheid, 0.0..=2.0, false);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr!("Menging")).color(p.ink));
+                for (m, name, tip) in [
+                    (
+                        StarBlend::Automatisch,
+                        tr!("Auto"),
+                        tr!("Optellen als alles lineair is, anders screen"),
+                    ),
+                    (
+                        StarBlend::Optellen,
+                        tr!("Optellen"),
+                        tr!("Voor lineaire data"),
+                    ),
+                    (
+                        StarBlend::Screen,
+                        "Screen",
+                        tr!("Voor gestretchte data: brandt niet door"),
+                    ),
+                ] {
+                    if ui
+                        .add(egui::Button::new(name).selected(*menging == m))
+                        .on_hover_text(tip)
+                        .clicked()
+                        && *menging != m
+                    {
+                        *menging = m;
+                        ch = true;
+                    }
+                }
+            });
+            hint(
+                ui,
+                p,
+                tr!("Zet de sterren van \"Sterren weg\" terug. Hoeveelheid onder 1 = rustiger sterrenveld."),
             );
         }
     }

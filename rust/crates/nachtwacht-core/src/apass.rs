@@ -76,8 +76,15 @@ pub fn parse_tsv(text: &str) -> Vec<ApassStar> {
         .collect()
 }
 
-/// APASS-sterren in een cirkel (uit de cache of van VizieR).
+/// APASS-sterren in een cirkel (uit de cache of van VizieR). Testhaak:
+/// `NACHTWACHT_APASS_FILE` = een VizieR-TSV die in plaats van het netwerk gebruikt wordt
+/// (voor tests en schermafbeeldingen zonder internet).
 pub fn fetch(ra: f64, dec: f64, radius: f64, max_v: f64) -> Result<Vec<ApassStar>, String> {
+    if let Some(f) = std::env::var_os("NACHTWACHT_APASS_FILE") {
+        let t = std::fs::read_to_string(&f)
+            .map_err(|e| format!("{}: {e}", std::path::Path::new(&f).display()))?;
+        return Ok(parse_tsv(&t));
+    }
     let key = format!("apass9:{ra:.3}:{dec:.3}:{radius:.3}:{max_v:.1}");
     let data = cached(&key, || {
         if std::env::var_os("NACHTWACHT_OFFLINE").is_some() {

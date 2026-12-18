@@ -44,6 +44,7 @@
 
 use crate::image::Image;
 use crate::stats;
+use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 
 /// Meetpunt in genormaliseerde coördinaten (0..1 van breedte en hoogte).
@@ -378,7 +379,7 @@ fn spline_xy(s: Sample, w: usize, h: usize) -> (f64, f64) {
 fn fit_samples(img: &Image, samples: &[Sample], opts: &SplineOptions) -> Result<Tps, String> {
     let (w, h) = (img.width, img.height);
     if w == 0 || h == 0 || img.channels == 0 {
-        return Err("Leeg beeld.".to_string());
+        return Err(tr!("Leeg beeld.").to_string());
     }
     let usable: Vec<Sample> = samples
         .iter()
@@ -410,10 +411,11 @@ fn fit_samples(img: &Image, samples: &[Sample], opts: &SplineOptions) -> Result<
         }
     }
     if pts.len() < 3 {
-        return Err("Te weinig bruikbare meetpunten (minstens 3 nodig).".to_string());
+        return Err(tr!("Te weinig bruikbare meetpunten (minstens 3 nodig).").to_string());
     }
-    fit_tps(&pts, &vals, lambda_of(opts.smoothing))
-        .ok_or_else(|| "Meetpunten liggen op één lijn; het model is niet te bepalen.".to_string())
+    fit_tps(&pts, &vals, lambda_of(opts.smoothing)).ok_or_else(|| {
+        tr!("Meetpunten liggen op één lijn; het model is niet te bepalen.").to_string()
+    })
 }
 
 /// Reken de spline uit op een grof rooster en interpoleer bilineair naar elk pixel.

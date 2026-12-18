@@ -58,6 +58,7 @@
 
 use crate::image::Image;
 use crate::stars::{self, DetectOptions, Star};
+use nachtwacht_i18n::tr;
 use std::sync::Mutex;
 
 /// Kern wordt afgekapt waar het profiel onder deze fractie van de top zakt.
@@ -219,11 +220,11 @@ impl Psf {
     fn validate(&self) -> Result<(), String> {
         let ok_f = |f: f32| f.is_finite() && (0.3..=60.0).contains(&f);
         if !ok_f(self.fwhm_major) || !ok_f(self.fwhm_minor) || !self.angle.is_finite() {
-            return Err("Ongeldige PSF: FWHM moet tussen 0,3 en 60 pixels liggen".into());
+            return Err(tr!("Ongeldige PSF: FWHM moet tussen 0,3 en 60 pixels liggen").to_string());
         }
         if let Profile::Moffat { beta } = self.profile {
             if !(beta.is_finite() && (0.5..=50.0).contains(&beta)) {
-                return Err("Ongeldige PSF: Moffat-β moet tussen 0,5 en 50 liggen".into());
+                return Err(tr!("Ongeldige PSF: Moffat-β moet tussen 0,5 en 50 liggen").to_string());
             }
         }
         Ok(())
@@ -1124,14 +1125,14 @@ fn deconvolve_plane(
 pub fn deconvolve(img: &Image, psf: &Psf, o: &DeconvOptions) -> Result<Image, String> {
     let (w, h) = (img.width, img.height);
     if w == 0 || h == 0 || img.channels == 0 {
-        return Err("Leeg beeld".into());
+        return Err(tr!("Leeg beeld").to_string());
     }
     if img.data.len() != w * h * img.channels {
-        return Err("Beeldgegevens kloppen niet met de afmetingen".into());
+        return Err(tr!("Beeldgegevens kloppen niet met de afmetingen").to_string());
     }
     psf.validate()?;
     if o.iterations > 500 {
-        return Err("Te veel iteraties (hoogstens 500)".into());
+        return Err(tr!("Te veel iteraties (hoogstens 500)").to_string());
     }
     let finite = [
         o.regularization,
@@ -1140,10 +1141,10 @@ pub fn deconvolve(img: &Image, psf: &Psf, o: &DeconvOptions) -> Result<Image, St
         o.amount,
     ];
     if finite.iter().any(|v| !v.is_finite() || *v < 0.0) {
-        return Err("Ongeldige instelling voor deconvolutie".into());
+        return Err(tr!("Ongeldige instelling voor deconvolutie").to_string());
     }
     if o.regularization > 0.1 {
-        return Err("Regularisatie te sterk (hoogstens 0,1)".into());
+        return Err(tr!("Regularisatie te sterk (hoogstens 0,1)").to_string());
     }
     let amount = o.amount.min(1.0);
     if o.iterations == 0 || amount <= 0.0 {
@@ -1193,7 +1194,7 @@ pub fn deconvolve(img: &Image, psf: &Psf, o: &DeconvOptions) -> Result<Image, St
                 .collect()
         });
         if chroma.iter().any(|c| c.len() != np) {
-            return Err("Kleurverwerking mislukt".into());
+            return Err(tr!("Kleurverwerking mislukt").to_string());
         }
         // De verandering van de helderheid ΔL wordt over de kanalen verdeeld naar die kleur
         // (gewichten met gemiddelde 1), zodat een ster met halo één kleur houdt; waar

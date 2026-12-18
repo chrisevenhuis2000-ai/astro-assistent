@@ -12,6 +12,7 @@ pub mod console;
 pub mod params;
 pub mod project;
 pub mod scripts;
+pub mod tools;
 mod view;
 
 pub use view::show;
@@ -24,7 +25,7 @@ use nachtwacht_imaging::debayer::{self, Bayer};
 use nachtwacht_imaging::mask::{Mask, MaskType};
 use nachtwacht_imaging::region::{self, Region};
 use nachtwacht_imaging::stretch::{auto_stf, linked, mtf, StfParams};
-use nachtwacht_imaging::workflow::{Kind, Step, Task, Workflow};
+use nachtwacht_imaging::workflow::{FlowState, Kind, Step, StepInfo, Task, Workflow};
 use nachtwacht_imaging::{fits, Image};
 use params::Histo;
 use project::{Icon, PreviewSpec, Project, ViewSpec};
@@ -45,14 +46,29 @@ pub struct Source {
     pub work: Image,
     /// Volle pixels per werkpixel.
     pub scale: f32,
+    /// Beeldmidden (RA, Dec in graden) uit de FITS-header, voor de kleurkalibratie.
+    pub center: Option<(f64, f64)>,
+    /// Brandpuntsafstand (mm) en pixelgrootte (µm) uit de header.
+    pub optics: (Option<f64>, Option<f64>),
 }
 
 #[derive(Clone)]
 pub struct Entry {
     pub task: Task,
     pub img: Image,
-    pub linear: bool,
+    /// Toestand na de stap: lineair, apart gezette sterren.
+    pub st: FlowState,
     pub ms: u128,
+}
+
+/// Wat het beeld in plaats van het resultaat laat zien.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overlay {
+    None,
+    /// Het achtergrondmodel van "Gradiënt (steunpunten)".
+    Model,
+    /// De apart gezette sterren.
+    Stars,
 }
 
 /// Welke weergave actief is: het hoofdbeeld of een preview.
@@ -104,12 +120,12 @@ pub struct Preview {
     pub name: String,
     pub region: Region,
     /// Toestand na 0..=hist.len() stappen (voor `version`).
-    pub states: Vec<(Image, bool)>,
+    pub states: Vec<(Image, FlowState)>,
     pub version: u64,
     pub computing: bool,
     pub approx: bool,
     pub error: Option<String>,
-    pub trial: Option<(u64, Image, bool)>,
+    pub trial: Option<(u64, Image, FlowState)>,
 }
 
 /// Iets wat je op het beeld kunt slepen.
@@ -138,8 +154,8 @@ pub struct EditState {
     pub mask: Option<Mask>,
     pub mask_on: bool,
     pub mask_show: bool,
-    /// Voorbeeld van `draft` op het huidige beeld: (id, beeld, lineair, ms).
-    pub trial: Option<(u64, Image, bool, u128)>,
+    /// Voorbeeld van `draft` op het huidige beeld: (id, beeld, toestand erna, ms).
+    pub trial: Option<(u64, Image, FlowState, u128)>,
     /// Masker van het laatste voorbeeld (om te tonen).
     pub trial_mask: Option<(u64, Vec<f32>, usize, usize)>,
     pub trial_id: u64,
@@ -155,7 +171,13 @@ pub struct EditState {
     pub tex_after: Option<egui::TextureHandle>,
     pub tex_mask: Option<egui::TextureHandle>,
     pub dirty: bool,
-    pub drawn_key: (bool, Stf, ViewSel, bool),
+    pub drawn_key: (bool, Stf, ViewSel, bool, Overlay),
+    /// Model of sterrenlaag tonen in plaats van het resultaat.
+    pub overlay: Overlay,
+    /// Fotometrische kleurkalibratie: invoer en laatste meting.
+    pub pcc: tools::PccPanel,
+    /// "PSF meten op het hele beeld" loopt.
+    pub psf_running: bool,
     pub histo: Option<(u64, usize, Histo)>,
     pub view: ViewSel,
     pub previews: Vec<Preview>,
@@ -214,7 +236,10 @@ impl Default for EditState {
             tex_after: None,
             tex_mask: None,
             dirty: false,
-            drawn_key: (false, Stf::Auto, ViewSel::Main, false),
+            drawn_key: (false, Stf::Auto, ViewSel::Main, false, Overlay::None),
+            overlay: Overlay::None,
+            pcc: tools::PccPanel::default(),
+            psf_running: false,
             histo: None,
             view: ViewSel::Main,
             previews: vec![],
@@ -242,13 +267,24 @@ impl Default for EditState {
 /// Berichten van werk in de achtergrond.
 pub enum EditMsg {
     Loaded(Result<Source, String>),
-    Trial(u64, Result<Image, String>, u128, Option<Vec<f32>>),
-    PreviewTrial(u64, u32, Result<(Image, bool), String>),
+    Trial(
+        u64,
+        Result<(Image, FlowState), String>,
+        u128,
+        Option<Vec<f32>>,
+    ),
+    PreviewTrial(u64, u32, Result<(Image, FlowState), String>),
     Replayed(Result<Vec<Entry>, String>),
     Progress(String),
     Saved(Result<String, String>),
     Full(Result<Arc<Image>, String>),
-    PreviewStates(u32, u64, Result<(Vec<(Image, bool)>, bool), String>),
+    PreviewStates(u32, u64, Result<(Vec<(Image, FlowState)>, bool), String>),
+    /// Uitkomst van "Meten" bij de fotometrische kleurkalibratie.
+    PccMeasured(Result<tools::PccMeasurement, String>),
+    /// FWHM, β en aantal sterren van de PSF op het hele beeld.
+    PsfMeasured(Result<(f32, Option<f32>, usize), String>),
+    /// Automatisch gekozen steunpunten voor "Gradiënt (steunpunten)".
+    Samples(Result<Vec<[f32; 2]>, String>),
     /// Direct toegepaste stap (icoon of instantie op het beeld gesleept).
     Applied(Result<Entry, String>),
     Log(Level, String),
@@ -260,8 +296,40 @@ impl EditState {
     pub fn current(&self) -> Option<(&Image, bool)> {
         match self.cursor {
             0 => self.src.as_ref().map(|s| (&s.work, true)),
-            n => self.hist.get(n - 1).map(|e| (&e.img, e.linear)),
+            n => self.hist.get(n - 1).map(|e| (&e.img, e.st.linear)),
         }
+    }
+
+    /// Toestand op de huidige plek in de historie (lineair, apart gezette sterren).
+    pub fn current_state(&self) -> FlowState {
+        match self.cursor {
+            0 => FlowState::new(true),
+            n => self
+                .hist
+                .get(n - 1)
+                .map(|e| e.st.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Toestand na het voorbeeld van het open proces, in de actieve weergave (hoofdbeeld of
+    /// preview), als dat voorbeeld bij de huidige instellingen hoort.
+    pub fn trial_state(&self) -> Option<&FlowState> {
+        match self.view {
+            ViewSel::Main => match &self.trial {
+                Some((id, _, st, _)) if *id == self.trial_id => Some(st),
+                _ => None,
+            },
+            ViewSel::Preview(pid) => match self.preview(pid).and_then(|p| p.trial.as_ref()) {
+                Some((id, _, st)) if *id == self.trial_id => Some(st),
+                _ => None,
+            },
+        }
+    }
+
+    /// Melding van het laatste voorbeeld (PSF, steunpunten, ruis, sterren).
+    pub fn trial_info(&self) -> Option<&StepInfo> {
+        self.trial_state().and_then(|s| s.info.as_ref())
     }
 
     /// Werkbeeld na `n` stappen.
@@ -303,12 +371,14 @@ impl EditState {
         if self.kind != k {
             self.kind = k;
             self.draft = k.default_step();
+            self.overlay = Overlay::None;
             self.invalidate();
         }
     }
 
     /// Laad een stap (met masker) in het procespaneel.
     pub fn load_task(&mut self, t: &Task) {
+        self.overlay = Overlay::None;
         self.kind = t.step.kind();
         self.draft = t.step.clone();
         self.mask = t.masker.clone();
@@ -372,6 +442,8 @@ impl EditState {
             || self.full_loading
             || self.previews.iter().any(|p| p.computing)
             || self.scripts.batch_running
+            || self.pcc.running
+            || self.psf_running
     }
 
     /// Statistiek van het huidige beeld, opnieuw als de toestand veranderde.
@@ -397,16 +469,18 @@ impl EditState {
     }
 }
 
-fn read_full(path: &str) -> Result<(Image, Option<Bayer>), String> {
+fn read_full(path: &str) -> Result<(Image, Option<Bayer>, fits::Header), String> {
     let (img, hdr) = fits::read(path).map_err(|e| e.to_string())?;
     let bayer = (img.channels == 1)
         .then(|| Bayer::from_header(&hdr))
         .flatten();
-    Ok((img, bayer))
+    Ok((img, bayer, hdr))
 }
 
 fn load(path: &str) -> Result<Source, String> {
-    let (img, bayer) = read_full(path)?;
+    let (img, bayer, hdr) = read_full(path)?;
+    let center = nachtwacht_imaging::pcc::header_center(&hdr);
+    let optics = nachtwacht_imaging::pcc::header_optics(&hdr);
     let full = (img.width, img.height, img.channels);
     let (img, mut scale) = match bayer {
         Some(b) => (
@@ -430,12 +504,14 @@ fn load(path: &str) -> Result<Source, String> {
         bayer: bayer.map(|b| b.name()),
         work,
         scale,
+        center,
+        optics,
     })
 }
 
 /// Volle resolutie, gedebayerd zoals bij opslaan (MHC).
 fn load_full(path: &str) -> Result<Image, String> {
-    let (img, bayer) = read_full(path)?;
+    let (img, bayer, _) = read_full(path)?;
     Ok(match bayer {
         Some(b) => debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc),
         None => img,
@@ -463,7 +539,7 @@ pub fn save_full(
         }
         None => img,
     };
-    let (res, linear) = wf.run_with(&img, true, 1.0, cancel, |i, n, s| {
+    let (res, end) = wf.run_with(&img, FlowState::new(true), 1.0, cancel, |i, n, s| {
         progress(tr!(
             "Volle resolutie: stap {a} van {n}, {a2}…",
             a = i + 1,
@@ -471,6 +547,7 @@ pub fn save_full(
             a2 = s.summary()
         ))
     })?;
+    let linear = end.linear;
     let src = std::path::Path::new(path);
     let base = match out_dir {
         Some(d) => d.join(src.file_name().unwrap_or_default()),
@@ -481,6 +558,12 @@ pub fn save_full(
         let fits_out = base.with_extension("bewerkt.fits");
         fits::write(&fits_out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
         written.push(fits_out.display().to_string());
+        if let Some(layer) = &end.stars {
+            // sterren weggehaald en niet teruggezet: de sterrenlaag apart bewaren
+            let stars_out = base.with_extension("sterren.fits");
+            fits::write(&stars_out, &layer.image, Some(&hdr)).map_err(|e| e.to_string())?;
+            written.push(stars_out.display().to_string());
+        }
     }
     std::fs::write(base.with_extension("werkstroom.json"), wf.to_json())
         .map_err(|e| e.to_string())?;
@@ -524,9 +607,15 @@ pub fn save_full(
 
 /// Schermbeeld: lineair met de gekozen schermstretch, anders zoals het is.
 pub fn render(img: &Image, linear: bool, stf: Stf, red: bool) -> ColorImage {
+    render_like(img, img, linear, stf, red)
+}
+
+/// Als [`render`], maar met de schermstretch van `like` (voor model en sterrenlaag, zodat ze
+/// even helder lijken als het beeld zelf).
+pub fn render_like(img: &Image, like: &Image, linear: bool, stf: Stf, red: bool) -> ColorImage {
     let n = img.plane_len();
     let mut params: Vec<_> = (0..img.channels)
-        .map(|c| auto_stf(img.plane(c), -2.8, 0.2))
+        .map(|c| auto_stf(like.plane(c.min(like.channels - 1)), -2.8, 0.2))
         .collect();
     if stf == Stf::Linked {
         let l = linked(&params);
@@ -578,20 +667,25 @@ fn run_tasks(
     cancel: &AtomicBool,
 ) -> Result<Vec<Entry>, String> {
     let mut cur = start.clone();
-    let mut linear = true;
+    let mut st = FlowState::new(true);
     let mut out = vec![];
-    for t in tasks {
+    for (i, t) in tasks.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err(tr!("Afgebroken").into());
         }
         let t0 = Instant::now();
-        let next = t.apply(&cur, linear, scale)?;
-        linear = t.step.linear_after(linear);
-        cur = next;
+        cur = t.apply(&cur, &mut st, scale).map_err(|e| {
+            tr!(
+                "Stap {a} ({a2}): {e}",
+                a = i + 1,
+                a2 = t.step.kind().label(),
+                e = e
+            )
+        })?;
         out.push(Entry {
             task: t.clone(),
             img: cur.clone(),
-            linear,
+            st: st.without_info(),
             ms: t0.elapsed().as_millis(),
         });
     }
@@ -733,6 +827,9 @@ impl Shared {
             }
             EditMsg::Log(l, t) => self.edit_log(l, t),
             EditMsg::Batch(ev) => self.edit_batch_event(ev),
+            EditMsg::PccMeasured(res) => self.edit_pcc_measured(res),
+            EditMsg::PsfMeasured(res) => self.edit_psf_measured(res),
+            EditMsg::Samples(res) => self.edit_samples(res),
         }
     }
 
@@ -742,6 +839,7 @@ impl Shared {
         match res {
             Ok(src) => {
                 s.message = None;
+                s.pcc = tools::PccPanel::default();
                 let (w, h, c) = src.full;
                 let info = tr!(
                     "Geladen: {w}×{h}, {a} kanaal/kanalen{a2}; werkbeeld {a3}×{a4}",
@@ -787,7 +885,7 @@ impl Shared {
     fn edit_trial(
         &mut self,
         id: u64,
-        res: Result<Image, String>,
+        res: Result<(Image, FlowState), String>,
         ms: u128,
         mask: Option<Vec<f32>>,
     ) {
@@ -798,16 +896,14 @@ impl Shared {
         if id != s.trial_id {
             return; // verouderd
         }
-        let linear = s.is_linear();
         if let (Some(m), Some((img, _))) = (mask, s.current()) {
             s.trial_mask = Some((id, m, img.width, img.height));
         } else {
             s.trial_mask = None;
         }
         match res {
-            Ok(img) => {
-                let lin = s.draft.linear_after(linear);
-                s.trial = Some((id, img, lin, ms));
+            Ok((img, st)) => {
+                s.trial = Some((id, img, st, ms));
                 s.dirty = true;
             }
             Err(e) => s.trial_err = Some(e),
@@ -894,6 +990,7 @@ impl Shared {
             return;
         };
         let (img, scale, task) = (cur.clone(), src.scale, s.draft_task());
+        let mut st = s.current_state();
         let want_mask = s.mask.is_some() && (s.mask_show || s.mask_on);
         let mask_spec = s.mask.clone();
         // de actieve preview rekent mee op volle resolutie
@@ -910,14 +1007,14 @@ impl Shared {
         let tx = self.tx.clone();
         let c2 = ctx.clone();
         self.edit_spawn(ctx, move || {
-            if let Some((pid, region, (crop, plin))) = pv_job {
-                let r = region::apply_in_region(&task, &crop, plin, region, &img, None)
-                    .map(|r| (r.image, task.step.linear_after(plin)));
+            if let Some((pid, region, (crop, mut pst))) = pv_job {
+                let r = region::apply_in_region(&task, &crop, &mut pst, region, &img, None)
+                    .map(|r| (r.image, pst));
                 let _ = tx.send(Msg::Edit(EditMsg::PreviewTrial(id, pid, r)));
                 c2.request_repaint();
             }
             let t0 = Instant::now();
-            let r = task.apply(&img, linear, scale);
+            let r = task.apply(&img, &mut st, scale).map(|out| (out, st));
             let mask = mask_spec
                 .filter(|_| want_mask)
                 .map(|m| m.build(&img, linear, scale));
@@ -934,7 +1031,7 @@ impl Shared {
             self.edit_apply_task(ctx, task);
             return;
         }
-        let Some((_, img, linear, ms)) = s.trial.take() else {
+        let Some((_, img, st, ms)) = s.trial.take() else {
             return;
         };
         let task = s.draft_task();
@@ -946,7 +1043,7 @@ impl Shared {
         s.hist.push(Entry {
             task,
             img,
-            linear,
+            st: st.without_info(),
             ms,
         });
         s.cursor = s.hist.len();
@@ -959,9 +1056,10 @@ impl Shared {
     /// Een stap meteen toepassen (icoon of instantie op het beeld gesleept).
     pub fn edit_apply_task(&mut self, ctx: &egui::Context, task: Task) {
         let s = &mut self.edit;
-        let (Some((cur, linear)), Some(src)) = (s.current(), s.src.as_ref()) else {
+        let (Some((cur, _)), Some(src)) = (s.current(), s.src.as_ref()) else {
             return;
         };
+        let mut st = s.current_state();
         if s.busy {
             s.console
                 .log(Level::Warn, tr!("Even wachten: er loopt nog iets"));
@@ -973,8 +1071,8 @@ impl Shared {
             .log(Level::Info, tr!("Toepassen: {a}…", a = task.summary()));
         self.edit_spawn(ctx, move || {
             let t0 = Instant::now();
-            EditMsg::Applied(task.apply(&img, linear, scale).map(|out| Entry {
-                linear: task.step.linear_after(linear),
+            EditMsg::Applied(task.apply(&img, &mut st, scale).map(|out| Entry {
+                st: st.without_info(),
                 task,
                 img: out,
                 ms: t0.elapsed().as_millis(),
@@ -1476,6 +1574,30 @@ impl Shared {
                 None => self.edit_log(Level::Error, tr!("Geen werkstroom {a}", a = name)),
             },
             Command::Abort => self.edit_abort(),
+            Command::Measure if self.edit.draft.kind() == Kind::Deconvolutie => {
+                self.edit_psf_measure(ctx)
+            }
+            Command::Measure => {
+                if self.edit.draft.kind() != Kind::Kleurkalibratie {
+                    self.edit.kind = Kind::Kleurkalibratie;
+                    self.edit.draft = Kind::Kleurkalibratie.default_step();
+                }
+                self.edit_pcc_measure(ctx);
+            }
+            Command::Show(what) => {
+                let s = &mut self.edit;
+                s.overlay = match what.as_str() {
+                    "model" | "achtergrond" => Overlay::Model,
+                    "sterren" | "stars" => Overlay::Stars,
+                    "uit" | "off" | "beeld" => Overlay::None,
+                    _ => {
+                        s.console
+                            .log(Level::Error, tr!("toon: model, sterren of uit"));
+                        return;
+                    }
+                };
+                s.dirty = true;
+            }
             Command::Status => {
                 let s = &self.edit;
                 let mut out = vec![];
@@ -1506,6 +1628,14 @@ impl Shared {
         }
     }
 
+    /// Ingebouwde voorbeeldwerkstromen (naam in de gekozen taal).
+    pub fn edit_examples(&self) -> Vec<(String, Workflow)> {
+        Workflow::examples()
+            .into_iter()
+            .map(|(n, w)| (n.to_string(), w))
+            .collect()
+    }
+
     pub fn edit_workflows(&self) -> Vec<(String, Workflow)> {
         self.presets_value()["werkstromen"]
             .as_object()
@@ -1527,6 +1657,16 @@ impl Shared {
             .into_iter()
             .find(|(n, _)| n.to_lowercase() == l)
             .map(|x| x.1)
+            .or_else(|| {
+                // voorbeelden, ook zonder het woord "Voorbeeld:" ervoor
+                self.edit_examples()
+                    .into_iter()
+                    .find(|(n, _)| {
+                        let n = n.to_lowercase();
+                        n == l || n.split_once(": ").is_some_and(|(_, rest)| rest == l)
+                    })
+                    .map(|x| x.1)
+            })
             .or_else(|| {
                 std::fs::read_to_string(name)
                     .ok()
@@ -1564,22 +1704,30 @@ fn preview_states(
     r: Region,
     work: &[Image],
     tasks: &[Task],
-) -> Result<(Vec<(Image, bool)>, bool), String> {
+) -> Result<(Vec<(Image, FlowState)>, bool), String> {
     let mut cur = region::crop(full, r);
-    let mut linear = true;
+    let mut st = FlowState::new(true);
     let mut approx = false;
-    let mut out = vec![(cur.clone(), true)];
+    let mut out = vec![(cur.clone(), st.clone())];
     for (i, t) in tasks.iter().enumerate() {
         if matches!(t.step, Step::Bijsnijden { .. }) {
-            // bijsnijden geldt voor het hele beeld; de preview blijft zoals hij is
+            // bijsnijden geldt voor het hele beeld; de preview (en zijn sterren) blijft
             approx = true;
         } else {
-            let res = region::apply_in_region(t, &cur, linear, r, &work[i], work.get(i + 1))?;
+            let res = region::apply_in_region(t, &cur, &mut st, r, &work[i], work.get(i + 1))
+                .map_err(|e| {
+                    tr!(
+                        "Stap {a} ({a2}): {e}",
+                        a = i + 1,
+                        a2 = t.step.kind().label(),
+                        e = e
+                    )
+                })?;
             approx |= res.approx;
             cur = res.image;
         }
-        linear = t.step.linear_after(linear);
-        out.push((cur.clone(), linear));
+        st.info = None;
+        out.push((cur.clone(), st.clone()));
     }
     Ok((out, approx))
 }
@@ -1637,11 +1785,13 @@ mod tests {
         }
         let work = crate::image_page::shrink(&full, 2);
         let tasks: Vec<Task> = vec![Kind::Stretch.default_step().into()];
-        let after = tasks[0].apply(&work, true, 2.0).unwrap();
+        let after = tasks[0]
+            .apply(&work, &mut FlowState::new(true), 2.0)
+            .unwrap();
         let (states, _) =
             preview_states(&full, [0.25, 0.25, 0.75, 0.75], &[work, after], &tasks).unwrap();
         assert_eq!(states.len(), 2);
-        assert!(states[0].1 && !states[1].1);
+        assert!(states[0].1.linear && !states[1].1.linear);
         assert_eq!((states[1].0.width, states[1].0.height), (32, 32));
     }
 }
