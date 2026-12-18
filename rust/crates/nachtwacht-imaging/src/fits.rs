@@ -319,6 +319,16 @@ pub fn write(
             if SKIP.contains(&k.as_str()) || k.len() > 8 {
                 continue;
             }
+            // FITS-headers zijn ASCII: "×" wordt "x", andere tekens "?" (anders klopt de
+            // kaartlengte van 80 bytes niet meer)
+            let v: String = v
+                .chars()
+                .map(|c| match c {
+                    '×' => 'x',
+                    c if c.is_ascii() && !c.is_ascii_control() => c,
+                    _ => '?',
+                })
+                .collect();
             let is_num = v.parse::<f64>().is_ok() || v == "T" || v == "F";
             let val = if is_num {
                 v.clone()

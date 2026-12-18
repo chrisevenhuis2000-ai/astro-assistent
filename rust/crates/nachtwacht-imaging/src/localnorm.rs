@@ -68,6 +68,7 @@ use crate::stars::Star;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct LocalNormOptions {
     /// Grootte van een rastervak in pixels (64..512, standaard 128).
     pub grid: usize,

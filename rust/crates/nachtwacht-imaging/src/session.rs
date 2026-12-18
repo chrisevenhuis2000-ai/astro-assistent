@@ -7,12 +7,17 @@
 //! volgende nacht niet opnieuw hoeft te schieten.
 
 use crate::calibrate::{self, Kind as MasterKind, Masters};
+use crate::cosmetic::{self, CosmeticOptions, DefectMap};
 use crate::debayer;
+use crate::drizzle::{self, DitherStats, DrizzleOptions, DrizzleReport, Verdict};
 use crate::fits::{self, FitsError, Header};
+use crate::localnorm::LocalNormOptions;
 use crate::stack;
 use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FrameKind {
@@ -665,6 +670,52 @@ pub struct SubQuality {
     /// Restfout van het uitlijnen in pixels.
     pub rms: Option<f64>,
     pub skipped: Option<String>,
+    /// Vervangen pixels door de cosmetische correctie (`None` = niet gedaan).
+    pub cosmetic: Option<usize>,
+    /// Verschuiving t.o.v. de referentie in het beeldmidden (px), uit het uitlijnen.
+    pub shift: Option<(f32, f32)>,
+}
+
+/// Instellingen voor het stapelen van een nacht (tabblad Stapelen, Automatisch en de CLI;
+/// in de instellingen onder `"stapelen"`). De standaard verandert niets aan een gewone stapel,
+/// behalve de cosmetische correctie als er een master dark is.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    /// Cosmetische correctie. De kaart uit de masters (dark, en dode pixels uit de flat)
+    /// wordt alleen gebruikt als er een master dark is; de automatische zoektocht per frame
+    /// werkt ook zonder.
+    pub cosmetic: CosmeticOptions,
+    /// Lokale normalisatie (`None` = de gewone, globale normalisatie).
+    pub local_norm: Option<LocalNormOptions>,
+    /// Drizzle van de hoofdgroep (`None` = uit).
+    pub drizzle: Option<DrizzleOptions>,
+}
+
+impl Options {
+    /// Uit de instellingen (onbekend of kapot = standaard).
+    pub fn from_json(v: Option<&serde_json::Value>) -> Self {
+        v.and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::to_value(self).unwrap_or_default()
+    }
+}
+
+/// Samenvatting van de cosmetische correctie.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CosmeticSummary {
+    /// Pixels op de kaart uit de masters: heet (dark) en dood (flat).
+    pub map_hot: usize,
+    pub map_dead: usize,
+    /// Gecorrigeerde frames en vervangen pixels per frame (gemiddeld en hoogst).
+    pub frames: usize,
+    pub mean: f64,
+    pub max: usize,
+    /// Automatisch gevonden (heet + koud), opgeteld over de frames.
+    pub auto: usize,
 }
 
 /// Uitkomst van een verwerkte nacht.
@@ -682,6 +733,65 @@ pub struct Outcome {
     pub integration: f64,
     pub subs: Vec<SubQuality>,
     pub log: Vec<String>,
+    /// De gebruikte instellingen.
+    pub options: Options,
+    pub cosmetic: Option<CosmeticSummary>,
+    /// Hoeveel frames van de hoofdgroep lokaal genormaliseerd zijn (0 = globaal).
+    pub local_norm: usize,
+    /// Drizzle van de hoofdgroep, als die gelukt is.
+    pub drizzle: Option<DrizzleReport>,
+    pub drizzle_stack: Option<PathBuf>,
+    /// Dekkingskaart van drizzle (≈ aantal frames per uitvoerpixel).
+    pub coverage: Option<PathBuf>,
+    /// Gemeten dithering van de hoofdgroep.
+    pub dither: Option<DitherStats>,
+    /// Opmerkingen voor het verslag (terugval, waarschuwingen).
+    pub notes: Vec<String>,
+}
+
+impl Outcome {
+    /// Korte regels over cosmetische correctie, lokale normalisatie, dithering en drizzle
+    /// (voor het verslag en de mail).
+    pub fn extras(&self) -> Vec<String> {
+        let mut v = vec![];
+        if let Some(c) = &self.cosmetic {
+            v.push(tr!(
+                "Cosmetisch: {a} hete en {b} dode pixels op de kaart; per frame gemiddeld {c} vervangen (hoogst {d})",
+                a = c.map_hot,
+                b = c.map_dead,
+                c = format!("{:.0}", c.mean),
+                d = c.max
+            ));
+        }
+        if self.options.local_norm.is_some() {
+            v.push(tr!("Lokale normalisatie: {a} frames", a = self.local_norm));
+        }
+        if let Some(d) = &self.dither {
+            v.push(tr!(
+                "Dithering: spreiding {a} px, subpixelfasen {b}%",
+                a = format!("{:.1}", d.spread),
+                b = format!("{:.0}", 100.0 * d.phase_cover)
+            ));
+        }
+        if let Some(r) = &self.drizzle {
+            let label = DrizzleOptions {
+                scale: r.scale,
+                bayer: r.bayer,
+                ..Default::default()
+            }
+            .label();
+            v.push(tr!(
+                "Drizzle {a} (pixfrac {b}): dekking min {c} / mediaan {d} frames, {e} gaten",
+                a = label,
+                b = format!("{:.2}", r.pixfrac),
+                c = format!("{:.1}", r.coverage_min),
+                d = format!("{:.1}", r.coverage_median),
+                e = r.holes
+            ));
+        }
+        v.extend(self.notes.iter().map(|n| format!("⚠ {n}")));
+        v
+    }
 }
 
 fn today() -> String {
@@ -716,11 +826,24 @@ pub fn safe_name(object: &str) -> String {
         .collect()
 }
 
-/// Het plan uitvoeren. Schrijft alles in `<nacht>/nightgazer/`; masters darks en bias komen
-/// ook in de bibliotheek. `progress` krijgt korte regels voor het logboek.
+/// Het plan uitvoeren met de standaardinstellingen. Zie [`run_with`].
 pub fn run(
     plan: &Plan,
     lib: &mut Library,
+    progress: impl FnMut(&str),
+) -> Result<Outcome, FitsError> {
+    run_with(plan, lib, &Options::default(), None, progress)
+}
+
+/// Het plan uitvoeren. Schrijft alles in `<nacht>/nightgazer/`; masters darks en bias komen
+/// ook in de bibliotheek. `progress` krijgt korte regels voor het logboek. Lukt lokale
+/// normalisatie of drizzle niet, dan valt het terug op de gewone stapel met een opmerking;
+/// alleen afbreken (`cancel`) en echte lees-/schrijffouten geven een fout.
+pub fn run_with(
+    plan: &Plan,
+    lib: &mut Library,
+    opts: &Options,
+    cancel: Option<Arc<AtomicBool>>,
     mut progress: impl FnMut(&str),
 ) -> Result<Outcome, FitsError> {
     let out = plan.dir.join(OUT_DIR);
@@ -827,8 +950,14 @@ pub fn run(
     let mut subs: Vec<SubQuality> = vec![];
     let (mut used, mut total, mut integration) = (0usize, 0usize, 0f64);
     let mut main_header: Option<Header> = None;
+    let mut notes: Vec<String> = vec![];
+    let mut cos_sum: Option<CosmeticSummary> = None;
+    let mut local_norm = 0usize;
+    let mut drizzled: Option<(PathBuf, PathBuf, DrizzleReport)> = None;
+    let mut dither: Option<DitherStats> = None;
 
     for (gi, g) in groups.iter().enumerate() {
+        let main = gi == 0;
         let dark = &darks[gi];
         let label = exposure_label(g.exposure());
         if multi {
@@ -854,17 +983,59 @@ pub fn run(
             cal_root.clone()
         };
         std::fs::create_dir_all(&cal_dir)?;
-        // kalibreren en debayeren
+        // kalibreren, cosmetisch corrigeren en debayeren
         let mut calibrated = vec![];
+        let mut cfa_paths: Vec<PathBuf> = vec![];
+        let mut fixed: Vec<Option<usize>> = vec![];
+        let want_cfa = main && opts.drizzle.is_some_and(|d| d.bayer);
+        let use_map = masters.dark.is_some();
+        let cos_on = !opts.cosmetic.is_off() && (use_map || opts.cosmetic.uses_auto());
+        let mut defects: Option<DefectMap> = None;
+        let mut map_ready = false;
         let n = g.lights.len();
         for (i, f) in g.lights.iter().enumerate() {
+            stack::check_cancel(&cancel)?;
             let (mut img, mut hdr) = fits::read(&f.path)?;
             masters
                 .calibrate(&mut img)
                 .map_err(|e| FitsError::Invalid(format!("{}: {e}", f.path.display())))?;
-            if let Some(b) = debayer::Bayer::from_header(&hdr) {
-                img = debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc);
-                debayer::strip_bayer_keys(&mut hdr);
+            let bayer = debayer::Bayer::from_header(&hdr);
+            let name = f.path.file_stem().unwrap_or_default().to_string_lossy();
+            if cos_on {
+                if !map_ready {
+                    map_ready = true;
+                    if use_map {
+                        let m = cosmetic::defects_from_masters(
+                            masters.dark.as_ref(),
+                            masters.flat.as_ref(),
+                            bayer,
+                            &opts.cosmetic,
+                        );
+                        if m.width == img.width && m.height == img.height {
+                            say(
+                                tr!(
+                                    "Cosmetische kaart: {a} hete en {b} dode pixels",
+                                    a = m.hot.len(),
+                                    b = m.dead.len()
+                                ),
+                                &mut log,
+                            );
+                            let cs = cos_sum.get_or_insert_with(CosmeticSummary::default);
+                            cs.map_hot += m.hot.len();
+                            cs.map_dead += m.dead.len();
+                            defects = Some(m);
+                        }
+                    }
+                }
+                let rep = cosmetic::correct(&mut img, bayer, defects.as_ref(), &opts.cosmetic);
+                let cs = cos_sum.get_or_insert_with(CosmeticSummary::default);
+                cs.frames += 1;
+                cs.mean += rep.total() as f64;
+                cs.max = cs.max.max(rep.total());
+                cs.auto += rep.auto_hot + rep.auto_cold;
+                fixed.push(Some(rep.total()));
+            } else {
+                fixed.push(None);
             }
             let cal = format!(
                 "{}{}{}",
@@ -874,7 +1045,21 @@ pub fn run(
             );
             hdr.set("CALSTAT", cal);
             hdr.set("IMAGETYP", "LIGHT");
-            let name = f.path.file_stem().unwrap_or_default().to_string_lossy();
+            if cos_on {
+                hdr.set(
+                    "COSMETIC",
+                    fixed.last().copied().flatten().unwrap_or(0).to_string(),
+                );
+            }
+            if let Some(b) = bayer {
+                if want_cfa {
+                    let p = cal_dir.join(format!("{name}_cfa.fits"));
+                    fits::write(&p, &img, Some(&hdr))?;
+                    cfa_paths.push(p);
+                }
+                img = debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc);
+                debayer::strip_bayer_keys(&mut hdr);
+            }
             let p = cal_dir.join(format!("{name}_c.fits"));
             fits::write(&p, &img, Some(&hdr))?;
             calibrated.push(p);
@@ -885,9 +1070,30 @@ pub fn run(
         say(tr!("Uitlijnen en stapelen…").into(), &mut log);
         let o = stack::StackOptions {
             max_fwhm_ratio: Some(1.6),
+            local_norm: opts.local_norm,
+            cancel: cancel.clone(),
             ..Default::default()
         };
         let r = stack::stack(&calibrated, &o, |_| {})?;
+        for nt in &r.notes {
+            say(format!("⚠ {nt}"), &mut log);
+            notes.push(nt.clone());
+        }
+        if opts.local_norm.is_some() {
+            say(
+                tr!(
+                    "Lokale normalisatie: {a} van {b} frames",
+                    a = r.local_norm,
+                    b = r.aligned.len()
+                ),
+                &mut log,
+            );
+            if main {
+                local_norm = r.local_norm;
+            }
+        }
+        let (rw, rh) = (r.integration.image.width, r.integration.image.height);
+        let centre = (rw as f64 / 2.0, rh as f64 / 2.0);
         let g_used = r.frames.iter().filter(|f| f.skipped.is_none()).count();
         let wmax = r
             .frames
@@ -895,7 +1101,7 @@ pub fn run(
             .map(|f| f.weight)
             .fold(0f32, f32::max)
             .max(1e-12);
-        for (f, src) in r.frames.iter().zip(&g.lights) {
+        for ((f, src), fx) in r.frames.iter().zip(&g.lights).zip(&fixed) {
             let name = src.path.file_name().unwrap_or_default().to_string_lossy();
             if let Some(why) = &f.skipped {
                 say(
@@ -918,6 +1124,11 @@ pub fn run(
                 },
                 rms: f.registration.as_ref().map(|r| r.rms),
                 skipped: f.skipped.clone(),
+                cosmetic: *fx,
+                shift: f.registration.as_ref().map(|r| {
+                    let (x, y) = r.transform.apply(centre.0, centre.1);
+                    ((x - centre.0) as f32, (y - centre.1) as f32)
+                }),
             });
         }
         let path = if multi {
@@ -941,13 +1152,46 @@ pub fn run(
         if main_header.is_none() {
             main_header = Some(r.header.clone());
         }
+        if main {
+            let ts: Vec<_> = r.aligned.iter().map(|a| a.to_frame).collect();
+            let ds = drizzle::dither_stats(&ts, (rw, rh));
+            dither = Some(ds);
+            if let Some(d) = opts.drizzle {
+                match drizzle_group(&r, &calibrated, &cfa_paths, d, ds, &cancel, &out, &safe) {
+                    Ok((p, cov, rep, msgs)) => {
+                        for m in msgs {
+                            say(m, &mut log);
+                        }
+                        for wn in &rep.warnings {
+                            say(format!("⚠ {wn}"), &mut log);
+                            notes.push(wn.clone());
+                        }
+                        drizzled = Some((p, cov, rep));
+                    }
+                    Err(e) if stack::is_cancelled(&e) => return Err(e),
+                    Err(e) => {
+                        let m = tr!(
+                            "Drizzle overgeslagen: {e}; de gewone stapel is het resultaat",
+                            e = e.to_string()
+                        );
+                        say(format!("⚠ {m}"), &mut log);
+                        notes.push(m);
+                    }
+                }
+            }
+        }
         used += g_used;
         total += n;
         stacks.push((path, g.exposure().unwrap_or(0.0)));
     }
 
-    // HDR: stapels met verschillende belichting samenvoegen
+    // HDR: stapels met verschillende belichting samenvoegen (uit de gewone stapels)
     let mut result = stacks[0].0.clone();
+    if let Some((p, _, _)) = &drizzled {
+        if !multi {
+            result = p.clone();
+        }
+    }
     let mut hdr_done = false;
     if multi {
         say(tr!("Belichtingen samenvoegen (HDR)…").into(), &mut log);
@@ -1006,7 +1250,118 @@ pub fn run(
         integration,
         subs,
         log,
+        options: *opts,
+        cosmetic: cos_sum.map(|mut c| {
+            c.mean /= c.frames.max(1) as f64;
+            c
+        }),
+        local_norm,
+        drizzle_stack: drizzled.as_ref().map(|d| d.0.clone()),
+        coverage: drizzled.as_ref().map(|d| d.1.clone()),
+        drizzle: drizzled.map(|d| d.2),
+        dither,
+        notes,
     })
+}
+
+/// Drizzle van een gestapelde groep. Geeft het beeld, de dekkingskaart, het verslag en
+/// regels voor het logboek. Fout = terugvallen op de gewone stapel (behalve afbreken).
+#[allow(clippy::too_many_arguments)]
+fn drizzle_group(
+    r: &stack::StackResult,
+    calibrated: &[PathBuf],
+    cfa: &[PathBuf],
+    mut d: DrizzleOptions,
+    ds: DitherStats,
+    cancel: &Option<Arc<AtomicBool>>,
+    out: &Path,
+    safe: &str,
+) -> Result<(PathBuf, PathBuf, DrizzleReport, Vec<String>), FitsError> {
+    let mut msgs = vec![];
+    if d.bayer && cfa.len() != calibrated.len() {
+        if d.scale > 1 {
+            msgs.push(tr!("Geen Bayer-mozaïek: drizzle op de gedebayerde frames").into());
+            d.bayer = false;
+        } else {
+            return Err(FitsError::Invalid(
+                tr!("Bayer-drizzle kan alleen met een kleurencamera (mozaïek)").into(),
+            ));
+        }
+    }
+    let fwhm = {
+        let mut v: Vec<f32> = r
+            .frames
+            .iter()
+            .filter(|f| f.skipped.is_none())
+            .map(|f| f.fwhm)
+            .collect();
+        v.sort_by(f32::total_cmp);
+        v.get(v.len() / 2).copied()
+    };
+    let (verdict, why) = drizzle::advice(r.aligned.len(), Some(&ds), fwhm, &d);
+    if verdict == Verdict::Bad {
+        return Err(FitsError::Invalid(why));
+    }
+    if verdict == Verdict::Doubtful {
+        msgs.push(format!("⚠ {why}"));
+    }
+    msgs.push(tr!(
+        "Drizzle {a}, pixfrac {b}…",
+        a = d.label(),
+        b = format!("{:.2}", d.pixfrac)
+    ));
+    let frames: Vec<drizzle::DrizzleFrame> = r
+        .aligned
+        .iter()
+        .map(|a| {
+            let path = if d.bayer {
+                calibrated
+                    .iter()
+                    .position(|p| *p == a.path)
+                    .map(|i| cfa[i].clone())
+                    .unwrap_or_else(|| a.path.clone())
+            } else {
+                a.path.clone()
+            };
+            drizzle::DrizzleFrame {
+                path,
+                to_frame: a.to_frame,
+                weight: a.weight,
+                norm: a.norm.clone(),
+            }
+        })
+        .collect();
+    let res = drizzle::drizzle(&frames, &r.integration.image, &d, cancel, |_| {})?;
+    let mut h = r.header.clone();
+    h.set("DRIZZLE", d.label());
+    h.set("DRZSCALE", d.scale.to_string());
+    h.set("DRZPFRAC", format!("{:.2}", d.pixfrac));
+    if d.scale > 1 {
+        for k in ["XPIXSZ", "YPIXSZ"] {
+            if let Some(v) = h.get_f64(k) {
+                h.set(k, format!("{}", v / d.scale as f64));
+            }
+        }
+    }
+    let tag = match (d.scale, d.bayer) {
+        (1, true) => "bayer".to_string(),
+        (s, true) => format!("{s}x_bayer"),
+        (s, false) => format!("{s}x"),
+    };
+    let p = out.join(format!("{safe}_drizzle_{tag}.fits"));
+    fits::write(&p, &res.image, Some(&h))?;
+    let cov = out.join(format!("{safe}_drizzle_{tag}_dekking.fits"));
+    fits::write(&cov, &res.coverage, None)?;
+    let rep = res.report;
+    msgs.push(tr!(
+        "Drizzle klaar: {a} ({b}×{c}), dekking min {d} / mediaan {e} frames",
+        a = p.file_name().unwrap_or_default().to_string_lossy(),
+        b = res.image.width,
+        c = res.image.height,
+        d = format!("{:.1}", rep.coverage_min),
+        e = format!("{:.1}", rep.coverage_median)
+    ));
+    Ok((p, cov, rep, msgs))
 }
 
 /// Darks of bias uit een map (bijvoorbeeld een oude sessie) als masters in de bibliotheek
@@ -1100,6 +1455,215 @@ pub(crate) mod tests {
         );
         assert_eq!(classify(None, Path::new("/n/DarkFlats/a.fits")), None);
         assert_eq!(classify(None, Path::new("/n/a.fits")), None);
+    }
+
+    /// Een synthetische DSLR-nacht (RGGB-mozaïek, 300 s, ISO 800): `n` gedithere lights met
+    /// hete pixels, gradiënt en vignettering, 8 darks en 8 flats. Geeft de posities van de
+    /// hete pixels.
+    pub(crate) fn write_bayer_night(
+        dir: &Path,
+        n: usize,
+        (w, h): (usize, usize),
+        dither: f64,
+        fwhm: f64,
+    ) -> Vec<(usize, usize)> {
+        use crate::debayer::Bayer;
+        let mut s = 99u64;
+        let mut rnd = move || {
+            s = s
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((s >> 11) as f64) / (1u64 << 53) as f64
+        };
+        let bayer = Bayer::parse("RGGB").unwrap();
+        let nstars = (w * h) / 900;
+        let stars: Vec<(f64, f64, f64, [f64; 3])> = (0..nstars)
+            .map(|_| {
+                let t = rnd();
+                (
+                    rnd() * w as f64,
+                    rnd() * h as f64,
+                    0.02 + 0.6 * rnd().powi(3),
+                    [0.7 + 0.6 * t, 1.0, 1.3 - 0.6 * t],
+                )
+            })
+            .collect();
+        let hot: Vec<(usize, usize)> = (0..(w * h / 2500).max(8))
+            .map(|_| {
+                (
+                    2 + (rnd() * (w - 4) as f64) as usize,
+                    2 + (rnd() * (h - 4) as f64) as usize,
+                )
+            })
+            .collect();
+        let hot_amp: Vec<f32> = hot.iter().map(|_| 0.05 + 0.5 * rnd() as f32).collect();
+        let vign = |x: usize, y: usize| {
+            let (dx, dy) = (x as f64 / w as f64 - 0.5, y as f64 / h as f64 - 0.5);
+            (1.0 - 0.6 * (dx * dx + dy * dy)) as f32
+        };
+        let sig2 = 2.0 * (fwhm / 2.3548).powi(2);
+        let write = |sub: &str, name: &str, kind: &str, exp: f64, img: &Image| {
+            let mut hd = Header::default();
+            hd.set("SIMPLE", "T");
+            hd.set("IMAGETYP", kind);
+            hd.set("EXPTIME", format!("{exp}"));
+            hd.set("ISOSPEED", "800");
+            hd.set("BAYERPAT", "RGGB");
+            hd.set("XPIXSZ", "6.54");
+            hd.set("FOCALLEN", "731");
+            if kind == "LIGHT" {
+                hd.set("OBJECT", "NGC 7000");
+            }
+            let d = dir.join(sub);
+            std::fs::create_dir_all(&d).unwrap();
+            fits::write(d.join(name), img, Some(&hd)).unwrap();
+        };
+        let noise = |img: &mut Image, seed: u64, amp: f32| {
+            for (i, v) in img.data.iter_mut().enumerate() {
+                let mut z = (i as u64 ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+                    .wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z ^= z >> 31;
+                z = z.wrapping_mul(0x94D0_49BB_1331_11EB);
+                z ^= z >> 29;
+                let u = (z >> 11) as f32 / (1u64 << 53) as f32;
+                let z2 = z.rotate_left(17);
+                let u2 = (z2 >> 11) as f32 / (1u64 << 53) as f32;
+                // grof Gaussisch: som van twee uniformen
+                *v += amp * 2.45 * (u + u2 - 1.0);
+            }
+        };
+        let bias = 0.03f32;
+        for k in 0..n {
+            let (dx, dy) = if k == 0 {
+                (0.0, 0.0)
+            } else {
+                (dither * (2.0 * rnd() - 1.0), dither * (2.0 * rnd() - 1.0))
+            };
+            let grad = 0.01 * rnd() as f32;
+            let mut img = Image::from_fn(w, h, 1, |x, y, _| {
+                let c = bayer.color(x, y) as usize;
+                let sky = 0.06 + grad * x as f32 / w as f32;
+                let mut v = 0f64;
+                let (fx, fy) = (x as f64 - dx, y as f64 - dy);
+                for (sx, sy, a, col) in &stars {
+                    let d2 = (fx - sx).powi(2) + (fy - sy).powi(2);
+                    if d2 < 9.0 * fwhm * fwhm {
+                        v += a * col[c] * (-d2 / sig2).exp();
+                    }
+                }
+                // nevel: zachte gloed rechtsonder
+                let (nx, ny) = (fx / w as f64 - 0.65, fy / h as f64 - 0.6);
+                v += 0.03 * [1.0, 0.35, 0.25][c] * (-(nx * nx + ny * ny) / 0.02).exp();
+                (sky + v as f32) * vign(x, y) + bias
+            });
+            for (p, a) in hot.iter().zip(&hot_amp) {
+                img.data[p.1 * w + p.0] += a;
+            }
+            noise(&mut img, 1000 + k as u64, 0.004);
+            write(
+                "lights",
+                &format!("IMG_{:04}.fits", k + 1),
+                "LIGHT",
+                300.0,
+                &img,
+            );
+        }
+        for k in 0..8 {
+            let mut img = Image::from_fn(w, h, 1, |_, _, _| bias);
+            for (p, a) in hot.iter().zip(&hot_amp) {
+                img.data[p.1 * w + p.0] += a;
+            }
+            noise(&mut img, 5000 + k as u64, 0.002);
+            write(
+                "darks",
+                &format!("DARK_{:04}.fits", k + 1),
+                "DARK",
+                300.0,
+                &img,
+            );
+            let mut fl = Image::from_fn(w, h, 1, |x, y, _| 0.5 * vign(x, y) + bias);
+            noise(&mut fl, 7000 + k as u64, 0.002);
+            write(
+                "flats",
+                &format!("FLAT_{:04}.fits", k + 1),
+                "FLAT",
+                1.0,
+                &fl,
+            );
+        }
+        hot
+    }
+
+    /// Schrijft een synthetische nacht voor proeven en schermafdrukken:
+    /// `NACHTWACHT_SYNTH=<map> NACHTWACHT_SYNTH_SIZE=5472x3648 NACHTWACHT_SYNTH_N=20
+    /// cargo test --release -p nachtwacht-imaging write_synthetic_night -- --ignored`
+    #[test]
+    #[ignore]
+    fn write_synthetic_night() {
+        let Ok(dir) = std::env::var("NACHTWACHT_SYNTH") else {
+            return;
+        };
+        let size = std::env::var("NACHTWACHT_SYNTH_SIZE").unwrap_or_else(|_| "1200x800".into());
+        let (w, h) = size.split_once('x').unwrap();
+        let n = std::env::var("NACHTWACHT_SYNTH_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(20);
+        let fwhm = std::env::var("NACHTWACHT_SYNTH_FWHM")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1.6);
+        write_bayer_night(
+            Path::new(&dir),
+            n,
+            (w.parse().unwrap(), h.parse().unwrap()),
+            4.0,
+            fwhm,
+        );
+    }
+
+    #[test]
+    fn cosmetic_local_norm_and_bayer_drizzle_in_a_night() {
+        let tmp = tempfile::tempdir().unwrap();
+        let night = tmp.path().join("nacht");
+        let hot = write_bayer_night(&night, 16, (160, 120), 3.0, 2.2);
+        let frames = scan(&night);
+        let mut lib = Library::open(tmp.path().join("bib"));
+        let p = plan(&night, &frames, &lib);
+        assert_eq!(p.lights.len(), 16);
+        // standaard: alleen cosmetisch (er is een master dark)
+        let out = run(&p, &mut lib, |_| {}).unwrap();
+        let cs = out.cosmetic.expect("cosmetisch");
+        assert!(cs.map_hot >= hot.len() * 9 / 10, "{cs:?} / {}", hot.len());
+        assert_eq!(cs.frames, 16);
+        assert!(out.subs.iter().all(|s| s.cosmetic.is_some()));
+        assert!(out.drizzle.is_none() && out.local_norm == 0);
+        assert!(out.dither.unwrap().spread > 1.0, "{:?}", out.dither);
+        // alles aan: lokale normalisatie en Bayer-drizzle
+        let o = Options {
+            local_norm: Some(LocalNormOptions::default()),
+            drizzle: Some(DrizzleOptions::bayer_1x()),
+            ..Options::default()
+        };
+        let out2 = run_with(&p, &mut lib, &o, None, |_| {}).unwrap();
+        let d = out2
+            .drizzle
+            .as_ref()
+            .unwrap_or_else(|| panic!("{:?}", out2.log));
+        assert!(d.bayer && d.scale == 1);
+        assert_eq!(out2.stack, *out2.drizzle_stack.as_ref().unwrap());
+        assert!(out2.coverage.as_ref().unwrap().exists());
+        assert_eq!(out2.local_norm, 16, "{:?}", out2.notes);
+        let (img, hd) = fits::read(&out2.stack).unwrap();
+        assert_eq!((img.width, img.height, img.channels), (160, 120, 3));
+        assert_eq!(hd.get("DRIZZLE"), Some("Bayer 1x"));
+        // instellingen heen en terug
+        assert_eq!(Options::from_json(Some(&o.to_json())), o);
+        assert_eq!(Options::from_json(None), Options::default());
+        // afbreken
+        let stop = Arc::new(AtomicBool::new(true));
+        let e = run_with(&p, &mut lib, &o, Some(stop), |_| {}).unwrap_err();
+        assert!(stack::is_cancelled(&e));
     }
 
     #[test]

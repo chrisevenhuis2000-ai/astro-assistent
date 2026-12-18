@@ -50,6 +50,7 @@ use serde::{Deserialize, Serialize};
 
 /// Instellingen. Elke soort kan uit (`None`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CosmeticOptions {
     /// Hete pixels uit de master dark boven k·σ (3..20, standaard 5).
     pub dark_sigma: Option<f32>,

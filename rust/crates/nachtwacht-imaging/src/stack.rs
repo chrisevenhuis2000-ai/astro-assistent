@@ -20,6 +20,7 @@ use crate::integrate::{integrate_with, Integration, Rejection};
 use crate::localnorm::{self, FrameNorm, LocalNormOptions};
 use crate::register::{register, Affine, RegisterOptions, Registration};
 use crate::stars::{self, DetectOptions, Star};
+use nachtwacht_i18n::tr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -33,6 +34,11 @@ pub fn check_cancel(c: &Option<Arc<AtomicBool>>) -> Result<(), FitsError> {
         Some(c) if c.load(Ordering::Relaxed) => Err(FitsError::Invalid(CANCELLED.into())),
         _ => Ok(()),
     }
+}
+
+/// Is dit de fout van [`check_cancel`] (de gebruiker brak af)?
+pub fn is_cancelled(e: &FitsError) -> bool {
+    matches!(e, FitsError::Invalid(s) if s == CANCELLED)
 }
 
 #[derive(Debug, Clone)]
@@ -160,6 +166,8 @@ pub struct StackResult {
     pub local_norm: usize,
     /// Meldingen (bv. terugval naar globale normalisatie voor een frame).
     pub notes: Vec<String>,
+    /// De gebruikte frames met hun uitlijning, gewicht en normalisatie (voor drizzle).
+    pub aligned: Vec<AlignedFrame>,
 }
 
 /// Een uitgelijnd frame voor [`integrate_aligned`].
@@ -368,18 +376,19 @@ pub fn stack(
             match m {
                 Ok(Some(map)) => {
                     if ln.scale && map.stars == 0 {
-                        notes.push(format!(
-                            "{}: te weinig sterren voor de lokale schaal; alleen het niveau",
-                            name_of(&infos[used[k].0].path)
+                        notes.push(tr!(
+                            "{a}: te weinig sterren voor de lokale schaal; alleen het niveau",
+                            a = name_of(&infos[used[k].0].path)
                         ));
                     }
                     norms[k] = FrameNorm::Local(Arc::new(map));
                     local += 1;
                 }
                 Ok(None) => local += 1, // de referentie zelf
-                Err(e) => notes.push(format!(
-                    "{}: lokale normalisatie lukte niet ({e}); globale normalisatie gebruikt",
-                    name_of(&infos[used[k].0].path)
+                Err(e) => notes.push(tr!(
+                    "{a}: lokale normalisatie lukte niet ({e}); globale normalisatie gebruikt",
+                    a = name_of(&infos[used[k].0].path),
+                    e = e
                 )),
             }
         }
@@ -413,6 +422,7 @@ pub fn stack(
         frames: reports,
         local_norm: local,
         notes,
+        aligned: frames,
     })
 }
 

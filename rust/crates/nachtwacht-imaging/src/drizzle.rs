@@ -74,6 +74,7 @@ use std::sync::Arc;
 pub const MEMORY_LIMIT: u64 = 4 << 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DrizzleOptions {
     /// Uitvoerschaal: 1, 2 of 3.
     pub scale: u32,
