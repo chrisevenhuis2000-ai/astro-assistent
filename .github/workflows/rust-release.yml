@@ -3,7 +3,8 @@ name: Rust-release
 # Bouwt een voorproef-release van de Rust-versie zodra de versie in rust/Cargo.toml omhoog gaat
 # op main (of met de hand via "Run workflow"). Tag: rust-v<versie>, gemarkeerd als pre-release
 # en nooit als "latest", zodat de updater van de Python-app er niets van merkt. De Rust-app
-# vindt hem via nachtwacht-rs-<versie>-<platform>.zip (+ .sha256).
+# vindt hem via nachtwacht-rs-<versie>-<platform>.zip (+ .sha256). Voor Windows komt er ook
+# een installatiewizard bij: Nightgazer-Setup-<versie>.exe (packaging/nightgazer-setup.iss).
 on:
   push:
     branches: [main]
@@ -60,6 +61,16 @@ jobs:
             (cd pkg && zip -q -r ../out/$NAME .)
           fi
           (cd out && sha256sum $NAME > $NAME.sha256 && cat $NAME.sha256)
+      - name: Installatiewizard (Inno Setup)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=${{ needs.version.outputs.v }}" packaging/nightgazer-setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist/Nightgazer-Setup-*.exe out/
       - uses: actions/upload-artifact@v4
         with: { name: "rs-${{ matrix.platform }}", path: "out/*" }
 
@@ -78,6 +89,8 @@ jobs:
           make_latest: "false"
           files: out/*
           body: |
-            Voorproef van de Rust-versie van Nightgazer (voorheen Nachtwacht). Pak de zip uit en start `nachtwacht`.
+            Voorproef van de Rust-versie van Nightgazer (voorheen Nachtwacht).
+            Windows: download `Nightgazer-Setup-${{ needs.version.outputs.v }}.exe` en volg de wizard (Start-menu, bureaublad, verwijderen via Windows-instellingen).
+            Linux of zonder installatie: pak de zip uit en start `nachtwacht`.
             Hij gebruikt dezelfde instellingen als de gewone app en werkt zichzelf bij via deze releases.
             De gewone Python-app blijft de standaard-app tot de Rust-versie alles kan.

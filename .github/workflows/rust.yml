@@ -4,9 +4,9 @@ name: Rust
 # de Python-app niet.
 on:
   push:
-    paths: ["rust/**", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "packaging/**", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["rust/**", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "packaging/**", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 jobs:
@@ -36,3 +36,48 @@ jobs:
             rust/target/release/nachtwacht
             rust/target/release/nachtwacht.exe
           if-no-files-found: ignore
+
+  # Bouwt de Windows-installatiewizard, zodat een fout in packaging/nightgazer-setup.iss al in
+  # de PR opvalt en niet pas bij de release.
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - working-directory: rust
+        run: cargo build --release -p nachtwacht-app -p nachtwacht-cli
+      - name: Versie
+        id: v
+        shell: bash
+        run: |
+          V=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' rust/Cargo.toml)
+          echo "v=$V" >> $GITHUB_OUTPUT
+      - name: Installatiewizard (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.v }}" packaging/nightgazer-setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Stil installeren en verwijderen
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist/Nightgazer-Setup-*.exe).FullName
+          Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/TASKS=desktopicon" -Wait
+          $dir = "$env:LOCALAPPDATA\Programs\Nightgazer"
+          foreach ($f in "nachtwacht.exe","nachtwacht-cli.exe","unins000.exe") { if (-not (Test-Path "$dir\$f")) { throw "ontbreekt na installatie: $f" } }
+          $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Nightgazer.lnk"
+          if (-not (Test-Path $lnk)) { throw "geen snelkoppeling in het Start-menu" }
+          & "$dir\nachtwacht-cli.exe" --help | Select-Object -First 3
+          Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path "$dir\nachtwacht.exe") { throw "nachtwacht.exe staat er na verwijderen nog" }
+          if (Test-Path $lnk) { throw "snelkoppeling staat er na verwijderen nog" }
+          Write-Host "installeren en verwijderen werken"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nightgazer-Setup
+          path: dist/Nightgazer-Setup-*.exe
