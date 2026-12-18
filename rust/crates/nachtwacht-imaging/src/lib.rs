@@ -12,6 +12,7 @@ pub mod collimation;
 pub mod color;
 pub mod cr2;
 pub mod debayer;
+pub mod finish;
 pub mod fits;
 pub mod gradient;
 pub mod hdr;

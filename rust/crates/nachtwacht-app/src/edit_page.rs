@@ -183,7 +183,7 @@ fn load(path: &str) -> Result<Source, String> {
     })
 }
 
-/// Volle beeld door de werkstroom; FITS en 16-bit PNG naast het origineel.
+/// Volle beeld door de werkstroom; FITS, 16-bit PNG en JPG naast het origineel.
 fn save_full(path: &str, wf: Workflow, progress: impl Fn(String)) -> Result<String, String> {
     let (img, mut hdr) = fits::read(path).map_err(|e| e.to_string())?;
     let img = match (img.channels == 1)
@@ -222,11 +222,21 @@ fn save_full(path: &str, wf: Workflow, progress: impl Fn(String)) -> Result<Stri
         }
     }
     let png_out = base.with_extension("bewerkt.png");
-    image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(png.width as u32, png.height as u32, buf)
-        .ok_or("kan het beeld niet maken")?
-        .save(&png_out)
+    let rgb16 = image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(
+        png.width as u32,
+        png.height as u32,
+        buf,
+    )
+    .ok_or("kan het beeld niet maken")?;
+    rgb16.save(&png_out).map_err(|e| e.to_string())?;
+    // JPG om te delen of te mailen (8 bit, kwaliteit 92)
+    let rgb8 = image::DynamicImage::ImageRgb16(rgb16).to_rgb8();
+    let jpg_out = base.with_extension("bewerkt.jpg");
+    let file = std::fs::File::create(&jpg_out).map_err(|e| e.to_string())?;
+    image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), 92)
+        .encode_image(&rgb8)
         .map_err(|e| e.to_string())?;
-    Ok(format!("{} en .png", fits_out.display()))
+    Ok(format!("{} (ook .png en .jpg)", fits_out.display()))
 }
 
 /// Schermbeeld: lineair met een automatische schermstretch, anders zoals het is.
@@ -645,8 +655,174 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
                 "In Lab; de donkere achtergrond krijgt geen extra kleur.",
             );
         }
+        Step::Curven { kanaal, punten } => {
+            ui.horizontal(|ui| {
+                for (k, name) in [("rgb", "RGB"), ("r", "R"), ("g", "G"), ("b", "B")] {
+                    if ui
+                        .add(egui::Button::new(name).selected(kanaal == k))
+                        .clicked()
+                        && kanaal != k
+                    {
+                        *kanaal = k.to_string();
+                        ch = true;
+                    }
+                }
+                if ui.small_button("Recht").clicked() {
+                    *punten = vec![[0.0, 0.0], [1.0, 1.0]];
+                    ch = true;
+                }
+            });
+            ch |= curve_editor(ui, p, punten);
+            hint(
+                ui,
+                p,
+                "Klik om een punt toe te voegen, sleep om te verschuiven, dubbelklik om weg te halen. Na de stretch.",
+            );
+        }
+        Step::SterrenKleiner {
+            hoeveelheid,
+            iteraties,
+        } => {
+            ch |= slider(ui, p, "Hoeveelheid", hoeveelheid, 0.0..=1.0, false);
+            ch |= uslider(ui, p, "Stappen", iteraties, 1..=4);
+            hint(
+                ui,
+                p,
+                "Sterren worden kleiner en minder overheersend; nevels blijven. Na de stretch.",
+            );
+        }
+        Step::Bijsnijden {
+            links,
+            boven,
+            rechts,
+            onder,
+        } => {
+            for (label, v) in [
+                ("Links", links),
+                ("Boven", boven),
+                ("Rechts", rechts),
+                ("Onder", onder),
+            ] {
+                let mut pct = *v * 100.0;
+                if slider(ui, p, label, &mut pct, 0.0..=45.0, false) {
+                    *v = pct / 100.0;
+                    ch = true;
+                }
+            }
+            hint(
+                ui,
+                p,
+                "In procenten van breedte en hoogte, zodat het ook op het volle beeld klopt. Handig tegen stapelranden.",
+            );
+        }
     }
     ch
+}
+
+/// Curve tekenen en bewerken. Geeft `true` als de punten veranderden.
+fn curve_editor(ui: &mut Ui, p: &Palette, pts: &mut Vec<[f32; 2]>) -> bool {
+    let size = ui.available_width().min(260.0);
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click_and_drag());
+    let painter = ui.painter_at(rect.expand(4.0));
+    painter.rect_filled(rect, 4, p.night);
+    for i in 1..4 {
+        let f = i as f32 / 4.0;
+        let x = rect.left() + f * rect.width();
+        let y = rect.bottom() - f * rect.height();
+        let st = egui::Stroke::new(1.0, p.grid);
+        painter.line_segment(
+            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+            st,
+        );
+        painter.line_segment(
+            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+            st,
+        );
+    }
+    painter.line_segment(
+        [rect.left_bottom(), rect.right_top()],
+        egui::Stroke::new(1.0, p.faint),
+    );
+    let to_screen = |q: [f32; 2]| {
+        egui::pos2(
+            rect.left() + q[0] * rect.width(),
+            rect.bottom() - q[1] * rect.height(),
+        )
+    };
+    let to_curve = |s: egui::Pos2| {
+        [
+            ((s.x - rect.left()) / rect.width()).clamp(0.0, 1.0),
+            ((rect.bottom() - s.y) / rect.height()).clamp(0.0, 1.0),
+        ]
+    };
+    let nearest = |pts: &[[f32; 2]], s: egui::Pos2| {
+        pts.iter()
+            .enumerate()
+            .map(|(i, q)| (i, to_screen(*q).distance(s)))
+            .filter(|(_, d)| *d < 12.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    };
+    let id = resp.id.with("punt");
+    let mut changed = false;
+    if resp.drag_started() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            let i = nearest(pts, pos).unwrap_or_else(|| {
+                pts.push(to_curve(pos));
+                changed = true;
+                pts.len() - 1
+            });
+            ui.data_mut(|d| d.insert_temp(id, i));
+        }
+    }
+    if resp.dragged() {
+        if let (Some(i), Some(pos)) = (
+            ui.data(|d| d.get_temp::<usize>(id)),
+            resp.interact_pointer_pos(),
+        ) {
+            if let Some(q) = pts.get_mut(i) {
+                *q = to_curve(pos);
+                changed = true;
+            }
+        }
+    }
+    if resp.drag_stopped() {
+        ui.data_mut(|d| d.remove::<usize>(id));
+    }
+    if resp.double_clicked() {
+        if let Some(i) = resp
+            .interact_pointer_pos()
+            .and_then(|pos| nearest(pts, pos))
+        {
+            if pts.len() > 2 {
+                pts.remove(i);
+                changed = true;
+            }
+        }
+    } else if resp.clicked() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            if nearest(pts, pos).is_none() {
+                pts.push(to_curve(pos));
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
+    let curve = nachtwacht_imaging::finish::Curve::new(pts);
+    let line: Vec<egui::Pos2> = (0..=128)
+        .map(|i| {
+            let x = i as f32 / 128.0;
+            to_screen([x, curve.eval(x)])
+        })
+        .collect();
+    painter.add(egui::Shape::line(line, egui::Stroke::new(2.0, p.series1)));
+    for q in pts.iter() {
+        painter.circle(to_screen(*q), 4.5, p.surface, egui::Stroke::new(1.6, p.ink));
+    }
+    changed
 }
 
 fn hint(ui: &mut Ui, p: &Palette, text: &str) {
@@ -677,6 +853,22 @@ fn compare(ui: &mut Ui, p: &Palette, s: &mut EditState, max: egui::Vec2) {
     s.zoom.handle(ui, &resp, rect, !moving_split);
     let uv = s.zoom.uv();
     painter.image(after.id(), rect, uv, Color32::WHITE);
+    // andere maat (bijsnijden): voor en na passen niet over elkaar, dus alleen "na"
+    if before.resolution() != after.resolution() {
+        let g = painter.layout_no_wrap(
+            "Na het bijsnijden".into(),
+            FontId::proportional(12.0),
+            p.ink,
+        );
+        let r = Rect::from_min_size(rect.left_top() + vec2(8.0, 8.0), g.size() + vec2(14.0, 6.0));
+        painter.rect_filled(
+            r,
+            egui::CornerRadius::same(6),
+            p.surface.gamma_multiply(0.85),
+        );
+        painter.galley(r.min + vec2(7.0, 3.0), g, p.ink);
+        return;
+    }
     let left = Rect::from_min_max(rect.min, pos2(sx, rect.bottom()));
     painter.image(
         before.id(),
@@ -829,14 +1021,23 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let linear = sh.edit.current().map(|c| c.1).unwrap_or(true);
-                let groups: [(&str, &[Kind]); 4] = [
+                let groups: [(&str, &[Kind]); 5] = [
                     (
                         "LINEAIR",
                         &[Kind::Banding, Kind::Achtergrond, Kind::Kleurbalans],
                     ),
                     ("DETAIL", &[Kind::Ruis, Kind::Verscherpen]),
                     ("STRETCH", &[Kind::Stretch]),
-                    ("NA DE STRETCH", &[Kind::LokaalContrast, Kind::Verzadiging]),
+                    (
+                        "NA DE STRETCH",
+                        &[
+                            Kind::LokaalContrast,
+                            Kind::Verzadiging,
+                            Kind::Curven,
+                            Kind::SterrenKleiner,
+                        ],
+                    ),
+                    ("AFWERKEN", &[Kind::Bijsnijden]),
                 ];
                 for (gi, (title, kinds)) in groups.iter().enumerate() {
                     if gi > 0 {
@@ -1111,7 +1312,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 if ui
                     .add_enabled(
                         !busy && s.cursor > 0,
-                        egui::Button::new("Opslaan op volle resolutie (FITS + PNG)"),
+                        egui::Button::new("Opslaan op volle resolutie (FITS, PNG, JPG)"),
                     )
                     .clicked()
                 {

@@ -134,7 +134,10 @@ Hier maak je van een gestapeld beeld een eindbeeld, stap voor stap, met direct e
   - *Lineair*: rijbanding, achtergrond, kleurbalans, ruis.
   - *Detail*: verscherpen.
   - *Stretch*: automatisch, masked, of HDR.
-  - *Na de stretch*: lokaal contrast, verzadiging.
+  - *Na de stretch*: lokaal contrast, verzadiging, **curven** (RGB of één kanaal; klik om een
+    punt toe te voegen, sleep, dubbelklik om weg te halen) en **sterren kleiner** (alleen waar
+    sterren zitten; nevels blijven).
+  - *Afwerken*: **bijsnijden** in procenten per rand, bijvoorbeeld tegen stapelranden.
 
   Kies je een stap op het verkeerde moment (bijvoorbeeld ruis op een al gestretcht beeld), dan
   zie je een waarschuwing.
@@ -147,9 +150,9 @@ Hier maak je van een gestapeld beeld een eindbeeld, stap voor stap, met direct e
 - **Historie**: elke toegepaste stap. *Ongedaan maken* (`Ctrl+Z`), *Opnieuw* (`Ctrl+Y`), of
   klik op een eerdere stap om terug te springen.
 - **Werkstroom**: bewaar de stappen onder een naam en pas ze later toe op een ander beeld.
-- **Opslaan op volle resolutie** draait alle stappen op het hele beeld en schrijft drie
-  bestanden naast het origineel: `.bewerkt.fits`, `.bewerkt.png` (16 bit) en
-  `.werkstroom.json`. Die JSON kun je ook zonder venster draaien met
+- **Opslaan op volle resolutie** draait alle stappen op het hele beeld en schrijft vier
+  bestanden naast het origineel: `.bewerkt.fits`, `.bewerkt.png` (16 bit), `.bewerkt.jpg`
+  (om te delen of te mailen) en `.werkstroom.json`. Die JSON kun je ook zonder venster draaien met
   `nachtwacht-cli werkstroom` (zie [cli.md](cli.md)).
 
 Meer over wat elke stap doet: [beeldverwerking.md](beeldverwerking.md).

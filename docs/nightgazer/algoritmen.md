@@ -30,6 +30,7 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 | Hα + RGB | `imaging::narrowband` | Werkwijze uit V. Peris' narrowband-tutorial; CIE L\*a\*b\* (D65). |
 | Zoekcatalogus | `core::catalog` | OpenNGC © 2017 Mattia Verga, CC-BY-SA 4.0 (github.com/mattiaverga/OpenNGC), via het pakket pyongc; uittreksel gemaakt met `tools/make_search_catalog.py`. Het bestand `data/zoekcatalogus.json` valt onder dezelfde licentie. Online namen opzoeken: CDS Sesame (Simbad, NED, VizieR). |
 | Score en nachtplan | `core::plan` | Eigen weging (zie *Doelen* in tabbladen.md); verdeling: eerst wie het eerst ondergaat, met een eerlijk deel per doel. |
+| Curven, sterren kleiner, bijsnijden | `imaging::finish` | Monotone kubische interpolatie: F. N. Fritsch & R. E. Carlson, SIAM J. Numer. Anal. 17 (1980). Sterren kleiner: grijswaarden-erosie (J. Serra, *Image Analysis and Mathematical Morphology*, 1982) onder een sterrenmasker uit de fijne MMT-lagen. |
 | Collimatiemeting | `imaging::collimation` | Eigen methode: verschil tussen het midden van de buitenrand van de donut en het midden van de schaduw. |
 
 Heb je een bron die beter of preciezer is, of zie je een fout in een formule, open dan een
