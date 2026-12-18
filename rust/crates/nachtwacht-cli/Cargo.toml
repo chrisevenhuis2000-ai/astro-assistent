@@ -14,3 +14,4 @@ chrono.workspace = true
 nachtwacht-core = { path = "../nachtwacht-core" }
 nachtwacht-imaging = { path = "../nachtwacht-imaging" }
 image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json.workspace = true

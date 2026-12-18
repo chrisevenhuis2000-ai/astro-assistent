@@ -304,13 +304,19 @@ fn measure(res: &[f32], w: usize, h: usize, x: usize, y: usize, sigma: f32) -> O
             break;
         }
     }
+    // Uitgebreide objecten (de kern van een nevel of sterrenstelsel, ruispieken daarop)
+    // convergeren niet: het venster blijft groeien tot de bovengrens, of één as "ontploft"
+    // (gemeten moment ≥ 95 % van het venster). Dat is geen ster.
+    if s2 >= 99.0 || l1c >= 4.0 * s2 || l2c >= 4.0 * s2 || l1c <= 0.0 || l2c <= 0.0 {
+        return None;
+    }
     let s = Star {
         x: cx as f32,
         y: cy as f32,
         flux: rough.flux,
         peak: rough.peak,
         fwhm: (2.3548 * s2.sqrt()) as f32,
-        roundness: (l2c / l1c).sqrt() as f32,
+        roundness: (l1c.min(l2c) / l1c.max(l2c)).sqrt() as f32,
     };
     (s.fwhm >= 1.0 && s.roundness >= 0.5).then_some(s)
 }

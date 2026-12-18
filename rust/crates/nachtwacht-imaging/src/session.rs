@@ -352,17 +352,47 @@ impl Source {
     }
 }
 
+/// Een groep lights met dezelfde belichting, ISO en formaat, met de darks die erbij horen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LightGroup {
+    pub lights: Vec<FrameMeta>,
+    pub dark: Source,
+}
+
+impl LightGroup {
+    pub fn exposure(&self) -> Option<f64> {
+        self.lights.first().and_then(|f| f.exposure)
+    }
+}
+
 /// Wat er gaat gebeuren met een nacht.
 #[derive(Debug, Clone)]
 pub struct Plan {
     pub dir: PathBuf,
+    /// De hoofdgroep: de meest voorkomende belichting.
     pub lights: Vec<FrameMeta>,
     pub bias: Source,
     pub dark: Source,
     pub flat: Source,
+    /// Andere belichtingen van hetzelfde object (bv. korte subs voor een heldere kern). Die
+    /// worden apart gestapeld en daarna met de hoofdstapel samengevoegd (HDR,
+    /// [`crate::compose`]).
+    pub hdr: Vec<LightGroup>,
     /// Frames die niet herkend werden of niet bij de lights passen.
     pub skipped: Vec<(PathBuf, String)>,
     pub warnings: Vec<String>,
+}
+
+impl Plan {
+    /// Alle groepen lights, de hoofdgroep eerst.
+    pub fn groups(&self) -> Vec<LightGroup> {
+        let mut v = vec![LightGroup {
+            lights: self.lights.clone(),
+            dark: self.dark.clone(),
+        }];
+        v.extend(self.hdr.iter().cloned());
+        v
+    }
 }
 
 fn most_common<T: PartialEq + Clone>(v: impl Iterator<Item = T>) -> Option<T> {
@@ -374,6 +404,59 @@ fn most_common<T: PartialEq + Clone>(v: impl Iterator<Item = T>) -> Option<T> {
         }
     }
     counts.into_iter().max_by_key(|c| c.1).map(|c| c.0)
+}
+
+type LightKey = (
+    Option<(usize, usize)>,
+    Option<i64>,
+    Option<i64>,
+    Option<String>,
+);
+
+fn light_key(f: &FrameMeta) -> LightKey {
+    (
+        f.size,
+        f.iso,
+        f.exposure.map(|e| (e * 10.0).round() as i64),
+        f.object.as_ref().map(|o| o.to_lowercase()),
+    )
+}
+
+/// De objecten (OBJECT in de header) waarvan lights in de map staan, meeste subs eerst.
+/// Lights zonder objectnaam tellen als `None`.
+pub fn objects(frames: &[FrameMeta]) -> Vec<(Option<String>, usize)> {
+    let mut v: Vec<(Option<String>, usize)> = vec![];
+    for f in frames.iter().filter(|f| f.kind == Some(FrameKind::Light)) {
+        let key = f.object.clone();
+        match v.iter_mut().find(|o| {
+            o.0.as_deref().map(str::to_lowercase) == key.as_deref().map(str::to_lowercase)
+        }) {
+            Some(o) => o.1 += 1,
+            None => v.push((key, 1)),
+        }
+    }
+    v.sort_by_key(|b| std::cmp::Reverse(b.1));
+    v
+}
+
+/// Alleen de lights van één object, met alle kalibratieframes.
+pub fn only_object(frames: &[FrameMeta], object: Option<&str>) -> Vec<FrameMeta> {
+    frames
+        .iter()
+        .filter(|f| {
+            f.kind != Some(FrameKind::Light)
+                || f.object.as_deref().map(str::to_lowercase) == object.map(str::to_lowercase)
+        })
+        .cloned()
+        .collect()
+}
+
+/// Twee belichtingen die zo ver uit elkaar liggen dat samenvoegen zin heeft.
+fn hdr_apart(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) if a > 0.0 && b > 0.0 => a.max(b) / a.min(b) >= 1.5,
+        _ => false,
+    }
 }
 
 /// Een plan maken uit de frames van een map en de bibliotheek.
@@ -391,75 +474,136 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
         .collect();
     let mut warnings = vec![];
     // de lights: de meest voorkomende combinatie van formaat, ISO en belichting
-    let key = most_common(
-        of(FrameKind::Light)
-            .map(|f| (f.size, f.iso, f.exposure.map(|e| (e * 10.0).round() as i64))),
-    );
+    let key = most_common(of(FrameKind::Light).map(light_key));
     let mut lights = vec![];
+    let mut others: Vec<(LightKey, Vec<FrameMeta>)> = vec![];
     for f in of(FrameKind::Light) {
-        let k = (f.size, f.iso, f.exposure.map(|e| (e * 10.0).round() as i64));
-        if Some(k) == key {
+        let k = light_key(f);
+        if key.as_ref() == Some(&k) {
             lights.push(f.clone());
         } else {
-            skipped.push((
-                f.path.clone(),
-                tr!("light met een andere belichting, ISO of formaat dan de meeste").into(),
-            ));
+            match others.iter_mut().find(|o| o.0 == k) {
+                Some(o) => o.1.push(f.clone()),
+                None => others.push((k, vec![f.clone()])),
+            }
         }
     }
     let size = lights.first().and_then(|f| f.size);
     let iso = lights.first().and_then(|f| f.iso);
     let exposure = lights.first().and_then(|f| f.exposure);
-    let temp = {
-        let t: Vec<f64> = lights.iter().filter_map(|f| f.temp).collect();
+    let object = lights.iter().find_map(|f| f.object.clone());
+    let temp_of = |v: &[FrameMeta]| {
+        let t: Vec<f64> = v.iter().filter_map(|f| f.temp).collect();
         (!t.is_empty()).then(|| t.iter().sum::<f64>() / t.len() as f64)
     };
-    let fits_size = |f: &&FrameMeta| size.is_none() || f.size.is_none() || f.size == size;
+    let temp = temp_of(&lights);
+    let fits_size = |f: &FrameMeta| size.is_none() || f.size.is_none() || f.size == size;
 
-    let mut pick = |kind: FrameKind, want: &dyn Fn(&FrameMeta) -> bool| -> Source {
-        let mut good = vec![];
-        for f in of(kind) {
-            if fits_size(&f) && want(f) {
-                good.push(f.path.clone());
+    // andere belichtingen: HDR-groep als ze bij hetzelfde object en dezelfde camera-instelling
+    // horen, anders overslaan
+    let mut hdr_lights: Vec<Vec<FrameMeta>> = vec![];
+    for (k, v) in others {
+        let same_object = k.3 == object.as_ref().map(|o| o.to_lowercase());
+        let usable = k.0 == size
+            && k.1 == iso
+            && same_object
+            && v.len() >= 2
+            && hdr_apart(exposure, v[0].exposure);
+        if usable {
+            hdr_lights.push(v);
+        } else {
+            let why = if !same_object {
+                tr!(
+                    "ander object ({a}); stapel dat apart",
+                    a = v[0].object.clone().unwrap_or_else(|| "?".into())
+                )
+            } else if v.len() < 2 && hdr_apart(exposure, v[0].exposure) {
+                tr!("maar één light met deze belichting; minstens twee nodig").to_string()
             } else {
-                skipped.push((
-                    f.path.clone(),
-                    tr!(
-                        "{a} past niet bij de lights",
-                        a = kind.name().to_lowercase()
-                    ),
-                ));
+                tr!("light met een andere belichting, ISO of formaat dan de meeste").to_string()
+            };
+            for f in v {
+                skipped.push((f.path, why.clone()));
             }
         }
+    }
+    hdr_lights.sort_by(|a, b| {
+        b[0].exposure
+            .unwrap_or(0.0)
+            .total_cmp(&a[0].exposure.unwrap_or(0.0))
+    });
+
+    let mut used: Vec<PathBuf> = vec![];
+    let mut single: Vec<PathBuf> = vec![];
+    let mut pick = |kind: FrameKind,
+                    want: &dyn Fn(&FrameMeta) -> bool,
+                    lib_iso: Option<i64>,
+                    lib_exp: Option<f64>,
+                    lib_temp: Option<f64>|
+     -> Source {
+        let good: Vec<PathBuf> = of(kind)
+            .filter(|f| fits_size(f) && want(f))
+            .map(|f| f.path.clone())
+            .collect();
         if good.len() >= 2 {
+            used.extend(good.iter().cloned());
             return Source::Frames(good);
         }
         if good.len() == 1 {
-            skipped.push((
-                good[0].clone(),
-                tr!("maar één frame; minstens twee nodig").into(),
-            ));
+            single.push(good[0].clone());
         }
         match (kind, size) {
             (FrameKind::Dark | FrameKind::Bias, Some(sz)) => lib
-                .find(kind, iso, exposure, temp, sz)
+                .find(kind, lib_iso, lib_exp, lib_temp, sz)
                 .cloned()
                 .map(Source::Library)
                 .unwrap_or(Source::None),
             _ => Source::None,
         }
     };
-    let dark = pick(FrameKind::Dark, &|f| {
-        (iso.is_none() || f.iso.is_none() || f.iso == iso)
-            && match (exposure, f.exposure) {
-                (Some(a), Some(b)) => (a - b).abs() <= 0.02 * a.max(b),
-                _ => true,
+    let dark_for = |e: Option<f64>| {
+        move |f: &FrameMeta| {
+            (iso.is_none() || f.iso.is_none() || f.iso == iso)
+                && match (e, f.exposure) {
+                    (Some(a), Some(b)) => (a - b).abs() <= 0.02 * a.max(b),
+                    _ => true,
+                }
+        }
+    };
+    let dark = pick(FrameKind::Dark, &dark_for(exposure), iso, exposure, temp);
+    let hdr: Vec<LightGroup> = hdr_lights
+        .into_iter()
+        .map(|v| {
+            let e = v[0].exposure;
+            let t = temp_of(&v);
+            let d = pick(FrameKind::Dark, &dark_for(e), iso, e, t);
+            LightGroup { lights: v, dark: d }
+        })
+        .collect();
+    let bias = pick(
+        FrameKind::Bias,
+        &|f| iso.is_none() || f.iso.is_none() || f.iso == iso,
+        iso,
+        None,
+        None,
+    );
+    let flat = pick(FrameKind::Flat, &|_| true, None, None, None);
+    for kind in [FrameKind::Dark, FrameKind::Bias, FrameKind::Flat] {
+        for f in of(kind) {
+            if used.contains(&f.path) {
+                continue;
             }
-    });
-    let bias = pick(FrameKind::Bias, &|f| {
-        iso.is_none() || f.iso.is_none() || f.iso == iso
-    });
-    let flat = pick(FrameKind::Flat, &|_| true);
+            let why = if single.contains(&f.path) {
+                tr!("maar één frame; minstens twee nodig").to_string()
+            } else {
+                tr!(
+                    "{a} past niet bij de lights",
+                    a = kind.name().to_lowercase()
+                )
+            };
+            skipped.push((f.path.clone(), why));
+        }
+    }
     if lights.len() < 2 {
         warnings.push(tr!("Minstens twee lights nodig om te stapelen.").into());
     }
@@ -469,6 +613,14 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
              dan staan; het stapelen met afwijzing haalt er veel weg.")
                 .into(),
         );
+    }
+    for g in &hdr {
+        if g.dark == Source::None {
+            warnings.push(tr!(
+                "Geen darks voor de subs van {a}; die worden zonder dark gekalibreerd.",
+                a = exposure_label(g.exposure())
+            ));
+        }
     }
     if flat == Source::None {
         warnings.push(tr!("Geen flats: vignettering en stofdonuts blijven zichtbaar.").into());
@@ -482,19 +634,53 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
         bias,
         dark,
         flat,
+        hdr,
         skipped,
         warnings,
     }
 }
 
+/// "120 s" of "1/4 s".
+pub fn exposure_label(e: Option<f64>) -> String {
+    match e {
+        Some(e) if e >= 1.0 => format!("{e:.0} s"),
+        Some(e) if e > 0.0 => format!("1/{:.0} s", 1.0 / e),
+        _ => "–".into(),
+    }
+}
+
 // ---------------------------------------------------------------- uitvoeren
+
+/// Kwaliteit van één sub, zoals het stapelen hem zag.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubQuality {
+    /// Bestandsnaam van de originele light.
+    pub name: String,
+    pub exposure: Option<f64>,
+    pub stars: usize,
+    pub fwhm: f32,
+    pub noise: f32,
+    /// Relatief gewicht in de stapel (0 = niet gebruikt).
+    pub weight: f32,
+    /// Restfout van het uitlijnen in pixels.
+    pub rms: Option<f64>,
+    pub skipped: Option<String>,
+}
 
 /// Uitkomst van een verwerkte nacht.
 #[derive(Debug, Clone)]
 pub struct Outcome {
+    /// Het eindresultaat: de HDR-samenvoeging als die er is, anders de hoofdstapel.
     pub stack: PathBuf,
+    /// Alle stapels per belichting (hoofdgroep eerst).
+    pub stacks: Vec<PathBuf>,
+    pub hdr: bool,
     pub used: usize,
     pub total: usize,
+    pub object: Option<String>,
+    /// Totale belichting van de gebruikte subs in seconden.
+    pub integration: f64,
+    pub subs: Vec<SubQuality>,
     pub log: Vec<String>,
 }
 
@@ -516,6 +702,20 @@ fn today() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// Veilige bestandsnaam uit een objectnaam.
+pub fn safe_name(object: &str) -> String {
+    object
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
 /// Het plan uitvoeren. Schrijft alles in `<nacht>/nightgazer/`; masters darks en bias komen
 /// ook in de bibliotheek. `progress` krijgt korte regels voor het logboek.
 pub fn run(
@@ -524,8 +724,8 @@ pub fn run(
     mut progress: impl FnMut(&str),
 ) -> Result<Outcome, FitsError> {
     let out = plan.dir.join(OUT_DIR);
-    let cal_dir = out.join("gekalibreerd");
-    std::fs::create_dir_all(&cal_dir)?;
+    let cal_root = out.join("gekalibreerd");
+    std::fs::create_dir_all(&cal_root)?;
     let mut log: Vec<String> = vec![];
     let mut say = |s: String, log: &mut Vec<String>| {
         progress(&s);
@@ -535,13 +735,13 @@ pub fn run(
         return Err(FitsError::Invalid(tr!("minstens twee lights nodig").into()));
     }
     let first = &plan.lights[0];
-    let (iso, exposure, size) = (first.iso, first.exposure, first.size.unwrap_or((0, 0)));
-    let temp = first.temp;
+    let iso = first.iso;
 
     // masters maken of ophalen
     let mut master_path = |kind: FrameKind,
                            src: &Source,
                            with: &Masters,
+                           (exposure, temp): (Option<f64>, Option<f64>),
                            log: &mut Vec<String>|
      -> Result<Option<PathBuf>, FitsError> {
         match src {
@@ -562,7 +762,11 @@ pub fn run(
                     log,
                 );
                 let (res, header, _) = calibrate::make_master(mk, paths, rej, with, |_| {})?;
-                let p = out.join(format!("master_{}.fits", kind.single()));
+                let name = match (kind, exposure) {
+                    (FrameKind::Dark, Some(e)) => format!("master_dark_{e:.0}s.fits"),
+                    _ => format!("master_{}.fits", kind.single()),
+                };
+                let p = out.join(name);
                 fits::write(&p, &res.image, Some(&header))?;
                 if matches!(kind, FrameKind::Dark | FrameKind::Bias) {
                     let e = LibraryEntry {
@@ -594,92 +798,213 @@ pub fn run(
         }
     };
     let none = Masters::default();
-    let bias = master_path(FrameKind::Bias, &plan.bias, &none, &mut log)?;
-    let dark = master_path(FrameKind::Dark, &plan.dark, &none, &mut log)?;
-    let for_flats = Masters::load(bias.as_deref().and_then(Path::to_str), None, None, false)?;
-    let flat = master_path(FrameKind::Flat, &plan.flat, &for_flats, &mut log)?;
-    let masters = Masters::load(
-        bias.as_deref().and_then(Path::to_str),
-        dark.as_deref().and_then(Path::to_str),
-        flat.as_deref().and_then(Path::to_str),
-        true,
-    )?;
-    let _ = size;
-
-    // kalibreren en debayeren
-    let mut calibrated = vec![];
-    let n = plan.lights.len();
-    for (i, f) in plan.lights.iter().enumerate() {
-        let (mut img, mut hdr) = fits::read(&f.path)?;
-        masters
-            .calibrate(&mut img)
-            .map_err(|e| FitsError::Invalid(format!("{}: {e}", f.path.display())))?;
-        if let Some(b) = debayer::Bayer::from_header(&hdr) {
-            img = debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc);
-            debayer::strip_bayer_keys(&mut hdr);
-        }
-        let cal = format!(
-            "{}{}{}",
-            if bias.is_some() { "B" } else { "" },
-            if dark.is_some() { "D" } else { "" },
-            if flat.is_some() { "F" } else { "" }
-        );
-        hdr.set("CALSTAT", cal);
-        hdr.set("IMAGETYP", "LIGHT");
-        let name = f.path.file_stem().unwrap_or_default().to_string_lossy();
-        let p = cal_dir.join(format!("{name}_c.fits"));
-        fits::write(&p, &img, Some(&hdr))?;
-        calibrated.push(p);
-        say(tr!("Gekalibreerd {a}/{n}", a = i + 1, n = n), &mut log);
+    let bias = master_path(FrameKind::Bias, &plan.bias, &none, (None, None), &mut log)?;
+    let groups = plan.groups();
+    let mut darks = vec![];
+    for g in &groups {
+        let t = g.lights.first().and_then(|f| f.temp);
+        darks.push(master_path(
+            FrameKind::Dark,
+            &g.dark,
+            &none,
+            (g.exposure(), t),
+            &mut log,
+        )?);
     }
+    let for_flats = Masters::load(bias.as_deref().and_then(Path::to_str), None, None, false)?;
+    let flat = master_path(
+        FrameKind::Flat,
+        &plan.flat,
+        &for_flats,
+        (None, None),
+        &mut log,
+    )?;
 
-    // stapelen
-    say(tr!("Uitlijnen en stapelen…").into(), &mut log);
-    let o = stack::StackOptions {
-        max_fwhm_ratio: Some(1.6),
-        ..Default::default()
-    };
-    let r = stack::stack(&calibrated, &o, |_| {})?;
-    let used = r.frames.iter().filter(|f| f.skipped.is_none()).count();
-    for f in &r.frames {
-        if let Some(why) = &f.skipped {
-            let name = f.path.file_name().unwrap_or_default().to_string_lossy();
+    let object = plan.lights.iter().find_map(|f| f.object.clone());
+    let safe = safe_name(object.as_deref().unwrap_or("stapel"));
+    let multi = groups.len() > 1;
+    let mut stacks: Vec<(PathBuf, f64)> = vec![];
+    let mut subs: Vec<SubQuality> = vec![];
+    let (mut used, mut total, mut integration) = (0usize, 0usize, 0f64);
+    let mut main_header: Option<Header> = None;
+
+    for (gi, g) in groups.iter().enumerate() {
+        let dark = &darks[gi];
+        let label = exposure_label(g.exposure());
+        if multi {
             say(
-                tr!("Overgeslagen: {name} ({why})", name = name, why = why),
+                tr!(
+                    "— Groep {a}: {n} subs van {b}",
+                    a = gi + 1,
+                    n = g.lights.len(),
+                    b = label
+                ),
                 &mut log,
             );
         }
-    }
-    let object = plan
-        .lights
-        .iter()
-        .find_map(|f| f.object.clone())
-        .unwrap_or_else(|| "stapel".into());
-    let safe: String = object
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
+        let masters = Masters::load(
+            bias.as_deref().and_then(Path::to_str),
+            dark.as_deref().and_then(Path::to_str),
+            flat.as_deref().and_then(Path::to_str),
+            true,
+        )?;
+        let cal_dir = if multi {
+            cal_root.join(format!("{:.0}s", g.exposure().unwrap_or(0.0)))
+        } else {
+            cal_root.clone()
+        };
+        std::fs::create_dir_all(&cal_dir)?;
+        // kalibreren en debayeren
+        let mut calibrated = vec![];
+        let n = g.lights.len();
+        for (i, f) in g.lights.iter().enumerate() {
+            let (mut img, mut hdr) = fits::read(&f.path)?;
+            masters
+                .calibrate(&mut img)
+                .map_err(|e| FitsError::Invalid(format!("{}: {e}", f.path.display())))?;
+            if let Some(b) = debayer::Bayer::from_header(&hdr) {
+                img = debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc);
+                debayer::strip_bayer_keys(&mut hdr);
             }
-        })
-        .collect();
-    let stack_path = out.join(format!("{safe}_stapel.fits"));
-    fits::write(&stack_path, &r.integration.image, Some(&r.header))?;
-    say(
-        tr!(
-            "Klaar: {used} van {n} lights gestapeld in {a}",
-            used = used,
-            n = n,
-            a = stack_path.file_name().unwrap_or_default().to_string_lossy()
-        ),
-        &mut log,
-    );
+            let cal = format!(
+                "{}{}{}",
+                if bias.is_some() { "B" } else { "" },
+                if dark.is_some() { "D" } else { "" },
+                if flat.is_some() { "F" } else { "" }
+            );
+            hdr.set("CALSTAT", cal);
+            hdr.set("IMAGETYP", "LIGHT");
+            let name = f.path.file_stem().unwrap_or_default().to_string_lossy();
+            let p = cal_dir.join(format!("{name}_c.fits"));
+            fits::write(&p, &img, Some(&hdr))?;
+            calibrated.push(p);
+            say(tr!("Gekalibreerd {a}/{n}", a = i + 1, n = n), &mut log);
+        }
+
+        // stapelen
+        say(tr!("Uitlijnen en stapelen…").into(), &mut log);
+        let o = stack::StackOptions {
+            max_fwhm_ratio: Some(1.6),
+            ..Default::default()
+        };
+        let r = stack::stack(&calibrated, &o, |_| {})?;
+        let g_used = r.frames.iter().filter(|f| f.skipped.is_none()).count();
+        let wmax = r
+            .frames
+            .iter()
+            .map(|f| f.weight)
+            .fold(0f32, f32::max)
+            .max(1e-12);
+        for (f, src) in r.frames.iter().zip(&g.lights) {
+            let name = src.path.file_name().unwrap_or_default().to_string_lossy();
+            if let Some(why) = &f.skipped {
+                say(
+                    tr!("Overgeslagen: {name} ({why})", name = name, why = why),
+                    &mut log,
+                );
+            } else {
+                integration += src.exposure.unwrap_or(0.0);
+            }
+            subs.push(SubQuality {
+                name: name.into_owned(),
+                exposure: src.exposure,
+                stars: f.stars,
+                fwhm: f.fwhm,
+                noise: f.noise,
+                weight: if f.skipped.is_some() {
+                    0.0
+                } else {
+                    f.weight / wmax
+                },
+                rms: f.registration.as_ref().map(|r| r.rms),
+                skipped: f.skipped.clone(),
+            });
+        }
+        let path = if multi {
+            out.join(format!(
+                "{safe}_{:.0}s_stapel.fits",
+                g.exposure().unwrap_or(0.0)
+            ))
+        } else {
+            out.join(format!("{safe}_stapel.fits"))
+        };
+        fits::write(&path, &r.integration.image, Some(&r.header))?;
+        say(
+            tr!(
+                "Klaar: {used} van {n} lights gestapeld in {a}",
+                used = g_used,
+                n = n,
+                a = path.file_name().unwrap_or_default().to_string_lossy()
+            ),
+            &mut log,
+        );
+        if main_header.is_none() {
+            main_header = Some(r.header.clone());
+        }
+        used += g_used;
+        total += n;
+        stacks.push((path, g.exposure().unwrap_or(0.0)));
+    }
+
+    // HDR: stapels met verschillende belichting samenvoegen
+    let mut result = stacks[0].0.clone();
+    let mut hdr_done = false;
+    if multi {
+        say(tr!("Belichtingen samenvoegen (HDR)…").into(), &mut log);
+        let mut imgs = vec![];
+        for (p, e) in &stacks {
+            imgs.push((fits::read(p)?.0, *e));
+        }
+        match crate::compose::compose(imgs) {
+            Ok((img, reps)) => {
+                for r in &reps {
+                    say(
+                        tr!(
+                            "Kern uit kortere stapel: {a}% van de pixels, verhouding {b} ({c})",
+                            a = format!("{:.2}", r.replaced * 100.0),
+                            b = format!("{:.2}", r.ratio),
+                            c = if r.measured {
+                                tr!("gemeten")
+                            } else {
+                                tr!("uit de belichtingstijden")
+                            }
+                        ),
+                        &mut log,
+                    );
+                }
+                let mut h = main_header.clone().unwrap_or_default();
+                let list: Vec<String> = stacks.iter().map(|s| format!("{:.0}", s.1)).collect();
+                h.set("HDRCOMB", format!("{} s", list.join("+")));
+                let p = out.join(format!("{safe}_hdr.fits"));
+                fits::write(&p, &img, Some(&h))?;
+                say(
+                    tr!(
+                        "HDR-beeld: {a}",
+                        a = p.file_name().unwrap_or_default().to_string_lossy()
+                    ),
+                    &mut log,
+                );
+                result = p;
+                hdr_done = true;
+            }
+            Err(e) => say(
+                tr!(
+                    "HDR-samenvoegen mislukt ({e}); de hoofdstapel blijft het resultaat",
+                    e = e
+                ),
+                &mut log,
+            ),
+        }
+    }
     Ok(Outcome {
-        stack: stack_path,
+        stack: result,
+        stacks: stacks.into_iter().map(|s| s.0).collect(),
+        hdr: hdr_done,
         used,
-        total: n,
+        total,
+        object,
+        integration,
+        subs,
         log,
     })
 }
@@ -747,7 +1072,7 @@ pub fn import_to_library(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::Image;
 
@@ -784,7 +1109,23 @@ mod tests {
         assert!(d.as_str() > "2024-01-01");
     }
 
-    fn write_frame(dir: &Path, name: &str, kind: &str, exp: f64, value: f32, stars: bool) {
+    /// Lights van een ander object (M31), 120 s.
+    pub(crate) fn write_frame_object(dir: &Path, name: &str, object: &str) {
+        write_frame(dir, name, "LIGHT", 120.0, 0.1, true);
+        let p = dir.join(name);
+        let (img, mut h) = fits::read(&p).unwrap();
+        h.set("OBJECT", object);
+        fits::write(&p, &img, Some(&h)).unwrap();
+    }
+
+    pub(crate) fn write_frame(
+        dir: &Path,
+        name: &str,
+        kind: &str,
+        exp: f64,
+        value: f32,
+        stars: bool,
+    ) {
         let (w, h) = (128, 96);
         let mut img = Image::new(w, h, 1);
         let mut seed = name
@@ -871,6 +1212,40 @@ mod tests {
         assert!(matches!(&p2.dark, Source::Library(e) if e.exposure == Some(120.0)));
         let (img, _) = fits::read(&out.stack).unwrap();
         assert_eq!((img.width, img.height), (128, 96));
+    }
+
+    #[test]
+    fn short_subs_become_an_hdr_group() {
+        let tmp = tempfile::tempdir().unwrap();
+        let night = tmp.path().join("nacht");
+        std::fs::create_dir_all(&night).unwrap();
+        for i in 0..4 {
+            write_frame(&night, &format!("l{i}.fits"), "LIGHT", 120.0, 0.1, true);
+        }
+        for i in 0..3 {
+            write_frame(&night, &format!("k{i}.fits"), "LIGHT", 10.0, 0.1, true);
+            write_frame(&night, &format!("dk{i}.fits"), "DARK", 10.0, 0.05, false);
+            write_frame(&night, &format!("dl{i}.fits"), "DARK", 120.0, 0.05, false);
+        }
+        let frames = scan(&night);
+        let mut lib = Library::open(tmp.path().join("bib"));
+        let p = plan(&night, &frames, &lib);
+        assert_eq!(p.lights.len(), 4);
+        assert_eq!(p.hdr.len(), 1);
+        assert_eq!(p.hdr[0].exposure(), Some(10.0));
+        assert!(matches!(&p.hdr[0].dark, Source::Frames(v) if v.len() == 3));
+        assert!(matches!(&p.dark, Source::Frames(v) if v.len() == 3));
+        assert!(p.skipped.is_empty(), "{:?}", p.skipped);
+        let out = run(&p, &mut lib, |_| {}).unwrap();
+        assert!(out.hdr, "{:?}", out.log);
+        assert_eq!(out.stacks.len(), 2);
+        assert!(out.stack.ends_with("M42_hdr.fits"));
+        assert_eq!(out.total, 7);
+        assert_eq!(out.subs.len(), 7);
+        assert!(out.subs.iter().any(|s| (s.weight - 1.0).abs() < 1e-6));
+        assert_eq!(lib.entries.len(), 2);
+        let h = fits::read_header(&out.stack).unwrap();
+        assert_eq!(h.get("HDRCOMB"), Some("120+10 s"));
     }
 
     #[test]

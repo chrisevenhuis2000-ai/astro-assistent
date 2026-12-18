@@ -19,6 +19,8 @@ pub struct StackState {
     pub running: bool,
     pub log: Vec<String>,
     pub result: Option<PathBuf>,
+    /// Uitkomst van de laatste keer stapelen, met de kwaliteit per sub.
+    pub outcome: Option<session::Outcome>,
     pub error: Option<String>,
     pub show_skipped: bool,
 }
@@ -39,6 +41,7 @@ impl Shared {
         st.error = None;
         st.plan = None;
         st.result = None;
+        st.outcome = None;
         self.spawn(ctx, move || {
             let frames = session::scan(&dir);
             if frames.is_empty() {
@@ -59,6 +62,7 @@ impl Shared {
         self.stack.running = true;
         self.stack.log.clear();
         self.stack.result = None;
+        self.stack.outcome = None;
         self.stack.error = None;
         let tx = self.tx.clone();
         let c = ctx.clone();
@@ -68,7 +72,7 @@ impl Shared {
                 let _ = tx.send(Msg::StackLine(m.to_string()));
                 c.request_repaint();
             });
-            Msg::StackDone(res.map(|o| o.stack).map_err(|e| e.to_string()))
+            Msg::StackDone(res.map(Box::new).map_err(|e| e.to_string()))
         });
     }
 
@@ -92,31 +96,37 @@ impl Shared {
 }
 
 fn exposure(e: Option<f64>) -> String {
-    match e {
-        Some(e) if e >= 1.0 => format!("{e:.0} s"),
-        Some(e) if e > 0.0 => format!("1/{:.0} s", 1.0 / e),
-        _ => "–".into(),
-    }
+    session::exposure_label(e)
 }
 
-/// Groepen voor de tabel: (soort, belichting, ISO, formaat, aantal).
+/// Groepen voor de tabel: (soort, belichting, ISO, formaat, aantal, object).
 type Row = (
     Option<FrameKind>,
     Option<f64>,
     Option<i64>,
     Option<(usize, usize)>,
     usize,
+    Option<String>,
 );
 
 fn groups(frames: &[FrameMeta]) -> Vec<Row> {
     let mut rows: Vec<Row> = vec![];
     for f in frames {
         let e10 = f.exposure.map(|e| (e * 10.0).round());
+        let obj = if f.kind == Some(FrameKind::Light) {
+            f.object.clone()
+        } else {
+            None
+        };
         match rows.iter_mut().find(|r| {
-            r.0 == f.kind && r.1.map(|e| (e * 10.0).round()) == e10 && r.2 == f.iso && r.3 == f.size
+            r.0 == f.kind
+                && r.1.map(|e| (e * 10.0).round()) == e10
+                && r.2 == f.iso
+                && r.3 == f.size
+                && r.5 == obj
         }) {
             Some(r) => r.4 += 1,
-            None => rows.push((f.kind, f.exposure, f.iso, f.size, 1)),
+            None => rows.push((f.kind, f.exposure, f.iso, f.size, 1, obj)),
         }
     }
     let order = |k: &Option<FrameKind>| match k {
@@ -201,16 +211,17 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.set_width(ui.available_width());
                 section(ui, p, tr!("GEVONDEN"));
                 egui::Grid::new("stapel-groepen")
-                    .num_columns(5)
+                    .num_columns(6)
                     .striped(true)
                     .spacing([16.0, 6.0])
                     .show(ui, |ui| {
-                        for h in [tr!("Soort"), tr!("Aantal"), tr!("Belichting"), "ISO", tr!("Formaat")] {
+                        for h in [tr!("Soort"), "Object", tr!("Aantal"), tr!("Belichting"), "ISO", tr!("Formaat")] {
                             ui.label(RichText::new(h).color(p.muted).size(12.0));
                         }
                         ui.end_row();
-                        for (k, e, iso, size, n) in groups(&sh.stack.frames) {
+                        for (k, e, iso, size, n, obj) in groups(&sh.stack.frames) {
                             ui.label(k.map(|k| k.name()).unwrap_or(tr!("Onbekend")));
+                            ui.label(obj.unwrap_or_else(|| "–".into()));
                             ui.label(format!("{n}"));
                             ui.label(exposure(e));
                             ui.label(iso.map(|i| i.to_string()).unwrap_or_else(|| "–".into()));
@@ -228,7 +239,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.set_width(ui.available_width());
                 section(ui, p, "PLAN");
                 let lights = plan.lights.len();
-                let total: f64 = plan.lights.iter().filter_map(|f| f.exposure).sum();
+                let total: f64 = plan
+                    .groups()
+                    .iter()
+                    .flat_map(|g| g.lights.iter())
+                    .filter_map(|f| f.exposure)
+                    .sum();
                 ui.label(
                     RichText::new(tr!("{lights} lights stapelen ({a} uur belichting)", lights = lights, a = format!("{:.1}", total / 3600.0)))
                     .strong(),
@@ -252,6 +268,27 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             },
                         );
                         ui.label(RichText::new(src.describe(k)).color(col));
+                    });
+                }
+                for g in &plan.hdr {
+                    ui.horizontal(|ui| {
+                        dot(ui, p.accent);
+                        ui.label(
+                            RichText::new(tr!(
+                                "HDR: ook {n} lights van {a}, apart gestapeld en samengevoegd voor een heldere kern",
+                                n = g.lights.len(),
+                                a = exposure(g.exposure())
+                            ))
+                            .color(p.ink),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.add_space(14.0);
+                        ui.label(
+                            RichText::new(g.dark.describe(FrameKind::Dark))
+                                .size(12.0)
+                                .color(p.muted),
+                        );
                     });
                 }
                 for w in &plan.warnings {
@@ -372,7 +409,114 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             });
             ui.add_space(8.0);
         }
+        if let Some(o) = &sh.stack.outcome {
+            quality_card(ui, p, o);
+            ui.add_space(8.0);
+        }
         library_card(ui, p, sh, busy);
+    });
+}
+
+/// Tabel met de kwaliteit van elke sub: sterren, FWHM, ruis, gewicht en of hij meedeed.
+pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("KWALITEIT PER SUB"));
+        let used: Vec<&session::SubQuality> =
+            o.subs.iter().filter(|s| s.skipped.is_none()).collect();
+        let fw: Vec<f32> = used.iter().map(|s| s.fwhm).collect();
+        let med = if fw.is_empty() {
+            0.0
+        } else {
+            let mut v = fw.clone();
+            v.sort_by(f32::total_cmp);
+            v[v.len() / 2]
+        };
+        ui.label(
+            RichText::new(tr!(
+                "{u} van {n} subs gebruikt · {h} belichting · FWHM mediaan {f} px",
+                u = o.used,
+                n = o.total,
+                h = format!("{:.1} h", o.integration / 3600.0),
+                f = format!("{med:.2}")
+            ))
+            .size(12.0)
+            .color(p.muted),
+        );
+        ui.add_space(4.0);
+        egui::ScrollArea::vertical()
+            .id_salt("kwaliteit")
+            .max_height(260.0)
+            .show(ui, |ui| {
+                egui::Grid::new("kwaliteit-grid")
+                    .num_columns(7)
+                    .striped(true)
+                    .spacing([12.0, 4.0])
+                    .show(ui, |ui| {
+                        for h in [
+                            tr!("Sub"),
+                            tr!("Belichting"),
+                            tr!("Sterren"),
+                            "FWHM",
+                            tr!("Ruis"),
+                            tr!("Gewicht"),
+                            tr!("Status"),
+                        ] {
+                            ui.label(RichText::new(h).color(p.muted).size(11.5));
+                        }
+                        ui.end_row();
+                        for s in &o.subs {
+                            let skip = s.skipped.is_some();
+                            let col = if skip { p.muted } else { p.ink };
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(170.0, 16.0),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.set_min_width(170.0);
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(&s.name).size(12.0).color(col),
+                                        )
+                                        .truncate(),
+                                    )
+                                    .on_hover_text(&s.name);
+                                },
+                            );
+                            ui.label(RichText::new(exposure(s.exposure)).size(12.0).color(col));
+                            ui.label(RichText::new(s.stars.to_string()).size(12.0).color(col));
+                            let fcol = if !skip && med > 0.0 && s.fwhm > 1.3 * med {
+                                p.warning
+                            } else {
+                                col
+                            };
+                            ui.label(
+                                RichText::new(format!("{:.2}", s.fwhm))
+                                    .size(12.0)
+                                    .color(fcol),
+                            );
+                            ui.label(
+                                RichText::new(format!("{:.5}", s.noise))
+                                    .size(12.0)
+                                    .color(col),
+                            );
+                            let (r, painter) =
+                                ui.allocate_painter(egui::vec2(70.0, 10.0), egui::Sense::hover());
+                            let rect = r.rect;
+                            painter.rect_filled(rect, 2.0, p.surface3);
+                            let mut fill = rect;
+                            fill.set_width(rect.width() * s.weight.clamp(0.0, 1.0));
+                            painter.rect_filled(fill, 2.0, p.accent);
+                            match &s.skipped {
+                                Some(why) => {
+                                    ui.label(RichText::new(why).size(11.5).color(p.warning))
+                                }
+                                None => ui
+                                    .label(RichText::new(tr!("gebruikt")).size(11.5).color(p.good)),
+                            };
+                            ui.end_row();
+                        }
+                    });
+            });
     });
 }
 

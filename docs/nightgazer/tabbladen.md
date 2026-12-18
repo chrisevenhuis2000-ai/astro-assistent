@@ -2,7 +2,7 @@
 
 Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
 (Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (NINA) en
-*Verwerken* (Pipeline, Beeld, Bewerken). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
+*Verwerken* (Stapelen, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
 
@@ -122,12 +122,22 @@ Van de subs van een nacht naar één gestapeld beeld, zonder opdrachtregel.
 1. Kies de map van de nacht (*Bladeren…*). Nightgazer zoekt tot drie mappen diep naar FITS- en
    Canon **CR2**-bestanden en herkent lights, darks, flats en bias aan de header van NINA
    (`IMAGETYP`) of aan namen als `darks` of `flat_001.cr2`.
-2. Onder **Gevonden** zie je per soort het aantal, de belichting, de ISO en het formaat. Onder
-   **Plan** staat wat er gaat gebeuren: welke masters hij maakt en wat hij uit de bibliotheek
-   haalt. Lights met een afwijkende belichting of ISO laat hij weg (*overgeslagen* toont welke).
-3. **Stapelen**: masters maken, kalibreren, debayeren, uitlijnen en stapelen (subs met een veel
+2. Onder **Gevonden** zie je per soort en object het aantal, de belichting, de ISO en het
+   formaat. Onder **Plan** staat wat er gaat gebeuren: welke masters hij maakt en wat hij uit de
+   bibliotheek haalt. Hij stapelt het object met de meeste subs; lights van een ander object of
+   met een andere ISO laat hij weg (*overgeslagen* toont welke). Wil je alle objecten van een
+   nacht in één keer, gebruik dan *Automatisch*.
+3. **HDR**: heb je van hetzelfde object ook kortere (of langere) subs geschoten, bijvoorbeeld
+   120 s voor de nevel en 10 s voor de kern van M42, dan stapelt Nightgazer elke belichting apart,
+   met de passende darks, en voegt ze daarna samen. Waar de lange stapel verzadigd is, komt het
+   beeld uit de korte, geschaald op de gemeten helderheidsverhouding en met een zachte overgang.
+   Het resultaat is `<object>_hdr.fits`; de losse stapels staan ernaast.
+4. **Stapelen**: masters maken, kalibreren, debayeren, uitlijnen en stapelen (subs met een veel
    slechtere FWHM vallen af). Alles komt in `<nacht>\nightgazer\`, het eindbeeld als
-   `<object>_stapel.fits`. Met *Bewerken* ga je er meteen mee verder.
+   `<object>_stapel.fits` (of `_hdr.fits`). Met *Bewerken* ga je er meteen mee verder.
+5. **Kwaliteit per sub**: na het stapelen zie je per sub het aantal sterren, de FWHM, de ruis en
+   het gewicht in de stapel, en waarom een sub is overgeslagen (onscherp of niet uit te lijnen).
+   Een FWHM ver boven de mediaan kleurt oranje.
 
 **Masterbibliotheek.** Master darks en bias worden bewaard per ISO, belichting en formaat (in de
 gegevensmap, onder `masters`). Heeft een nacht geen eigen darks of bias, dan pakt Nightgazer de
@@ -298,12 +308,53 @@ pagina rood (onthouden op de telefoon). Windows vraagt de eerste keer om netwerk
 *Particuliere netwerken*. Voor eigen koppelingen staat dezelfde informatie als JSON op
 `/status.json`.
 
-## Pipeline
+## Automatisch
 
-De oudere automatische pipeline (Python en Siril, met e-mail). Om alleen te stapelen heb je
-die niet meer nodig: gebruik *Stapelen*.
+Na de nacht vanzelf stapelen, afwerken en mailen, helemaal in Nightgazer (geen Python of Siril
+nodig). 's Ochtends staat het eindbeeld in je mail.
 
-Start de bestaande automatische pipeline (sorteren, kalibreren, stapelen met Siril en het
+**Automatische nacht.** Vink *Elke nacht vanzelf verwerken* aan en kies de map waarin NINA de
+opnames bewaart. Nightgazer pakt daarin de submap met de nieuwste opnames (NINA maakt standaard
+een map per datum) en laat zien of die al verwerkt is. Kies wanneer hij start:
+
+- *Zodra NINA klaar is, anders op de vaste tijd* (standaard): start als NINA de montering
+  parkeert; lukt dat niet (NINA dicht, geen park), dan op de vaste tijd. Zet dus *Park Scope*
+  aan het eind van je sequence. Nightgazer vraagt NINA elke halve minuut naar de status.
+- *Alleen zodra NINA klaar is* of *Alleen op de vaste tijd*. Een vaste tijd wordt tot vier uur
+  later ingehaald, bijvoorbeeld als de laptop sliep.
+
+Een nacht wordt één keer verwerkt (Nightgazer zet een merk `nightgazer\nacht.json` in de map).
+Met **Nu verwerken** start je hem met de hand, met **Opnieuw** ook als hij al verwerkt is.
+
+**Ook als Nightgazer dicht is.** *Taak aanmaken* zet een taak in de Windows Taakplanner die op de
+vaste tijd `nachtwacht-cli nacht` draait, met dezelfde instellingen. Een nacht die de app al deed,
+slaat de taak over; draaien ze tegelijk, dan wacht de een op de ander niet maar stopt meteen.
+
+**Per object.** Staan er meerdere objecten in de nacht (OBJECT in de header van NINA), dan wordt
+elk object apart gestapeld en afgewerkt. Kortere subs van hetzelfde object worden HDR
+samengevoegd, zoals in *Stapelen*.
+
+**Afwerken.** De *Standaardafwerking* doet achtergrond, kleurbalans, lichte ruisreductie, stretch
+(HDR-stretch na een HDR-samenvoeging), iets meer kleur en 2% van de randen eraf. Liever je eigen
+stappen? Bewaar een werkstroom in *Bewerken > Scripts* (bijvoorbeeld met rijbanding voor de 6D)
+en kies hem hier. Het resultaat komt als JPG (om te delen) en 16-bit TIFF (om verder te bewerken)
+in `<nacht>\nightgazer\`, met de datum in de naam.
+
+**E-mail.** Kies bij *Dienst* je provider (Gmail, Outlook, KPN, Ziggo, iCloud) om server en poort
+in te vullen, en vul gebruiker, wachtwoord en *Naar* in. Bij Gmail heb je een
+[app-wachtwoord](https://myaccount.google.com/apppasswords) nodig, niet je gewone wachtwoord. Op
+Windows wordt het wachtwoord versleuteld bewaard (DPAPI): alleen jouw Windows-account kan het
+lezen. Laat je het leeg, dan geldt de omgevingsvariabele `ASTRO_SMTP_PASSWORD`, net als bij de
+oude pipeline. *Testmail sturen* controleert de instellingen meteen. De mail bevat per object
+hoeveel subs er gebruikt zijn, de totale belichting, de FWHM en de afwerking, met de JPG als
+bijlage (boven 15 MB een verkleinde versie).
+
+**Laatste resultaat.** Na afloop zie je het eindbeeld, per object de gebruikte subs en of de mail
+verstuurd is, en de kwaliteitstabel per sub.
+
+### astro-pipeline (Python + Siril)
+
+Bovenaan het tabblad kun je terug naar de oude pipeline uit oktober. Start de bestaande automatische pipeline (sorteren, kalibreren, stapelen met Siril en het
 resultaat mailen), volg het logboek live en bekijk het laatste resultaat. Opties: *Alleen
 sorteren*, *Geen e-mail sturen*, *Testmail*. Vul eenmalig de map in waar `config.yaml` van de
 pipeline staat (*Bladeren…* opent een mapkiezer).

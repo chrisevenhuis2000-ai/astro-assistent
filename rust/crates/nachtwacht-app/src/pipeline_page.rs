@@ -123,13 +123,42 @@ fn start(sh: &mut Shared, ctx: &egui::Context, folder: &str, cmd: &str) {
     }
 }
 
+/// Tabblad *Automatisch*: de ingebouwde automatische nacht, of de oude astro-pipeline.
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     page_header(
         ui,
         p,
-        tr!("Pipeline"),
-        tr!("Sorteren, kalibreren, stacken en mailen met Siril"),
+        tr!("Automatisch"),
+        tr!("Na de nacht vanzelf stapelen, afwerken en mailen"),
     );
+    let legacy = sh.settings.data["nacht"]["modus"].as_str() == Some("siril");
+    let mut sel = legacy;
+    ui.horizontal(|ui| {
+        ui.selectable_value(&mut sel, false, tr!("Nightgazer (ingebouwd)"));
+        ui.selectable_value(&mut sel, true, tr!("astro-pipeline (Python + Siril)"));
+    });
+    if sel != legacy {
+        sh.settings.section_mut("nacht")["modus"] = json!(if sel { "siril" } else { "ingebouwd" });
+        let _ = sh.settings.save();
+    }
+    ui.add_space(6.0);
+    if sel {
+        ui.label(
+            RichText::new(tr!(
+                "De oude pipeline uit oktober: sorteert, kalibreert en stapelt met Siril en mailt het \
+                 resultaat. De ingebouwde versie doet hetzelfde zonder Python en Siril, met HDR en je \
+                 eigen werkstroom."
+            ))
+            .size(12.0)
+            .color(p.muted),
+        );
+        legacy_body(ui, p, sh);
+    } else {
+        crate::auto_page::show(ui, p, sh);
+    }
+}
+
+fn legacy_body(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let mut folder = sh.settings.data["pipeline"]["folder"]
         .as_str()
         .unwrap_or("")

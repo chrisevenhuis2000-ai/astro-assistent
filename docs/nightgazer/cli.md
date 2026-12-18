@@ -33,6 +33,16 @@ nachtwacht-cli bibliotheek importeer D:\Astro\oude-darks   # losse darks/bias al
 
 Dit kun je ook aan het eind van een NINA-sequence laten draaien (*External Script*).
 
+Of in één keer tot en met de mail, met de instellingen van het tabblad *Automatisch* (zo draait
+de taak in de Windows Taakplanner ook):
+
+```powershell
+nachtwacht-cli testmail                      # controleer de mailinstellingen
+nachtwacht-cli nacht                         # nieuwste nacht in de map van NINA: stapelen, afwerken, mailen
+nachtwacht-cli nacht D:\Astro\NINA --geen-mail --werkstroom mijn-m42
+nachtwacht-cli nacht --opnieuw               # ook als de nacht al verwerkt is
+```
+
 Stap voor stap, met alles zelf in de hand:
 
 ```powershell
@@ -66,7 +76,7 @@ Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
 
 ## Alle commando's
 
-Dit is de hulptekst van versie 0.14.0 (`nachtwacht-cli --help`):
+Dit is de hulptekst van versie 0.18.0 (`nachtwacht-cli --help`):
 
 ```
 Nightgazer
@@ -118,8 +128,18 @@ Gebruik:
                                        debayeren en stapelen; uitvoer in MAP/nightgazer/
       [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
       [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
+      Andere belichtingen van hetzelfde object (bv. 10 s naast 120 s) worden apart gestapeld en
+      samengevoegd (HDR), zodat een heldere kern niet uitbrandt.
   nachtwacht bibliotheek               masters in de bibliotheek tonen
   nachtwacht bibliotheek importeer MAP darks en bias uit MAP als masters toevoegen
+
+  De automatische nacht (zoals in het tabblad Automatisch; ook voor Windows Taakplanner):
+  nachtwacht nacht [MAP]               nieuwste nacht in MAP (standaard de map uit de app)
+                                       per object stapelen, afwerken, JPG + TIFF, mailen
+      [--werkstroom NAAM|BESTAND.json] eigen afwerking (standaard die uit de app, anders de
+                                       ingebouwde standaardafwerking)
+      [--geen-afwerking] [--geen-mail] [--opnieuw] (ook als de nacht al verwerkt is)
+  nachtwacht testmail                  testbericht met de mailinstellingen uit de app
 
   Stapelen:
   nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
