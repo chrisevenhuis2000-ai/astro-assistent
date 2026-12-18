@@ -37,6 +37,8 @@ MinVersion=10.0
 OutputDir=..\dist
 OutputBaseFilename=Nightgazer-Setup-{#AppVersion}
 SetupIconFile=nightgazer.ico
+; Privacybeleid tijdens de installatie tonen (eis van SignPath Foundation)
+InfoBeforeFile=..\PRIVACY.md
 UninstallDisplayIcon={app}\nachtwacht.exe
 UninstallDisplayName=Nightgazer
 WizardStyle=modern
@@ -58,6 +60,7 @@ dutch.FinishedLabel=Nightgazer is geïnstalleerd. Je vindt het in het Start-menu
 Name: "desktopicon"; Description: "Snelkoppeling op het bureaublad"; GroupDescription: "Snelkoppelingen:"
 
 [Files]
+Source: "..\PRIVACY.md"; DestDir: "{app}"; DestName: "Privacybeleid.txt"; Flags: ignoreversion
 Source: "{#Bin}\nachtwacht.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Bin}\nachtwacht-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\rust\crates\nachtwacht-app\assets\fonts\Inter-OFL.txt"; DestDir: "{app}\licenties"; Flags: ignoreversion
