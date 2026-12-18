@@ -1077,3 +1077,117 @@ zoomniveau	zoom level
 {a}, omgekeerd	{a}, inverted
 {a}\nSlepen naar het beeld = toepassen · dubbelklik = in het paneel laden · rechtsklik = meer	{a}\nDrag onto the image = apply · double-click = load into the panel · right-click = more
 ◆ Instantie	◆ Instance
+Afwerken {a}/{n}: {s}	Finishing {a}/{n}: {s}
+automatische stretch (de werkstroom had er geen)	automatic stretch (the workflow had none)
+Deze nacht wordt al verwerkt (door de app of de Taakplanner).	This night is already being processed (by the app or Task Scheduler).
+Deze nacht is al verwerkt (zie de map nightgazer). Kies 'Opnieuw' om hem toch te draaien.	This night has already been processed (see the nightgazer folder). Choose 'Again' to run it anyway.
+Nacht: {a}	Night: {a}
+Geen lights gevonden in deze map.	No lights found in this folder.
+zonder naam	unnamed
+maar één light	only one light
+— {a}: {n} lights	— {a}: {n} lights
+✗ {a}: {e}	✗ {a}: {e}
+Af: {a}	Done: {a}
+✗ Afwerken mislukt: {e}	✗ Finishing failed: {e}
+afwerken: {e}	finishing: {e}
+Niets gestapeld. {a}	Nothing stacked. {a}
+Nightgazer: {a}	Nightgazer: {a}
+Goedemorgen! De opnames van vannacht zijn verwerkt.\n\n	Good morning! Last night's frames have been processed.\n\n
+  {u} van {n} subs gebruikt, totaal {h} belichting\n	  {u} of {n} subs used, {h} total exposure\n
+  FWHM mediaan {a} px\n	  FWHM median {a} px\n
+  HDR: korte en lange belichtingen samengevoegd\n	  HDR: short and long exposures combined\n
+  {a} subs overgeslagen (onscherp of niet uit te lijnen)\n	  {a} subs skipped (soft or could not be aligned)\n
+  Afwerking: {a}\n	  Finishing: {a}\n
+  Beeld: {a}\n	  Image: {a}\n
+  Voor verder bewerken: {a}\n	  For further editing: {a}\n
+Niet gelukt: {a} ({b})\n	Failed: {a} ({b})\n
+\nVerwerkt in {a}.\n	\nProcessed in {a}.\n
+ander object ({a}); stapel dat apart	different object ({a}); stack it separately
+maar één light met deze belichting; minstens twee nodig	only one light with this exposure; at least two needed
+Geen darks voor de subs van {a}; die worden zonder dark gekalibreerd.	No darks for the {a} subs; they are calibrated without a dark.
+— Groep {a}: {n} subs van {b}	— Group {a}: {n} subs of {b}
+Belichtingen samenvoegen (HDR)…	Combining exposures (HDR)…
+Kern uit kortere stapel: {a}% van de pixels, verhouding {b} ({c})	Core from shorter stack: {a}% of the pixels, ratio {b} ({c})
+gemeten	measured
+uit de belichtingstijden	from the exposure times
+HDR-beeld: {a}	HDR image: {a}
+HDR-samenvoegen mislukt ({e}); de hoofdstapel blijft het resultaat	HDR combine failed ({e}); the main stack remains the result
+HDR: ook {n} lights van {a}, apart gestapeld en samengevoegd voor een heldere kern	HDR: also {n} lights of {a}, stacked separately and combined for a bright core
+KWALITEIT PER SUB	QUALITY PER SUB
+{u} van {n} subs gebruikt · {h} belichting · FWHM mediaan {f} px	{u} of {n} subs used · {h} exposure · FWHM median {f} px
+Sub	Sub
+Gewicht	Weight
+Status	Status
+gebruikt	used
+Kies eerst de map waarin NINA de opnames bewaart.	First choose the folder where NINA saves its frames.
+Werkstroom {a} niet gevonden; de standaardafwerking wordt gebruikt.	Workflow {a} not found; using the standard finishing.
+Geen opnames gevonden in {a}.	No frames found in {a}.
+E-mail versturen naar {a}…	Sending e-mail to {a}…
+Verstuurd naar {a}	Sent to {a}
+Niet gemaild: vul de mailserver en ontvanger in.	Not mailed: fill in the mail server and recipient.
+■ Klaar	■ Done
+Vul minstens de server en de ontvanger in.	Fill in at least the server and the recipient.
+Testmail verstuurd naar {a}	Test mail sent to {a}
+NINA is klaar (montering geparkeerd)	NINA is done (mount parked)
+vaste tijd {a}	fixed time {a}
+Nu verwerken	Process now
+Kies eerst de map van NINA	First choose the NINA folder
+met de hand gestart	started by hand
+Ook als deze nacht al verwerkt is	Even if this night has already been processed
+opnieuw, met de hand gestart	again, started by hand
+Bezig… een volle nacht kan een tijd duren.	Working… a full night can take a while.
+AUTOMATISCHE NACHT	AUTOMATIC NIGHT
+Elke nacht vanzelf verwerken	Process every night automatically
+Map waarin NINA de opnames bewaart	Folder where NINA saves its frames
+bv. D:\Astro\NINA	e.g. D:\Astro\NINA
+Laatste nacht: {a} ({n} opnames) · al verwerkt	Last night: {a} ({n} frames) · already processed
+Laatste nacht: {a} ({n} opnames) · nog niet verwerkt	Last night: {a} ({n} frames) · not processed yet
+Geen opnames gevonden in deze map.	No frames found in this folder.
+Starten	Start
+Zodra NINA klaar is, anders op de vaste tijd	As soon as NINA is done, otherwise at the fixed time
+Alleen zodra NINA klaar is (montering geparkeerd)	Only when NINA is done (mount parked)
+Alleen op de vaste tijd	Only at the fixed time
+Vaste tijd	Fixed time
+(UU:MM, tot vier uur later ingehaald)	(HH:MM, caught up to four hours later)
+Nightgazer vraagt NINA elke halve minuut of de montering geparkeerd is. Zet aan het eind van je NINA-sequence dus 'Park Scope'.	Nightgazer asks NINA every half minute whether the mount is parked, so put 'Park Scope' at the end of your NINA sequence.
+Is Nightgazer 's ochtends dicht? Zet dan een taak in de Windows Taakplanner; die draait op de vaste tijd 'nachtwacht-cli nacht'. Een nacht die de app al deed, slaat hij over.	Is Nightgazer closed in the morning? Then add a task to Windows Task Scheduler; it runs 'nachtwacht-cli nacht' at the fixed time. A night the app already did is skipped.
+nachtwacht-cli.exe staat niet naast Nightgazer	nachtwacht-cli.exe is not next to Nightgazer
+Alleen op Windows; gebruik op Linux cron met 'nachtwacht-cli nacht'	Windows only; on Linux use cron with 'nachtwacht-cli nacht'
+Taak aanmaken	Create task
+Taak '{a}' staat elke dag om {b}.	Task '{a}' runs every day at {b}.
+Taak verwijderen	Remove task
+Taak verwijderd.	Task removed.
+Na het stapelen afwerken tot een JPG en TIFF	After stacking, finish to a JPG and TIFF
+Standaardafwerking	Standard finishing
+Achtergrond, kleurbalans, lichte ruisreductie, stretch (HDR-stretch als er korte en lange subs zijn samengevoegd), iets meer kleur en 2% van de randen eraf. Een eigen werkstroom (bv. met rijbanding voor de 6D) maak en bewaar je in Bewerken > Scripts.	Background, colour balance, light noise reduction, stretch (HDR stretch when short and long subs were combined), a little more colour and 2% off the edges. Make and save your own workflow (e.g. with row banding for the 6D) in Edit > Scripts.
+Je eigen werkstroom uit Bewerken, op het volle beeld.	Your own workflow from Edit, on the full image.
+E-MAIL	E-MAIL
+Het eindbeeld mailen	Mail the final image
+Dienst	Service
+Kies om in te vullen…	Choose to fill in…
+Server	Server
+Gebruiker	User
+Wachtwoord	Password
+app-wachtwoord	app password
+leeg = gebruiker	empty = user
+adres; meerdere met komma's	address; several with commas
+Naar	To
+Bij Gmail heb je een app-wachtwoord nodig (Google-account > Beveiliging > App-wachtwoorden). Het wachtwoord wordt versleuteld bewaard; alleen jouw Windows-account kan het lezen.	Gmail needs an app password (Google account > Security > App passwords). The password is stored encrypted; only your Windows account can read it.
+Bij Gmail heb je een app-wachtwoord nodig (Google-account > Beveiliging > App-wachtwoorden). Laat het veld leeg om de omgevingsvariabele ASTRO_SMTP_PASSWORD te gebruiken.	Gmail needs an app password (Google account > Security > App passwords). Leave the field empty to use the ASTRO_SMTP_PASSWORD environment variable.
+Testmail sturen	Send test mail
+Nog niets verwerkt. Na een nacht staat hier het eindbeeld, met per object hoeveel subs er gebruikt zijn.	Nothing processed yet. After a night the final image appears here, with how many subs were used per object.
+{u} van {n} subs · {h} h{x}	{u} of {n} subs · {h} h{x}
+Niet gelukt: {a} ({b})	Failed: {a} ({b})
+De automatische nacht wordt verwerkt.	The automatic night is being processed.
+Na de nacht vanzelf stapelen, afwerken en mailen	Stack, finish and mail automatically after the night
+Nightgazer (ingebouwd)	Nightgazer (built in)
+astro-pipeline (Python + Siril)	astro-pipeline (Python + Siril)
+De oude pipeline uit oktober: sorteert, kalibreert en stapelt met Siril en mailt het resultaat. De ingebouwde versie doet hetzelfde zonder Python en Siril, met HDR en je eigen werkstroom.	The old pipeline from October: sorts, calibrates and stacks with Siril and mails the result. The built-in version does the same without Python and Siril, with HDR and your own workflow.
+Ongeldig e-mailadres: {a}	Invalid e-mail address: {a}
+TLS lukt niet: {e}	TLS failed: {e}
+De mailserver weigert de inlog. Controleer gebruikersnaam en wachtwoord; bij Gmail is een app-wachtwoord nodig. ({e})	The mail server refuses the login. Check user name and password; Gmail needs an app password. ({e})
+Geen antwoord van de mailserver. Controleer server en poort, en je internet. ({e})	No answer from the mail server. Check server and port, and your internet. ({e})
+Mailserver niet gevonden. Controleer de servernaam. ({e})	Mail server not found. Check the server name. ({e})
+Versturen mislukt: {e}	Sending failed: {e}
+Nightgazer: testmail	Nightgazer: test mail
+Dit is een testbericht van Nightgazer. Komt dit aan, dan krijg je na een automatische nacht hier ook je eindbeeld.	This is a test message from Nightgazer. If it arrives, you'll also get your final image here after an automatic night.

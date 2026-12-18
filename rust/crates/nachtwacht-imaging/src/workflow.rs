@@ -770,6 +770,39 @@ impl Workflow {
         Self::new(stappen.into_iter().map(Task::from).collect())
     }
 
+    /// De standaardafwerking van de automatische nacht: achtergrond, kleurbalans,
+    /// lichte ruisreductie, stretch (HDR-stretch na een HDR-samenvoeging, anders de
+    /// automatische), iets meer kleur en de randen eraf.
+    pub fn standard(hdr: bool) -> Self {
+        let stretch = if hdr {
+            Step::Stretch(StretchKind::Hdr {
+                iteraties: 40,
+                mediaan: 0.2,
+                clahe: 1.7,
+                deringing: 0.15,
+            })
+        } else {
+            Step::Stretch(StretchKind::Auto { achtergrond: 0.2 })
+        };
+        Self::from_steps(vec![
+            Kind::Achtergrond.default_step(),
+            Kind::Kleurbalans.default_step(),
+            Step::Ruis {
+                drempels: vec![2.0, 1.5, 1.0, 0.5],
+                sterkte: 0.7,
+                kleurruis: true,
+            },
+            stretch,
+            Step::Verzadiging { factor: 1.25 },
+            Step::Bijsnijden {
+                links: 0.02,
+                boven: 0.02,
+                rechts: 0.02,
+                onder: 0.02,
+            },
+        ])
+    }
+
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_default()
     }

@@ -37,7 +37,7 @@ Op het tabblad **NINA** zie je meteen of de verbinding werkt.
 5. **Collimatie** (als het nodig is): meet een onscherpe ster en draai tot de schaduw in het
    midden zit.
 6. **NINA**: start de sequence en volg camera, montering en guiding.
-7. De volgende ochtend: **Beeld** en **Bewerken** voor je opnames, of laat de **Pipeline** het
-   automatisch doen.
+7. De volgende ochtend: **Beeld** en **Bewerken** voor je opnames, of laat **Automatisch** het
+   doen: stapelen, afwerken en het eindbeeld mailen zodra NINA klaar is.
 
 `Ctrl+R` zet de rode nachtmodus aan en uit, zodat je ogen aan het donker gewend blijven.

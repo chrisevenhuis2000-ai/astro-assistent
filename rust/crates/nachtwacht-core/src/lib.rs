@@ -6,6 +6,7 @@ pub mod astro;
 pub mod catalog;
 pub mod checklist;
 pub mod ephem;
+pub mod mail;
 pub mod nina;
 pub mod pipeline;
 pub mod plan;

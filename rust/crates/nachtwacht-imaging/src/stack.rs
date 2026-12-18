@@ -146,7 +146,7 @@ fn keys(t: f32) -> f32 {
 
 /// Bicubisch bemonsteren in een band rijen (`band` begint bij rij `by0`).
 #[inline]
-fn sample(band: &[f32], w: usize, by0: usize, bh: usize, sx: f32, sy: f32) -> f32 {
+pub(crate) fn sample(band: &[f32], w: usize, by0: usize, bh: usize, sx: f32, sy: f32) -> f32 {
     let (x0, y0) = (sx.floor() as isize, sy.floor() as isize);
     let (fx, fy) = (sx - x0 as f32, sy - y0 as f32);
     let wx = [keys(fx + 1.0), keys(fx), keys(1.0 - fx), keys(2.0 - fx)];

@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use nachtwacht_i18n::tr;
 
+mod auto_page;
 mod checklist_page;
 mod collimation_page;
 mod dome;
@@ -138,7 +139,7 @@ const PAGES: [(Page, &str); 11] = [
     (Page::Edit, nachtwacht_i18n::n_("Bewerken")),
     (Page::Nina, "NINA"),
     (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
-    (Page::Pipeline, nachtwacht_i18n::n_("Pipeline")),
+    (Page::Pipeline, nachtwacht_i18n::n_("Automatisch")),
     (Page::Settings, nachtwacht_i18n::n_("Instellingen")),
 ];
 
@@ -264,8 +265,11 @@ pub enum Msg {
     Edit(edit::EditMsg),
     StackScanned(Result<Box<StackScan>, String>),
     StackLine(String),
-    StackDone(Result<std::path::PathBuf, String>),
+    StackDone(Result<Box<nachtwacht_imaging::session::Outcome>, String>),
     StackImported(Result<usize, String>),
+    AutoLine(String),
+    AutoDone(Result<Box<auto_page::AutoReport>, String>),
+    MailTested(Result<String, String>),
 }
 
 #[derive(Default)]
@@ -306,6 +310,7 @@ pub struct Shared {
     pub update: UpdateState,
     pub nina: NinaState,
     pub pipeline: pipeline_page::PipelineState,
+    pub auto: auto_page::AutoState,
     /// Uitkomst van "Zet in NINA-sequence" op het tabblad Doelen.
     pub target_msg: Option<String>,
     /// Doel dat na bevestiging naar NINA gaat.
@@ -612,6 +617,8 @@ impl Shared {
     pub fn busy_work(&self) -> Option<String> {
         if self.stack.running {
             Some(tr!("Er wordt nog gestapeld.").into())
+        } else if self.auto.running {
+            Some(tr!("De automatische nacht wordt verwerkt.").into())
         } else if self.pipeline.child.is_some() {
             Some(tr!("De pijplijn draait nog.").into())
         } else if self.edit.busy || self.edit.scripts.batch_running {
@@ -722,6 +729,7 @@ impl App {
                 ..Default::default()
             },
             pipeline: Default::default(),
+            auto: Default::default(),
             target_msg: None,
             target_confirm: None,
             sky: Default::default(),
@@ -1047,7 +1055,10 @@ impl eframe::App for App {
                     let st = &mut self.sh.stack;
                     st.running = false;
                     match res {
-                        Ok(p) => st.result = Some(p),
+                        Ok(o) => {
+                            st.result = Some(o.stack.clone());
+                            st.outcome = Some(*o);
+                        }
                         Err(e) => {
                             st.error = Some(files::friendly(tr!("Stapelen"), &e));
                             st.log.push(tr!("Mislukt: {e}", e = e));
@@ -1069,6 +1080,18 @@ impl eframe::App for App {
                         self.sh.stack_scan(ctx);
                     }
                 }
+                Msg::AutoLine(l) => {
+                    let log = &mut self.sh.auto.log;
+                    log.push(l);
+                    if log.len() > 2000 {
+                        log.drain(..500);
+                    }
+                }
+                Msg::AutoDone(res) => self.sh.auto_done(ctx, res),
+                Msg::MailTested(res) => {
+                    self.sh.auto.mail_testing = false;
+                    self.sh.auto.mail_test = Some(res);
+                }
                 Msg::PipelineDone(code) => {
                     self.sh
                         .pipeline
@@ -1080,6 +1103,7 @@ impl eframe::App for App {
             }
         }
         self.sh.watch_tick(ctx);
+        self.sh.auto_tick(ctx);
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::R)) {
             self.red = !self.red;
         }

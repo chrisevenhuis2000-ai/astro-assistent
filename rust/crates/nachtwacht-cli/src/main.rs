@@ -59,8 +59,18 @@ Gebruik:
                                        debayeren en stapelen; uitvoer in MAP/nightgazer/
       [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
       [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
+      Andere belichtingen van hetzelfde object (bv. 10 s naast 120 s) worden apart gestapeld en
+      samengevoegd (HDR), zodat een heldere kern niet uitbrandt.
   nachtwacht bibliotheek               masters in de bibliotheek tonen
   nachtwacht bibliotheek importeer MAP darks en bias uit MAP als masters toevoegen
+
+  De automatische nacht (zoals in het tabblad Automatisch; ook voor Windows Taakplanner):
+  nachtwacht nacht [MAP]               nieuwste nacht in MAP (standaard de map uit de app)
+                                       per object stapelen, afwerken, JPG + TIFF, mailen
+      [--werkstroom NAAM|BESTAND.json] eigen afwerking (standaard die uit de app, anders de
+                                       ingebouwde standaardafwerking)
+      [--geen-afwerking] [--geen-mail] [--opnieuw] (ook als de nacht al verwerkt is)
+  nachtwacht testmail                  testbericht met de mailinstellingen uit de app
 
   Stapelen:
   nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
@@ -325,6 +335,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("debayer") => debayer_cmd(&args[1..])?,
         Some("stapel") => stack_cmd(&args[1..])?,
         Some("sessie") => session_cmd(&args[1..])?,
+        Some("nacht") => night_cmd(&args[1..])?,
+        Some("testmail") => testmail_cmd()?,
         Some("bibliotheek") => library_cmd(&args[1..])?,
         Some("ruis") => denoise_cmd(&args[1..])?,
         Some("verscherp") => sharpen_cmd(&args[1..])?,
@@ -701,11 +713,106 @@ fn session_cmd(args: &[String]) -> Result<(), String> {
     for w in &plan.warnings {
         println!("Let op: {w}");
     }
+    for g in &plan.hdr {
+        println!(
+            "HDR: ook {} lights van {} (apart gestapeld en samengevoegd)",
+            g.lights.len(),
+            session::exposure_label(g.exposure())
+        );
+    }
     if fl.contains_key("alleen-plan") {
         return Ok(());
     }
     let out = session::run(&plan, &mut lib, |m| println!("{m}")).map_err(|e| e.to_string())?;
+    println!(
+        "\n{:>3}  {:<28} {:>7} {:>6} {:>9} {:>7}  status",
+        "#", "sub", "sterren", "FWHM", "ruis", "gewicht"
+    );
+    for (i, q) in out.subs.iter().enumerate() {
+        println!(
+            "{:>3}  {:<28} {:>7} {:>6.2} {:>9.6} {:>7.2}  {}",
+            i + 1,
+            q.name,
+            q.stars,
+            q.fwhm,
+            q.noise,
+            q.weight,
+            q.skipped.as_deref().unwrap_or("ok")
+        );
+    }
     println!("Resultaat: {}", out.stack.display());
+    Ok(())
+}
+
+/// `nachtwacht nacht [MAP]`
+fn night_cmd(args: &[String]) -> Result<(), String> {
+    use nachtwacht_core::mail;
+    use nachtwacht_imaging::{night, session, workflow::Workflow};
+    let (pos, fl) = split_flags(args, &["geen-mail", "geen-afwerking", "opnieuw"], &[])?;
+    let s = Settings::load_default();
+    let cfg = night::NightConfig::from_settings(&s.data["nacht"]);
+    let root = pos.first().cloned().unwrap_or(cfg.folder.clone());
+    if root.is_empty() {
+        return Err("geef een MAP of stel de map in op het tabblad Automatisch".into());
+    }
+    let dir = night::pick_folder(std::path::Path::new(&root))
+        .ok_or_else(|| format!("geen opnames gevonden in {root}"))?;
+    let wf = match fl.get("werkstroom") {
+        Some(w) if std::path::Path::new(w).is_file() => Some(Workflow::from_json(
+            &std::fs::read_to_string(w).map_err(|e| e.to_string())?,
+        )?),
+        Some(w) => Some(
+            serde_json_value_workflow(&s.data["bewerken"], w)
+                .ok_or_else(|| format!("werkstroom {w} niet gevonden"))?,
+        ),
+        None => cfg.workflow(&s.data["bewerken"]),
+    };
+    let o = night::NightOptions {
+        workflow: wf,
+        finish: !fl.contains_key("geen-afwerking") && cfg.finish,
+        force: fl.contains_key("opnieuw"),
+    };
+    let mut lib = session::Library::open(library_dir(&fl));
+    let res = night::run(&dir, &mut lib, &o, |m| println!("{m}"))?;
+    let (subject, body) = night::summary(&res);
+    println!("\n{body}");
+    if fl.contains_key("geen-mail") || !cfg.mail {
+        return Ok(());
+    }
+    let Some(mc) = mail::MailConfig::from_settings(&s.data["mail"]) else {
+        println!("Geen mail: stel eerst de mailserver en ontvanger in (tabblad Automatisch).");
+        return Ok(());
+    };
+    let mut att = vec![];
+    for t in &res.targets {
+        if let Some(p) = &t.mail_jpg {
+            match mail::Attach::file(p) {
+                Ok(a) if (a.data.len() as u64) < mail::MAX_ATTACHMENT => att.push(a),
+                Ok(_) => println!("{} is te groot voor de mail", p.display()),
+                Err(e) => println!("{}: {e}", p.display()),
+            }
+        }
+    }
+    mail::send(&mc, &subject, &body, att)?;
+    println!("Mail verstuurd naar {}", mc.to.join(", "));
+    Ok(())
+}
+
+fn serde_json_value_workflow(
+    bewerken: &serde_json::Value,
+    name: &str,
+) -> Option<nachtwacht_imaging::workflow::Workflow> {
+    serde_json::from_value(bewerken["werkstromen"][name].clone()).ok()
+}
+
+/// `nachtwacht testmail`
+fn testmail_cmd() -> Result<(), String> {
+    use nachtwacht_core::mail;
+    let s = Settings::load_default();
+    let mc = mail::MailConfig::from_settings(&s.data["mail"])
+        .ok_or("stel eerst de mailserver en ontvanger in (tabblad Automatisch)")?;
+    mail::send_test(&mc)?;
+    println!("Testmail verstuurd naar {}", mc.to.join(", "));
     Ok(())
 }
 

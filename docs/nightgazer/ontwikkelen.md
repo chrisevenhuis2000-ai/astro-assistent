@@ -38,7 +38,7 @@ toestand zonder klikken:
 
 | Variabele | Effect |
 |---|---|
-| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `nina`, `pipeline`, `instellingen` |
+| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `nina`, `stapelen`, `pipeline` (= *Automatisch*), `instellingen` |
 | `NACHTWACHT_RED=1` | rode modus |
 | `NACHTWACHT_OFFLINE=1` | geen netwerk gebruiken (geen updatecontrole, geen weer ophalen; het bewaarde weer uit `weer-cache.json` wordt wel getoond) |
 | `NACHTWACHT_UPDATE_DEMO=<versie>` | doe alsof die update klaarstaat (melding bovenaan); met `NACHTWACHT_UPDATE_DEMO_PHASE=downloading` of `installed` een latere stap |
@@ -52,6 +52,7 @@ toestand zonder klikken:
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
 | `NACHTWACHT_WELCOME=1` | toon het welkom van de eerste start |
 | `NACHTWACHT_STACK_DIR` | doorzoek deze nachtmap in *Stapelen* |
+| `NACHTWACHT_AUTO_RUN=1` | start in *Automatisch* meteen een verwerking (ook als de nacht al verwerkt is) |
 | `NACHTWACHT_LANG` | `en` of `nl`, gaat voor de taal uit de instellingen |
 | `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
 
