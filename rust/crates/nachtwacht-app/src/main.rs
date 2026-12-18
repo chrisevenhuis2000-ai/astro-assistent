@@ -805,13 +805,16 @@ impl App {
         let logo = image::load_from_memory(include_bytes!("../assets/nightgazer-logo.png"))
             .ok()
             .map(|img| {
-                let rgba = img.to_rgba8();
+                // lege rand rond het woordmerk weghalen, zodat het precies uitlijnt
+                let rgba = crop_transparent(img.to_rgba8());
                 let ci = egui::ColorImage::from_rgba_unmultiplied(
                     [rgba.width() as usize, rgba.height() as usize],
                     rgba.as_raw(),
                 );
-                cc.egui_ctx
-                    .load_texture("logo", ci, egui::TextureOptions::LINEAR)
+                // mipmaps: scherp en zonder kartels als het logo klein getekend wordt
+                let opts = egui::TextureOptions::LINEAR
+                    .with_mipmap_mode(Some(egui::TextureFilter::Linear));
+                cc.egui_ctx.load_texture("logo", ci, opts)
             });
         // tabblad: uit de omgeving (tests), anders het laatst gebruikte
         let page = std::env::var("NACHTWACHT_PAGE")
@@ -1103,6 +1106,7 @@ impl eframe::App for App {
                 topbar::show(
                     ui,
                     &p,
+                    self.logo.as_ref(),
                     &mut self.bar,
                     &mut self.page,
                     &mut self.red,
@@ -1111,29 +1115,23 @@ impl eframe::App for App {
             });
 
         egui::Panel::left("zijbalk")
-            .exact_size(210.0)
+            .exact_size(topbar::SIDEBAR_W)
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(p.sidebar)
-                    .inner_margin(egui::Margin::symmetric(14, 16))
-                    .stroke(egui::Stroke::new(1.0, p.border)),
+                    .inner_margin(egui::Margin::symmetric(14, 16)),
             )
             .show(ui, |ui| {
-                // logo van nightgazer.space (500 × 100)
-                if let Some(logo) = &self.logo {
-                    let w = ui.available_width().min(176.0);
-                    ui.add(
-                        egui::Image::new(logo)
-                            .fit_to_exact_size(egui::vec2(w, w / 5.0))
-                            .tint(if self.red {
-                                p.ink
-                            } else {
-                                egui::Color32::WHITE
-                            }),
-                    );
-                }
-                ui.add_space(2.0);
+                // alleen een lijn aan de rechterkant (het logo staat in de bovenbalk)
+                let full = ui.max_rect().expand2(egui::vec2(14.0, 16.0));
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(full.right() - 0.5, full.top()),
+                        egui::pos2(full.right() - 0.5, full.bottom()),
+                    ],
+                    egui::Stroke::new(1.0, p.border),
+                );
                 let eq = self.sh.settings.equipment();
                 let o = self.sh.settings.optics();
                 let gear = format!(
@@ -1490,6 +1488,24 @@ fn alert_banner(ui: &mut egui::Ui, p: &theme::Palette, sh: &mut Shared) -> bool 
         ui.add_space(6.0);
     }
     open
+}
+
+/// Snijd volledig doorzichtige randen van een afbeelding weg.
+fn crop_transparent(img: image::RgbaImage) -> image::RgbaImage {
+    let (w, h) = img.dimensions();
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for (x, y, px) in img.enumerate_pixels() {
+        if px[3] > 8 {
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+    }
+    if x1 < x0 || y1 < y0 {
+        return img;
+    }
+    image::imageops::crop_imm(&img, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image()
 }
 
 fn main() -> eframe::Result<()> {

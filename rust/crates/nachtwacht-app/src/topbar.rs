@@ -11,7 +11,11 @@ use eframe::egui::{
 };
 use nachtwacht_i18n::{t, tr};
 
-pub const HEIGHT: f32 = 46.0;
+pub const HEIGHT: f32 = 48.0;
+/// Breedte van de zijbalk; het merkvlak links in de balk lijnt daarop uit.
+pub const SIDEBAR_W: f32 = 210.0;
+/// Hoogte van de adresbalk en de knoppen ernaast.
+const CTRL_H: f32 = 30.0;
 
 #[derive(Default)]
 pub struct TopBar {
@@ -85,6 +89,7 @@ fn night_score(sh: &Shared) -> Option<f64> {
 pub fn show(
     ui: &mut Ui,
     p: &Palette,
+    logo: Option<&egui::TextureHandle>,
     bar: &mut TopBar,
     page: &mut Page,
     red: &mut bool,
@@ -123,12 +128,22 @@ pub fn show(
         bar.go_fwd(page, now);
     }
 
+    // merkvlak, even breed als de zijbalk, met een scheidingslijn in het verlengde ervan
+    let brand = Rect::from_min_size(full.min, vec2(SIDEBAR_W, full.height()));
+    if brand_area(ui, p, logo, brand).clicked() {
+        *page = Page::Tonight;
+    }
+    ui.painter().line_segment(
+        [
+            pos2(brand.right() - 0.5, brand.top()),
+            pos2(brand.right() - 0.5, brand.bottom()),
+        ],
+        Stroke::new(1.0, p.border),
+    );
+
     ui.horizontal_centered(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        ui.add_space(10.0);
-        // logo-oog van nightgazer.space
-        eye_mark(ui, p);
-        ui.add_space(10.0);
+        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.add_space(SIDEBAR_W + 12.0);
         if icon_button(ui, p, "‹", !bar.back.is_empty(), tr!("Terug (Alt+←)")) {
             bar.go_back(page, now);
         }
@@ -139,7 +154,7 @@ pub fn show(
             sh.refresh_weather(&ctx);
             sh.refresh_nina(&ctx);
         }
-        ui.add_space(8.0);
+        ui.add_space(10.0);
 
         // rechts eerst de vensterknoppen en chips, zodat de adresbalk de rest kan vullen
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -204,39 +219,50 @@ pub fn show(
     );
 }
 
-fn eye_mark(ui: &mut Ui, p: &Palette) {
-    let (r, _) = ui.allocate_exact_size(vec2(26.0, 18.0), Sense::hover());
+/// Woordmerk van nightgazer.space links in de balk; klikken gaat naar Vannacht.
+fn brand_area(
+    ui: &mut Ui,
+    p: &Palette,
+    logo: Option<&egui::TextureHandle>,
+    r: Rect,
+) -> egui::Response {
+    let resp = ui.interact(r, egui::Id::unique("merk"), Sense::click());
     let painter = ui.painter_at(r);
-    let c = r.center();
-    // amandelvormig oog met een vierpuntige ster als pupil (zoals de favicon)
-    let pts: Vec<_> = (0..=40)
-        .map(|i| {
-            let a = std::f32::consts::TAU * i as f32 / 40.0;
-            pos2(
-                c.x + 12.0 * a.cos(),
-                c.y + 7.0 * a.sin() * (1.0 - 0.25 * a.cos().abs()),
-            )
-        })
-        .collect();
-    painter.add(egui::Shape::closed_line(pts, Stroke::new(1.6, p.ink)));
-    let s = 4.5;
-    let star = vec![
-        pos2(c.x, c.y - s),
-        pos2(c.x + 1.2, c.y - 1.2),
-        pos2(c.x + s, c.y),
-        pos2(c.x + 1.2, c.y + 1.2),
-        pos2(c.x, c.y + s),
-        pos2(c.x - 1.2, c.y + 1.2),
-        pos2(c.x - s, c.y),
-        pos2(c.x - 1.2, c.y - 1.2),
-    ];
-    painter.add(egui::Shape::convex_polygon(star, p.accent, Stroke::NONE));
+    let red = crate::theme::is_red(p);
+    let tint = if red { p.ink } else { Color32::WHITE };
+    match logo {
+        Some(tex) => {
+            // het woordmerk (oog + NIGHTGAZER + .space), op hoogte geschaald en verticaal gecentreerd
+            let size = tex.resolution_vec2();
+            let h = 26.0;
+            let w = (size.x / size.y * h).min(r.width() - 32.0);
+            let h = w * size.y / size.x;
+            let img =
+                Rect::from_min_size(pos2(r.left() + 16.0, r.center().y - h / 2.0), vec2(w, h));
+            painter.image(
+                tex.id(),
+                img,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                tint,
+            );
+        }
+        None => {
+            painter.text(
+                pos2(r.left() + 16.0, r.center().y),
+                Align2::LEFT_CENTER,
+                "NIGHTGAZER",
+                FontId::proportional(15.0),
+                p.ink,
+            );
+        }
+    }
+    resp.on_hover_text(tr!("Naar Vannacht"))
 }
 
-/// Ronde knop met één teken; zacht oplichten bij hover.
+/// Vierkante knop met afgeronde hoeken en één lijnicoon; zacht oplichten bij hover.
 fn icon_button(ui: &mut Ui, p: &Palette, glyph: &str, enabled: bool, tip: &str) -> bool {
     let (r, resp) = ui.allocate_exact_size(
-        vec2(30.0, 30.0),
+        vec2(CTRL_H, CTRL_H),
         if enabled {
             Sense::click()
         } else {
@@ -248,7 +274,7 @@ fn icon_button(ui: &mut Ui, p: &Palette, glyph: &str, enabled: bool, tip: &str) 
         .animate_bool_with_time(resp.id, enabled && resp.hovered(), 0.12);
     let painter = ui.painter_at(r);
     if t > 0.0 {
-        painter.circle_filled(r.center(), 15.0, p.surface3.gamma_multiply(t));
+        painter.rect_filled(r, CornerRadius::same(7), p.surface3.gamma_multiply(t));
     }
     let col = if enabled {
         p.muted.lerp_to_gamma(p.ink, t)
@@ -264,19 +290,27 @@ fn icon_button(ui: &mut Ui, p: &Palette, glyph: &str, enabled: bool, tip: &str) 
             painter.line_segment([c + vec2(-2.5 * s, 0.0), c + vec2(2.5 * s, 5.0)], st);
         }
         _ => {
-            // vernieuwen: driekwart cirkel met een pijlpunt
-            let rad = 6.0;
-            let pts: Vec<_> = (0..=24)
+            // vernieuwen: cirkelboog met open stuk rechtsboven en een gevulde pijlpunt
+            use std::f32::consts::PI;
+            let rad = 6.5;
+            let (a0, a1) = (-0.30 * PI, 1.45 * PI);
+            let pts: Vec<_> = (0..=32)
                 .map(|i| {
-                    let a =
-                        -0.35 * std::f32::consts::PI + 1.6 * std::f32::consts::PI * i as f32 / 24.0;
+                    let a = a0 + (a1 - a0) * i as f32 / 32.0;
                     c + vec2(a.cos(), a.sin()) * rad
                 })
                 .collect();
-            let end = pts[0];
             painter.add(egui::Shape::line(pts, st));
-            painter.line_segment([end, end + vec2(-4.0, -1.0)], st);
-            painter.line_segment([end, end + vec2(0.5, -4.0)], st);
+            // pijlpunt aan het eind, langs de raaklijn (met de klok mee)
+            let end = c + vec2(a1.cos(), a1.sin()) * rad;
+            let tangent = vec2(-a1.sin(), a1.cos());
+            let normal = vec2(a1.cos(), a1.sin());
+            let tip = end + tangent * 3.5;
+            painter.add(egui::Shape::convex_polygon(
+                vec![tip, end + normal * 3.0, end - normal * 3.0],
+                col,
+                Stroke::NONE,
+            ));
         }
     }
     let resp = resp.on_hover_text(tip);
@@ -429,54 +463,93 @@ fn address_bar(
     let ft = ui
         .ctx()
         .animate_bool_with_time(id.with("focus"), focused, 0.15);
-    let frame = egui::Frame::new()
-        .fill(p.surface2.lerp_to_gamma(p.surface, ft))
-        .stroke(Stroke::new(1.0, p.border.lerp_to_gamma(p.accent, ft)))
-        .corner_radius(CornerRadius::same(15))
-        .inner_margin(egui::Margin::symmetric(12, 5));
-    let inner = frame.show(ui, |ui| {
-        ui.set_width(width - 26.0);
-        ui.horizontal(|ui| {
-            // vergrootglas
-            let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-            let c = r.center() - vec2(1.5, 1.5);
-            ui.painter()
-                .circle_stroke(c, 4.5, Stroke::new(1.4, p.faint));
-            ui.painter().line_segment(
-                [c + vec2(3.3, 3.3), c + vec2(6.5, 6.5)],
-                Stroke::new(1.6, p.faint),
-            );
-            // waar je bent, als een adres: groep › tabblad
-            let here = if group_of(*page).is_empty() {
-                t_page(*page).to_string()
-            } else {
-                format!("{} › {}", capital(t(group_of(*page))), t_page(*page))
-            };
-            let hint = if focused {
-                tr!("Zoek een tabblad of doel (M42, Rozetnevel…)").to_string()
-            } else {
-                here
-            };
-            let te = egui::TextEdit::singleline(&mut bar.query)
-                .id(id)
-                .frame(egui::Frame::NONE)
-                .margin(egui::Margin::ZERO)
-                .hint_text(RichText::new(hint).color(if focused { p.faint } else { p.muted }))
-                .desired_width(ui.available_width() - 70.0)
-                .font(FontId::proportional(13.0));
-            ui.add(te);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(
-                    RichText::new("Ctrl K")
-                        .size(10.5)
-                        .family(egui::FontFamily::Monospace)
-                        .color(p.faint),
-                );
-            });
-        });
-    });
-    let rect = inner.response.rect;
-    if inner.response.clicked() {
+    // vaste maat: 30 px hoog, hoeken 8 px, alles verticaal op één middellijn
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, CTRL_H), Sense::click());
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(id.with("hover"), resp.hovered(), 0.12);
+    let painter = ui.painter_at(rect.expand(2.0));
+    let fill = p
+        .surface2
+        .lerp_to_gamma(p.surface3, hover * 0.5)
+        .lerp_to_gamma(p.surface, ft);
+    painter.rect(
+        rect,
+        CornerRadius::same(8),
+        fill,
+        Stroke::new(1.0, p.border.lerp_to_gamma(p.accent, ft)),
+        egui::StrokeKind::Inside,
+    );
+    if ft > 0.0 {
+        // focusring
+        painter.rect_stroke(
+            rect.expand(1.5),
+            CornerRadius::same(10),
+            Stroke::new(2.0, p.accent.gamma_multiply(0.25 * ft)),
+            egui::StrokeKind::Outside,
+        );
+    }
+    let cy = rect.center().y;
+    // vergrootglas, precies op de middellijn
+    let ic = pos2(rect.left() + 17.0, cy - 1.0);
+    let ink = p.muted.lerp_to_gamma(p.ink, ft);
+    painter.circle_stroke(ic, 4.75, Stroke::new(1.5, ink));
+    painter.line_segment(
+        [ic + vec2(3.6, 3.6), ic + vec2(7.0, 7.0)],
+        Stroke::new(1.7, ink),
+    );
+    // sneltoets als toetsje rechts
+    let kbd = painter.layout_no_wrap("Ctrl K".into(), FontId::monospace(10.5), p.muted);
+    let kr = Rect::from_min_size(
+        pos2(rect.right() - 10.0 - kbd.size().x - 12.0, cy - 10.0),
+        vec2(kbd.size().x + 12.0, 20.0),
+    );
+    if !focused {
+        painter.rect(
+            kr,
+            CornerRadius::same(5),
+            p.surface,
+            Stroke::new(1.0, p.border),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(pos2(kr.left() + 6.0, cy - kbd.size().y / 2.0), kbd, p.muted);
+    }
+    let font = FontId::proportional(13.0);
+    let row_h = ui.fonts_mut(|f| f.row_height(&font));
+    let text_rect = Rect::from_min_max(
+        pos2(rect.left() + 32.0, cy - row_h / 2.0),
+        pos2(kr.left() - 8.0, cy + row_h / 2.0),
+    );
+    let hint = if focused {
+        tr!("Zoek een tabblad of doel (M42, Rozetnevel…)").to_string()
+    } else {
+        String::new()
+    };
+    let te = egui::TextEdit::singleline(&mut bar.query)
+        .id(id)
+        .frame(egui::Frame::NONE)
+        .margin(egui::Margin::ZERO)
+        .hint_text(RichText::new(hint).color(p.faint))
+        .desired_width(text_rect.width())
+        .font(font.clone());
+    ui.put(text_rect, te);
+    if !focused && bar.query.is_empty() {
+        // adres in twee tinten: groep gedempt, tabblad in tekstkleur
+        let mut job = egui::text::LayoutJob::default();
+        let fmt = |c: Color32| egui::TextFormat {
+            font_id: font.clone(),
+            color: c,
+            ..Default::default()
+        };
+        if !group_of(*page).is_empty() {
+            job.append(&capital(t(group_of(*page))), 0.0, fmt(p.muted));
+            job.append("  ›  ", 0.0, fmt(p.faint));
+        }
+        job.append(t_page(*page), 0.0, fmt(p.ink));
+        let g = ui.fonts_mut(|f| f.layout_job(job));
+        painter.galley(pos2(text_rect.left(), cy - g.size().y / 2.0), g, p.ink);
+    }
+    if resp.clicked() {
         ui.ctx().memory_mut(|m| m.request_focus(id));
     }
 
