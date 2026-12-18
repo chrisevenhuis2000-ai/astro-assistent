@@ -429,6 +429,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if let Some(f) = dropped {
         if !f.path().as_os_str().is_empty() {
             sh.image.path = f.path().display().to_string();
+            crate::files::remember(&mut sh.settings, "beeld", &sh.image.path.clone());
             sh.image_open(&ctx);
         }
     }
@@ -439,20 +440,24 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         "Bekijk een FITS-bestand met een schermstretch; de data zelf verandert niet",
     );
     ui.horizontal(|ui| {
-        let te = egui::TextEdit::singleline(&mut sh.image.path)
-            .hint_text("Pad naar een .fits-bestand (of sleep het op het venster)")
-            .desired_width(520.0);
-        let r = ui.add(te);
-        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if ui
-            .add_enabled(!sh.image.busy, egui::Button::new("Openen"))
-            .clicked()
-            || enter
-        {
+        let busy = sh.image.busy;
+        if crate::files::file_bar(
+            ui,
+            &mut sh.settings,
+            "beeld",
+            &mut sh.image.path,
+            busy,
+            "Pad naar een .fits-bestand (of sleep het op het venster)",
+            crate::files::FITS,
+            460.0,
+        ) {
             sh.image_open(&ctx);
         }
         if let Some((m, err)) = &sh.image.message {
-            ui.label(RichText::new(m).color(if *err { p.critical } else { p.muted }));
+            ui.add(
+                egui::Label::new(RichText::new(m).color(if *err { p.critical } else { p.muted }))
+                    .truncate(),
+            );
         }
     });
     ui.add_space(8.0);
@@ -565,8 +570,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         st.dirty = true;
                     }
                     if l.preview.channels > 1
-                        && ui
-                            .checkbox(&mut st.unlinked, "Per kanaal")
+                        && check(ui, p, &mut st.unlinked, "Per kanaal")
                             .on_hover_text(
                                 "Auto per kleurkanaal: maakt de achtergrond neutraal grijs",
                             )

@@ -91,9 +91,41 @@ pub const RED: Palette = Palette {
     reticle: hex(0xff2020),
 };
 
-/// Staat de rode nachtmodus aan?
+/// Rode modus met een helderheid van 0.2 (heel gedimd) tot 1.0.
+pub fn red(brightness: f32) -> Palette {
+    let f = brightness.clamp(0.2, 1.0);
+    let d = |c: Color32| {
+        Color32::from_rgb(
+            (c.r() as f32 * f).round() as u8,
+            (c.g() as f32 * f).round() as u8,
+            (c.b() as f32 * f).round() as u8,
+        )
+    };
+    let mut p = RED;
+    for c in [
+        &mut p.ink,
+        &mut p.muted,
+        &mut p.faint,
+        &mut p.accent,
+        &mut p.accent2,
+        &mut p.good,
+        &mut p.good_text,
+        &mut p.warning,
+        &mut p.critical,
+        &mut p.series1,
+        &mut p.horizon,
+        &mut p.moon,
+        &mut p.flip,
+        &mut p.reticle,
+    ] {
+        *c = d(*c);
+    }
+    p
+}
+
+/// Staat de rode nachtmodus aan (bij elke helderheid)?
 pub fn is_red(p: &Palette) -> bool {
-    p.page == RED.page && p.ink == RED.ink
+    p.page == RED.page && p.sidebar == RED.sidebar && p.surface == RED.surface
 }
 
 /// (kleur, woord) voor een score 0..100.

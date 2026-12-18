@@ -16,7 +16,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             {
                 sh.refresh_nina(ui.ctx());
             }
-            ui.checkbox(&mut sh.nina.auto, "Elke 5 s verversen");
+            check(ui, p, &mut sh.nina.auto, "Elke 5 s verversen");
         });
     });
     // automatisch verversen zolang dit scherm open staat
@@ -29,7 +29,19 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
 
     match (&sh.nina.status, &sh.nina.error) {
         (_, Some(e)) => {
-            ui.label(RichText::new(e).color(p.warning));
+            let n = &sh.settings.data["nina"];
+            let addr = format!(
+                "{}:{}",
+                n["host"].as_str().unwrap_or("localhost"),
+                n["port"].as_u64().unwrap_or(1888)
+            );
+            let text = if e.contains("niet bereikbaar") {
+                format!("NINA reageert niet op {addr}. Staat NINA aan en is de Advanced API ingeschakeld?")
+            } else {
+                crate::files::friendly("NINA", e)
+            };
+            ui.label(RichText::new(text).color(p.warning))
+                .on_hover_text(e.as_str());
         }
         (Some(_), None) => {
             ui.label(
@@ -65,17 +77,25 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             );
         }
     });
+    let connected = sh.nina.status.is_some();
     ui.add_space(6.0);
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         section(ui, p, "BEDIENING");
+        if !connected {
+            ui.label(
+                RichText::new("De knoppen werken zodra NINA verbonden is.")
+                    .size(11.5)
+                    .color(p.muted),
+            );
+        }
         egui::Grid::new("nina-knoppen")
             .num_columns(2)
             .spacing([10.0, 10.0])
             .show(ui, |ui| {
                 for (i, a) in Action::ALL.iter().enumerate() {
                     let mut b = egui::Button::new(a.label()).min_size(egui::vec2(220.0, 34.0));
-                    if *a == Action::SequenceStart {
+                    if *a == Action::SequenceStart && connected {
                         b = egui::Button::new(
                             RichText::new(a.label())
                                 .strong()
@@ -84,7 +104,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         .fill(p.accent)
                         .min_size(egui::vec2(220.0, 34.0));
                     }
-                    if ui.add(b).clicked() {
+                    if ui
+                        .add_enabled(connected, b)
+                        .on_disabled_hover_text("NINA is niet verbonden")
+                        .clicked()
+                    {
                         if a.needs_confirm() {
                             sh.nina.confirm = Some(*a);
                         } else {
@@ -118,6 +142,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if r.should_close() {
             sh.nina.confirm = None;
         }
+    }
+    if connected {
+        return;
     }
     ui.add_space(6.0);
     card(p).show(ui, |ui| {

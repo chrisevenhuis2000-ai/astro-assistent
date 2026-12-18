@@ -19,7 +19,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 "Vannacht",
                 &format!(
                     "{} · {} · {:.2}° N {:.2}° O",
-                    day_label(n.sunset),
+                    night_label(n.sunset, n.sunrise),
                     loc.name,
                     loc.lat,
                     loc.lon
@@ -79,13 +79,19 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     ui.vertical(|ui| {
                         ui.add_space(18.0);
                         section(ui, p, "OORDEEL");
-                        if let Some(err) = &sh.weather.error {
+                        if let (Some(err), true) = (&sh.weather.error, sh.weather.hours.is_empty())
+                        {
                             ui.label(RichText::new("Geen weerdata").size(26.0).strong());
                             ui.label(
-                                RichText::new(format!("Weer ophalen mislukt: {err}"))
+                                RichText::new(crate::files::friendly("Weer ophalen", err))
+                                    .color(p.muted),
+                            )
+                            .on_hover_text(err.as_str());
+                            ui.label(
+                                RichText::new("Probeer Vernieuwen zodra je internet hebt.")
                                     .color(p.muted),
                             );
-                        } else if sh.weather.loading {
+                        } else if sh.weather.loading && sh.weather.hours.is_empty() {
                             ui.label(RichText::new("Weer ophalen…").size(26.0).strong());
                         } else {
                             let (v, text) = weather::verdict(&dark);
@@ -97,6 +103,18 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             };
                             ui.label(RichText::new(v.title()).size(30.0).strong().color(col));
                             ui.label(RichText::new(text).color(p.muted));
+                            if let Some(at) = sh.weather.fetched {
+                                let age = chrono::Utc::now() - at;
+                                let when = format!("{} {}", weekday(at), local(at));
+                                let (txt, col) = if sh.weather.error.is_some() {
+                                    (format!("Weer van {when}; vernieuwen lukte niet"), p.warning)
+                                } else if age > Duration::hours(3) {
+                                    (format!("Weer van {when}"), p.warning)
+                                } else {
+                                    (format!("Weer van {when}"), p.faint)
+                                };
+                                ui.label(RichText::new(txt).size(11.5).color(col));
+                            }
                             if let Some((a, b)) = weather::best_window(&dark) {
                                 ui.label(
                                     RichText::new(format!(

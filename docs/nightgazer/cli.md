@@ -53,7 +53,7 @@ Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
 
 ## Alle commando's
 
-Dit is de hulptekst van versie 0.13.1 (`nachtwacht-cli --help`):
+Dit is de hulptekst van versie 0.14.0 (`nachtwacht-cli --help`):
 
 ```
 Gebruik:

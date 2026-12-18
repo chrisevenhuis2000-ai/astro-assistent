@@ -138,33 +138,55 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let r = ui.add(
             egui::TextEdit::singleline(&mut folder)
                 .hint_text("Map van astro-pipeline (waar config.yaml staat)")
-                .desired_width(ui.available_width() - 10.0),
+                .desired_width(ui.available_width() - 110.0),
         );
-        if r.changed() {
+        let mut changed = r.changed();
+        if ui.button("Bladeren…").clicked() {
+            if let Some(d) = crate::files::pick_folder(&folder) {
+                folder = d;
+                changed = true;
+            }
+        }
+        if changed {
+            folder = crate::files::clean(&folder);
             sh.settings.section_mut("pipeline")["folder"] = json!(folder.trim());
             let _ = sh.settings.save();
             sh.pipeline.checked = false;
         }
     });
     let running = sh.pipeline.child.is_some();
+    let has_config = !folder.trim().is_empty()
+        && std::path::Path::new(folder.trim())
+            .join("config.yaml")
+            .exists();
+    if !folder.trim().is_empty() && !has_config {
+        ui.label(
+            RichText::new("In deze map staat geen config.yaml. Kies de map van astro-pipeline.")
+                .color(p.warning),
+        );
+    }
     ui.horizontal(|ui| {
+        let can = !running && has_config;
+        let why = "Kies eerst de map van astro-pipeline (waar config.yaml staat)";
         let b = egui::Button::new(
             RichText::new("Pipeline nu draaien")
                 .strong()
                 .color(egui::Color32::from_rgb(11, 11, 20)),
         )
         .fill(p.accent);
-        if ui.add_enabled(!running, b).clicked() {
+        if ui.add_enabled(can, b).on_disabled_hover_text(why).clicked() {
             start(sh, ui.ctx(), folder.trim(), "run");
         }
         if ui
-            .add_enabled(!running, egui::Button::new("Alleen sorteren"))
+            .add_enabled(can, egui::Button::new("Alleen sorteren"))
+            .on_disabled_hover_text(why)
             .clicked()
         {
             start(sh, ui.ctx(), folder.trim(), "sort");
         }
         if ui
-            .add_enabled(!running, egui::Button::new("Testmail"))
+            .add_enabled(can, egui::Button::new("Testmail"))
+            .on_disabled_hover_text(why)
             .clicked()
         {
             start(sh, ui.ctx(), folder.trim(), "test-email");
@@ -177,7 +199,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let _ = c.lock().unwrap().kill();
             }
         }
-        ui.checkbox(&mut sh.pipeline.no_mail, "Geen e-mail sturen");
+        check(ui, p, &mut sh.pipeline.no_mail, "Geen e-mail sturen");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("Resultatenmap openen").clicked() {
                 if let Some(wd) = work_dir(sh, folder.trim()).filter(|w| w.exists()) {

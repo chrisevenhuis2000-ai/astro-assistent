@@ -60,9 +60,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         card(p).show(&mut cols[1], |ui| {
             ui.set_width(ui.available_width());
             section(ui, p, "UPDATES");
-            ui.label(format!("Deze versie: {} (Rust-voorproef)", nachtwacht_core::VERSION));
+            ui.label(format!("Deze versie: {}", nachtwacht_core::VERSION));
             let mut auto = sh.settings.data["update"]["check_on_start"].as_bool().unwrap_or(true);
-            if ui.checkbox(&mut auto, "Bij het starten naar updates zoeken").changed() {
+            if check(ui, p, &mut auto, "Bij het starten naar updates zoeken").changed() {
                 sh.settings.section_mut("update")["check_on_start"] = json!(auto);
                 let _ = sh.settings.save();
             }
@@ -87,6 +87,21 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
             });
             ui.label(RichText::new(sh.update.phase.text()).color(p.muted));
+        });
+        cols[1].add_space(8.0);
+        card(p).show(&mut cols[1], |ui| {
+            ui.set_width(ui.available_width());
+            section(ui, p, "RODE MODUS");
+            let mut pct = (sh.settings.data["ui"]["red_brightness"].as_f64().unwrap_or(1.0) * 100.0)
+                .round() as i32;
+            let r = ui.add(egui::Slider::new(&mut pct, 20..=100).suffix(" %").text("Helderheid"));
+            if r.changed() {
+                sh.settings.section_mut("ui")["red_brightness"] = json!(pct as f64 / 100.0);
+            }
+            if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                let _ = sh.settings.save();
+            }
+            ui.label(RichText::new("Hoe lager, hoe beter je ogen aan het donker gewend blijven. Zet de rode modus aan met Ctrl+R of onderaan de zijbalk.").size(11.5).color(p.muted));
         });
     });
     if changed {

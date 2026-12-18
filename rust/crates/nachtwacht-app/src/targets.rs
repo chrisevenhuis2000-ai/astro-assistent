@@ -76,8 +76,57 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             send = ui.add(b).on_hover_text("Zet het gekozen doel (met je uitsnede) in de eerste target-container van de geladen sequence").clicked();
         });
     });
+    if send {
+        sh.target_confirm = sh.selected.clone();
+    }
     if let Some(m) = &sh.target_msg {
         ui.label(RichText::new(m).color(p.muted));
+    }
+    if let Some(name) = sh.target_confirm.clone() {
+        let mut go = false;
+        let r = egui::Modal::new(egui::Id::unique("doel-naar-nina")).show(ui.ctx(), |ui| {
+            ui.set_width(380.0);
+            ui.label(
+                RichText::new(format!("{name} naar NINA sturen?"))
+                    .size(17.0)
+                    .strong(),
+            );
+            ui.add_space(6.0);
+            ui.label(
+                "Het doel komt in de eerste target-container van de sequence die nu in NINA \
+                 geladen is. Wat daar staat, wordt vervangen.",
+            );
+            if !sh.settings.data["framing"][&name].is_null() {
+                ui.label(RichText::new("Met jouw uitsnede en draaiing.").color(p.muted));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let b = egui::Button::new(
+                    RichText::new("Versturen")
+                        .strong()
+                        .color(egui::Color32::from_rgb(11, 11, 20)),
+                )
+                .fill(p.accent);
+                if ui.add(b).clicked() {
+                    go = true;
+                }
+                if ui.button("Annuleren").clicked() {
+                    sh.target_confirm = None;
+                }
+            });
+        });
+        if r.should_close() {
+            sh.target_confirm = None;
+        }
+        if go {
+            sh.target_confirm = None;
+            if let Some(t) = nachtwacht_core::catalog::targets()
+                .iter()
+                .find(|t| t.name == name)
+            {
+                sh.send_target(ui.ctx(), t);
+            }
+        }
     }
     let (key, desc) = (sh.sort_key, sh.sort_desc);
     sort(&mut sh.plans, key, desc);

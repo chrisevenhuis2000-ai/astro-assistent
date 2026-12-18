@@ -1,7 +1,11 @@
 # De app, tabblad voor tabblad
 
 Links in de zijbalk staan de tabbladen. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
-wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven.
+wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
+je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
+
+Waar je een bestand opent, kun je het pad typen, op *Bladeren…* klikken, het op het venster
+slepen of het kiezen uit *Recent* (de laatste acht).
 
 ## Vannacht
 
@@ -17,7 +21,8 @@ Is het vannacht (of morgen, overmorgen) de moeite om op te bouwen?
 - **De nacht in één oogopslag**: één grafiek met schemering, maan en bewolking.
 - **Weer per uur**: bewolking laag, midden en hoog, temperatuur, dauwpunt, neerslag, wind.
 
-Het weer komt van [Open-Meteo](https://open-meteo.com). *Vernieuwen* haalt het opnieuw op.
+Het weer komt van [Open-Meteo](https://open-meteo.com). *Vernieuwen* haalt het opnieuw op. De
+laatste verwachting wordt bewaard: zonder internet zie je die, met erbij van wanneer hij is.
 
 ## Doelen
 
@@ -33,7 +38,8 @@ Kies een doel en je ziet:
   of de foto uit het Wikipedia-artikel. Versleep het kader en draai het met het muiswiel.
   *Midden* zet het terug op het object. Die uitsnede wordt per doel onthouden.
 - **Zet in NINA-sequence**: stuurt het doel met jouw uitsnede (coördinaten en draaiing) naar
-  NINA.
+  NINA, in de eerste target-container van de geladen sequence. Je bevestigt eerst, want wat
+  daar stond wordt vervangen.
 
 De beelden worden één keer gedownload en daarna uit de cache gehaald, dus ze werken ook
 zonder internet.
@@ -105,18 +111,20 @@ Meer over wat elke stap doet: [beeldverwerking.md](beeldverwerking.md).
 ## NINA
 
 Live status via de Advanced API-plugin: camera, montering, guiding en focuser, elke 5 seconden
-ververst. Bediening: sequence starten en stoppen, montering parkeren, guiding aan en uit.
-Bovenaan staat hoe je de plugin eenmalig instelt.
+ververst. Bediening: sequence starten en stoppen, montering parkeren, guiding aan en uit. De
+knoppen werken alleen als NINA verbonden is. Zolang dat niet zo is, staat eronder hoe je de
+plugin eenmalig instelt.
 
 ## Pipeline
 
 Start de bestaande automatische pipeline (sorteren, kalibreren, stapelen met Siril en het
 resultaat mailen), volg het logboek live en bekijk het laatste resultaat. Opties: *Alleen
 sorteren*, *Geen e-mail sturen*, *Testmail*. Vul eenmalig de map in waar `config.yaml` van de
-pipeline staat.
+pipeline staat (*Bladeren…* opent een mapkiezer).
 
 ## Instellingen
 
 - **Locatie**: breedte, lengte, hoogte.
 - **NINA**: adres van de laptop met NINA (`localhost` als het dezelfde is).
+- **Rode modus**: helderheid van 20 tot 100%.
 - **Updates**: zie [installeren.md](installeren.md#bijwerken).

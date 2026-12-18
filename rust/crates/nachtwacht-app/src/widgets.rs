@@ -25,15 +25,56 @@ pub fn weekday(t: DateTime<Utc>) -> &'static str {
     DAYS[t.with_timezone(&Local).weekday().num_days_from_monday() as usize]
 }
 
-/// Bv. "wo 16-12".
-pub fn day_label(t: DateTime<Utc>) -> String {
-    format!("{} {}", weekday(t), t.with_timezone(&Local).format("%d-%m"))
+const MONTHS: [&str; 12] = [
+    "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
+];
+
+/// Bv. "Nacht van do 17 op vr 18 dec" (of "… 31 dec op vr 1 jan").
+pub fn night_label(evening: DateTime<Utc>, morning: DateTime<Utc>) -> String {
+    use chrono::Datelike;
+    let (a, b) = (evening.with_timezone(&Local), morning.with_timezone(&Local));
+    let first = if a.month() == b.month() {
+        format!("{} {}", weekday(evening), a.day())
+    } else {
+        format!(
+            "{} {} {}",
+            weekday(evening),
+            a.day(),
+            MONTHS[a.month0() as usize]
+        )
+    };
+    format!(
+        "Nacht van {first} op {} {} {}",
+        weekday(morning),
+        b.day(),
+        MONTHS[b.month0() as usize]
+    )
 }
 
 /// Gekleurd statusbolletje in de tekstregel.
 pub fn dot(ui: &mut Ui, c: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
     ui.painter().circle_filled(r.center(), 4.0, c);
+}
+
+/// Vinkvakje met een duidelijk zichtbare rand (het standaardvakje valt weg op de kaarten).
+pub fn check(
+    ui: &mut Ui,
+    p: &Palette,
+    on: &mut bool,
+    text: impl Into<egui::WidgetText>,
+) -> egui::Response {
+    ui.scope(|ui| {
+        let v = &mut ui.visuals_mut().widgets;
+        v.inactive.bg_stroke = Stroke::new(1.5, p.muted);
+        v.inactive.bg_fill = p.page;
+        v.inactive.weak_bg_fill = p.page;
+        v.hovered.bg_stroke = Stroke::new(1.5, p.accent);
+        ui.spacing_mut().icon_width = 16.0;
+        ui.spacing_mut().icon_width_inner = 9.0;
+        ui.checkbox(on, text)
+    })
+    .inner
 }
 
 pub fn card(p: &Palette) -> egui::Frame {

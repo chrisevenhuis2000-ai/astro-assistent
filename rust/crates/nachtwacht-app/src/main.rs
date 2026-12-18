@@ -4,6 +4,7 @@
 mod checklist_page;
 mod collimation_page;
 mod edit_page;
+mod files;
 mod image_page;
 mod nina_page;
 mod pipeline_page;
@@ -38,6 +39,28 @@ enum Page {
     Settings,
 }
 
+impl Page {
+    /// Sleutel voor NACHTWACHT_PAGE en voor het onthouden van het laatste tabblad.
+    fn key(self) -> &'static str {
+        match self {
+            Page::Tonight => "vannacht",
+            Page::Targets => "doelen",
+            Page::Checklist => "checklist",
+            Page::Polar => "pool",
+            Page::Collimation => "collimatie",
+            Page::Image => "beeld",
+            Page::Edit => "bewerken",
+            Page::Nina => "nina",
+            Page::Pipeline => "pipeline",
+            Page::Settings => "instellingen",
+        }
+    }
+
+    fn from_key(k: &str) -> Option<Page> {
+        PAGES.iter().map(|x| x.0).find(|p| p.key() == k)
+    }
+}
+
 const PAGES: [(Page, &str); 10] = [
     (Page::Tonight, "Vannacht"),
     (Page::Targets, "Doelen"),
@@ -56,6 +79,41 @@ pub struct WeatherState {
     pub hours: Vec<Hour>,
     pub loading: bool,
     pub error: Option<String>,
+    /// Wanneer `hours` is opgehaald (ook als het uit de bewaarde kopie komt).
+    pub fetched: Option<DateTime<Utc>>,
+}
+
+/// Laatst opgehaalde weersverwachting, zodat Vannacht ook zonder internet iets laat zien.
+fn weather_cache_path() -> std::path::PathBuf {
+    nachtwacht_core::settings::data_dir().join("weer-cache.json")
+}
+
+fn save_weather_cache(lat: f64, lon: f64, raw: &serde_json::Value) {
+    let v = serde_json::json!({
+        "fetched": Utc::now().to_rfc3339(),
+        "lat": lat,
+        "lon": lon,
+        "data": raw,
+    });
+    let _ = std::fs::write(weather_cache_path(), v.to_string());
+}
+
+/// De bewaarde verwachting, als die voor deze plek is en niet ouder dan drie dagen.
+fn load_weather_cache(lat: f64, lon: f64) -> Option<(Vec<Hour>, DateTime<Utc>)> {
+    let text = std::fs::read_to_string(weather_cache_path()).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let near = |a: &serde_json::Value, b: f64| a.as_f64().is_some_and(|a| (a - b).abs() < 0.05);
+    if !near(&v["lat"], lat) || !near(&v["lon"], lon) {
+        return None;
+    }
+    let fetched = DateTime::parse_from_rfc3339(v["fetched"].as_str()?)
+        .ok()?
+        .with_timezone(&Utc);
+    if Utc::now() - fetched > Duration::days(3) {
+        return None;
+    }
+    let hours = weather::parse(&v["data"]).ok()?;
+    Some((hours, fetched))
 }
 
 #[derive(Debug, Clone)]
@@ -135,6 +193,8 @@ pub struct Shared {
     pub pipeline: pipeline_page::PipelineState,
     /// Uitkomst van "Zet in NINA-sequence" op het tabblad Doelen.
     pub target_msg: Option<String>,
+    /// Doel dat na bevestiging naar NINA gaat.
+    pub target_confirm: Option<String>,
     pub sky: skyview::SkyState,
     /// Doelen: 0 = survey met je 6D-kader, 1 = foto van Wikipedia
     pub img_mode: u8,
@@ -183,6 +243,15 @@ impl Shared {
             .collect();
     }
 
+    /// Laat eerst het bewaarde weer zien (als dat er is) en haal daarna een nieuwe verwachting op.
+    pub fn load_cached_weather(&mut self) {
+        let loc = self.settings.location();
+        if let Some((hours, at)) = load_weather_cache(loc.lat, loc.lon) {
+            self.weather.hours = hours;
+            self.weather.fetched = Some(at);
+        }
+    }
+
     pub fn refresh_weather(&mut self, ctx: &egui::Context) {
         let loc = self.settings.location();
         self.weather.loading = true;
@@ -190,7 +259,10 @@ impl Shared {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let res = fetch_weather(loc.lat, loc.lon);
+            let res = fetch_weather(loc.lat, loc.lon).map(|(hours, raw)| {
+                save_weather_cache(loc.lat, loc.lon, &raw);
+                hours
+            });
             let _ = tx.send(Msg::Weather(res));
             ctx.request_repaint();
         });
@@ -304,12 +376,15 @@ impl Shared {
     }
 }
 
-fn fetch_weather(lat: f64, lon: f64) -> Result<Vec<Hour>, String> {
+fn fetch_weather(lat: f64, lon: f64) -> Result<(Vec<Hour>, serde_json::Value), String> {
     // Voor tests en schermafbeeldingen zonder internet: verwachting uit een bestand.
     if let Some(f) = std::env::var_os("NACHTWACHT_WEATHER_FILE") {
         let text = std::fs::read_to_string(f).map_err(|e| e.to_string())?;
         let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        return weather::parse(&json);
+        return Ok((weather::parse(&json)?, json));
+    }
+    if std::env::var_os("NACHTWACHT_OFFLINE").is_some() {
+        return Err("offline (NACHTWACHT_OFFLINE)".into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(15)))
@@ -324,7 +399,7 @@ fn fetch_weather(lat: f64, lon: f64) -> Result<Vec<Hour>, String> {
         .read_to_string()
         .map_err(|e| e.to_string())?;
     let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    weather::parse(&json)
+    Ok((weather::parse(&json)?, json))
 }
 
 struct App {
@@ -361,6 +436,7 @@ impl App {
             },
             pipeline: Default::default(),
             target_msg: None,
+            target_confirm: None,
             sky: Default::default(),
             img_mode: 0,
             polar_view: 0,
@@ -370,6 +446,7 @@ impl App {
             tx,
         };
         sh.recompute();
+        sh.load_cached_weather();
         sh.refresh_weather(&cc.egui_ctx);
         // Voor tests en schermafbeeldingen: een donut-beeld meteen meten, of een andere weergave.
         if let Ok(f) = std::env::var("NACHTWACHT_DONUT_FILE") {
@@ -419,18 +496,21 @@ impl App {
                 cc.egui_ctx
                     .load_texture("logo", ci, egui::TextureOptions::LINEAR)
             });
-        let page = match std::env::var("NACHTWACHT_PAGE").as_deref() {
-            Ok("doelen") => Page::Targets,
-            Ok("instellingen") => Page::Settings,
-            Ok("nina") => Page::Nina,
-            Ok("pool") => Page::Polar,
-            Ok("checklist") => Page::Checklist,
-            Ok("pipeline") => Page::Pipeline,
-            Ok("collimatie") => Page::Collimation,
-            Ok("beeld") => Page::Image,
-            Ok("bewerken") => Page::Edit,
-            _ => Page::Tonight,
-        };
+        // tabblad: uit de omgeving (tests), anders het laatst gebruikte
+        let page = std::env::var("NACHTWACHT_PAGE")
+            .ok()
+            .and_then(|k| Page::from_key(&k))
+            .or_else(|| {
+                std::env::var_os("NACHTWACHT_PAGE")
+                    .is_none()
+                    .then(|| {
+                        sh.settings.data["ui"]["page"]
+                            .as_str()
+                            .and_then(Page::from_key)
+                    })
+                    .flatten()
+            })
+            .unwrap_or(Page::Tonight);
         let red = std::env::var_os("NACHTWACHT_RED").is_some();
         Self {
             page,
@@ -457,14 +537,13 @@ impl eframe::App for App {
                         hours: h,
                         loading: false,
                         error: None,
+                        fetched: Some(Utc::now()),
                     };
                 }
                 Msg::Weather(Err(e)) => {
-                    self.sh.weather = WeatherState {
-                        hours: vec![],
-                        loading: false,
-                        error: Some(e),
-                    };
+                    // het bewaarde weer blijft staan; alleen de fout erbij
+                    self.sh.weather.loading = false;
+                    self.sh.weather.error = Some(e);
                 }
                 Msg::Update(p) => self.sh.update.phase = p,
                 Msg::Nina(r) => {
@@ -532,7 +611,14 @@ impl eframe::App for App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::R)) {
             self.red = !self.red;
         }
-        let p = if self.red { theme::RED } else { theme::DARK };
+        let p = if self.red {
+            let b = self.sh.settings.data["ui"]["red_brightness"]
+                .as_f64()
+                .unwrap_or(1.0);
+            theme::red(b as f32)
+        } else {
+            theme::DARK
+        };
         theme::apply(ctx, &p);
 
         egui::Panel::left("zijbalk")
@@ -593,18 +679,17 @@ impl eframe::App for App {
                         ui.painter()
                             .rect_filled(bar, egui::CornerRadius::same(1), p.accent);
                     }
-                    if r.clicked() {
+                    if r.clicked() && self.page != pg {
                         self.page = pg;
+                        self.sh.settings.section_mut("ui")["page"] = serde_json::json!(pg.key());
+                        let _ = self.sh.settings.save();
                     }
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "Versie {} · Rust-voorproef",
-                            nachtwacht_core::VERSION
-                        ))
-                        .size(11.0)
-                        .color(p.faint),
+                        RichText::new(format!("Versie {}", nachtwacht_core::VERSION))
+                            .size(11.0)
+                            .color(p.faint),
                     );
                     let label = if self.red {
                         "Rode modus aan (Ctrl+R)"
@@ -675,8 +760,10 @@ fn main() -> eframe::Result<()> {
     if let Some(i) = icon {
         vp = vp.with_icon(i);
     }
+    // vensterstand (grootte, plek, gemaximaliseerd) wordt door eframe onthouden
     let opts = eframe::NativeOptions {
         viewport: vp,
+        persist_window: true,
         ..Default::default()
     };
     eframe::run_native(

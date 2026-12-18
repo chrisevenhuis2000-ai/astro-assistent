@@ -525,9 +525,13 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
             blauw,
             groen_weg,
         } => {
-            ch |= ui
-                .checkbox(neutraal, RichText::new("Achtergrond neutraal").color(p.ink))
-                .changed();
+            ch |= check(
+                ui,
+                p,
+                neutraal,
+                RichText::new("Achtergrond neutraal").color(p.ink),
+            )
+            .changed();
             ch |= slider(ui, p, "Rood ×", rood, 0.5..=2.0, false);
             ch |= slider(ui, p, "Blauw ×", blauw, 0.5..=2.0, false);
             ch |= slider(ui, p, "Groen weg", groen_weg, 0.0..=1.0, false);
@@ -546,9 +550,13 @@ fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
                 ch |= slider(ui, p, &layer_label(j), t, 0.0..=6.0, false);
             }
             ch |= slider(ui, p, "Sterkte", sterkte, 0.0..=1.0, false);
-            ch |= ui
-                .checkbox(kleurruis, RichText::new("Ook kleurruis").color(p.ink))
-                .changed();
+            ch |= check(
+                ui,
+                p,
+                kleurruis,
+                RichText::new("Ook kleurruis").color(p.ink),
+            )
+            .changed();
             hint(ui, p, "Drempel per laag in σ; 0 = laag ongemoeid.");
         }
         Step::Verscherpen { versterking } => {
@@ -707,6 +715,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if let Some(f) = dropped {
         if !f.path().as_os_str().is_empty() {
             sh.edit.path = f.path().display().to_string();
+            crate::files::remember(&mut sh.settings, "bewerken", &sh.edit.path.clone());
             sh.edit_open(&ctx);
         }
     }
@@ -727,17 +736,17 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         "Stap voor stap bewerken met een direct voor/na-voorbeeld; opslaan draait dezelfde stappen op het volle beeld",
     );
     ui.horizontal(|ui| {
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut sh.edit.path)
-                .hint_text("Pad naar een gestapeld .fits-bestand (of sleep het op het venster)")
-                .desired_width(520.0),
-        );
-        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if ui
-            .add_enabled(!sh.edit.busy, egui::Button::new("Openen"))
-            .clicked()
-            || enter
-        {
+        let busy = sh.edit.busy;
+        if crate::files::file_bar(
+            ui,
+            &mut sh.settings,
+            "bewerken",
+            &mut sh.edit.path,
+            busy,
+            "Pad naar een gestapeld .fits-bestand (of sleep het op het venster)",
+            crate::files::FITS,
+            460.0,
+        ) {
             sh.edit_open(&ctx);
         }
         if let Some((m, err)) = &sh.edit.message {

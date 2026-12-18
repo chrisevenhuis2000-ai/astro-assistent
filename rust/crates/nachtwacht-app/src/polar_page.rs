@@ -51,9 +51,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             )
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .checkbox(&mut inverted, "Omkerend beeld (zoals door de poolzoeker)")
-                .changed()
+            if check(
+                ui,
+                p,
+                &mut inverted,
+                "Omgekeerd beeld (zoals door de poolzoeker)",
+            )
+            .changed()
             {
                 sh.settings.section_mut("polar")["inverted_view"] = json!(inverted);
                 let _ = sh.settings.save();
