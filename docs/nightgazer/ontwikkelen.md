@@ -47,6 +47,7 @@ toestand zonder klikken:
 | `NACHTWACHT_EDIT_FILE`, `_STEPS`, `_KIND` | open in *Bewerken*, speel een werkstroom-JSON af, kies een stap |
 | `NACHTWACHT_EDIT_MASK=<soort>` | zet een masker klaar (`helderheid`, `sterren`, `bereik`, `kleur`) en toon het |
 | `NACHTWACHT_EDIT_CMDS` | consoleopdrachten, gescheiden door `;`, die na het laden draaien (bv. `proces ruis; preview 0.3 0.3 0.6 0.6`) |
+| `NACHTWACHT_APASS_FILE` | lees de APASS-sterren uit dit VizieR-TSV-bestand in plaats van ze te downloaden (voor tests en schermafbeeldingen van *Kleurkalibratie*, ook met `NACHTWACHT_OFFLINE=1`). Geldt voor de app en `nachtwacht-cli kleur`. |
 | `NACHTWACHT_EDIT_PROJECT` | open dit `.ngproj` in *Bewerken* |
 | `NACHTWACHT_DONUT_FILE` | meet dit beeld in *Collimatie* |
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
@@ -65,6 +66,20 @@ Xvfb :99 -screen 0 1320x860x24 &
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=bewerken \
   NACHTWACHT_EDIT_FILE=stack.fits ./target/release/nachtwacht
 ```
+
+Handige consoleopdrachten in `NACHTWACHT_EDIT_CMDS` voor de stappen van 0.19 (in steunpunten
+mag `|` in plaats van `;`, want `;` scheidt hier de opdrachten):
+
+```bash
+NACHTWACHT_EDIT_KIND=gradient-punten \
+  NACHTWACHT_EDIT_CMDS="zet automatisch nee; zet punten 0.1 0.1|0.9 0.1|0.5 0.9; toon model"
+NACHTWACHT_EDIT_KIND=kleurkalibratie NACHTWACHT_APASS_FILE=apass.tsv NACHTWACHT_EDIT_CMDS=meten
+NACHTWACHT_EDIT_KIND=deconvolutie NACHTWACHT_EDIT_CMDS="meten; preview 0.45 0.6 0.6 0.75"
+NACHTWACHT_EDIT_STEPS=met-sterren-weg.json NACHTWACHT_EDIT_CMDS="toon sterren"
+```
+
+Het venster is 1320×860; zonder windowmanager kun je het groter maken met
+`xdotool search --pid <pid>` en `windowsize`.
 
 ## Teksten en vertalen
 

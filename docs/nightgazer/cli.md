@@ -72,11 +72,27 @@ nachtwacht-cli hdr ruis.fits eind.fits
 nachtwacht-cli werkstroom kleur.fits eind.fits mijn-werkstroom.json
 ```
 
+De geavanceerde stappen uit *Bewerken* bestaan ook los, bijvoorbeeld om de nevel zonder sterren
+te bewerken:
+
+```powershell
+nachtwacht-cli gradient-punten stapel.fits vlak.fits --model model.fits   # gradiënt weg (spline)
+nachtwacht-cli kleur vlak.fits kleur.fits                                  # kleur met APASS-sterren
+nachtwacht-cli deconvolutie kleur.fits scherp.fits                         # PSF gemeten aan de sterren
+nachtwacht-cli sterren-weg scherp.fits sterloos.fits sterren.fits         # lineair scheiden
+nachtwacht-cli ruis-nlm sterloos.fits sterloos-nlm.fits                    # ruis op de nevel alleen
+nachtwacht-cli sterren-terug sterloos-nlm.fits sterren.fits terug.fits     # lineair: optellen
+```
+
+Wil je tussen *sterren-weg* en *sterren-terug* stretchen, doe dat dan in één werkstroom
+(`werkstroom`), zodat de sterrenlaag precies dezelfde stretch krijgt. Met losse commando's
+moet je beide bestanden zelf op dezelfde manier stretchen en `--gestretcht` meegeven.
+
 Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
 
 ## Alle commando's
 
-Dit is de hulptekst van versie 0.18.0 (`nachtwacht-cli --help`):
+Dit is de hulptekst van versie 0.19.0 (`nachtwacht-cli --help`):
 
 ```
 Nightgazer
@@ -178,7 +194,36 @@ Gebruik:
       [--achtergrond 0.2]              gezamenlijke stretch
       [--lineair HARGB.fits]           ook het lineaire HaRGB opslaan
 
+  Gradiënt met steunpunten (thin-plate spline; lineair):
+  nachtwacht gradient-punten IN.fits UIT.fits
+      [--punten x,y;x,y;...]           eigen steunpunten (0..1 van breedte en hoogte);
+                                       zonder: automatisch gekozen
+      [--per-rij 16] [--tolerantie 2] [--vak 0.02] [--gladheid 0.25]
+      [--delen]                        delen door het model (vignettering) i.p.v. aftrekken
+      [--model MODEL.fits]             het achtergrondmodel ook opslaan
+
+  Deconvolutie (Richardson-Lucy; lineair):
+  nachtwacht deconvolutie IN.fits UIT.fits
+                                       PSF gemeten aan de sterren in het beeld
+      [--fwhm PX [--beta 4]]           eigen PSF (Moffat) in plaats van meten
+      [--iteraties 20] [--regularisatie 0.002] [--ruisdrempel 2]
+      [--sterbescherming 1] [--hoeveelheid 1] [--per-kanaal]
+
+  Ruis met non-local means (naast `ruis`, de MMT-ruisreductie):
+  nachtwacht ruis-nlm IN.fits UIT.fits [--helderheid 0.8] [--kleur 2] [--patch 2]
+      [--zoekstraal 8] [--hoeveelheid 1] [--sterbescherming 0.5]
+      [--gestretcht]                   het beeld is al gestretcht (standaard: lineair)
+
+  Sterren apart (klassiek, zonder neuraal netwerk):
+  nachtwacht sterren-weg IN.fits STERLOOS.fits STERREN.fits
+      [--drempel 5] [--groei 1.15] [--rand 2] [--max 80] [--geen-ruis] [--gestretcht]
+  nachtwacht sterren-terug STERLOOS.fits STERREN.fits UIT.fits
+      [--hoeveelheid 1] [--menging automatisch|optellen|screen]
+      [--gestretcht]                   beide bestanden gestretcht (automatisch = screen)
+
   Werkstroom (bewaard in het tabblad Bewerken):
   nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json
-                                       dezelfde stappen op het volle beeld; ook een PNG
+                                       dezelfde stappen op het volle beeld; ook een PNG.
+                                       Haalt hij sterren weg zonder ze terug te zetten, dan
+                                       komt de sterrenlaag in UIT.sterren.fits.
 ```

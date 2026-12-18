@@ -180,7 +180,8 @@ typen of als script draaien.
 
 ### Links: procesverkenner en iconen
 
-- Alle processen per groep (*Lineair*, *Detail*, *Stretch*, *Na de stretch*, *Afwerken*), met
+- Alle processen per groep (*Lineair*, *Detail*, *Sterren*, *Stretch*, *Na de stretch*,
+  *Afwerken*), met
   een zoekveld. Met het sterretje zet je een proces bij je **favorieten** bovenaan.
   Kies je een stap op het verkeerde moment (bijvoorbeeld ruis op een al gestretcht beeld), dan
   zie je een waarschuwing.
@@ -227,6 +228,65 @@ typen of als script draaien.
   origineel `.bewerkt.fits`, `.bewerkt.png` (16 bit), `.bewerkt.jpg` en `.werkstroom.json`.
   Die JSON kun je ook zonder venster draaien met `nachtwacht-cli werkstroom` (zie [cli.md](cli.md)).
 
+### Gradiënt, kleur, deconvolutie, ruis en sterren
+
+Elke stap heeft presets (de eerste is *Standaard*), een korte uitleg onder de schuifjes en, waar
+dat helpt, een regel met wat hij gemeten of gedaan heeft.
+
+- **Gradiënt (steunpunten)** (*Lineair*): een gladde spline door meetvakken op lege hemel, ook
+  voor gloed die geen nette helling is (stadslicht vanaf één rand, vignettering). *Punten
+  automatisch kiezen* legt een raster (*Punten per rij*) en gooit vakken weg die op sterren of
+  nevel liggen (*Tolerantie*, in σ). *Meetvak* is de grootte van een vak in procenten van de
+  beeldbreedte, *Gladheid* 0 gaat precies door de punten. *Aftrekken* is voor lichtvervuiling,
+  *Delen* voor vignettering. De punten staan op het beeld: grijs = automatisch, blauw = eigen.
+  **Klik** op het beeld zet een punt, klik op een punt haalt het weg (de automatische punten
+  worden dan je eigen punten). *Automatisch plaatsen* vult de lijst opnieuw, *Wissen* maakt
+  hem leeg. *Achtergrondmodel tonen* laat het model zelf zien in plaats van het resultaat.
+  De bestaande stap *Achtergrond* (polynoom) blijft er gewoon naast staan.
+- **Kleurkalibratie (fotometrisch)** (*Lineair*): wit uit de kleur van echte sterren. Onder
+  *Meten* staan het beeldmidden (RA/Dec, uit de FITS-header of zelf in te vullen; RA in graden
+  of als `uu mm ss`) en brandpuntsafstand en pixelgrootte (uit de header, anders uit
+  *Instellingen*). **Meten** draait op de achtergrond op het hele beeld, op het punt in de
+  historie waar je staat: sterren zoeken, de APASS-catalogus ophalen (één keer internet nodig),
+  plate solve en de kleuren vergelijken. Daarna zie je de factoren, hoeveel sterren gebruikt
+  zijn, de spreiding en twee grafieken (B−G tegen B−V en R−G tegen r′−V) met de gepaste lijn
+  en de witreferentie als streep; wijs een punt aan voor de waarden. De stap zelf vermenigvuldigt
+  alleen met de gemeten factoren en zet de achtergrond desgewenst neutraal, dus hij is snel en
+  werkt in werkstromen en batch zonder internet. Een stap die nog niet gemeten is doet niets en
+  zegt dat in de historie. *Wit*: de zon (G2V) of *Eigen* (B−V en r′−V); na een andere
+  witreferentie opnieuw meten. Foutmeldingen zeggen wat er mis is: geen internet, geen positie,
+  te weinig sterren of een plate solve die niet lukt (meestal een verkeerde pixelschaal).
+- **Deconvolutie** (*Detail*): Richardson–Lucy, maakt sterren en fijn detail scherper. Lineair,
+  vóór ruisreductie. *PSF meten aan de sterren* meet de vorm van de sterren in het beeld;
+  zonder vinkje stel je *FWHM* (pixels van het volle beeld) en *Moffat-β* zelf in. **PSF meten
+  op het hele beeld** meet één keer op volle resolutie en zet die waarden vast in de stap; dan
+  gebruiken previews en opslaan precies dezelfde PSF. *Iteraties*, *Regularisatie* (tegen
+  ruis-"korrels"), *Ruisdrempel* (waar beeld en model binnen de ruis overeenkomen, stopt hij), *Sterren
+  sparen* (geen donkere ringen rond heldere sterren), *Hoeveelheid* en *Elk kanaal apart*. In
+  het paneel staat de gemeten PSF (FWHM, β, rondheid, aantal sterren). Op het verkleinde
+  werkbeeld zijn sterren te klein om te deconvolueren: het voorbeeld blijft dan ongewijzigd en
+  het paneel zegt dat je een **preview** moet tekenen om het effect te zien.
+- **Ruis (NLM)** (*Detail*): non-local means, naast de bestaande **Ruis (MMT)**. Middelt pixels
+  met een gelijke omgeving, dus randen en filamenten blijven. *Helderheid* en *Kleurruis* zijn
+  de sterkte (× de gemeten ruis), *Patch* en *Zoekstraal* bepalen hoe ver hij zoekt, *Sterren
+  sparen* houdt sterkernen scherp. Op lineaire data stabiliseert hij eerst de ruis (die groeit
+  met het signaal); het paneel zegt of dat gebeurde. In voor/na krijgt *na* bij ruis en
+  deconvolutie dezelfde schermstretch als *voor*, zodat je eerlijk vergelijkt.
+- **Sterren weg** (*Sterren*): splitst het beeld in een sterloos beeld en een sterrenlaag die
+  apart wordt bewaard. *Drempel* (σ), *Groei* van de voetafdruk, *Rand* (zachte rand in
+  pixels), *Max. ster* (grootste ster met halo) en *Ruis in de gaten*. Daarna bewerk je de nevel
+  zonder dat de sterren meedoen (stretch, lokaal contrast, verzadiging, curven).
+  *Sterrenlaag tonen* laat de apart gezette sterren zien.
+- **Sterren terug** (*Sterren*): zet de sterren terug. *Hoeveelheid* 0..2 (onder 1 = rustiger
+  sterrenveld), *Menging*: *Auto* (optellen als alles nog lineair is, anders screen),
+  *Optellen* of *Screen*. Tussen weg en terug volgen de sterren bijsnijden en de stretches die
+  per pixel werken (de automatische stretch en *Histogram*). Na een *masked* of *HDR*-stretch,
+  of als er geen sterren apart staan, geeft *Sterren terug* een duidelijke melding. Een masker
+  op *Sterren weg* laat de gemaskeerde sterren gewoon in het beeld staan.
+
+Onder *Werkstroom* staat het voorbeeld **Voorbeeld: nevel apart bewerken** (gradiënt,
+deconvolutie, sterren weg, NLM, stretch, lokaal contrast, verzadiging, curven, sterren terug).
+
 ### Scripts en batch
 
 Onder *Werkstroom* staan je **scripts** (bewaarde werkstromen). *Bewerken* opent een editor met
@@ -258,8 +318,14 @@ toepassen
 preview 0.3 0.25 0.6 0.6
 project opslaan m42.ngproj
 batch D:\astro\m42 mijn-werkstroom
+proces kleurkalibratie
+meten
+toon sterren
 ```
 
+`meten` doet hetzelfde als de knop *Meten* bij de kleurkalibratie (en bij *Deconvolutie*:
+*PSF meten op het hele beeld*); `toon model`, `toon sterren` en `toon uit` wisselen wat het beeld
+laat zien. Steunpunten zet je met `zet punten 0.1 0.1; 0.9 0.1` (of `geen`).
 `help` toont de hele lijst. Engelse namen werken ook (`process`, `set`, `apply`, `undo`).
 
 Meer over wat elke stap doet: [beeldverwerking.md](beeldverwerking.md).

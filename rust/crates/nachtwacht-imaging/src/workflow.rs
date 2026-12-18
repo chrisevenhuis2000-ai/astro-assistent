@@ -4,9 +4,45 @@
 
 use crate::image::Image;
 use crate::mask::Mask;
-use crate::{background, color, finish, hdr, lines, mmt, narrowband, stretch};
+use crate::{
+    background, bgspline, color, deconv, finish, hdr, lines, mmt, narrowband, nlm, starless, stats,
+    stretch,
+};
 use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
+
+/// Hoe het gradiëntmodel (steunpunten) wordt toegepast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GradientMode {
+    /// Lichtvervuiling en gradiënten (additief).
+    #[default]
+    Aftrekken,
+    /// Vignettering (vermenigvuldigend).
+    Delen,
+}
+
+/// Witreferentie van de fotometrische kleurkalibratie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WhiteRef {
+    /// De zon (G2V), zie [`crate::pcc::WHITE_SUN`].
+    #[default]
+    Zon,
+    /// Eigen kleurindices `wit_bv` (B−V) en `wit_rv` (r'−V).
+    Eigen,
+}
+
+/// Hoe "Sterren terug" de sterren terugzet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StarBlend {
+    /// Optellen als beeld en sterren lineair zijn, anders screen.
+    #[default]
+    Automatisch,
+    Optellen,
+    Screen,
+}
 
 /// Soort stretch.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -92,6 +128,208 @@ pub enum Step {
         rechts: f32,
         onder: f32,
     },
+    /// Gradiënt wegwerken met steunpunten en een thin-plate spline ([`bgspline`]).
+    GradientPunten {
+        /// Steunpunten (x, y) als deel van breedte en hoogte. Leeg = automatisch.
+        #[serde(default)]
+        punten: Vec<[f32; 2]>,
+        /// Punten automatisch kiezen op het beeld zoals het op dat moment is.
+        automatisch: bool,
+        /// Punten per rij bij automatisch kiezen.
+        per_rij: usize,
+        /// Vakken die meer dan zoveel σ boven het model liggen vallen af (nevel, stelsels).
+        tolerantie: f32,
+        /// Zijde van een meetvak als deel van de beeldbreedte.
+        vakgrootte: f32,
+        /// 0 = precies door de punten, 1 = bijna een vlak.
+        gladheid: f32,
+        #[serde(default)]
+        modus: GradientMode,
+    },
+    /// Fotometrische kleurkalibratie: de gemeten kanaalfactoren (meten gebeurt apart, met
+    /// de sterrencatalogus); toepassen is alleen vermenigvuldigen, dus werkt het offline.
+    Kleurkalibratie {
+        /// Factoren voor R, G, B (1, 1, 1 = nog niet gemeten).
+        factoren: [f32; 3],
+        /// Gebruikte sterren (na uitschieters).
+        #[serde(default)]
+        sterren: usize,
+        /// Gekoppelde sterren (catalogus ↔ beeld) vóór het weggooien van uitschieters.
+        #[serde(default)]
+        gekoppeld: usize,
+        /// Spreiding (robuuste σ, magnitudes) rond de lijnen B−G en R−G.
+        #[serde(default)]
+        spreiding: [f32; 2],
+        #[serde(default)]
+        wit: WhiteRef,
+        /// Eigen witreferentie B−V.
+        #[serde(default = "sun_bv")]
+        wit_bv: f32,
+        /// Eigen witreferentie r'−V.
+        #[serde(default = "sun_rv")]
+        wit_rv: f32,
+        /// Achtergrond per kanaal gelijktrekken (neutraal grijs).
+        neutraal: bool,
+    },
+    /// Deconvolutie (Richardson–Lucy) met een gemeten of opgegeven PSF ([`deconv`]).
+    Deconvolutie {
+        /// PSF meten aan de sterren in het beeld.
+        psf_automatisch: bool,
+        /// Handmatige PSF: FWHM in pixels van het volle beeld.
+        fwhm: f32,
+        /// Handmatige PSF: Moffat-β.
+        beta: f32,
+        iteraties: usize,
+        regularisatie: f32,
+        /// Ruisdrempel in σ (demping volgens White).
+        ruisdrempel: f32,
+        /// Sterbescherming 0..1 tegen donkere ringen.
+        sterbescherming: f32,
+        /// Menging met het origineel 0..1.
+        hoeveelheid: f32,
+        /// Elk kanaal apart in plaats van de helderheid.
+        per_kanaal: bool,
+    },
+    /// Non-local means ruisreductie ([`nlm`]).
+    RuisNlm {
+        /// Sterkte op de helderheid (× ruis σ).
+        helderheid: f32,
+        /// Sterkte op de kleurruis (× ruis σ).
+        kleur: f32,
+        /// Patchstraal 1..3 (volle beeld).
+        patch: usize,
+        /// Zoekstraal in pixels van het volle beeld.
+        zoekstraal: usize,
+        hoeveelheid: f32,
+        sterbescherming: f32,
+    },
+    /// Sterren weghalen: het beeld wordt sterloos, de sterren blijven apart bewaard voor
+    /// "Sterren terug" ([`starless`]).
+    SterrenWeg {
+        /// Detectiedrempel in σ.
+        drempel: f32,
+        /// Voetafdruk × deze factor.
+        groei: f32,
+        /// Zachte rand in pixels (volle beeld).
+        rand: f32,
+        /// Grootste ster met halo in pixels (volle beeld).
+        max_grootte: f32,
+        /// Ruis in de opgevulde gaten.
+        ruis_vullen: bool,
+    },
+    /// De bewaarde sterren terugzetten.
+    SterrenTerug {
+        /// 0..2: 0 = geen sterren, 1 = zoals ze waren.
+        hoeveelheid: f32,
+        menging: StarBlend,
+    },
+}
+
+impl StarBlend {
+    pub fn label(self) -> &'static str {
+        match self {
+            StarBlend::Automatisch => tr!("automatisch"),
+            StarBlend::Optellen => tr!("optellen"),
+            StarBlend::Screen => "screen",
+        }
+    }
+}
+
+impl GradientMode {
+    fn mode(self) -> bgspline::Mode {
+        match self {
+            GradientMode::Aftrekken => bgspline::Mode::Subtract,
+            GradientMode::Delen => bgspline::Mode::Divide,
+        }
+    }
+}
+
+/// De bewaarde sterren tussen "Sterren weg" en "Sterren terug".
+#[derive(Debug, Clone, PartialEq)]
+pub struct StarLayer {
+    /// `beeld − sterloos` (lineair), of na een stretch de screen-laag die met het gestretchte
+    /// sterloze beeld weer het gestretchte origineel geeft.
+    pub image: Image,
+    /// De laag is lineair (net als het beeld waaruit hij kwam).
+    pub linear: bool,
+    /// Waarom de laag niet meer terug kan (een stretch die niet per pixel werkt).
+    pub blocked: Option<String>,
+}
+
+/// Wat een stap gemeten of gekozen heeft, om in het paneel te tonen.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StepInfo {
+    /// Steunpunten (genormaliseerd) en het achtergrondmodel.
+    Gradient {
+        samples: Vec<[f32; 2]>,
+        model: Image,
+        automatic: bool,
+    },
+    /// De gebruikte PSF. `fwhm` in pixels van dit beeld, `fwhm_full` van het volle beeld.
+    Psf {
+        fwhm: f32,
+        fwhm_full: f32,
+        beta: Option<f32>,
+        stars: usize,
+        roundness: f32,
+        measured: bool,
+        /// Te klein om iets te doen: beeld ongewijzigd doorgegeven.
+        skipped: bool,
+    },
+    Nlm {
+        sigma: f32,
+        /// Ruis met het signaal meegegroeid (Anscombe gebruikt).
+        stabilised: bool,
+        protected: usize,
+        search: usize,
+        patch: usize,
+    },
+    Starless {
+        count: usize,
+    },
+}
+
+/// Toestand die van stap tot stap meegaat: is het beeld nog lineair, welke sterren zijn
+/// apart gezet, en wat de laatste stap meldde.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowState {
+    pub linear: bool,
+    pub stars: Option<StarLayer>,
+    /// Melding van de laatst uitgevoerde stap (niet van eerdere).
+    pub info: Option<StepInfo>,
+}
+
+impl Default for FlowState {
+    fn default() -> Self {
+        Self::new(true)
+    }
+}
+
+impl FlowState {
+    pub fn new(linear: bool) -> Self {
+        Self {
+            linear,
+            stars: None,
+            info: None,
+        }
+    }
+
+    /// Zonder de (soms grote) melding, om te bewaren.
+    pub fn without_info(&self) -> Self {
+        Self {
+            linear: self.linear,
+            stars: self.stars.clone(),
+            info: None,
+        }
+    }
+}
+
+fn sun_bv() -> f32 {
+    crate::pcc::WHITE_SUN.0 as f32
+}
+
+fn sun_rv() -> f32 {
+    crate::pcc::WHITE_SUN.1 as f32
 }
 
 /// Welke soort stap (voor menu's en presets).
@@ -109,21 +347,33 @@ pub enum Kind {
     Curven,
     SterrenKleiner,
     Bijsnijden,
+    GradientPunten,
+    Kleurkalibratie,
+    Deconvolutie,
+    RuisNlm,
+    SterrenWeg,
+    SterrenTerug,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 18] = [
         Kind::Banding,
         Kind::Achtergrond,
+        Kind::GradientPunten,
         Kind::Kleurbalans,
+        Kind::Kleurkalibratie,
+        Kind::Deconvolutie,
         Kind::Ruis,
+        Kind::RuisNlm,
         Kind::Verscherpen,
+        Kind::SterrenWeg,
         Kind::Stretch,
         Kind::Histogram,
         Kind::LokaalContrast,
         Kind::Verzadiging,
         Kind::Curven,
         Kind::SterrenKleiner,
+        Kind::SterrenTerug,
         Kind::Bijsnijden,
     ];
 
@@ -132,7 +382,7 @@ impl Kind {
             Kind::Banding => tr!("Rijbanding"),
             Kind::Achtergrond => tr!("Achtergrond"),
             Kind::Kleurbalans => tr!("Kleurbalans"),
-            Kind::Ruis => tr!("Ruis"),
+            Kind::Ruis => tr!("Ruis (MMT)"),
             Kind::Verscherpen => tr!("Verscherpen"),
             Kind::Stretch => tr!("Stretch"),
             Kind::Histogram => tr!("Histogram"),
@@ -141,6 +391,12 @@ impl Kind {
             Kind::Curven => tr!("Curven"),
             Kind::SterrenKleiner => tr!("Sterren kleiner"),
             Kind::Bijsnijden => tr!("Bijsnijden"),
+            Kind::GradientPunten => tr!("Gradiënt (steunpunten)"),
+            Kind::Kleurkalibratie => tr!("Kleurkalibratie (fotometrisch)"),
+            Kind::Deconvolutie => tr!("Deconvolutie"),
+            Kind::RuisNlm => tr!("Ruis (NLM)"),
+            Kind::SterrenWeg => tr!("Sterren weg"),
+            Kind::SterrenTerug => tr!("Sterren terug"),
         }
     }
 
@@ -158,17 +414,35 @@ impl Kind {
             Kind::Curven => "curven",
             Kind::SterrenKleiner => "sterren-kleiner",
             Kind::Bijsnijden => "bijsnijden",
+            Kind::GradientPunten => "gradient-punten",
+            Kind::Kleurkalibratie => "kleurkalibratie",
+            Kind::Deconvolutie => "deconvolutie",
+            Kind::RuisNlm => "ruis-nlm",
+            Kind::SterrenWeg => "sterren-weg",
+            Kind::SterrenTerug => "sterren-terug",
         }
     }
 
     /// Hoort deze stap op lineaire data (vóór de stretch)?
     pub fn wants_linear(self) -> Option<bool> {
         match self {
-            Kind::Banding | Kind::Achtergrond | Kind::Kleurbalans | Kind::Stretch => Some(true),
+            Kind::Banding
+            | Kind::Achtergrond
+            | Kind::Kleurbalans
+            | Kind::Stretch
+            | Kind::GradientPunten
+            | Kind::Kleurkalibratie
+            | Kind::Deconvolutie => Some(true),
             Kind::LokaalContrast | Kind::Verzadiging | Kind::Curven | Kind::SterrenKleiner => {
                 Some(false)
             }
-            Kind::Ruis | Kind::Verscherpen | Kind::Bijsnijden | Kind::Histogram => None,
+            Kind::Ruis
+            | Kind::Verscherpen
+            | Kind::Bijsnijden
+            | Kind::Histogram
+            | Kind::RuisNlm
+            | Kind::SterrenWeg
+            | Kind::SterrenTerug => None,
         }
     }
 
@@ -361,6 +635,119 @@ impl Kind {
                     onder: 0.03,
                 },
             )],
+            Kind::GradientPunten => {
+                let g = |per_rij, tolerantie, gladheid, modus| Step::GradientPunten {
+                    punten: vec![],
+                    automatisch: true,
+                    per_rij,
+                    tolerantie,
+                    vakgrootte: 0.02,
+                    gladheid,
+                    modus,
+                };
+                vec![
+                    (tr!("Standaard"), g(16, 2.0, 0.25, GradientMode::Aftrekken)),
+                    (
+                        tr!("Sterke gradiënt (stad)"),
+                        g(24, 1.5, 0.15, GradientMode::Aftrekken),
+                    ),
+                    (
+                        tr!("Grote nevel in beeld"),
+                        g(12, 1.0, 0.5, GradientMode::Aftrekken),
+                    ),
+                    (
+                        tr!("Vignettering (delen)"),
+                        g(12, 2.0, 0.5, GradientMode::Delen),
+                    ),
+                ]
+            }
+            Kind::Kleurkalibratie => {
+                let k = |neutraal| Step::Kleurkalibratie {
+                    factoren: [1.0; 3],
+                    sterren: 0,
+                    gekoppeld: 0,
+                    spreiding: [0.0; 2],
+                    wit: WhiteRef::Zon,
+                    wit_bv: sun_bv(),
+                    wit_rv: sun_rv(),
+                    neutraal,
+                };
+                vec![
+                    (tr!("Standaard (zon, G2V)"), k(true)),
+                    (tr!("Zonder achtergrond neutraal"), k(false)),
+                ]
+            }
+            Kind::Deconvolutie => {
+                let d = |auto, fwhm, iteraties, regularisatie, ruisdrempel| Step::Deconvolutie {
+                    psf_automatisch: auto,
+                    fwhm,
+                    beta: 4.0,
+                    iteraties,
+                    regularisatie,
+                    ruisdrempel,
+                    sterbescherming: 1.0,
+                    hoeveelheid: 1.0,
+                    per_kanaal: false,
+                };
+                vec![
+                    (tr!("Standaard"), d(true, 3.0, 20, 0.002, 2.0)),
+                    (tr!("Voorzichtig"), d(true, 3.0, 10, 0.005, 3.0)),
+                    (tr!("Sterk (goede seeing)"), d(true, 3.0, 40, 0.001, 1.5)),
+                    (tr!("Handmatige PSF"), d(false, 3.0, 20, 0.002, 2.0)),
+                ]
+            }
+            Kind::RuisNlm => {
+                let n = |helderheid, kleur, patch, zoekstraal, sterbescherming| Step::RuisNlm {
+                    helderheid,
+                    kleur,
+                    patch,
+                    zoekstraal,
+                    hoeveelheid: 1.0,
+                    sterbescherming,
+                };
+                vec![
+                    (tr!("Standaard"), n(0.8, 2.0, 2, 8, 0.5)),
+                    (tr!("Licht"), n(0.5, 1.5, 1, 7, 0.5)),
+                    (tr!("Sterk"), n(1.2, 3.0, 2, 10, 0.7)),
+                ]
+            }
+            Kind::SterrenWeg => {
+                let w = |drempel, groei, rand, max_grootte| Step::SterrenWeg {
+                    drempel,
+                    groei,
+                    rand,
+                    max_grootte,
+                    ruis_vullen: true,
+                };
+                vec![
+                    (tr!("Standaard"), w(5.0, 1.15, 2.0, 80.0)),
+                    (tr!("Ook zwakke sterren"), w(3.5, 1.25, 2.0, 80.0)),
+                    (tr!("Grote heldere sterren"), w(5.0, 1.3, 3.0, 200.0)),
+                ]
+            }
+            Kind::SterrenTerug => vec![
+                (
+                    tr!("Standaard"),
+                    Step::SterrenTerug {
+                        hoeveelheid: 1.0,
+                        menging: StarBlend::Automatisch,
+                    },
+                ),
+                (
+                    tr!("Sterren zachter"),
+                    Step::SterrenTerug {
+                        hoeveelheid: 0.7,
+                        menging: StarBlend::Automatisch,
+                    },
+                ),
+                (
+                    tr!("Optellen (lineair)"),
+                    Step::SterrenTerug {
+                        hoeveelheid: 1.0,
+                        menging: StarBlend::Optellen,
+                    },
+                ),
+            ],
         }
     }
 }
@@ -380,6 +767,12 @@ impl Step {
             Step::Curven { .. } => Kind::Curven,
             Step::SterrenKleiner { .. } => Kind::SterrenKleiner,
             Step::Bijsnijden { .. } => Kind::Bijsnijden,
+            Step::GradientPunten { .. } => Kind::GradientPunten,
+            Step::Kleurkalibratie { .. } => Kind::Kleurkalibratie,
+            Step::Deconvolutie { .. } => Kind::Deconvolutie,
+            Step::RuisNlm { .. } => Kind::RuisNlm,
+            Step::SterrenWeg { .. } => Kind::SterrenWeg,
+            Step::SterrenTerug { .. } => Kind::SterrenTerug,
         }
     }
 
@@ -493,6 +886,143 @@ impl Step {
                 a3 = format!("{:.0}", rechts * 100.0),
                 a4 = format!("{:.0}", onder * 100.0)
             ),
+            Step::GradientPunten {
+                punten,
+                automatisch,
+                gladheid,
+                modus,
+                ..
+            } => {
+                let base = if *automatisch || punten.is_empty() {
+                    tr!(
+                        "Gradiënt (steunpunten) automatisch, gladheid {a}",
+                        a = format!("{:.2}", gladheid)
+                    )
+                } else {
+                    tr!(
+                        "Gradiënt (steunpunten) {n} punten, gladheid {a}",
+                        n = punten.len(),
+                        a = format!("{:.2}", gladheid)
+                    )
+                };
+                match modus {
+                    GradientMode::Aftrekken => base,
+                    GradientMode::Delen => tr!("{a}, delen", a = base),
+                }
+            }
+            Step::Kleurkalibratie {
+                factoren, sterren, ..
+            } => {
+                if !self.is_measured() {
+                    tr!("Kleurkalibratie: nog niet gemeten").into()
+                } else {
+                    tr!(
+                        "Kleurkalibratie R×{r} G×{g} B×{b} ({n} sterren)",
+                        r = format!("{:.3}", factoren[0]),
+                        g = format!("{:.3}", factoren[1]),
+                        b = format!("{:.3}", factoren[2]),
+                        n = sterren
+                    )
+                }
+            }
+            Step::Deconvolutie {
+                psf_automatisch,
+                fwhm,
+                iteraties,
+                hoeveelheid,
+                ..
+            } => {
+                if *psf_automatisch {
+                    tr!(
+                        "Deconvolutie {n}×, PSF automatisch, {a} %",
+                        n = iteraties,
+                        a = format!("{:.0}", hoeveelheid * 100.0)
+                    )
+                } else {
+                    tr!(
+                        "Deconvolutie {n}×, FWHM {f} px, {a} %",
+                        n = iteraties,
+                        f = format!("{:.1}", fwhm),
+                        a = format!("{:.0}", hoeveelheid * 100.0)
+                    )
+                }
+            }
+            Step::RuisNlm {
+                helderheid,
+                kleur,
+                hoeveelheid,
+                ..
+            } => tr!(
+                "Ruis (NLM) {a}/{a2}, {a3} %",
+                a = format!("{:.2}", helderheid),
+                a2 = format!("{:.2}", kleur),
+                a3 = format!("{:.0}", hoeveelheid * 100.0)
+            ),
+            Step::SterrenWeg { drempel, .. } => {
+                tr!("Sterren weg (drempel {a} σ)", a = format!("{:.1}", drempel))
+            }
+            Step::SterrenTerug {
+                hoeveelheid,
+                menging,
+            } => tr!(
+                "Sterren terug {a} %, {m}",
+                a = format!("{:.0}", hoeveelheid * 100.0),
+                m = menging.label()
+            ),
+        }
+    }
+
+    /// Kleurkalibratie: is er al gemeten (factoren niet 1, 1, 1)?
+    pub fn is_measured(&self) -> bool {
+        match self {
+            Step::Kleurkalibratie {
+                factoren, sterren, ..
+            } => *sterren > 0 || factoren.iter().any(|f| (f - 1.0).abs() > 1e-6),
+            _ => true,
+        }
+    }
+
+    /// Bij een preset van dezelfde stap: gemeten waarden (kleurkalibratie, handmatige
+    /// steunpunten) uit `old` houden, zodat een preset een meting niet weggooit.
+    pub fn keep_measurement(&mut self, old: &Step) {
+        match (self, old) {
+            (
+                Step::Kleurkalibratie {
+                    factoren,
+                    sterren,
+                    gekoppeld,
+                    spreiding,
+                    ..
+                },
+                Step::Kleurkalibratie {
+                    factoren: f,
+                    sterren: s,
+                    gekoppeld: g,
+                    spreiding: sp,
+                    ..
+                },
+            ) => {
+                *factoren = *f;
+                *sterren = *s;
+                *gekoppeld = *g;
+                *spreiding = *sp;
+            }
+            (
+                Step::GradientPunten {
+                    punten,
+                    automatisch,
+                    ..
+                },
+                Step::GradientPunten {
+                    punten: p,
+                    automatisch: a,
+                    ..
+                },
+            ) if !p.is_empty() => {
+                *punten = p.clone();
+                *automatisch = *a;
+            }
+            _ => {}
         }
     }
 
@@ -509,8 +1039,63 @@ impl Step {
     }
 
     /// Voer de stap uit. `scale` = pixels van het volle beeld per pixel van dit beeld
-    /// (bij een verkleind voorbeeld > 1); schaalgevoelige stappen passen zich aan.
-    pub fn apply(&self, img: &Image, scale: f32) -> Result<Image, String> {
+    /// (bij een verkleind voorbeeld > 1); schaalgevoelige stappen passen zich aan. `st` gaat
+    /// mee van stap tot stap: of het beeld lineair is, en de apart gezette sterren. Die
+    /// sterren volgen het bijsnijden, en bij de overgang naar gestretcht dezelfde stretch als
+    /// die per pixel werkt (anders kan "Sterren terug" niet meer, met uitleg).
+    pub fn apply(&self, img: &Image, st: &mut FlowState, scale: f32) -> Result<Image, String> {
+        st.info = None;
+        let was_linear = st.linear;
+        let out = self.apply_core(img, st, scale)?;
+        if let (Step::Bijsnijden { .. }, Some(layer)) = (self, st.stars.as_mut()) {
+            if (layer.image.width, layer.image.height) == (img.width, img.height) {
+                layer.image = self.apply_core(&layer.image, &mut FlowState::new(false), 1.0)?;
+            }
+        }
+        let now_linear = self.linear_after(was_linear);
+        if was_linear && !now_linear {
+            if let Some(layer) = st
+                .stars
+                .as_mut()
+                .filter(|l| l.linear && l.blocked.is_none())
+            {
+                match self.pointwise_stf(img) {
+                    Some(params) if layer.image.channels == img.channels => {
+                        layer.image = stretched_star_layer(img, &layer.image, &params);
+                        layer.linear = false;
+                    }
+                    _ => {
+                        layer.blocked = Some(tr!(
+                            "Sterren terug kan niet: de sterren zijn uit lineaire data gehaald en daarna kwam \"{a}\", die niet per pixel werkt en dus niet op de sterrenlaag kan. Haal de sterren weg ná de stretch, of gebruik de automatische stretch of Histogram.",
+                            a = self.summary()
+                        ));
+                    }
+                }
+            }
+        }
+        st.linear = now_linear;
+        Ok(out)
+    }
+
+    /// Stretch als functie per pixel (per kanaal), als dat kan: de automatische stretch (met
+    /// de statistiek van `img`) en Histogram. Masked en HDR werken niet per pixel.
+    pub fn pointwise_stf(&self, img: &Image) -> Option<Vec<stretch::StfParams>> {
+        match self {
+            Step::Stretch(StretchKind::Auto { achtergrond }) => Some(
+                (0..img.channels)
+                    .map(|c| stretch::auto_stf(img.plane(c), -2.8, *achtergrond))
+                    .collect(),
+            ),
+            Step::Histogram { zwart, midden, wit } => Some(
+                (0..img.channels)
+                    .map(|c| hist_params(zwart, midden, wit, c.min(2)))
+                    .collect(),
+            ),
+            _ => None,
+        }
+    }
+
+    fn apply_core(&self, img: &Image, st: &mut FlowState, scale: f32) -> Result<Image, String> {
         let mut out = img.clone();
         // een laag minder per factor 2 verkleining, minimaal 1
         let drop = scale.max(1.0).log2().floor() as usize;
@@ -618,12 +1203,7 @@ impl Step {
             },
             Step::Histogram { zwart, midden, wit } => {
                 for c in 0..out.channels {
-                    let k = c.min(2);
-                    let p = stretch::StfParams {
-                        shadows: zwart[k].clamp(0.0, 1.0),
-                        midtones: midden[k].clamp(1e-4, 1.0 - 1e-4),
-                        highlights: wit[k].clamp(zwart[k] + 1e-4, 1.0),
-                    };
+                    let p = hist_params(zwart, midden, wit, c.min(2));
                     stretch::apply_stf(out.plane_mut(c), p);
                 }
             }
@@ -687,6 +1267,202 @@ impl Step {
             } => {
                 out = finish::crop(img, [*links, *boven, *rechts, *onder]);
             }
+            Step::GradientPunten {
+                punten,
+                automatisch,
+                per_rij,
+                tolerantie,
+                vakgrootte,
+                gladheid,
+                modus,
+            } => {
+                let (res, info) = gradient_correct(
+                    img,
+                    punten,
+                    *automatisch,
+                    *per_rij,
+                    *tolerantie,
+                    *vakgrootte,
+                    *gladheid,
+                    *modus,
+                )?;
+                out = res;
+                st.info = Some(info);
+            }
+            Step::Kleurkalibratie {
+                factoren, neutraal, ..
+            } => {
+                scale_channels(&mut out, factoren);
+                if *neutraal && out.channels >= 3 {
+                    let meds: Vec<f32> = (0..3).map(|c| stats::median(out.plane(c))).collect();
+                    neutralize_to_green(&mut out, &meds);
+                }
+                out.clamp01();
+            }
+            Step::Deconvolutie {
+                psf_automatisch,
+                fwhm,
+                beta,
+                iteraties,
+                regularisatie,
+                ruisdrempel,
+                sterbescherming,
+                hoeveelheid,
+                per_kanaal,
+            } => {
+                let psf = if *psf_automatisch {
+                    deconv::measure_psf(img)
+                } else {
+                    Some(deconv::Psf::moffat(
+                        (fwhm / scale.max(1.0)).max(0.3),
+                        beta.clamp(0.6, 50.0),
+                    ))
+                };
+                let Some(psf) = psf else {
+                    if scale > 1.01 {
+                        st.info = Some(StepInfo::Psf {
+                            fwhm: 0.0,
+                            fwhm_full: 0.0,
+                            beta: None,
+                            stars: 0,
+                            roundness: 0.0,
+                            measured: true,
+                            skipped: true,
+                        });
+                        return Ok(out);
+                    }
+                    return Err(tr!(
+                        "Deconvolutie: PSF meten mislukt, te weinig geschikte (ronde, onverzadigde, losse) sterren. Kies een handmatige PSF."
+                    )
+                    .into());
+                };
+                let skipped = psf.fwhm() < MIN_DECONV_FWHM;
+                st.info = Some(StepInfo::Psf {
+                    fwhm: psf.fwhm(),
+                    fwhm_full: psf.fwhm() * scale.max(1.0),
+                    beta: psf.beta(),
+                    stars: psf.stars_used(),
+                    roundness: psf.roundness(),
+                    measured: *psf_automatisch,
+                    skipped,
+                });
+                if !skipped {
+                    out = deconv::deconvolve(
+                        img,
+                        &psf,
+                        &deconv::DeconvOptions {
+                            iterations: *iteraties,
+                            regularization: *regularisatie,
+                            noise_threshold: *ruisdrempel,
+                            star_protection: sterbescherming.clamp(0.0, 1.0),
+                            amount: hoeveelheid.clamp(0.0, 1.0),
+                            per_channel: *per_kanaal,
+                        },
+                    )?;
+                    out.clamp01();
+                }
+            }
+            Step::RuisNlm {
+                helderheid,
+                kleur,
+                patch,
+                zoekstraal,
+                hoeveelheid,
+                sterbescherming,
+            } => {
+                let s = scale.max(1.0);
+                let patch = ((*patch as f32 / s).round() as usize).clamp(1, 3);
+                let search = ((*zoekstraal as f32 / s).round() as usize).clamp(2, 20);
+                let (res, report) = nlm::denoise_with_report(
+                    img,
+                    &nlm::NlmOptions {
+                        luminance_strength: helderheid.max(0.0),
+                        chrominance_strength: kleur.max(0.0),
+                        patch_radius: patch,
+                        search_radius: search,
+                        amount: hoeveelheid.clamp(0.0, 1.0),
+                        linear: st.linear,
+                        star_protection: sterbescherming.clamp(0.0, 1.0),
+                    },
+                );
+                out = res;
+                st.info = Some(StepInfo::Nlm {
+                    sigma: report.sigma_luminance,
+                    stabilised: report
+                        .stabilisation
+                        .iter()
+                        .any(|s| matches!(s, nlm::Stabilisation::GeneralizedAnscombe(_))),
+                    protected: report.protected_stars,
+                    search,
+                    patch,
+                });
+            }
+            Step::SterrenWeg {
+                drempel,
+                groei,
+                rand,
+                max_grootte,
+                ruis_vullen,
+            } => {
+                let s = scale.max(1.0);
+                let sep = starless::separate(
+                    img,
+                    &starless::StarlessOptions {
+                        threshold: drempel.clamp(2.0, 20.0),
+                        growth: groei.clamp(0.5, 3.0),
+                        feather: (rand / s).clamp(0.0, 16.0),
+                        max_star_size: (max_grootte / s).max(6.0),
+                        linear: st.linear,
+                        noise_fill: *ruis_vullen,
+                    },
+                );
+                out = sep.starless;
+                st.stars = Some(StarLayer {
+                    image: sep.stars,
+                    linear: st.linear,
+                    blocked: None,
+                });
+                st.info = Some(StepInfo::Starless { count: sep.count });
+            }
+            Step::SterrenTerug {
+                hoeveelheid,
+                menging,
+            } => {
+                let Some(layer) = st.stars.take() else {
+                    return Err(tr!(
+                        "Sterren terug: er zijn geen sterren apart gezet. Zet eerder in de werkstroom een stap \"Sterren weg\"."
+                    )
+                    .into());
+                };
+                if let Some(why) = layer.blocked {
+                    return Err(why);
+                }
+                if (layer.image.width, layer.image.height, layer.image.channels)
+                    != (img.width, img.height, img.channels)
+                {
+                    return Err(tr!(
+                        "Sterren terug: de sterrenlaag ({a}) past niet bij het beeld ({a2}).",
+                        a = format!(
+                            "{}×{}×{}",
+                            layer.image.width, layer.image.height, layer.image.channels
+                        ),
+                        a2 = format!("{}×{}×{}", img.width, img.height, img.channels)
+                    ));
+                }
+                if layer.linear && !st.linear {
+                    return Err(tr!(
+                        "Sterren terug kan niet: de sterren zijn lineair, het beeld is gestretcht. Haal de sterren weg ná de stretch."
+                    )
+                    .into());
+                }
+                let mode = match menging {
+                    StarBlend::Optellen => starless::BlendMode::Add,
+                    StarBlend::Screen => starless::BlendMode::Screen,
+                    StarBlend::Automatisch if layer.linear && st.linear => starless::BlendMode::Add,
+                    StarBlend::Automatisch => starless::BlendMode::Screen,
+                };
+                out = starless::recombine(img, &layer.image, hoeveelheid.clamp(0.0, 2.0), mode);
+            }
         }
         if out.data.iter().any(|v| !v.is_finite()) {
             return Err(tr!("{a}: ongeldige uitkomst", a = self.kind().label()));
@@ -705,6 +1481,126 @@ impl Step {
             wit: [0, 1, 2].map(|c| get(c).highlights),
         }
     }
+}
+
+/// Kleinste FWHM (pixels van het beeld dat bewerkt wordt) waarbij deconvolutie zin heeft.
+pub const MIN_DECONV_FWHM: f32 = 1.5;
+
+fn hist_params(
+    zwart: &[f32; 3],
+    midden: &[f32; 3],
+    wit: &[f32; 3],
+    k: usize,
+) -> stretch::StfParams {
+    stretch::StfParams {
+        shadows: zwart[k].clamp(0.0, 1.0),
+        midtones: midden[k].clamp(1e-4, 1.0 - 1e-4),
+        highlights: wit[k].clamp(zwart[k] + 1e-4, 1.0),
+    }
+}
+
+/// De sterrenlaag na een stretch `f` (per pixel): de laag `L` waarmee screen van het
+/// gestretchte sterloze beeld precies het gestretchte origineel geeft,
+/// `f(S) + L·(1 − f(S)) = f(S + T)`.
+fn stretched_star_layer(starless: &Image, stars: &Image, params: &[stretch::StfParams]) -> Image {
+    let mut out = stars.clone();
+    for c in 0..stars.channels {
+        let p = params[c.min(params.len() - 1)];
+        let mut a = starless.plane(c).to_vec();
+        let mut b: Vec<f32> = a.iter().zip(stars.plane(c)).map(|(s, t)| s + t).collect();
+        stretch::apply_stf(&mut a, p);
+        stretch::apply_stf(&mut b, p);
+        for ((o, a), b) in out.plane_mut(c).iter_mut().zip(&a).zip(&b) {
+            *o = if *a < 1.0 - 1e-6 {
+                ((b - a) / (1.0 - a)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+        }
+    }
+    out
+}
+
+/// Vermenigvuldig de kanalen met de kleurfactoren.
+pub fn scale_channels(img: &mut Image, factors: &[f32; 3]) {
+    for (c, &k) in factors.iter().enumerate().take(img.channels.min(3)) {
+        img.plane_mut(c).iter_mut().for_each(|v| *v *= k);
+    }
+}
+
+/// Trek de achtergrond (mediaan `meds`) van rood en blauw gelijk met die van groen.
+pub fn neutralize_to_green(img: &mut Image, meds: &[f32]) {
+    if img.channels < 3 || meds.len() < 3 {
+        return;
+    }
+    for c in [0, 2] {
+        let d = meds[1] - meds[c];
+        img.plane_mut(c).iter_mut().for_each(|v| *v += d);
+    }
+}
+
+/// Steunpunten voor de gradiëntstap: de opgegeven punten, of automatisch op `img`.
+#[allow(clippy::too_many_arguments)]
+pub fn gradient_samples(
+    img: &Image,
+    punten: &[[f32; 2]],
+    automatisch: bool,
+    per_rij: usize,
+    tolerantie: f32,
+    vakgrootte: f32,
+) -> Vec<bgspline::Sample> {
+    if automatisch || punten.is_empty() {
+        bgspline::auto_samples(
+            img,
+            &bgspline::SampleOptions {
+                per_row: per_rij.clamp(4, 40),
+                box_size: vakgrootte.clamp(0.003, 0.1),
+                tolerance: tolerantie.max(0.1),
+                ..Default::default()
+            },
+        )
+    } else {
+        punten
+            .iter()
+            .map(|p| bgspline::Sample {
+                x: p[0].clamp(0.0, 1.0),
+                y: p[1].clamp(0.0, 1.0),
+            })
+            .collect()
+    }
+}
+
+/// Gradiënt met steunpunten: gecorrigeerd beeld (0..1) en de melding met punten en model.
+#[allow(clippy::too_many_arguments)]
+fn gradient_correct(
+    img: &Image,
+    punten: &[[f32; 2]],
+    automatisch: bool,
+    per_rij: usize,
+    tolerantie: f32,
+    vakgrootte: f32,
+    gladheid: f32,
+    modus: GradientMode,
+) -> Result<(Image, StepInfo), String> {
+    let samples = gradient_samples(img, punten, automatisch, per_rij, tolerantie, vakgrootte);
+    let (mut out, model) = bgspline::correct(
+        img,
+        &samples,
+        &bgspline::SplineOptions {
+            smoothing: gladheid.clamp(0.0, 1.0),
+            mode: modus.mode(),
+            box_size: vakgrootte.clamp(0.003, 0.1),
+        },
+    )?;
+    out.clamp01();
+    Ok((
+        out,
+        StepInfo::Gradient {
+            samples: samples.iter().map(|s| [s.x, s.y]).collect(),
+            model,
+            automatic: automatisch || punten.is_empty(),
+        },
+    ))
 }
 
 /// Een stap in een werkstroom: de stap zelf plus eventueel een masker. In JSON staat het
@@ -730,15 +1626,51 @@ impl Task {
     }
 
     /// Voer de stap uit en meng met het masker (afgeleid uit het beeld vóór de stap).
-    pub fn apply(&self, img: &Image, linear: bool, scale: f32) -> Result<Image, String> {
-        let out = self.step.apply(img, scale)?;
-        Ok(match &self.masker {
+    pub fn apply(&self, img: &Image, st: &mut FlowState, scale: f32) -> Result<Image, String> {
+        let linear = st.linear;
+        self.apply_masked(img, st, scale, |m| m.build(img, linear, scale))
+    }
+
+    /// Als [`Task::apply`], met een eigen maskerbouwer (voor previews). Met een masker op
+    /// "Sterren weg" gaan alleen de sterren waar het masker wit is naar de sterrenlaag (de
+    /// rest blijft in het beeld); een tweede "Sterren weg" telt zijn sterren bij de laag op.
+    /// Met een masker op "Sterren terug" komen de sterren alleen terug waar het masker wit is.
+    pub fn apply_masked(
+        &self,
+        img: &Image,
+        st: &mut FlowState,
+        scale: f32,
+        build: impl FnOnce(&Mask) -> Vec<f32>,
+    ) -> Result<Image, String> {
+        let removing = matches!(self.step, Step::SterrenWeg { .. });
+        let old = if removing { st.stars.take() } else { None };
+        let out = self.step.apply(img, st, scale)?;
+        let out = match &self.masker {
             Some(m) => {
-                let mask = m.build(img, linear, scale);
+                let mask = build(m);
+                if removing {
+                    if let Some(layer) = st.stars.as_mut() {
+                        for c in 0..layer.image.channels {
+                            for (v, k) in layer.image.plane_mut(c).iter_mut().zip(&mask) {
+                                *v *= k.clamp(0.0, 1.0);
+                            }
+                        }
+                    }
+                }
                 crate::mask::blend(img, &out, &mask)
             }
             None => out,
-        })
+        };
+        if let (Some(old), Some(new)) = (old, st.stars.as_mut()) {
+            let same = (old.image.width, old.image.height, old.image.channels)
+                == (new.image.width, new.image.height, new.image.channels);
+            if same && old.linear == new.linear && old.blocked.is_none() {
+                for (n, o) in new.image.data.iter_mut().zip(&old.image.data) {
+                    *n += o;
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Omschrijving, met het masker erbij.
@@ -811,13 +1743,14 @@ impl Workflow {
         serde_json::from_str(text).map_err(|e| tr!("werkstroom: {e}", e = e))
     }
 
-    /// Alle stappen op het volle beeld; `progress(i, n, stap)` voor elke stap.
+    /// Alle stappen op het volle (lineaire) beeld; `progress(i, n, stap)` voor elke stap.
+    /// Geeft het beeld en de eindtoestand (lineair of niet, sterren die nog apart staan).
     pub fn run(
         &self,
         img: &Image,
         progress: impl FnMut(usize, usize, &Task),
-    ) -> Result<(Image, bool), String> {
-        self.run_with(img, true, 1.0, None, progress)
+    ) -> Result<(Image, FlowState), String> {
+        self.run_with(img, FlowState::new(true), 1.0, None, progress)
     }
 
     /// Als `run`, maar met een begintoestand, schaal en een afbreekvlag die tussen de stappen
@@ -825,21 +1758,58 @@ impl Workflow {
     pub fn run_with(
         &self,
         img: &Image,
-        mut linear: bool,
+        mut st: FlowState,
         scale: f32,
         cancel: Option<&std::sync::atomic::AtomicBool>,
         mut progress: impl FnMut(usize, usize, &Task),
-    ) -> Result<(Image, bool), String> {
+    ) -> Result<(Image, FlowState), String> {
         let mut cur = img.clone();
         for (i, s) in self.stappen.iter().enumerate() {
             if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
                 return Err(tr!("Afgebroken").into());
             }
             progress(i, self.stappen.len(), s);
-            cur = s.apply(&cur, linear, scale)?;
-            linear = s.step.linear_after(linear);
+            cur = s.apply(&cur, &mut st, scale).map_err(|e| {
+                tr!(
+                    "Stap {a} ({a2}): {e}",
+                    a = i + 1,
+                    a2 = s.step.kind().label(),
+                    e = e
+                )
+            })?;
         }
-        Ok((cur, linear))
+        st.info = None;
+        Ok((cur, st))
+    }
+
+    /// Voorbeeldwerkstromen (ingebouwd, naast de bewaarde).
+    pub fn examples() -> Vec<(&'static str, Workflow)> {
+        vec![(
+            tr!("Voorbeeld: nevel apart bewerken"),
+            Self::from_steps(vec![
+                Kind::GradientPunten.default_step(),
+                Kind::Deconvolutie.default_step(),
+                // sterren eerst weg: NLM op het sterloze beeld, en de sterrendetectie
+                // ziet geen gladgestreken ruisvlekjes voor zwakke sterren aan
+                Kind::SterrenWeg.default_step(),
+                Kind::RuisNlm.default_step(),
+                Kind::Stretch.default_step(),
+                Step::LokaalContrast {
+                    straal: 64,
+                    limiet: 1.7,
+                    hoeveelheid: 0.4,
+                },
+                Step::Verzadiging { factor: 1.4 },
+                Step::Curven {
+                    kanaal: "rgb".into(),
+                    punten: vec![[0.0, 0.0], [0.15, 0.1], [1.0, 1.0]],
+                },
+                Step::SterrenTerug {
+                    hoeveelheid: 0.9,
+                    menging: StarBlend::Automatisch,
+                },
+            ]),
+        )]
     }
 }
 
@@ -865,6 +1835,46 @@ mod tests {
         img
     }
 
+    /// Lineair sterrenveld met een gradiënt die geen veelterm is (gloed vanaf één hoek), een
+    /// nevel en een paar tientallen sterren.
+    fn field() -> Image {
+        let n = 160;
+        let mut img = Image::new(n, n, 3);
+        let mut rng = 12345u64;
+        let mut next = || {
+            rng = rng
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (rng >> 33) as f32 / (1u64 << 31) as f32
+        };
+        let stars: Vec<(f32, f32, f32)> = (0..40)
+            .map(|_| {
+                (
+                    8.0 + next() * (n as f32 - 16.0),
+                    8.0 + next() * (n as f32 - 16.0),
+                    0.02 + 0.3 * next().powi(2),
+                )
+            })
+            .collect();
+        for c in 0..3 {
+            let p = img.plane_mut(c);
+            for (i, v) in p.iter_mut().enumerate() {
+                let (x, y) = ((i % n) as f32 / n as f32, (i / n) as f32 / n as f32);
+                let glow = 0.03 * (-(x * x + y * y) * 3.0).exp();
+                let neb = 0.02 * (-((x - 0.6).powi(2) + (y - 0.55).powi(2)) / 0.01).exp();
+                *v = 0.02 + 0.002 * c as f32 + glow + neb + 0.0008 * gauss(i, c as u64);
+            }
+            for (x, y, a) in &stars {
+                add_gaussian(p, n, n, *x, *y, *a * (1.0 + 0.1 * c as f32), 2.6);
+            }
+        }
+        img
+    }
+
+    fn run(steps: &[Step], img: &Image) -> Result<(Image, FlowState), String> {
+        Workflow::from_steps(steps.to_vec()).run(img, |_, _, _| {})
+    }
+
     #[test]
     fn json_roundtrip_and_all_presets_run() {
         let steps: Vec<Step> = Kind::ALL
@@ -874,12 +1884,34 @@ mod tests {
         let wf = Workflow::from_steps(steps.clone());
         let back = Workflow::from_json(&wf.to_json()).unwrap();
         assert_eq!(back, wf);
-        let img = sample();
+        let img = field();
         for s in &steps {
-            let out = s.apply(&img, 2.0).unwrap_or_else(|e| panic!("{e}"));
+            let mut st = FlowState::new(s.kind().wants_linear().unwrap_or(true));
+            if s.kind() == Kind::SterrenTerug {
+                Kind::SterrenWeg
+                    .default_step()
+                    .apply(&img, &mut st, 2.0)
+                    .unwrap();
+            }
+            let out = s
+                .apply(&img, &mut st, 2.0)
+                .unwrap_or_else(|e| panic!("{}: {e}", s.summary()));
             if s.kind() != Kind::Bijsnijden {
                 assert_eq!(out.data.len(), img.data.len(), "{}", s.summary());
             }
+        }
+    }
+
+    #[test]
+    fn every_kind_has_a_unique_key_and_a_default_first() {
+        let mut keys: Vec<_> = Kind::ALL.iter().map(|k| k.key()).collect();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), Kind::ALL.len());
+        for k in Kind::ALL {
+            assert_eq!(k.default_step().kind(), k);
+            let j = serde_json::to_value(k.default_step()).unwrap();
+            assert_eq!(j["stap"], k.key(), "{k:?}");
         }
     }
 
@@ -891,8 +1923,8 @@ mod tests {
             Kind::Stretch.default_step(),
             Kind::Verzadiging.default_step(),
         ]);
-        let (out, linear) = wf.run(&sample(), |_, _, _| {}).unwrap();
-        assert!(!linear);
+        let (out, st) = wf.run(&sample(), |_, _, _| {}).unwrap();
+        assert!(!st.linear);
         let med = crate::stats::median(out.plane(1));
         assert!(med > 0.1 && med < 0.4, "{med}");
     }
@@ -921,6 +1953,39 @@ mod tests {
     }
 
     #[test]
+    fn old_mmt_noise_key_still_loads_and_new_steps_accept_missing_optionals() {
+        // "ruis" blijft de MMT-stap, ook al heet hij nu "Ruis (MMT)"
+        let old = r#"{"versie":2,"stappen":[{"stap":"ruis","drempels":[3,2],"sterkte":0.9,"kleurruis":true}]}"#;
+        let wf = Workflow::from_json(old).unwrap();
+        assert_eq!(wf.stappen[0].step.kind(), Kind::Ruis);
+        let j = r#"{"versie":2,"stappen":[
+            {"stap":"gradient-punten","automatisch":true,"per_rij":16,"tolerantie":2,"vakgrootte":0.02,"gladheid":0.25},
+            {"stap":"kleurkalibratie","factoren":[1.1,1,0.9],"neutraal":true},
+            {"stap":"sterren-terug","hoeveelheid":1,"menging":"screen"}]}"#;
+        let wf = Workflow::from_json(j).unwrap();
+        match &wf.stappen[0].step {
+            Step::GradientPunten { punten, modus, .. } => {
+                assert!(punten.is_empty());
+                assert_eq!(*modus, GradientMode::Aftrekken);
+            }
+            s => panic!("{s:?}"),
+        }
+        match &wf.stappen[1].step {
+            Step::Kleurkalibratie { wit, wit_bv, .. } => {
+                assert_eq!(*wit, WhiteRef::Zon);
+                assert!((wit_bv - 0.65).abs() < 1e-6);
+            }
+            s => panic!("{s:?}"),
+        }
+        assert!(wf.stappen[1].step.is_measured());
+        assert!(!Kind::Kleurkalibratie.default_step().is_measured());
+        assert!(Kind::Kleurkalibratie
+            .default_step()
+            .summary()
+            .contains("nog niet gemeten"));
+    }
+
+    #[test]
     fn masked_step_leaves_masked_out_pixels_alone() {
         let img = sample();
         let mut m = crate::mask::MaskType::Bereik.default_mask();
@@ -936,8 +2001,6 @@ mod tests {
             *zachtheid = 0.01;
             *vervagen = 0.0;
         }
-        let t = Task::new(Step::Verzadiging { factor: 1.0 }, None);
-        let _ = t;
         let t = Task::new(
             Step::Histogram {
                 zwart: [0.0; 3],
@@ -946,7 +2009,7 @@ mod tests {
             },
             Some(m),
         );
-        let out = t.apply(&img, true, 1.0).unwrap();
+        let out = t.apply(&img, &mut FlowState::new(true), 1.0).unwrap();
         // een achtergrondpixel blijft gelijk
         assert!((out.data[5] - img.data[5]).abs() < 1e-6);
     }
@@ -959,7 +2022,7 @@ mod tests {
             .collect();
         let st = Step::histogram_from_stf(&params);
         assert!(!st.linear_after(true));
-        let out = st.apply(&img, 1.0).unwrap();
+        let out = st.apply(&img, &mut FlowState::new(true), 1.0).unwrap();
         let mut want = img.plane(1).to_vec();
         stretch::apply_stf(&mut want, params[1]);
         assert!((out.plane(1)[100] - want[100]).abs() < 1e-5);
@@ -970,7 +2033,328 @@ mod tests {
         let wf = Workflow::from_steps(vec![Kind::Stretch.default_step()]);
         let c = std::sync::atomic::AtomicBool::new(true);
         assert!(wf
-            .run_with(&sample(), true, 1.0, Some(&c), |_, _, _| {})
+            .run_with(&sample(), FlowState::new(true), 1.0, Some(&c), |_, _, _| {})
             .is_err());
+    }
+
+    fn max_diff(a: &Image, b: &Image) -> f32 {
+        a.data
+            .iter()
+            .zip(&b.data)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn stars_out_and_back_in_linear_is_exact() {
+        let img = field();
+        let (out, st) = run(
+            &[
+                Kind::SterrenWeg.default_step(),
+                Step::SterrenTerug {
+                    hoeveelheid: 1.0,
+                    menging: StarBlend::Automatisch,
+                },
+            ],
+            &img,
+        )
+        .unwrap();
+        assert!(st.stars.is_none() && st.linear);
+        assert!(max_diff(&out, &img) < 1e-5, "{}", max_diff(&out, &img));
+        // het sterloze beeld heeft echt minder sterren
+        let mut st = FlowState::new(true);
+        let starless = Kind::SterrenWeg
+            .default_step()
+            .apply(&img, &mut st, 1.0)
+            .unwrap();
+        assert!(matches!(st.info, Some(StepInfo::Starless { count }) if count >= 20));
+        let peak = |im: &Image| im.plane(1).iter().cloned().fold(0.0, f32::max);
+        assert!(peak(&starless) < 0.5 * peak(&img));
+    }
+
+    #[test]
+    fn stars_follow_an_auto_stretch_and_edits_stay_on_the_nebula() {
+        let img = field();
+        // weg → stretch → curve (alleen op de nevel) → terug
+        let mut st = FlowState::new(true);
+        let s = Kind::SterrenWeg
+            .default_step()
+            .apply(&img, &mut st, 1.0)
+            .unwrap();
+        let stretch = Kind::Stretch.default_step();
+        let params = stretch.pointwise_stf(&s).unwrap();
+        let s2 = stretch.apply(&s, &mut st, 1.0).unwrap();
+        assert!(!st.linear);
+        let layer = st.stars.as_ref().unwrap();
+        assert!(!layer.linear && layer.blocked.is_none());
+        let back = Kind::SterrenTerug
+            .default_step()
+            .apply(&s2, &mut st.clone(), 1.0)
+            .unwrap();
+        // zonder bewerking ertussen: gelijk aan dezelfde stretch op het origineel
+        let mut want = img.clone();
+        for (c, p) in params.iter().enumerate() {
+            stretch::apply_stf(want.plane_mut(c), *p);
+        }
+        assert!(max_diff(&back, &want) < 1e-4, "{}", max_diff(&back, &want));
+        // met een curve ertussen blijven de sterren even helder, de achtergrond wordt donkerder
+        let curve = Step::Curven {
+            kanaal: "rgb".into(),
+            punten: vec![[0.0, 0.0], [0.3, 0.1], [1.0, 1.0]],
+        };
+        let s3 = curve.apply(&s2, &mut st, 1.0).unwrap();
+        let edited = Kind::SterrenTerug
+            .default_step()
+            .apply(&s3, &mut st, 1.0)
+            .unwrap();
+        let star_px = want
+            .plane(1)
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap()
+            .0;
+        assert!((edited.plane(1)[star_px] - want.plane(1)[star_px]).abs() < 0.05);
+        assert!(stats::median(edited.plane(1)) < stats::median(want.plane(1)) - 0.02);
+    }
+
+    #[test]
+    fn masked_stretch_after_linear_star_removal_gives_a_clear_error() {
+        let img = field();
+        let err = run(
+            &[
+                Kind::SterrenWeg.default_step(),
+                Kind::Stretch.presets()[1].1.clone(),
+                Kind::SterrenTerug.default_step(),
+            ],
+            &img,
+        )
+        .unwrap_err();
+        assert!(err.contains("Sterren terug kan niet"), "{err}");
+        assert!(err.contains("Masked"), "{err}");
+        // zonder eerdere "Sterren weg"
+        let err = run(&[Kind::SterrenTerug.default_step()], &img).unwrap_err();
+        assert!(err.contains("geen sterren apart"), "{err}");
+    }
+
+    #[test]
+    fn crop_between_removal_and_restore_crops_the_stars_too() {
+        let img = field();
+        let crop = Step::Bijsnijden {
+            links: 0.1,
+            boven: 0.05,
+            rechts: 0.0,
+            onder: 0.2,
+        };
+        let (out, _) = run(
+            &[
+                Kind::SterrenWeg.default_step(),
+                crop.clone(),
+                Kind::SterrenTerug.default_step(),
+            ],
+            &img,
+        )
+        .unwrap();
+        let want = crop.apply(&img, &mut FlowState::new(true), 1.0).unwrap();
+        assert_eq!((out.width, out.height), (want.width, want.height));
+        assert!(max_diff(&out, &want) < 1e-5);
+    }
+
+    #[test]
+    fn mask_on_star_removal_keeps_masked_stars_in_the_image() {
+        let img = field();
+        let mut m = crate::mask::MaskType::Bereik.default_mask();
+        // een bereik dat niets raakt: masker overal zwart
+        if let crate::mask::MaskKind::Bereik {
+            laag,
+            hoog,
+            zachtheid,
+            vervagen,
+        } = &mut m.soort
+        {
+            *laag = 0.99;
+            *hoog = 1.0;
+            *zachtheid = 0.0;
+            *vervagen = 0.0;
+        }
+        let t = Task::new(Kind::SterrenWeg.default_step(), Some(m));
+        let mut st = FlowState::new(true);
+        let out = t.apply(&img, &mut st, 1.0).unwrap();
+        assert!(max_diff(&out, &img) < 1e-6);
+        let layer = &st.stars.as_ref().unwrap().image;
+        assert!(layer.data.iter().all(|v| v.abs() < 1e-6));
+    }
+
+    #[test]
+    fn deconvolution_passes_through_when_the_preview_psf_is_too_small() {
+        let img = field();
+        let manual = Kind::Deconvolutie.presets()[3].1.clone();
+        let mut st = FlowState::new(true);
+        let out = manual.apply(&img, &mut st, 4.0).unwrap();
+        assert_eq!(out, img);
+        assert!(matches!(st.info, Some(StepInfo::Psf { skipped: true, .. })));
+        let mut st = FlowState::new(true);
+        let out = manual.apply(&img, &mut st, 1.0).unwrap();
+        assert!(matches!(
+            st.info,
+            Some(StepInfo::Psf { skipped: false, .. })
+        ));
+        assert!(max_diff(&out, &img) > 1e-3);
+        // automatisch: de PSF wordt aan de sterren gemeten
+        let mut st = FlowState::new(true);
+        Kind::Deconvolutie
+            .default_step()
+            .apply(&img, &mut st, 1.0)
+            .unwrap();
+        match st.info {
+            Some(StepInfo::Psf {
+                fwhm,
+                stars,
+                measured,
+                ..
+            }) => {
+                assert!(measured && stars >= 3, "{stars}");
+                assert!((fwhm - 2.6).abs() < 0.6, "{fwhm}");
+            }
+            i => panic!("{i:?}"),
+        }
+    }
+
+    #[test]
+    fn nlm_scales_its_search_window_and_follows_the_linear_state() {
+        let img = field();
+        let step = Kind::RuisNlm.default_step();
+        let mut st = FlowState::new(true);
+        let a = step.apply(&img, &mut st, 1.0).unwrap();
+        assert!(matches!(st.info, Some(StepInfo::Nlm { search: 8, .. })));
+        let mut st = FlowState::new(true);
+        step.apply(&img, &mut st, 4.0).unwrap();
+        assert!(matches!(
+            st.info,
+            Some(StepInfo::Nlm {
+                search: 2,
+                patch: 1,
+                ..
+            })
+        ));
+        let mut st = FlowState::new(false);
+        let b = step.apply(&img, &mut st, 1.0).unwrap();
+        assert!(max_diff(&a, &b) > 0.0);
+    }
+
+    #[test]
+    fn colour_calibration_multiplies_and_neutralises() {
+        let img = field();
+        let step = Step::Kleurkalibratie {
+            factoren: [1.2, 1.0, 0.8],
+            sterren: 30,
+            gekoppeld: 35,
+            spreiding: [0.03, 0.02],
+            wit: WhiteRef::Zon,
+            wit_bv: 0.65,
+            wit_rv: -0.17,
+            neutraal: true,
+        };
+        let out = step.apply(&img, &mut FlowState::new(true), 1.0).unwrap();
+        let med: Vec<f32> = (0..3).map(|c| stats::median(out.plane(c))).collect();
+        assert!((med[0] - med[1]).abs() < 1e-4 && (med[2] - med[1]).abs() < 1e-4);
+        // sterren: verhouding volgt de factoren
+        let i = img
+            .plane(1)
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap()
+            .0;
+        let ratio = (out.plane(0)[i] - med[0]) / (img.plane(0)[i] - stats::median(img.plane(0)));
+        assert!((ratio - 1.2).abs() < 0.02, "{ratio}");
+        // ongemeten en zonder neutraal: verandert niets
+        let k = Step::Kleurkalibratie {
+            factoren: [1.0; 3],
+            sterren: 0,
+            gekoppeld: 0,
+            spreiding: [0.0; 2],
+            wit: WhiteRef::Zon,
+            wit_bv: 0.65,
+            wit_rv: -0.17,
+            neutraal: false,
+        };
+        let out = k.apply(&img, &mut FlowState::new(true), 1.0).unwrap();
+        assert!(max_diff(&out, &img) < 1e-6);
+    }
+
+    #[test]
+    fn gradient_with_sample_points_flattens_a_corner_glow() {
+        let img = field();
+        let flat = |im: &Image| {
+            // verschil tussen de achtergrond linksboven en rechtsonder
+            let n = im.width;
+            let p = im.plane(1);
+            let box_med = |x0: usize, y0: usize| {
+                let mut v = vec![];
+                for y in y0..y0 + 12 {
+                    for x in x0..x0 + 12 {
+                        v.push(p[y * n + x]);
+                    }
+                }
+                stats::median(&v)
+            };
+            (box_med(2, 2) - box_med(n - 14, n - 14)).abs()
+        };
+        let mut st = FlowState::new(true);
+        let out = Kind::GradientPunten
+            .default_step()
+            .apply(&img, &mut st, 1.0)
+            .unwrap();
+        assert!(
+            flat(&out) < 0.3 * flat(&img),
+            "{} {}",
+            flat(&out),
+            flat(&img)
+        );
+        let Some(StepInfo::Gradient {
+            samples,
+            model,
+            automatic,
+        }) = st.info
+        else {
+            panic!()
+        };
+        assert!(automatic && samples.len() > 20);
+        assert_eq!((model.width, model.height), (img.width, img.height));
+        // handmatige punten: precies die worden gebruikt
+        let pick: Vec<[f32; 2]> = samples
+            .iter()
+            .step_by((samples.len() / 12).max(1))
+            .take(12)
+            .copied()
+            .collect();
+        let manual = Step::GradientPunten {
+            punten: pick,
+            automatisch: false,
+            per_rij: 16,
+            tolerantie: 2.0,
+            vakgrootte: 0.02,
+            gladheid: 0.25,
+            modus: GradientMode::Aftrekken,
+        };
+        let mut st = FlowState::new(true);
+        manual.apply(&img, &mut st, 1.0).unwrap();
+        assert!(
+            matches!(st.info, Some(StepInfo::Gradient { ref samples, automatic: false, .. }) if samples.len() == 12)
+        );
+        assert!(manual.summary().contains("12"));
+    }
+
+    #[test]
+    fn example_workflow_runs_and_restores_the_stars() {
+        let img = field();
+        for (name, wf) in Workflow::examples() {
+            let (out, st) = wf
+                .run(&img, |_, _, _| {})
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(!st.linear && st.stars.is_none(), "{name}");
+            assert_eq!(out.data.len(), img.data.len());
+        }
     }
 }

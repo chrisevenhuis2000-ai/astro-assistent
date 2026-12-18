@@ -23,6 +23,7 @@
 use crate::image::Image;
 use crate::register::{register, Affine, RegisterOptions};
 use crate::stars::{self, DetectOptions, Star};
+use nachtwacht_i18n::tr;
 
 /// Ster uit de catalogus.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -292,7 +293,7 @@ pub fn calibrate(
     o: &PccOptions,
 ) -> Result<Calibration, String> {
     if img.channels != 3 {
-        return Err("kleurkalibratie vraagt een RGB-beeld (eerst debayeren)".into());
+        return Err(tr!("kleurkalibratie vraagt een RGB-beeld (eerst debayeren)").to_string());
     }
     let lum = stars::luminance(img);
     let det = stars::detect(
@@ -305,10 +306,13 @@ pub fn calibrate(
         },
     );
     if det.len() < 10 {
-        return Err(format!("te weinig sterren gevonden ({})", det.len()));
+        return Err(tr!(
+            "Te weinig sterren gevonden in het beeld ({a}; minstens 10 nodig).",
+            a = det.len()
+        ));
     }
     let solution = solve(&det, img.width, img.height, cat, field)
-        .ok_or("plate solve mislukt: klopt het beeldmidden (RA/Dec) en de pixelschaal?")?;
+        .ok_or_else(|| tr!("Plate solve mislukt: de catalogus past niet op de sterren in het beeld. Klopt het beeldmidden (RA/Dec) en de pixelschaal (brandpuntsafstand en pixelgrootte)?").to_string())?;
     let fwhm = stars::median_fwhm(&det).max(1.5);
     let r = (2.0 * fwhm).max(4.0);
     // catalogus op het beeld, dan per catalogusster de dichtstbijzijnde gevonden ster
@@ -354,9 +358,9 @@ pub fn calibrate(
         });
     }
     if points.len() < 8 {
-        return Err(format!(
-            "te weinig bruikbare sterren voor de kleur ({})",
-            points.len()
+        return Err(tr!(
+            "Te weinig bruikbare sterren voor de kleur ({a}; minstens 8 nodig): verzadigd, te zwak of zonder kleur in de catalogus.",
+            a = points.len()
         ));
     }
     // uitschieters: 3σ (Qn) rond een eerste robuuste lijn, voor beide relaties
@@ -364,12 +368,12 @@ pub fn calibrate(
         &points.iter().map(|p| p.bv).collect::<Vec<_>>(),
         &points.iter().map(|p| p.bg).collect::<Vec<_>>(),
     )
-    .ok_or("lijnfit mislukt")?;
+    .ok_or_else(|| tr!("lijnfit mislukt").to_string())?;
     let first_r = lad_fit(
         &points.iter().map(|p| p.rv).collect::<Vec<_>>(),
         &points.iter().map(|p| p.rg).collect::<Vec<_>>(),
     )
-    .ok_or("lijnfit mislukt")?;
+    .ok_or_else(|| tr!("lijnfit mislukt").to_string())?;
     let res_b: Vec<f64> = points
         .iter()
         .map(|p| p.bg - first_b.0 * p.bv - first_b.1)
@@ -395,12 +399,12 @@ pub fn calibrate(
         &keep.iter().map(|p| p.bv).collect::<Vec<_>>(),
         &keep.iter().map(|p| p.bg).collect::<Vec<_>>(),
     )
-    .ok_or("lijnfit mislukt")?;
+    .ok_or_else(|| tr!("lijnfit mislukt").to_string())?;
     let fit_r = lad_fit(
         &keep.iter().map(|p| p.rv).collect::<Vec<_>>(),
         &keep.iter().map(|p| p.rg).collect::<Vec<_>>(),
     )
-    .ok_or("lijnfit mislukt")?;
+    .ok_or_else(|| tr!("lijnfit mislukt").to_string())?;
     let bg_w = fit_b.0 * o.white.0 + fit_b.1;
     let rg_w = fit_r.0 * o.white.1 + fit_r.1;
     let factors = [
@@ -416,6 +420,55 @@ pub fn calibrate(
         fit_r,
         factors,
     })
+}
+
+/// "05 35 17.3" of "-05 23 28" (ook met : of h/m/s) → getal in eenheden van het eerste veld.
+pub fn sexagesimal(v: &str) -> Option<f64> {
+    let t: String = v
+        .trim()
+        .trim_matches('\'')
+        .chars()
+        .map(|c| {
+            if c.is_ascii_digit() || c == '.' || c == '-' || c == '+' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let parts: Vec<f64> = t
+        .split_whitespace()
+        .filter_map(|x| x.parse().ok())
+        .collect();
+    let first = *parts.first()?;
+    let neg = v.trim().trim_matches('\'').trim().starts_with('-');
+    let mag =
+        first.abs() + parts.get(1).unwrap_or(&0.0) / 60.0 + parts.get(2).unwrap_or(&0.0) / 3600.0;
+    Some(if neg { -mag } else { mag })
+}
+
+/// Beeldmidden (graden) uit de header: RA/DEC in graden (NINA), anders OBJCTRA/OBJCTDEC.
+pub fn header_center(hdr: &crate::fits::Header) -> Option<(f64, f64)> {
+    if let (Some(ra), Some(dec)) = (hdr.get_f64("RA"), hdr.get_f64("DEC")) {
+        return Some((ra, dec));
+    }
+    let ra = sexagesimal(hdr.get("OBJCTRA")?)? * 15.0;
+    let dec = sexagesimal(hdr.get("OBJCTDEC")?)?;
+    Some((ra, dec))
+}
+
+/// Brandpuntsafstand (mm) en pixelgrootte (µm, inclusief binning) uit de header, als ze er
+/// staan. XPIXSZ van NINA is al inclusief binning.
+pub fn header_optics(hdr: &crate::fits::Header) -> (Option<f64>, Option<f64>) {
+    (
+        hdr.get_f64("FOCALLEN").filter(|f| *f > 0.0),
+        hdr.get_f64("XPIXSZ").filter(|p| *p > 0.0),
+    )
+}
+
+/// Pixelschaal in boogseconden: 206,265 · pixel (µm) / brandpunt (mm).
+pub fn pixel_scale(focal_mm: f64, pixel_um: f64) -> f64 {
+    206.265 * pixel_um / focal_mm.max(1e-6)
 }
 
 /// Pas de factoren toe en trek de achtergrond per kanaal gelijk (naar die van groen).
