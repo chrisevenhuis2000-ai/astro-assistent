@@ -1054,10 +1054,15 @@ impl eframe::App for App {
                 Msg::StackDone(res) => {
                     let st = &mut self.sh.stack;
                     st.running = false;
+                    st.cancel = None;
                     match res {
                         Ok(o) => {
                             st.result = Some(o.stack.clone());
-                            st.outcome = Some(*o);
+                            crate::stack_page::remember_dither(&mut self.sh.settings, &o);
+                            self.sh.stack.outcome = Some(*o);
+                        }
+                        Err(e) if e == nachtwacht_imaging::stack::CANCELLED => {
+                            st.log.push(tr!("Afgebroken.").into());
                         }
                         Err(e) => {
                             st.error = Some(files::friendly(tr!("Stapelen"), &e));

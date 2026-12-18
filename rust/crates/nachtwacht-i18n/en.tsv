@@ -1357,3 +1357,56 @@ PSF gemeten aan {n} sterren: FWHM {a} px{a2}; ingevuld als handmatige PSF	PSF me
 PSF meten op het hele beeld	Measure PSF on the whole image
 Meet de sterren op volle resolutie en zet FWHM en β vast in de stap; dan gebruiken previews en opslaan dezelfde PSF	Measures the stars at full resolution and fixes FWHM and β in the step, so previews and saving use the same PSF
 In een preview meet de automatische PSF alleen de sterren in dat stukje. Te weinig? Gebruik PSF meten op het hele beeld.	In a preview the automatic PSF only measures the stars in that piece. Too few? Use Measure PSF on the whole image.
+2× Bayer	2× Bayer
+Aanpassen	Change
+Afgebroken.	Aborted.
+Bayer 1×	Bayer 1×
+Bayer-drizzle kan alleen met een kleurencamera (mozaïek)	Bayer drizzle needs a colour camera (mosaic)
+Bijna geen dithering gemeten (spreiding {a} px): drizzle geeft dan gaten en ruispatronen.	Hardly any dithering measured (spread {a} px): drizzle then gives holes and noise patterns.
+Cosmetisch aan (met een dark), lokale normalisatie en drizzle uit	Cosmetic on (with a dark), local normalization and drizzle off
+Cosmetisch {a} · lokale normalisatie {b} · drizzle {c}	Cosmetic {a} · local normalization {b} · drizzle {c}
+Cosmetisch: {a} hete en {b} dode pixels op de kaart; per frame gemiddeld {c} vervangen (hoogst {d})	Cosmetic: {a} hot and {b} dead pixels on the map; on average {c} replaced per frame (at most {d})
+Cosmetische correctie	Cosmetic correction
+Cosmetische kaart: {a} hete en {b} dode pixels	Cosmetic map: {a} hot and {b} dead pixels
+De frames zijn geen Bayer-mozaïek; gewone drizzle uit de gedebayerde frames gedaan.	The frames are not a Bayer mosaic; regular drizzle from the debayered frames was done.
+Dezelfde opties als in het tabblad Stapelen.	The same options as in the Stacking tab.
+Dithering ongelijk verdeeld: {a}% van de subpixelposities gedekt.	Dithering unevenly spread: {a}% of the sub-pixel positions covered.
+Dithering: spreiding {a} px, subpixelfasen {b}%	Dithering: spread {a} px, sub-pixel phases {b}%
+Door de cosmetische correctie vervangen pixels	Pixels replaced by the cosmetic correction
+Drizzle klaar: {a} ({b}×{c}), dekking min {d} / mediaan {e} frames	Drizzle done: {a} ({b}×{c}), coverage min {d} / median {e} frames
+Drizzle overgeslagen: {e}; de gewone stapel is het resultaat	Drizzle skipped: {e}; the regular stack is the result
+Drizzle {a} (pixfrac {b}): dekking min {c} / mediaan {d} frames, {e} gaten	Drizzle {a} (pixfrac {b}): coverage min {c} / median {d} frames, {e} holes
+Drizzle {a}, pixfrac {b}…	Drizzle {a}, pixfrac {b}…
+Drizzle-beeld: {a}	Drizzle image: {a}
+Fijner rooster voor onderbemonsterde sterren; het beeld wordt 4× zo groot	Finer grid for undersampled stars; the image becomes 4× as large
+Geen Bayer-mozaïek: drizzle op de gedebayerde frames	No Bayer mosaic: drizzle on the debayered frames
+Goede voorwaarden: {n} subs, dithering {a} px, {b}% van de posities gedekt.	Good conditions: {n} subs, dithering {a} px, {b}% of the positions covered.
+Hete pixels uit de master dark en dode uit de flat vervangen, vóór het debayeren. Alleen met een master dark (of met zoeken per frame).	Replace hot pixels from the master dark and dead ones from the flat, before debayering. Only with a master dark (or with per-frame search).
+Kan, maar met {n} subs blijft 2× ruizig; 40 of meer is beter.	Possible, but with {n} subs 2× stays noisy; 40 or more is better.
+Kleur rechtstreeks uit het mozaïek, zonder debayeren; zelfde formaat	Colour straight from the mosaic, without debayering; same size
+Lage dekking op sommige plekken (minimum {a}); het beeld kan daar vlekkerig zijn.	Low coverage in some places (minimum {a}); the image may be blotchy there.
+Lokale normalisatie	Local normalization
+Lokale normalisatie: {a} frames	Local normalization: {a} frames
+Lokale normalisatie: {a} van {b} frames	Local normalization: {a} of {b} frames
+Maakt de achtergrond van elke sub per vak gelijk aan de referentie: beter bij gradiënten die per sub verschillen (maan, lantaarnpaal, schemering).	Matches the background of each sub to the reference, tile by tile: better when gradients differ per sub (moon, street light, twilight).
+Per frame zoeken helpt bij een warme nacht of zonder darks; sterkernen worden overgeslagen.	Per-frame search helps on a warm night or without darks; star cores are left alone.
+Pixels	Pixels
+STAPELEN	STACKING
+STAPELOPTIES	STACKING OPTIONS
+Sterren zijn al {a} px breed: 2× drizzle maakt het beeld groter, niet scherper.	Stars are already {a} px wide: 2× drizzle makes the image larger, not sharper.
+Stopt na het frame of de strook waar hij nu mee bezig is	Stops after the frame or strip it is working on
+Te weinig subs voor drizzle ({n}): minstens 20, liefst 40 of meer.	Too few subs for drizzle ({n}): at least 20, preferably 40 or more.
+Vraagt dithering (PHD2) en tientallen subs; de gewone stapel wordt ook bewaard.	Needs dithering (PHD2) and dozens of subs; the regular stack is kept too.
+aan	on
+koud	cold
+ook de schaal (uit sterflux)	also the scale (from star flux)
+ook per frame zoeken: heet	also search per frame: hot
+uit	off
+uit de dark, drempel	from the dark, threshold
+vakgrootte	tile size
+{a} uitvoerpixels zonder bijdrage ({b}% van het gedekte deel); gevuld uit de gewone stapel. Meer subs of meer dithering nodig.	{a} output pixels without contribution ({b}% of the covered area); filled from the regular stack. More subs or more dithering needed.
+{a}: lokale normalisatie lukte niet ({e}); globale normalisatie gebruikt	{a}: local normalization failed ({e}); global normalization used
+{a}: te weinig sterren voor de lokale schaal; alleen het niveau	{a}: too few stars for the local scale; level only
+{n} subs in deze map · dithering nog niet gemeten (gebeurt bij het stapelen)	{n} subs in this folder · dithering not measured yet (happens while stacking)
+{n} subs in deze map · laatst gemeten dithering: {a} px spreiding, {b}% van de subpixelfasen	{n} subs in this folder · last measured dithering: {a} px spread, {b}% of the sub-pixel phases
+{n} subs; de dithering is nog niet gemeten (dat gebeurt bij het stapelen). Drizzle werkt alleen met dithering (PHD2/NINA: elke 1 à 3 subs).	{n} subs; dithering has not been measured yet (that happens while stacking). Drizzle only works with dithering (PHD2/NINA: every 1 to 3 subs).

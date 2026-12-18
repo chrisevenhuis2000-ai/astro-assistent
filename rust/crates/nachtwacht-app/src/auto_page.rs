@@ -86,6 +86,8 @@ impl Shared {
             workflow: wf,
             finish: cfg.finish,
             force,
+            stack: crate::stack_page::stack_options(&self.settings),
+            cancel: None,
         };
         let st = &mut self.auto;
         st.running = true;
@@ -618,6 +620,32 @@ fn schtasks(args: &[&str]) -> Result<String, String> {
 fn finish_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        section(ui, p, tr!("STAPELEN"));
+        let o = crate::stack_page::stack_options(&sh.settings);
+        let on_off = |b: bool| if b { tr!("aan") } else { tr!("uit") };
+        ui.label(
+            RichText::new(tr!(
+                "Cosmetisch {a} · lokale normalisatie {b} · drizzle {c}",
+                a = on_off(!o.cosmetic.is_off()),
+                b = on_off(o.local_norm.is_some()),
+                c = o
+                    .drizzle
+                    .map(|d| d.label())
+                    .unwrap_or_else(|| tr!("uit").into())
+            ))
+            .size(12.0),
+        );
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(tr!("Dezelfde opties als in het tabblad Stapelen."))
+                    .size(11.5)
+                    .color(p.muted),
+            );
+            if ui.small_button(tr!("Aanpassen")).clicked() {
+                sh.goto = Some(crate::Page::Stack);
+            }
+        });
+        ui.add_space(8.0);
         section(ui, p, tr!("AFWERKEN"));
         let mut fin = cfg.finish;
         if check(

@@ -7,8 +7,13 @@ use crate::widgets::*;
 use crate::{Msg, Shared};
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_i18n::tr;
+use nachtwacht_imaging::cosmetic::CosmeticOptions;
+use nachtwacht_imaging::drizzle::{self, DitherStats, DrizzleOptions, Verdict};
+use nachtwacht_imaging::localnorm::LocalNormOptions;
 use nachtwacht_imaging::session::{self, FrameKind, FrameMeta, Library, Plan, Source};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct StackState {
@@ -23,6 +28,51 @@ pub struct StackState {
     pub outcome: Option<session::Outcome>,
     pub error: Option<String>,
     pub show_skipped: bool,
+    /// Afbreken van het lopende stapelen.
+    pub cancel: Option<Arc<AtomicBool>>,
+}
+
+/// De stapelinstellingen uit de instellingen (`"stapelen"`).
+pub fn stack_options(settings: &nachtwacht_core::settings::Settings) -> session::Options {
+    session::Options::from_json(settings.data.get("stapelen"))
+}
+
+/// Laatst gemeten dithering en FWHM (voor het drizzle-advies vóór het stapelen).
+pub fn last_dither(settings: &nachtwacht_core::settings::Settings) -> Option<(DitherStats, f32)> {
+    let v = &settings.data["stapelen_meting"];
+    let f = |k: &str| v[k].as_f64().map(|x| x as f32);
+    Some((
+        DitherStats {
+            frames: v["frames"].as_u64()? as usize,
+            spread: f("spreiding")?,
+            phase_cover: f("fasen")?,
+            bayer_cover: f("bayerfasen")?,
+        },
+        f("fwhm").unwrap_or(0.0),
+    ))
+}
+
+/// Dithering en FWHM van een uitkomst bewaren.
+pub fn remember_dither(settings: &mut nachtwacht_core::settings::Settings, o: &session::Outcome) {
+    let Some(d) = o.dither else {
+        return;
+    };
+    let mut fw: Vec<f32> = o
+        .subs
+        .iter()
+        .filter(|s| s.skipped.is_none())
+        .map(|s| s.fwhm)
+        .collect();
+    fw.sort_by(f32::total_cmp);
+    let fwhm = fw.get(fw.len() / 2).copied().unwrap_or(0.0);
+    *settings.section_mut("stapelen_meting") = serde_json::json!({
+        "frames": d.frames,
+        "spreiding": d.spread,
+        "fasen": d.phase_cover,
+        "bayerfasen": d.bayer_cover,
+        "fwhm": fwhm,
+    });
+    let _ = settings.save();
 }
 
 pub fn library() -> Library {
@@ -64,11 +114,14 @@ impl Shared {
         self.stack.result = None;
         self.stack.outcome = None;
         self.stack.error = None;
+        let opts = stack_options(&self.settings);
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.stack.cancel = Some(cancel.clone());
         let tx = self.tx.clone();
         let c = ctx.clone();
         self.spawn(ctx, move || {
             let mut lib = library();
-            let res = session::run(&plan, &mut lib, |m| {
+            let res = session::run_with(&plan, &mut lib, &opts, Some(cancel), |m| {
                 let _ = tx.send(Msg::StackLine(m.to_string()));
                 c.request_repaint();
             });
@@ -331,8 +384,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     {
                         sh.stack_run(&ctx);
                     }
+                    if sh.stack.running {
+                        if let Some(c) = &sh.stack.cancel {
+                            let stopping = c.load(Ordering::Relaxed);
+                            if ui
+                                .add_enabled(!stopping, egui::Button::new(tr!("Afbreken")))
+                                .on_hover_text(tr!("Stopt na het frame of de strook waar hij nu mee bezig is"))
+                                .clicked()
+                            {
+                                c.store(true, Ordering::Relaxed);
+                            }
+                        }
+                    }
                 });
             });
+            ui.add_space(8.0);
+            options_card(ui, p, sh, busy, plan.lights.len());
         } else if !sh.stack.scanning {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -443,13 +510,31 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
             .size(12.0)
             .color(p.muted),
         );
+        for x in o.extras() {
+            let warn = x.starts_with('⚠');
+            ui.label(
+                RichText::new(x)
+                    .size(12.0)
+                    .color(if warn { p.warning } else { p.ink }),
+            );
+        }
+        if let Some(d) = &o.drizzle_stack {
+            ui.label(
+                RichText::new(tr!(
+                    "Drizzle-beeld: {a}",
+                    a = d.file_name().unwrap_or_default().to_string_lossy()
+                ))
+                .size(11.5)
+                .color(p.muted),
+            );
+        }
         ui.add_space(4.0);
         egui::ScrollArea::vertical()
             .id_salt("kwaliteit")
             .max_height(260.0)
             .show(ui, |ui| {
                 egui::Grid::new("kwaliteit-grid")
-                    .num_columns(7)
+                    .num_columns(9)
                     .striped(true)
                     .spacing([12.0, 4.0])
                     .show(ui, |ui| {
@@ -460,6 +545,8 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
                             "FWHM",
                             tr!("Ruis"),
                             tr!("Gewicht"),
+                            "dx, dy",
+                            tr!("Pixels"),
                             tr!("Status"),
                         ] {
                             ui.label(RichText::new(h).color(p.muted).size(11.5));
@@ -506,6 +593,25 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
                             let mut fill = rect;
                             fill.set_width(rect.width() * s.weight.clamp(0.0, 1.0));
                             painter.rect_filled(fill, 2.0, p.accent);
+                            ui.label(
+                                RichText::new(
+                                    s.shift
+                                        .map(|(x, y)| format!("{x:+.1}, {y:+.1}"))
+                                        .unwrap_or_else(|| "–".into()),
+                                )
+                                .size(12.0)
+                                .color(col),
+                            );
+                            ui.label(
+                                RichText::new(
+                                    s.cosmetic
+                                        .map(|c| c.to_string())
+                                        .unwrap_or_else(|| "–".into()),
+                                )
+                                .size(12.0)
+                                .color(col),
+                            )
+                            .on_hover_text(tr!("Door de cosmetische correctie vervangen pixels"));
                             match &s.skipped {
                                 Some(why) => {
                                     ui.label(RichText::new(why).size(11.5).color(p.warning))
@@ -518,6 +624,167 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
                     });
             });
     });
+}
+
+/// Eén regel uitleg onder een optie.
+fn hint(ui: &mut Ui, p: &Palette, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(24.0);
+        ui.add(egui::Label::new(RichText::new(text).size(11.5).color(p.muted)).wrap());
+    });
+}
+
+/// Keuze voor drizzle in het scherm.
+#[derive(Clone, Copy, PartialEq)]
+enum DrizzleChoice {
+    Off,
+    Bayer1,
+    Two,
+    TwoBayer,
+}
+
+/// Stapelopties: cosmetische correctie, lokale normalisatie en drizzle. Wordt meteen in de
+/// instellingen bewaard; het tabblad Automatisch gebruikt dezelfde.
+pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs: usize) {
+    let mut o = stack_options(&sh.settings);
+    let before = o;
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("STAPELOPTIES"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add_enabled(
+                        !busy && o != session::Options::default(),
+                        egui::Button::new(RichText::new(tr!("Standaard")).size(11.5)).small(),
+                    )
+                    .on_hover_text(tr!("Cosmetisch aan (met een dark), lokale normalisatie en drizzle uit"))
+                    .clicked()
+                {
+                    o = session::Options::default();
+                }
+            });
+        });
+        ui.add_enabled_ui(!busy, |ui| {
+            // --- cosmetisch
+            let mut cos = !o.cosmetic.is_off();
+            if check(ui, p, &mut cos, RichText::new(tr!("Cosmetische correctie")).strong()).changed() {
+                o.cosmetic = if cos {
+                    CosmeticOptions::default()
+                } else {
+                    CosmeticOptions::OFF
+                };
+            }
+            hint(ui, p, tr!("Hete pixels uit de master dark en dode uit de flat vervangen, vóór het debayeren. Alleen met een master dark (of met zoeken per frame)."));
+            if cos {
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    let mut on = o.cosmetic.dark_sigma.is_some();
+                    let mut v = o.cosmetic.dark_sigma.unwrap_or(5.0);
+                    check(ui, p, &mut on, tr!("uit de dark, drempel"));
+                    ui.add_enabled(on, egui::Slider::new(&mut v, 3.0..=10.0).step_by(0.5).suffix(" σ"));
+                    o.cosmetic.dark_sigma = on.then_some(v);
+                });
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    let mut on = o.cosmetic.auto_hot.is_some() || o.cosmetic.auto_cold.is_some();
+                    let mut hv = o.cosmetic.auto_hot.unwrap_or(6.0);
+                    let mut cv = o.cosmetic.auto_cold.unwrap_or(6.0);
+                    check(ui, p, &mut on, tr!("ook per frame zoeken: heet"));
+                    ui.add_enabled(on, egui::Slider::new(&mut hv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
+                    ui.label(tr!("koud"));
+                    ui.add_enabled(on, egui::Slider::new(&mut cv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
+                    o.cosmetic.auto_hot = on.then_some(hv);
+                    o.cosmetic.auto_cold = on.then_some(cv);
+                });
+                hint(ui, p, tr!("Per frame zoeken helpt bij een warme nacht of zonder darks; sterkernen worden overgeslagen."));
+            }
+            ui.add_space(6.0);
+            // --- lokale normalisatie
+            let mut ln = o.local_norm.is_some();
+            if check(ui, p, &mut ln, RichText::new(tr!("Lokale normalisatie")).strong()).changed() {
+                o.local_norm = ln.then(LocalNormOptions::default);
+            }
+            hint(ui, p, tr!("Maakt de achtergrond van elke sub per vak gelijk aan de referentie: beter bij gradiënten die per sub verschillen (maan, lantaarnpaal, schemering)."));
+            if let Some(l) = o.local_norm.as_mut() {
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    ui.label(tr!("vakgrootte"));
+                    ui.add(egui::Slider::new(&mut l.grid, 64..=512).step_by(32.0).suffix(" px"));
+                    check(ui, p, &mut l.scale, tr!("ook de schaal (uit sterflux)"));
+                });
+            }
+            ui.add_space(6.0);
+            // --- drizzle
+            let mut choice = match o.drizzle {
+                None => DrizzleChoice::Off,
+                Some(d) if d.scale == 1 => DrizzleChoice::Bayer1,
+                Some(d) if d.bayer => DrizzleChoice::TwoBayer,
+                Some(_) => DrizzleChoice::Two,
+            };
+            let was = choice;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Drizzle").strong());
+                ui.radio_value(&mut choice, DrizzleChoice::Off, tr!("uit"));
+                ui.radio_value(&mut choice, DrizzleChoice::Bayer1, tr!("Bayer 1×"))
+                    .on_hover_text(tr!("Kleur rechtstreeks uit het mozaïek, zonder debayeren; zelfde formaat"));
+                ui.radio_value(&mut choice, DrizzleChoice::Two, "2×")
+                    .on_hover_text(tr!("Fijner rooster voor onderbemonsterde sterren; het beeld wordt 4× zo groot"));
+                ui.radio_value(&mut choice, DrizzleChoice::TwoBayer, tr!("2× Bayer"));
+            });
+            if choice != was {
+                o.drizzle = match choice {
+                    DrizzleChoice::Off => None,
+                    DrizzleChoice::Bayer1 => Some(DrizzleOptions::bayer_1x()),
+                    DrizzleChoice::Two => Some(DrizzleOptions::default()),
+                    DrizzleChoice::TwoBayer => Some(DrizzleOptions {
+                        bayer: true,
+                        ..Default::default()
+                    }),
+                };
+            }
+            hint(ui, p, tr!("Vraagt dithering (PHD2) en tientallen subs; de gewone stapel wordt ook bewaard."));
+            if let Some(d) = o.drizzle.as_mut() {
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    ui.label("pixfrac");
+                    ui.add(egui::Slider::new(&mut d.pixfrac, 0.3..=1.0).step_by(0.05));
+                });
+                let last = last_dither(&sh.settings);
+                let fwhm = last.map(|l| l.1).filter(|f| *f > 0.0);
+                let (v, why) = drizzle::advice(subs, last.as_ref().map(|l| &l.0), fwhm, d);
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    dot(
+                        ui,
+                        match v {
+                            Verdict::Good => p.good,
+                            Verdict::Doubtful => p.warning,
+                            Verdict::Bad => p.critical,
+                        },
+                    );
+                    ui.add(egui::Label::new(RichText::new(why).size(11.5).color(p.ink)).wrap());
+                });
+                let measured = match last {
+                    Some((ds, _)) => tr!(
+                        "{n} subs in deze map · laatst gemeten dithering: {a} px spreiding, {b}% van de subpixelfasen",
+                        n = subs,
+                        a = format!("{:.1}", ds.spread),
+                        b = format!("{:.0}", 100.0 * ds.phase_cover)
+                    ),
+                    None => tr!(
+                        "{n} subs in deze map · dithering nog niet gemeten (gebeurt bij het stapelen)",
+                        n = subs
+                    ),
+                };
+                hint(ui, p, &measured);
+            }
+        });
+    });
+    if o != before {
+        *sh.settings.section_mut("stapelen") = o.to_json();
+        let _ = sh.settings.save();
+    }
 }
 
 pub fn open_folder(d: &Path) {
