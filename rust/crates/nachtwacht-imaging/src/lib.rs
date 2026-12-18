@@ -12,6 +12,7 @@ pub mod calibrate;
 pub mod collimation;
 pub mod color;
 pub mod compose;
+pub mod cosmetic;
 pub mod cr2;
 pub mod debayer;
 pub mod deconv;
