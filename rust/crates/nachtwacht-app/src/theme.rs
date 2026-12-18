@@ -1,4 +1,6 @@
-//! Kleuren voor de gewone donkere stijl en de rode nachtmodus (zelfde tokens als de Python-app).
+//! Huisstijl van Nightgazer (kleuren en lettertypes van nightgazer.space) en de rode
+//! nachtmodus. Inter voor tekst, JetBrains Mono voor labels en getallen; beide onder de
+//! SIL Open Font License (assets/fonts).
 
 use eframe::egui::{self, Color32, CornerRadius, Stroke, Visuals};
 
@@ -36,29 +38,29 @@ const fn hex(v: u32) -> Color32 {
 }
 
 pub const DARK: Palette = Palette {
-    page: hex(0x080b16),
-    sidebar: hex(0x0b1020),
-    surface: hex(0x10172b),
-    surface2: hex(0x161f38),
-    surface3: hex(0x1e2846),
-    border: hex(0x212b4a),
-    ink: hex(0xe8ecf4),
-    muted: hex(0x8b93a7),
-    faint: hex(0x5b6377),
-    accent: hex(0xffc46b),
-    accent2: hex(0xf29a3a),
-    accent_soft: hex(0x2e2817),
-    grid: hex(0x20283a),
-    good: hex(0x0aac23),
-    good_text: hex(0x53c556),
-    warning: hex(0xfbb315),
-    critical: hex(0xdc3c3d),
-    series1: hex(0x338ced),
+    page: hex(0x0e1022),
+    sidebar: hex(0x0b0d1c),
+    surface: hex(0x15182f),
+    surface2: hex(0x1a1d38),
+    surface3: hex(0x1f2340),
+    border: hex(0x272c50),
+    ink: hex(0xeef2fb),
+    muted: hex(0x9aa6c8),
+    faint: hex(0x6b7396),
+    accent: hex(0x378add),
+    accent2: hex(0x185fa5),
+    accent_soft: hex(0x172447),
+    grid: hex(0x1e2240),
+    good: hex(0x2fae7b),
+    good_text: hex(0x4fd39b),
+    warning: hex(0xe5a93c),
+    critical: hex(0xe0685a),
+    series1: hex(0x378add),
     horizon: hex(0xe76624),
-    moon: hex(0xc9cfdb),
-    night: hex(0x070a10),
-    twilight: hex(0x1a2236),
-    flip: hex(0xfbb315),
+    moon: hex(0xc9d2ea),
+    night: hex(0x0a0c1a),
+    twilight: hex(0x1c2142),
+    flip: hex(0x2aae9f),
     reticle: hex(0xeb6263),
 };
 
@@ -116,7 +118,7 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
     v.selection.bg_fill = p.accent_soft;
     v.selection.stroke = Stroke::new(1.0, p.accent);
     v.window_stroke = Stroke::new(1.0, p.border);
-    let r = CornerRadius::same(8);
+    let r = CornerRadius::same(4);
     for (w, fill) in [
         (&mut v.widgets.noninteractive, p.surface),
         (&mut v.widgets.inactive, p.surface2),
@@ -132,10 +134,84 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
     }
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.ink);
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, p.border);
+    v.menu_corner_radius = CornerRadius::same(6);
+    v.window_corner_radius = CornerRadius::same(6);
+    v.window_shadow = egui::Shadow::NONE;
+    v.popup_shadow = egui::Shadow::NONE;
     ctx.set_visuals(v);
     ctx.global_style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(10.0, 8.0);
-        s.spacing.button_padding = egui::vec2(14.0, 7.0);
-        s.spacing.interact_size.y = 30.0;
+        s.spacing.button_padding = egui::vec2(12.0, 6.0);
+        s.spacing.interact_size.y = 28.0;
+        use egui::{FontFamily, FontId, TextStyle};
+        s.text_styles = [
+            (TextStyle::Heading, FontId::new(20.0, semibold())),
+            (TextStyle::Body, FontId::new(13.5, FontFamily::Proportional)),
+            (TextStyle::Button, FontId::new(13.0, medium())),
+            (
+                TextStyle::Small,
+                FontId::new(11.0, FontFamily::Proportional),
+            ),
+            (
+                TextStyle::Monospace,
+                FontId::new(12.5, FontFamily::Monospace),
+            ),
+        ]
+        .into();
     });
+}
+
+pub fn semibold() -> egui::FontFamily {
+    egui::FontFamily::Name("semibold".into())
+}
+
+pub fn medium() -> egui::FontFamily {
+    egui::FontFamily::Name("medium".into())
+}
+
+/// Lettertypes inbouwen (één keer bij het starten).
+pub fn install_fonts(ctx: &egui::Context) {
+    use egui::{FontData, FontDefinitions, FontFamily};
+    use std::sync::Arc;
+    let mut f = FontDefinitions::default();
+    let add = |f: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
+        f.font_data
+            .insert(name.into(), Arc::new(FontData::from_static(bytes)));
+    };
+    add(
+        &mut f,
+        "inter",
+        include_bytes!("../assets/fonts/Inter-Regular.ttf"),
+    );
+    add(
+        &mut f,
+        "inter-medium",
+        include_bytes!("../assets/fonts/Inter-Medium.ttf"),
+    );
+    add(
+        &mut f,
+        "inter-semibold",
+        include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+    );
+    add(
+        &mut f,
+        "jbmono",
+        include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
+    );
+    // standaardlettertypes van egui blijven als terugval (symbolen, emoji)
+    let fallback = f.families[&FontFamily::Proportional].clone();
+    let mut prop = vec!["inter".to_string()];
+    prop.extend(fallback.iter().cloned());
+    f.families.insert(FontFamily::Proportional, prop);
+    for (fam, main) in [("medium", "inter-medium"), ("semibold", "inter-semibold")] {
+        let mut v = vec![main.to_string(), "inter".to_string()];
+        v.extend(fallback.iter().cloned());
+        f.families.insert(FontFamily::Name(fam.into()), v);
+    }
+    let mono_fb = f.families[&FontFamily::Monospace].clone();
+    let mut mono = vec!["jbmono".to_string()];
+    mono.extend(mono_fb);
+    f.families.insert(FontFamily::Monospace, mono);
+    ctx.set_fonts(f);
 }

@@ -72,12 +72,12 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: rust-v${{ needs.version.outputs.v }}
-          name: Nachtwacht ${{ needs.version.outputs.v }} (Rust-voorproef)
+          name: Nightgazer ${{ needs.version.outputs.v }} (Rust-voorproef)
           target_commitish: ${{ github.sha }}
           prerelease: true
           make_latest: "false"
           files: out/*
           body: |
-            Voorproef van de Rust-versie van Nachtwacht. Pak de zip uit en start `nachtwacht`.
+            Voorproef van de Rust-versie van Nightgazer (voorheen Nachtwacht). Pak de zip uit en start `nachtwacht`.
             Hij gebruikt dezelfde instellingen als de gewone app en werkt zichzelf bij via deze releases.
-            De gewone Nachtwacht (Python) blijft de standaard-app tot de Rust-versie alles kan.
+            De gewone Python-app blijft de standaard-app tot de Rust-versie alles kan.

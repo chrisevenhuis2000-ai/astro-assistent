@@ -78,7 +78,7 @@ impl UpdatePhase {
             UpdatePhase::Available(i) => format!("Versie {} is beschikbaar.", i.version),
             UpdatePhase::Downloading(f) => format!("Downloaden… {:.0}%", f * 100.0),
             UpdatePhase::Installed(v) => {
-                format!("Versie {v} staat klaar. Start Nachtwacht opnieuw om hem te gebruiken.")
+                format!("Versie {v} staat klaar. Start Nightgazer opnieuw om hem te gebruiken.")
             }
             UpdatePhase::Message(m) => m.clone(),
         }
@@ -338,6 +338,7 @@ struct App {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        theme::install_fonts(&cc.egui_ctx);
         let (tx, rx) = channel();
         let settings = Settings::load_default();
         let loc = settings.location();
@@ -407,7 +408,7 @@ impl App {
         {
             sh.check_update(&cc.egui_ctx);
         }
-        let logo = image::load_from_memory(include_bytes!("../assets/mark-128.png"))
+        let logo = image::load_from_memory(include_bytes!("../assets/nightgazer-logo.png"))
             .ok()
             .map(|img| {
                 let rgba = img.to_rgba8();
@@ -544,54 +545,53 @@ impl eframe::App for App {
                     .stroke(egui::Stroke::new(1.0, p.border)),
             )
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(logo) = &self.logo {
-                        ui.add(
-                            egui::Image::new(logo)
-                                .fit_to_exact_size(egui::vec2(38.0, 38.0))
-                                .tint(if self.red {
-                                    p.ink
-                                } else {
-                                    egui::Color32::WHITE
-                                }),
-                        );
-                    }
-                    ui.vertical(|ui| {
-                        ui.label(
-                            RichText::new("Nachtwacht")
-                                .size(19.0)
-                                .strong()
-                                .family(egui::FontFamily::Proportional),
-                        );
-                        ui.label(
-                            RichText::new("ES 152 · 6D · CEM25P")
-                                .size(11.0)
-                                .color(p.muted),
-                        );
-                    });
-                });
-                ui.add_space(16.0);
+                // logo van nightgazer.space (500 × 100)
+                if let Some(logo) = &self.logo {
+                    let w = ui.available_width().min(176.0);
+                    ui.add(
+                        egui::Image::new(logo)
+                            .fit_to_exact_size(egui::vec2(w, w / 5.0))
+                            .tint(if self.red {
+                                p.ink
+                            } else {
+                                egui::Color32::WHITE
+                            }),
+                    );
+                }
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new("ES 152 · 6D · CEM25P")
+                        .size(10.5)
+                        .family(egui::FontFamily::Monospace)
+                        .color(p.faint),
+                );
+                ui.add_space(18.0);
                 for (pg, name) in PAGES {
                     let sel = self.page == pg;
                     let fill = if sel {
-                        p.accent_soft
+                        p.surface2
                     } else {
                         egui::Color32::TRANSPARENT
                     };
                     let col = if sel { p.ink } else { p.muted };
-                    let b = egui::Button::new(
-                        RichText::new(format!("     {name}")).size(14.0).color(col),
-                    )
-                    .fill(fill)
-                    .stroke(egui::Stroke::NONE)
-                    .min_size(egui::vec2(ui.available_width(), 34.0));
-                    let r = ui.add(b);
-                    let c = egui::pos2(r.rect.left() + 14.0, r.rect.center().y);
+                    let b = egui::Button::new(RichText::new(name).size(13.5).color(col))
+                        .fill(fill)
+                        .stroke(egui::Stroke::NONE)
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .min_size(egui::vec2(ui.available_width(), 32.0));
+                    let r = ui
+                        .with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+                            ui.add(b)
+                        })
+                        .inner;
                     if sel {
-                        ui.painter().circle_filled(c, 3.5, p.accent);
-                    } else {
+                        // smalle accentstreep links, geen bolletjes
+                        let bar = egui::Rect::from_min_max(
+                            egui::pos2(r.rect.left(), r.rect.top() + 7.0),
+                            egui::pos2(r.rect.left() + 2.0, r.rect.bottom() - 7.0),
+                        );
                         ui.painter()
-                            .circle_stroke(c, 3.0, egui::Stroke::new(1.0, p.faint));
+                            .rect_filled(bar, egui::CornerRadius::same(1), p.accent);
                     }
                     if r.clicked() {
                         self.page = pg;
@@ -607,9 +607,9 @@ impl eframe::App for App {
                         .color(p.faint),
                     );
                     let label = if self.red {
-                        "Rode nachtmodus: aan (Ctrl+R)"
+                        "Rode modus aan (Ctrl+R)"
                     } else {
-                        "Rode nachtmodus (Ctrl+R)"
+                        "Rode modus (Ctrl+R)"
                     };
                     if ui
                         .add(egui::Button::new(RichText::new(label).color(p.muted)).frame(false))
@@ -669,7 +669,7 @@ fn main() -> eframe::Result<()> {
             }
         });
     let mut vp = egui::ViewportBuilder::default()
-        .with_title("Nachtwacht")
+        .with_title("Nightgazer")
         .with_inner_size([1320.0, 860.0])
         .with_min_inner_size([980.0, 640.0]);
     if let Some(i) = icon {
@@ -680,7 +680,7 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "Nachtwacht",
+        "Nightgazer",
         opts,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )

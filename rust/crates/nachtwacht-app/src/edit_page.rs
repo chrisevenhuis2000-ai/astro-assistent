@@ -446,9 +446,13 @@ fn slider(
 ) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        ui.add_sized(
-            [104.0, 18.0],
-            egui::Label::new(RichText::new(label).color(p.ink)).truncate(),
+        ui.allocate_ui_with_layout(
+            egui::vec2(104.0, 18.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(104.0);
+                ui.add(egui::Label::new(RichText::new(label).color(p.ink)).truncate());
+            },
         );
         let r = ui.add(
             egui::Slider::new(v, range)
@@ -1034,7 +1038,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("werkstroom")
                         .selected_text("Werkstroom toepassen…")
-                        .width(ui.available_width() - 24.0)
+                        .width(ui.available_width() - 40.0)
                         .show_ui(ui, |ui| {
                             let mut any = false;
                             if let Some(map) = flows.as_object() {

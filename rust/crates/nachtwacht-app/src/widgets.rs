@@ -40,18 +40,29 @@ pub fn card(p: &Palette) -> egui::Frame {
     egui::Frame::new()
         .fill(p.surface)
         .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(CornerRadius::same(14))
-        .inner_margin(egui::Margin::symmetric(18, 14))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(16, 14))
 }
 
+/// Sectielabel: klein, monospace, in hoofdletters (zoals op nightgazer.space).
 pub fn section(ui: &mut Ui, p: &Palette, text: &str) {
-    ui.label(RichText::new(text).size(11.0).strong().color(p.muted));
+    ui.label(
+        RichText::new(text.to_uppercase())
+            .size(10.5)
+            .family(egui::FontFamily::Monospace)
+            .color(p.muted),
+    );
 }
 
 pub fn page_header(ui: &mut Ui, p: &Palette, title: &str, sub: &str) {
-    ui.label(RichText::new(title).size(24.0).strong().color(p.ink));
-    ui.label(RichText::new(sub).size(12.5).color(p.muted));
-    ui.add_space(6.0);
+    ui.label(
+        RichText::new(title)
+            .size(22.0)
+            .family(crate::theme::semibold())
+            .color(p.ink),
+    );
+    ui.label(RichText::new(sub).size(13.0).color(p.muted));
+    ui.add_space(10.0);
 }
 
 /// Kaartje met een kerncijfer: label, grote waarde, toelichting en een statusbolletje.
@@ -68,7 +79,12 @@ pub fn kpi(ui: &mut Ui, p: &Palette, label: &str, value: &str, sub: &str, dot: O
                 });
             }
         });
-        ui.label(RichText::new(value).size(20.0).strong().color(p.ink));
+        ui.label(
+            RichText::new(value)
+                .size(20.0)
+                .family(crate::theme::semibold())
+                .color(p.ink),
+        );
         ui.add(egui::Label::new(RichText::new(sub).size(12.0).color(p.muted)).truncate());
     });
 }
@@ -89,12 +105,12 @@ pub fn score_ring(ui: &mut Ui, p: &Palette, score: Option<f64>, size: f32) {
             })
             .collect()
     };
-    painter.add(Shape::line(arc(1.0), Stroke::new(11.0, p.surface3)));
+    painter.add(Shape::line(arc(1.0), Stroke::new(6.0, p.surface3)));
     if let Some(s) = score {
         let (col, _) = status(p, s);
         painter.add(Shape::line(
             arc((s as f32 / 100.0).max(0.02)),
-            Stroke::new(11.0, col),
+            Stroke::new(6.0, col),
         ));
     }
     let txt = score

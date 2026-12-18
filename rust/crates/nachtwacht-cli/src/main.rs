@@ -10,7 +10,7 @@ use nachtwacht_imaging::{
 };
 use std::process::ExitCode;
 
-const HELP: &str = "Nachtwacht (Rust-voorproef)
+const HELP: &str = "Nightgazer (Rust-voorproef)
 
 Gebruik:
   nachtwacht vannacht [JJJJ-MM-DD]     duisternis en maan voor vannacht

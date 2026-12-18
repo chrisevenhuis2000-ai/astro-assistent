@@ -1,5 +1,7 @@
 # Nachtwacht in Rust: plan
 
+> **Naam en stijl (v0.13.0):** de Rust-app heet nu **Nightgazer**, met het logo en de huisstijl van nightgazer.space (kleuren, Inter en JetBrains Mono, strakkere vormen). Bestandsnamen, release-assets (`nachtwacht-rs-*`), crate-namen en de gegevensmap blijven gelijk, zodat updates en instellingen gewoon doorlopen.
+
 De hele app wordt stap voor stap opnieuw gebouwd in Rust, in `rust/` naast de Python-app.
 De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles kan.
 
