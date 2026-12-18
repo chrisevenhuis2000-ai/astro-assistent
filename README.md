@@ -21,8 +21,8 @@ iOptron CEM25P. Werkt op Windows en Linux en werkt zichzelf bij zonder opnieuw t
 ## Nightgazer (Rust-versie)
 
 In `rust/` wordt de app opnieuw gebouwd in Rust onder de naam **Nightgazer**, met
-beeldverwerking erbij (kalibreren, stapelen, kleurkalibratie, ruis, stretch en een tabblad
-*Bewerken*). Windows-gebruikers installeren hem met `Nightgazer-Setup-<versie>.exe` van de
+beeldverwerking erbij (kalibreren, stapelen, kleurkalibratie, gradiënten met steunpunten,
+deconvolutie, ruis, sterren apart bewerken, stretch en een tabblad *Bewerken*). Windows-gebruikers installeren hem met `Nightgazer-Setup-<versie>.exe` van de
 [releasepagina](https://github.com/chrisevenhuis2000-ai/astro-assistent/releases).
 
 Documentatie: **[docs/nightgazer](docs/nightgazer/README.md)** (handleiding, opdrachtregel,
