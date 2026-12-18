@@ -670,7 +670,10 @@ impl Zoom {
                     .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
             }
         }
-        if pan && resp.dragged() && self.level > 1.0 {
+        // spatie of middenknop: altijd verschuiven, ook als slepen iets anders doet
+        let force = ui.input(|i| i.key_down(egui::Key::Space))
+            || resp.dragged_by(egui::PointerButton::Middle);
+        if (pan || force) && resp.dragged() && self.level > 1.0 {
             self.center -= resp.drag_delta() / rect.size() / self.level;
             self.clamp();
         }
@@ -678,6 +681,33 @@ impl Zoom {
             *self = Zoom::default();
         }
         *self != before
+    }
+
+    /// Sneltoetsen: Ctrl + en Ctrl − zoomen rond het midden, Ctrl+0 = passend, Ctrl+1 = 1:1
+    /// (`one_to_one` = het zoomniveau waarbij één beeldpixel één schermpixel is).
+    pub fn keys(&mut self, ctx: &egui::Context, one_to_one: Option<f32>) {
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let c = egui::Modifiers::COMMAND;
+        let press = |k: egui::Key| ctx.input_mut(|i| i.consume_key(c, k));
+        if press(egui::Key::Plus) || press(egui::Key::Equals) {
+            self.level = (self.level * 1.5).min(Self::MAX);
+            self.clamp();
+        }
+        if press(egui::Key::Minus) {
+            self.level = (self.level / 1.5).max(1.0);
+            self.clamp();
+        }
+        if press(egui::Key::Num0) {
+            *self = Zoom::default();
+        }
+        if press(egui::Key::Num1) {
+            if let Some(l) = one_to_one {
+                self.level = l;
+                self.clamp();
+            }
+        }
     }
 
     /// Korte uitleg plus zoomniveau, voor onder het beeld.

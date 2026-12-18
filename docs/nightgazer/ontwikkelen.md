@@ -45,6 +45,9 @@ toestand zonder klikken:
 | `NACHTWACHT_WEATHER_FILE` | weer uit een Open-Meteo-JSON in plaats van online |
 | `NACHTWACHT_IMAGE_FILE` | open dit FITS in *Beeld* |
 | `NACHTWACHT_EDIT_FILE`, `_STEPS`, `_KIND` | open in *Bewerken*, speel een werkstroom-JSON af, kies een stap |
+| `NACHTWACHT_EDIT_MASK=<soort>` | zet een masker klaar (`helderheid`, `sterren`, `bereik`, `kleur`) en toon het |
+| `NACHTWACHT_EDIT_CMDS` | consoleopdrachten, gescheiden door `;`, die na het laden draaien (bv. `proces ruis; preview 0.3 0.3 0.6 0.6`) |
+| `NACHTWACHT_EDIT_PROJECT` | open dit `.ngproj` in *Bewerken* |
 | `NACHTWACHT_DONUT_FILE` | meet dit beeld in *Collimatie* |
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
 | `NACHTWACHT_WELCOME=1` | toon het welkom van de eerste start |

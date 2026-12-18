@@ -1,0 +1,494 @@
+//! Procesconsole van *Bewerken*: een logboek van alles wat er gebeurt (laden, elke stap met
+//! zijn instellingen en duur, opslaan, fouten) plus een opdrachtregel. Opdrachten zijn
+//! Nederlands, met Engelse namen als alias.
+
+use crate::theme::Palette;
+use eframe::egui::{self, RichText, Ui};
+use nachtwacht_i18n::tr;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Info,
+    Ok,
+    Warn,
+    Error,
+    /// Een opdracht die je zelf typte.
+    Input,
+}
+
+#[derive(Debug, Clone)]
+pub struct Line {
+    pub time: String,
+    pub level: Level,
+    pub text: String,
+}
+
+pub struct Console {
+    pub lines: Vec<Line>,
+    pub input: String,
+    pub open: bool,
+    /// Eerder getypte opdrachten (pijltje omhoog).
+    pub history: Vec<String>,
+    pub hist_pos: Option<usize>,
+}
+
+impl Default for Console {
+    fn default() -> Self {
+        Self {
+            lines: vec![],
+            input: String::new(),
+            open: true,
+            history: vec![],
+            hist_pos: None,
+        }
+    }
+}
+
+impl Console {
+    pub const MAX: usize = 2000;
+
+    pub fn log(&mut self, level: Level, text: impl Into<String>) {
+        let text = text.into();
+        for (i, part) in text.lines().enumerate() {
+            self.lines.push(Line {
+                time: if i == 0 {
+                    chrono::Local::now().format("%H:%M:%S").to_string()
+                } else {
+                    String::new()
+                },
+                level,
+                text: part.to_string(),
+            });
+        }
+        if self.lines.len() > Self::MAX {
+            let cut = self.lines.len() - Self::MAX;
+            self.lines.drain(..cut);
+        }
+    }
+
+    pub fn text(&self) -> String {
+        self.lines
+            .iter()
+            .map(|l| format!("{} {}", l.time, l.text))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+/// Een opdracht uit de opdrachtregel.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    Help,
+    Clear,
+    Open(String),
+    Apply,
+    Undo,
+    Redo,
+    /// Kies een proces (naam of sleutel, bv. "ruis").
+    Process(String),
+    /// Zet een instelling van het open proces: `zet sterkte 0.8`.
+    Set(String, String),
+    Preset(String),
+    /// masker helderheid|sterren|bereik|kleur|uit|omkeren|tonen|aan
+    Mask(String),
+    Workflow(String),
+    SaveFull,
+    ProjectSave(Option<String>),
+    ProjectOpen(String),
+    Zoom(String),
+    Stf(String),
+    /// Preview als x0 y0 x1 y1 (0..1), of zonder getallen: tekenmodus.
+    Preview(Option<[f32; 4]>),
+    Batch(String, String),
+    Abort,
+    Status,
+}
+
+/// Lijst voor `help`: opdracht en uitleg.
+pub fn help() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("help", tr!("deze lijst")),
+        ("wis", tr!("console leegmaken (clear)")),
+        ("open <pad>", tr!("een FITS-beeld openen")),
+        ("proces <naam>", tr!("proces kiezen, bv. proces ruis")),
+        (
+            "zet <instelling> <waarde>",
+            tr!("instelling van het open proces, bv. zet sterkte 0.8"),
+        ),
+        ("preset <naam>", tr!("preset van het open proces laden")),
+        (
+            "masker <soort|uit|omkeren|tonen|aan>",
+            tr!("masker kiezen of schakelen"),
+        ),
+        ("toepassen", tr!("open proces toepassen (F5)")),
+        ("ongedaan / opnieuw", tr!("historie terug of vooruit")),
+        ("werkstroom <naam>", tr!("bewaarde werkstroom toepassen")),
+        (
+            "opslaan",
+            tr!("op volle resolutie opslaan (FITS, PNG, JPG)"),
+        ),
+        (
+            "project opslaan [pad] / project open <pad>",
+            tr!("project bewaren of openen"),
+        ),
+        ("zoom <passend|1:1|getal>", tr!("zoomniveau")),
+        ("stf <auto|gekoppeld|uit>", tr!("schermstretch")),
+        (
+            "preview [x0 y0 x1 y1]",
+            tr!("preview maken (zonder getallen: tekenen)"),
+        ),
+        (
+            "batch <map> <werkstroom>",
+            tr!("werkstroom op alle FITS in een map"),
+        ),
+        ("afbreken", tr!("lopend werk stoppen")),
+        ("status", tr!("wat er open staat")),
+    ]
+}
+
+/// Lees een opdrachtregel. Aanhalingstekens houden een pad met spaties bij elkaar.
+pub fn parse(line: &str) -> Result<Command, String> {
+    let words = split(line);
+    let Some(first) = words.first() else {
+        return Err(tr!("Lege opdracht").into());
+    };
+    let rest = |i: usize| words[i..].join(" ");
+    let need = |i: usize, what: &str| -> Result<String, String> {
+        words
+            .get(i)
+            .map(|_| rest(i))
+            .ok_or_else(|| tr!("{a} ontbreekt", a = what))
+    };
+    let cmd = first.to_lowercase();
+    Ok(match cmd.as_str() {
+        "help" | "hulp" | "?" => Command::Help,
+        "wis" | "clear" | "cls" => Command::Clear,
+        "open" | "openen" => Command::Open(need(1, tr!("Pad"))?),
+        "toepassen" | "apply" | "f5" => Command::Apply,
+        "ongedaan" | "undo" => Command::Undo,
+        "opnieuw" | "redo" => Command::Redo,
+        "proces" | "process" => Command::Process(need(1, tr!("Naam"))?),
+        "zet" | "set" => {
+            let key = words.get(1).ok_or(tr!("Instelling ontbreekt"))?;
+            let val = need(2, tr!("Waarde"))?;
+            Command::Set(key.clone(), val)
+        }
+        "preset" => Command::Preset(need(1, tr!("Naam"))?),
+        "masker" | "mask" => Command::Mask(need(1, tr!("Soort"))?.to_lowercase()),
+        "werkstroom" | "workflow" | "script" => Command::Workflow(need(1, tr!("Naam"))?),
+        "opslaan" | "save" => Command::SaveFull,
+        "project" => match words.get(1).map(|w| w.to_lowercase()).as_deref() {
+            Some("opslaan") | Some("save") => Command::ProjectSave(words.get(2).map(|_| rest(2))),
+            Some("open") | Some("openen") | Some("load") => {
+                Command::ProjectOpen(need(2, tr!("Pad"))?)
+            }
+            _ => return Err(tr!("Gebruik: project opslaan [pad] of project open <pad>").into()),
+        },
+        "zoom" => Command::Zoom(need(1, tr!("Niveau"))?.to_lowercase()),
+        "stf" => Command::Stf(need(1, tr!("Stand"))?.to_lowercase()),
+        "preview" => {
+            if words.len() == 1 {
+                Command::Preview(None)
+            } else if words.len() == 5 {
+                let mut r = [0f32; 4];
+                for (i, w) in words[1..].iter().enumerate() {
+                    r[i] = w
+                        .replace(',', ".")
+                        .parse::<f32>()
+                        .map_err(|_| tr!("Geen getal: {a}", a = w))?;
+                    if !(0.0..=1.0).contains(&r[i]) {
+                        return Err(tr!("Getallen tussen 0 en 1").into());
+                    }
+                }
+                Command::Preview(Some(r))
+            } else {
+                return Err(tr!("Gebruik: preview of preview x0 y0 x1 y1").into());
+            }
+        }
+        "batch" => {
+            let dir = words.get(1).ok_or(tr!("Map ontbreekt"))?.clone();
+            Command::Batch(dir, need(2, tr!("Werkstroom"))?)
+        }
+        "afbreken" | "abort" | "stop" => Command::Abort,
+        "status" => Command::Status,
+        _ => return Err(tr!("Onbekende opdracht: {a} (typ help)", a = first)),
+    })
+}
+
+fn split(line: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    let mut quoted = false;
+    for ch in line.trim().chars() {
+        match ch {
+            '"' => quoted = !quoted,
+            c if c.is_whitespace() && !quoted => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            c => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// Zet een instelling van een stap via zijn JSON-naam: getal, true/false of lijst "1,2,3".
+pub fn set_param(
+    step: &nachtwacht_imaging::workflow::Step,
+    key: &str,
+    value: &str,
+) -> Result<nachtwacht_imaging::workflow::Step, String> {
+    let mut v = serde_json::to_value(step).map_err(|e| e.to_string())?;
+    let obj = v
+        .as_object_mut()
+        .ok_or(tr!("Deze stap heeft geen instellingen"))?;
+    let key = key.replace('-', "_");
+    let Some(old) = obj.get(&key).cloned() else {
+        let names: Vec<_> = obj
+            .keys()
+            .filter(|k| *k != "stap" && *k != "soort")
+            .cloned()
+            .collect();
+        return Err(tr!(
+            "Onbekende instelling {a}. Mogelijk: {a2}",
+            a = key,
+            a2 = names.join(", ")
+        ));
+    };
+    let num = |s: &str| s.trim().replace(',', ".").parse::<f64>();
+    let new = match old {
+        serde_json::Value::Bool(_) => match value.to_lowercase().as_str() {
+            "true" | "ja" | "aan" | "1" => serde_json::Value::Bool(true),
+            "false" | "nee" | "uit" | "0" => serde_json::Value::Bool(false),
+            _ => return Err(tr!("Verwacht ja of nee").into()),
+        },
+        serde_json::Value::Number(_) => {
+            serde_json::json!(num(value).map_err(|_| tr!("Verwacht een getal"))?)
+        }
+        serde_json::Value::Array(_) => {
+            let list: Result<Vec<f64>, _> = value
+                .split(['/', ';', ' '])
+                .filter(|s| !s.is_empty())
+                .map(num)
+                .collect();
+            serde_json::json!(list.map_err(|_| tr!("Verwacht een lijst getallen, bv. 3/2.5/2"))?)
+        }
+        serde_json::Value::String(_) => serde_json::Value::String(value.to_string()),
+        _ => return Err(tr!("Deze instelling kan hier niet").into()),
+    };
+    obj.insert(key, new);
+    serde_json::from_value(v).map_err(|e| e.to_string())
+}
+
+/// Console tekenen. Geeft een ingevoerde opdracht terug, en of op Afbreken is geklikt.
+pub fn show(ui: &mut Ui, p: &Palette, c: &mut Console, busy: bool) -> (Option<String>, bool) {
+    let mut entered = None;
+    let mut abort = false;
+    ui.horizontal(|ui| {
+        let arrow = if c.open { "▾" } else { "▸" };
+        if ui
+            .add(
+                egui::Button::new(
+                    RichText::new(format!("{arrow}  {}", tr!("PROCESCONSOLE")))
+                        .size(11.0)
+                        .family(egui::FontFamily::Monospace)
+                        .color(p.muted),
+                )
+                .frame(false),
+            )
+            .clicked()
+        {
+            c.open = !c.open;
+        }
+        ui.label(
+            RichText::new(tr!("{a} regels", a = c.lines.len()))
+                .size(11.0)
+                .color(p.faint),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button(tr!("Wissen")).clicked() {
+                c.lines.clear();
+            }
+            if ui.small_button(tr!("Kopiëren")).clicked() {
+                ui.ctx().copy_text(c.text());
+            }
+            let b = egui::Button::new(RichText::new(tr!("Afbreken")).color(if busy {
+                p.ink
+            } else {
+                p.faint
+            }))
+            .small();
+            if ui
+                .add_enabled(busy, b)
+                .on_hover_text(tr!("Stopt het lopende werk na de huidige stap (Esc)"))
+                .clicked()
+            {
+                abort = true;
+            }
+            if busy {
+                ui.add(egui::Spinner::new().size(12.0));
+            }
+        });
+    });
+    if !c.open {
+        return (None, abort);
+    }
+    let mono = egui::FontId::monospace(11.5);
+    egui::Frame::new()
+        .fill(p.night)
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let sa = egui::ScrollArea::vertical()
+                .id_salt("procesconsole")
+                .max_height(150.0)
+                .auto_shrink([false, true])
+                .stick_to_bottom(true);
+            sa.show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 3.0;
+                ui.spacing_mut().interact_size.y = 14.0;
+                if c.lines.is_empty() {
+                    ui.label(
+                        RichText::new(tr!("Hier komt elke stap met zijn instellingen en duur. Typ help voor de opdrachten."))
+                            .font(mono.clone())
+                            .color(p.faint),
+                    );
+                }
+                for l in &c.lines {
+                    let (mark, col) = match l.level {
+                        Level::Info => ("·", p.ink),
+                        Level::Ok => ("✓", p.good),
+                        Level::Warn => ("!", p.warning),
+                        Level::Error => ("×", p.critical),
+                        Level::Input => ("›", p.accent),
+                    };
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        ui.label(RichText::new(format!("{:8}", l.time)).font(mono.clone()).color(p.faint));
+                        ui.label(RichText::new(mark).font(mono.clone()).color(col));
+                        ui.add(
+                            egui::Label::new(RichText::new(&l.text).font(mono.clone()).color(
+                                if l.level == Level::Info { p.ink } else { col.lerp_to_gamma(p.ink, 0.35) },
+                            ))
+                            .wrap(),
+                        );
+                    });
+                }
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("›").font(mono.clone()).color(p.accent));
+                let id = egui::Id::unique("console-invoer");
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut c.input)
+                        .id(id)
+                        .font(mono.clone())
+                        .frame(egui::Frame::NONE)
+                        .hint_text(tr!("opdracht, bv. proces ruis · zet sterkte 0.8 · toepassen · help"))
+                        .desired_width(ui.available_width()),
+                );
+                if r.has_focus() {
+                    let up = ui.input(|i| i.key_pressed(egui::Key::ArrowUp));
+                    let down = ui.input(|i| i.key_pressed(egui::Key::ArrowDown));
+                    if (up || down) && !c.history.is_empty() {
+                        let n = c.history.len();
+                        let pos = match (c.hist_pos, up) {
+                            (None, true) => n - 1,
+                            (Some(i), true) => i.saturating_sub(1),
+                            (Some(i), false) => (i + 1).min(n - 1),
+                            (None, false) => n - 1,
+                        };
+                        c.hist_pos = Some(pos);
+                        c.input = c.history[pos].clone();
+                    }
+                }
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    let line = c.input.trim().to_string();
+                    if !line.is_empty() {
+                        c.history.push(line.clone());
+                        c.hist_pos = None;
+                        entered = Some(line);
+                    }
+                    c.input.clear();
+                    ui.memory_mut(|m| m.request_focus(id));
+                }
+            });
+        });
+    (entered, abort)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nachtwacht_imaging::workflow::{Kind, Step};
+
+    #[test]
+    fn parses_commands() {
+        assert_eq!(parse("help").unwrap(), Command::Help);
+        assert_eq!(
+            parse("  proces   ruis ").unwrap(),
+            Command::Process("ruis".into())
+        );
+        assert_eq!(
+            parse("zet sterkte 0,8").unwrap(),
+            Command::Set("sterkte".into(), "0,8".into())
+        );
+        assert_eq!(
+            parse("open \"C:/Mijn beelden/m42.fits\"").unwrap(),
+            Command::Open("C:/Mijn beelden/m42.fits".into())
+        );
+        assert_eq!(
+            parse("project opslaan").unwrap(),
+            Command::ProjectSave(None)
+        );
+        assert_eq!(
+            parse("preview 0.1 0.2 0.3 0.4").unwrap(),
+            Command::Preview(Some([0.1, 0.2, 0.3, 0.4]))
+        );
+        assert_eq!(parse("preview").unwrap(), Command::Preview(None));
+        assert_eq!(
+            parse("batch /nacht basis").unwrap(),
+            Command::Batch("/nacht".into(), "basis".into())
+        );
+        assert!(parse("preview 2 0 0 0").is_err());
+        assert!(parse("vlieg").is_err());
+        assert!(parse("zet sterkte").is_err());
+        assert_eq!(parse("undo").unwrap(), Command::Undo);
+    }
+
+    #[test]
+    fn set_param_changes_numbers_bools_and_lists() {
+        let s = Kind::Ruis.default_step();
+        let s = set_param(&s, "sterkte", "0,5").unwrap();
+        let s = set_param(&s, "kleurruis", "nee").unwrap();
+        let s = set_param(&s, "drempels", "3/2/1").unwrap();
+        assert_eq!(
+            s,
+            Step::Ruis {
+                drempels: vec![3.0, 2.0, 1.0],
+                sterkte: 0.5,
+                kleurruis: false
+            }
+        );
+        assert!(set_param(&s, "vliegen", "1").is_err());
+        assert!(set_param(&s, "sterkte", "veel").is_err());
+    }
+
+    #[test]
+    fn log_keeps_a_limit() {
+        let mut c = Console::default();
+        for i in 0..(Console::MAX + 10) {
+            c.log(Level::Info, format!("{i}"));
+        }
+        assert_eq!(c.lines.len(), Console::MAX);
+        assert_eq!(
+            c.lines.last().unwrap().text,
+            format!("{}", Console::MAX + 9)
+        );
+    }
+}

@@ -1,0 +1,673 @@
+//! Instellingen van een stap (schuifjes, curve, histogram) en van het masker.
+
+use crate::theme::Palette;
+use crate::widgets::*;
+use eframe::egui::{self, RichText, Ui};
+use nachtwacht_i18n::tr;
+use nachtwacht_imaging::mask::{Mask, MaskKind, MaskType};
+use nachtwacht_imaging::workflow::{Kind, Step, StretchKind};
+
+// --- Bediening ------------------------------------------------------------------------------
+
+pub fn slider(
+    ui: &mut Ui,
+    p: &Palette,
+    label: &str,
+    v: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    log: bool,
+) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(104.0, 18.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(104.0);
+                ui.add(egui::Label::new(RichText::new(label).color(p.ink)).truncate());
+            },
+        );
+        // schuif + getalvak precies in de resterende breedte, zodat smalle panelen niet overlopen
+        ui.spacing_mut().slider_width = (ui.available_width() - 76.0).clamp(60.0, 260.0);
+        let r = ui.add(
+            egui::Slider::new(v, range)
+                .logarithmic(log)
+                .max_decimals(3)
+                .smallest_positive(1e-3),
+        );
+        changed = r.changed() && (r.dragged() || r.has_focus() || r.lost_focus() || r.clicked());
+    });
+    changed
+}
+
+pub fn uslider(
+    ui: &mut Ui,
+    p: &Palette,
+    label: &str,
+    v: &mut usize,
+    range: std::ops::RangeInclusive<usize>,
+) -> bool {
+    let mut f = *v as f32;
+    let r = slider(
+        ui,
+        p,
+        label,
+        &mut f,
+        *range.start() as f32..=*range.end() as f32,
+        false,
+    );
+    if r {
+        *v = f.round() as usize;
+    }
+    r
+}
+
+fn layer_label(j: usize) -> String {
+    tr!("Laag {a} ({a2} px)", a = j + 1, a2 = 1usize << j)
+}
+
+/// Instellingen van een stap; `true` als er iets veranderde.
+pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo>) -> bool {
+    let mut ch = false;
+    match step {
+        Step::Histogram { zwart, midden, wit } => {
+            ch |= histogram_ui(ui, p, zwart, midden, wit, histo);
+        }
+        Step::Banding { lagen } => {
+            let mut l = *lagen as usize;
+            ch |= uslider(ui, p, tr!("Lagen"), &mut l, 5..=10);
+            *lagen = l as u32;
+            hint(
+                ui,
+                p,
+                tr!("Haalt horizontale strepen van de 6D weg (lineair, vóór de stretch)."),
+            );
+        }
+        Step::Achtergrond {
+            graad,
+            raster,
+            tolerantie,
+        } => {
+            ch |= uslider(ui, p, tr!("Graad"), graad, 1..=4);
+            ch |= uslider(ui, p, tr!("Raster"), raster, 8..=48);
+            ch |= slider(ui, p, tr!("Tolerantie (σ)"), tolerantie, 0.3..=3.0, false);
+            hint(
+                ui,
+                p,
+                tr!("Graad 1 = helling; hoger = gebogen gradiënten (stadslicht, maan)."),
+            );
+        }
+        Step::Kleurbalans {
+            neutraal,
+            rood,
+            blauw,
+            groen_weg,
+        } => {
+            ch |= check(
+                ui,
+                p,
+                neutraal,
+                RichText::new(tr!("Achtergrond neutraal")).color(p.ink),
+            )
+            .changed();
+            ch |= slider(ui, p, tr!("Rood ×"), rood, 0.5..=2.0, false);
+            ch |= slider(ui, p, tr!("Blauw ×"), blauw, 0.5..=2.0, false);
+            ch |= slider(ui, p, tr!("Groen weg"), groen_weg, 0.0..=1.0, false);
+            hint(
+                ui,
+                p,
+                tr!("Fotometrisch met sterren: nachtwacht-cli kleur (vraagt internet)."),
+            );
+        }
+        Step::Ruis {
+            drempels,
+            sterkte,
+            kleurruis,
+        } => {
+            for (j, t) in drempels.iter_mut().enumerate() {
+                ch |= slider(ui, p, &layer_label(j), t, 0.0..=6.0, false);
+            }
+            ch |= slider(ui, p, tr!("Sterkte"), sterkte, 0.0..=1.0, false);
+            ch |= check(
+                ui,
+                p,
+                kleurruis,
+                RichText::new(tr!("Ook kleurruis")).color(p.ink),
+            )
+            .changed();
+            hint(ui, p, tr!("Drempel per laag in σ; 0 = laag ongemoeid."));
+        }
+        Step::Verscherpen { versterking } => {
+            for (j, g) in versterking.iter_mut().enumerate() {
+                ch |= slider(ui, p, &layer_label(j), g, 0.0..=1.0, false);
+            }
+            hint(
+                ui,
+                p,
+                tr!("Alleen waar signaal is; de achtergrondruis blijft zoals hij is."),
+            );
+        }
+        Step::Stretch(k) => {
+            let mut sel = match k {
+                StretchKind::Auto { .. } => 0,
+                StretchKind::Masked { .. } => 1,
+                StretchKind::Hdr { .. } => 2,
+            };
+            ui.horizontal(|ui| {
+                for (i, name) in [tr!("Automatisch"), tr!("Masked"), "HDR"]
+                    .iter()
+                    .enumerate()
+                {
+                    if ui.selectable_value(&mut sel, i, *name).changed() {
+                        ch = true;
+                    }
+                }
+            });
+            if ch {
+                *k = match Kind::Stretch.presets()[sel].1.clone() {
+                    Step::Stretch(s) => s,
+                    _ => unreachable!(),
+                };
+            }
+            match k {
+                StretchKind::Auto { achtergrond } => {
+                    ch |= slider(ui, p, tr!("Achtergrond"), achtergrond, 0.05..=0.4, false);
+                    hint(
+                        ui,
+                        p,
+                        tr!("Zoals de schermstretch, per kanaal (neutrale achtergrond)."),
+                    );
+                }
+                StretchKind::Masked { iteraties, mediaan } => {
+                    ch |= uslider(ui, p, tr!("Rondes"), iteraties, 5..=60);
+                    ch |= slider(ui, p, tr!("Achtergrond"), mediaan, 0.05..=0.45, false);
+                    hint(
+                        ui,
+                        p,
+                        tr!("Sterren blijven klein en de kern van een nevel brandt niet door."),
+                    );
+                }
+                StretchKind::Hdr {
+                    iteraties,
+                    mediaan,
+                    clahe,
+                    deringing,
+                } => {
+                    ch |= uslider(ui, p, tr!("Rondes"), iteraties, 5..=60);
+                    ch |= slider(ui, p, tr!("Achtergrond"), mediaan, 0.05..=0.45, false);
+                    ch |= slider(ui, p, tr!("CLAHE-limiet"), clahe, 1.0..=3.0, false);
+                    ch |= slider(ui, p, tr!("Deringing"), deringing, 0.0..=0.4, false);
+                    hint(
+                        ui,
+                        p,
+                        tr!("Masked stretch plus nevelverloop, lokaal contrast en deringing."),
+                    );
+                }
+            }
+        }
+        Step::LokaalContrast {
+            straal,
+            limiet,
+            hoeveelheid,
+        } => {
+            ch |= uslider(ui, p, tr!("Straal (px)"), straal, 16..=256);
+            ch |= slider(ui, p, tr!("Limiet"), limiet, 1.0..=4.0, false);
+            ch |= slider(ui, p, tr!("Hoeveelheid"), hoeveelheid, 0.0..=1.0, false);
+            hint(ui, p, tr!("CLAHE op de helderheid; na de stretch."));
+        }
+        Step::Verzadiging { factor } => {
+            ch |= slider(ui, p, tr!("Factor"), factor, 0.5..=2.5, false);
+            hint(
+                ui,
+                p,
+                tr!("In Lab; de donkere achtergrond krijgt geen extra kleur."),
+            );
+        }
+        Step::Curven { kanaal, punten } => {
+            ui.horizontal(|ui| {
+                for (k, name) in [("rgb", "RGB"), ("r", "R"), ("g", "G"), ("b", "B")] {
+                    if ui
+                        .add(egui::Button::new(name).selected(kanaal == k))
+                        .clicked()
+                        && kanaal != k
+                    {
+                        *kanaal = k.to_string();
+                        ch = true;
+                    }
+                }
+                if ui.small_button(tr!("Recht")).clicked() {
+                    *punten = vec![[0.0, 0.0], [1.0, 1.0]];
+                    ch = true;
+                }
+            });
+            ch |= curve_editor(ui, p, punten);
+            hint(
+                ui,
+                p,
+                tr!("Klik om een punt toe te voegen, sleep om te verschuiven, dubbelklik om weg te halen. Na de stretch."),
+            );
+        }
+        Step::SterrenKleiner {
+            hoeveelheid,
+            iteraties,
+        } => {
+            ch |= slider(ui, p, tr!("Hoeveelheid"), hoeveelheid, 0.0..=1.0, false);
+            ch |= uslider(ui, p, tr!("Stappen"), iteraties, 1..=4);
+            hint(
+                ui,
+                p,
+                tr!(
+                    "Sterren worden kleiner en minder overheersend; nevels blijven. Na de stretch."
+                ),
+            );
+        }
+        Step::Bijsnijden {
+            links,
+            boven,
+            rechts,
+            onder,
+        } => {
+            for (label, v) in [
+                (tr!("Links"), links),
+                (tr!("Boven"), boven),
+                (tr!("Rechts"), rechts),
+                (tr!("Onder"), onder),
+            ] {
+                let mut pct = *v * 100.0;
+                if slider(ui, p, label, &mut pct, 0.0..=45.0, false) {
+                    *v = pct / 100.0;
+                    ch = true;
+                }
+            }
+            hint(
+                ui,
+                p,
+                tr!("In procenten van breedte en hoogte, zodat het ook op het volle beeld klopt. Handig tegen stapelranden."),
+            );
+        }
+    }
+    ch
+}
+
+/// Curve tekenen en bewerken. Geeft `true` als de punten veranderden.
+fn curve_editor(ui: &mut Ui, p: &Palette, pts: &mut Vec<[f32; 2]>) -> bool {
+    let size = ui.available_width().min(260.0);
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click_and_drag());
+    let painter = ui.painter_at(rect.expand(4.0));
+    painter.rect_filled(rect, 4, p.night);
+    for i in 1..4 {
+        let f = i as f32 / 4.0;
+        let x = rect.left() + f * rect.width();
+        let y = rect.bottom() - f * rect.height();
+        let st = egui::Stroke::new(1.0, p.grid);
+        painter.line_segment(
+            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+            st,
+        );
+        painter.line_segment(
+            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+            st,
+        );
+    }
+    painter.line_segment(
+        [rect.left_bottom(), rect.right_top()],
+        egui::Stroke::new(1.0, p.faint),
+    );
+    let to_screen = |q: [f32; 2]| {
+        egui::pos2(
+            rect.left() + q[0] * rect.width(),
+            rect.bottom() - q[1] * rect.height(),
+        )
+    };
+    let to_curve = |s: egui::Pos2| {
+        [
+            ((s.x - rect.left()) / rect.width()).clamp(0.0, 1.0),
+            ((rect.bottom() - s.y) / rect.height()).clamp(0.0, 1.0),
+        ]
+    };
+    let nearest = |pts: &[[f32; 2]], s: egui::Pos2| {
+        pts.iter()
+            .enumerate()
+            .map(|(i, q)| (i, to_screen(*q).distance(s)))
+            .filter(|(_, d)| *d < 12.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    };
+    let id = resp.id.with("punt");
+    let mut changed = false;
+    if resp.drag_started() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            let i = nearest(pts, pos).unwrap_or_else(|| {
+                pts.push(to_curve(pos));
+                changed = true;
+                pts.len() - 1
+            });
+            ui.data_mut(|d| d.insert_temp(id, i));
+        }
+    }
+    if resp.dragged() {
+        if let (Some(i), Some(pos)) = (
+            ui.data(|d| d.get_temp::<usize>(id)),
+            resp.interact_pointer_pos(),
+        ) {
+            if let Some(q) = pts.get_mut(i) {
+                *q = to_curve(pos);
+                changed = true;
+            }
+        }
+    }
+    if resp.drag_stopped() {
+        ui.data_mut(|d| d.remove::<usize>(id));
+    }
+    if resp.double_clicked() {
+        if let Some(i) = resp
+            .interact_pointer_pos()
+            .and_then(|pos| nearest(pts, pos))
+        {
+            if pts.len() > 2 {
+                pts.remove(i);
+                changed = true;
+            }
+        }
+    } else if resp.clicked() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            if nearest(pts, pos).is_none() {
+                pts.push(to_curve(pos));
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
+    let curve = nachtwacht_imaging::finish::Curve::new(pts);
+    let line: Vec<egui::Pos2> = (0..=128)
+        .map(|i| {
+            let x = i as f32 / 128.0;
+            to_screen([x, curve.eval(x)])
+        })
+        .collect();
+    painter.add(egui::Shape::line(line, egui::Stroke::new(2.0, p.series1)));
+    for q in pts.iter() {
+        painter.circle(to_screen(*q), 4.5, p.surface, egui::Stroke::new(1.6, p.ink));
+    }
+    changed
+}
+
+pub fn hint(ui: &mut Ui, p: &Palette, text: &str) {
+    ui.add_space(2.0);
+    ui.label(RichText::new(text).size(11.5).color(p.muted));
+}
+
+/// Histogram van een beeld: per kanaal 256 vakjes (genormaliseerd op het hoogste vakje).
+pub struct Histo {
+    pub bins: Vec<Vec<f32>>,
+}
+
+impl Histo {
+    pub const N: usize = 256;
+
+    pub fn of(img: &nachtwacht_imaging::Image) -> Self {
+        let n = img.plane_len();
+        // niet elk pixel nodig: elke k-de is ruim genoeg voor een vorm
+        let step = (n / 400_000).max(1);
+        let bins = (0..img.channels)
+            .map(|c| {
+                let mut b = vec![0f32; Self::N];
+                for v in img.plane(c).iter().step_by(step) {
+                    let i = (v.clamp(0.0, 1.0) * (Self::N - 1) as f32).round() as usize;
+                    b[i] += 1.0;
+                }
+                // log-schaal, zodat de lange staart zichtbaar blijft
+                let max = b.iter().cloned().fold(1.0f32, f32::max).ln_1p();
+                b.iter().map(|v| v.ln_1p() / max).collect()
+            })
+            .collect();
+        Histo { bins }
+    }
+}
+
+/// Histogramtransformatie: per kanaal (of gekoppeld) zwart-, middentonen- en witpunt, met
+/// het histogram van het huidige beeld en de overdrachtscurve erover.
+fn histogram_ui(
+    ui: &mut Ui,
+    p: &Palette,
+    zwart: &mut [f32; 3],
+    midden: &mut [f32; 3],
+    wit: &mut [f32; 3],
+    histo: Option<&Histo>,
+) -> bool {
+    let mut ch = false;
+    let id = egui::Id::unique("histogram-kanaal");
+    let linked_now = (0..3).all(|c| {
+        (zwart[c] - zwart[0]).abs() < 1e-6
+            && (midden[c] - midden[0]).abs() < 1e-6
+            && (wit[c] - wit[0]).abs() < 1e-6
+    });
+    // 0..2 = één kanaal, 3 = gekoppeld
+    let mut sel: usize = ui
+        .data(|d| d.get_temp(id))
+        .unwrap_or(if linked_now { 3 } else { 0 });
+    ui.horizontal(|ui| {
+        for (i, name) in [(3usize, "RGB"), (0, "R"), (1, "G"), (2, "B")] {
+            if ui.add(egui::Button::new(name).selected(sel == i)).clicked() {
+                sel = i;
+            }
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, sel));
+    // grafiek
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 110.0), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4, p.night);
+    let colours = [p.critical, p.good, p.series1];
+    if let Some(h) = histo {
+        let chans: Vec<usize> = if sel == 3 {
+            (0..h.bins.len()).collect()
+        } else {
+            vec![sel.min(h.bins.len() - 1)]
+        };
+        for c in chans {
+            let col = if h.bins.len() == 1 {
+                p.ink
+            } else {
+                colours[c.min(2)]
+            };
+            let pts: Vec<egui::Pos2> = h.bins[c]
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    egui::pos2(
+                        rect.left() + i as f32 / (Histo::N - 1) as f32 * rect.width(),
+                        rect.bottom() - v * (rect.height() - 6.0),
+                    )
+                })
+                .collect();
+            painter.add(egui::Shape::line(
+                pts,
+                egui::Stroke::new(1.2, col.gamma_multiply(0.8)),
+            ));
+        }
+    }
+    let c0 = if sel == 3 { 0 } else { sel };
+    // overdrachtscurve
+    let curve: Vec<egui::Pos2> = (0..=96)
+        .map(|i| {
+            let x = i as f32 / 96.0;
+            let range = (wit[c0] - zwart[c0]).max(1e-4);
+            let y = nachtwacht_imaging::stretch::mtf(
+                midden[c0],
+                ((x - zwart[c0]) / range).clamp(0.0, 1.0),
+            );
+            egui::pos2(
+                rect.left() + x * rect.width(),
+                rect.bottom() - y * rect.height(),
+            )
+        })
+        .collect();
+    painter.add(egui::Shape::line(curve, egui::Stroke::new(1.6, p.ink)));
+    for (x, col) in [(zwart[c0], p.muted), (wit[c0], p.muted)] {
+        let sx = rect.left() + x * rect.width();
+        painter.line_segment(
+            [egui::pos2(sx, rect.top()), egui::pos2(sx, rect.bottom())],
+            egui::Stroke::new(1.0, col),
+        );
+    }
+    let (mut z, mut m, mut wt) = (zwart[c0], midden[c0], wit[c0]);
+    let mut c = false;
+    c |= slider(ui, p, tr!("Zwartpunt"), &mut z, 0.0..=0.5, false);
+    c |= slider(ui, p, tr!("Middentonen"), &mut m, 0.001..=0.999, true);
+    c |= slider(ui, p, tr!("Witpunt"), &mut wt, 0.5..=1.0, false);
+    if c {
+        let targets: Vec<usize> = if sel == 3 { vec![0, 1, 2] } else { vec![sel] };
+        for k in targets {
+            zwart[k] = z.min(wt - 1e-3);
+            midden[k] = m;
+            wit[k] = wt;
+        }
+        ch = true;
+    }
+    if !linked_now && sel == 3 {
+        hint(
+            ui,
+            p,
+            tr!("De kanalen hebben nu eigen waarden; schuiven hier zet ze allemaal gelijk."),
+        );
+    }
+    hint(
+        ui,
+        p,
+        tr!("Middentonen 0.5 = alleen knippen (blijft lineair). Met STF overnemen (in de werkbalk) vul je dit met de schermstretch."),
+    );
+    ch
+}
+
+/// Masker bij de stap: soort, instellingen, omkeren, sterkte. Geeft `true` bij een wijziging.
+pub fn mask_ui(
+    ui: &mut Ui,
+    p: &Palette,
+    mask: &mut Option<Mask>,
+    enabled: &mut bool,
+    show: &mut bool,
+) -> bool {
+    let mut ch = false;
+    let cur = mask.as_ref().map(|m| m.kind());
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add(egui::Button::new(tr!("Geen")).selected(cur.is_none()))
+            .clicked()
+            && cur.is_some()
+        {
+            *mask = None;
+            ch = true;
+        }
+        for t in MaskType::ALL {
+            if ui
+                .add(egui::Button::new(t.label()).selected(cur == Some(t)))
+                .clicked()
+                && cur != Some(t)
+            {
+                let mut m = t.default_mask();
+                if let Some(old) = mask.as_ref() {
+                    m.omkeren = old.omkeren;
+                    m.sterkte = old.sterkte;
+                }
+                *mask = Some(m);
+                ch = true;
+            }
+        }
+    });
+    let Some(m) = mask.as_mut() else {
+        hint(
+            ui,
+            p,
+            tr!("Zonder masker werkt de stap op het hele beeld. Een masker beschermt delen: wit = volle stap, zwart = ongemoeid."),
+        );
+        return ch;
+    };
+    ui.horizontal(|ui| {
+        if check(ui, p, enabled, RichText::new(tr!("Aan")).color(p.ink))
+            .on_hover_text(tr!("Ctrl+Shift+M"))
+            .changed()
+        {
+            ch = true;
+        }
+        if check(
+            ui,
+            p,
+            &mut m.omkeren,
+            RichText::new(tr!("Omkeren")).color(p.ink),
+        )
+        .on_hover_text(tr!("Ctrl+Shift+I"))
+        .changed()
+        {
+            ch = true;
+        }
+        check(ui, p, show, RichText::new(tr!("Tonen")).color(p.ink)).on_hover_text(tr!("Alt+K"));
+    });
+    ch |= slider(ui, p, tr!("Sterkte"), &mut m.sterkte, 0.0..=1.0, false);
+    match &mut m.soort {
+        MaskKind::Helderheid {
+            zwart,
+            wit,
+            middentonen,
+            vervagen,
+        } => {
+            ch |= slider(ui, p, tr!("Zwartpunt"), zwart, 0.0..=0.9, false);
+            ch |= slider(ui, p, tr!("Witpunt"), wit, 0.1..=1.0, false);
+            ch |= slider(ui, p, tr!("Middentonen"), middentonen, 0.01..=0.99, false);
+            ch |= slider(ui, p, tr!("Vervagen (px)"), vervagen, 0.0..=20.0, false);
+            hint(ui, p, tr!("Heldere delen wit: de stap werkt vooral op nevel en sterren. Omkeren beschermt juist die en werkt op de achtergrond."));
+        }
+        MaskKind::Sterren {
+            lagen,
+            drempel,
+            groei,
+            vervagen,
+        } => {
+            ch |= uslider(ui, p, tr!("Lagen"), lagen, 1..=5);
+            ch |= slider(ui, p, tr!("Drempel (σ)"), drempel, 1.0..=10.0, false);
+            ch |= uslider(ui, p, tr!("Groei (px)"), groei, 0..=8);
+            ch |= slider(ui, p, tr!("Vervagen (px)"), vervagen, 0.0..=8.0, false);
+            hint(ui, p, tr!("Wit waar sterren zitten. Omgekeerd beschermt het de sterren, bijvoorbeeld bij verscherpen of verzadiging."));
+        }
+        MaskKind::Bereik {
+            laag,
+            hoog,
+            zachtheid,
+            vervagen,
+        } => {
+            ch |= slider(ui, p, tr!("Van"), laag, 0.0..=1.0, false);
+            ch |= slider(ui, p, tr!("Tot"), hoog, 0.0..=1.0, false);
+            ch |= slider(ui, p, tr!("Zachte rand"), zachtheid, 0.0..=0.5, false);
+            ch |= slider(ui, p, tr!("Vervagen (px)"), vervagen, 0.0..=20.0, false);
+            hint(
+                ui,
+                p,
+                tr!("Wit voor helderheden tussen Van en Tot, met een zachte overgang."),
+            );
+        }
+        MaskKind::Kleur {
+            tint,
+            breedte,
+            zachtheid,
+            min_verzadiging,
+        } => {
+            ch |= slider(ui, p, tr!("Tint (°)"), tint, 0.0..=360.0, false);
+            ch |= slider(ui, p, tr!("Breedte (°)"), breedte, 5.0..=120.0, false);
+            ch |= slider(ui, p, tr!("Zachte rand (°)"), zachtheid, 1.0..=60.0, false);
+            ch |= slider(
+                ui,
+                p,
+                tr!("Min. verzadiging"),
+                min_verzadiging,
+                0.0..=0.8,
+                false,
+            );
+            hint(ui, p, tr!("Wit waar de kleur in de buurt van de tint ligt: 0° rood (H-alfa), 180° cyaan (OIII), 240° blauw."));
+        }
+    }
+    ch
+}

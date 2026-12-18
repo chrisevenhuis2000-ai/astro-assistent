@@ -5,7 +5,7 @@ use nachtwacht_i18n::tr;
 mod checklist_page;
 mod collimation_page;
 mod dome;
-mod edit_page;
+mod edit;
 mod files;
 mod image_page;
 mod nina_page;
@@ -261,11 +261,7 @@ pub enum Msg {
     Donut(Result<collimation_page::Analysed, String>),
     ImageLoaded(Result<image_page::Loaded, String>),
     ImageSaved(Result<String, String>),
-    EditLoaded(Result<edit_page::Source, String>),
-    EditTrial(u64, Result<nachtwacht_imaging::Image, String>, u128),
-    EditReplayed(Result<Vec<edit_page::Entry>, String>),
-    EditProgress(String),
-    EditSaved(Result<String, String>),
+    Edit(edit::EditMsg),
     StackScanned(Result<Box<StackScan>, String>),
     StackLine(String),
     StackDone(Result<std::path::PathBuf, String>),
@@ -322,7 +318,7 @@ pub struct Shared {
     pub polar_view: u8,
     pub coll: collimation_page::CollState,
     pub image: image_page::ImageState,
-    pub edit: edit_page::EditState,
+    pub edit: edit::EditState,
     pub stack: stack_page::StackState,
     /// Een scherm vraagt om naar een ander tabblad te gaan.
     pub goto: Option<Page>,
@@ -618,7 +614,7 @@ impl Shared {
             Some(tr!("Er wordt nog gestapeld.").into())
         } else if self.pipeline.child.is_some() {
             Some(tr!("De pijplijn draait nog.").into())
-        } else if self.edit.running.is_some() {
+        } else if self.edit.busy || self.edit.scripts.batch_running {
             Some(tr!("Een bewerking is nog bezig.").into())
         } else {
             None
@@ -766,8 +762,19 @@ impl App {
                     sh.edit.draft = kind.default_step();
                 }
             }
+            if let Ok(m) = std::env::var("NACHTWACHT_EDIT_MASK") {
+                sh.edit.mask =
+                    nachtwacht_imaging::mask::MaskType::from_key(&m).map(|t| t.default_mask());
+                sh.edit.mask_show = true;
+            }
+            if let Ok(c) = std::env::var("NACHTWACHT_EDIT_CMDS") {
+                sh.edit.pending_cmds = c.split(';').map(|x| x.trim().to_string()).collect();
+            }
             sh.edit.path = f;
             sh.edit_open(&cc.egui_ctx);
+        }
+        if let Ok(f) = std::env::var("NACHTWACHT_EDIT_PROJECT") {
+            sh.edit_project_open(&cc.egui_ctx, Some(f));
         }
         if let Ok(d) = std::env::var("NACHTWACHT_STACK_DIR") {
             sh.stack.dir = d;
@@ -1022,17 +1029,7 @@ impl eframe::App for App {
                         Err(e) => (e, true),
                     });
                 }
-                Msg::EditLoaded(res) => self.sh.edit_loaded(ctx, res),
-                Msg::EditTrial(id, res, ms) => self.sh.edit_trial(id, res, ms),
-                Msg::EditReplayed(res) => self.sh.edit_replayed(res),
-                Msg::EditProgress(m) => self.sh.edit.message = Some((m, false)),
-                Msg::EditSaved(res) => {
-                    self.sh.edit.busy = false;
-                    self.sh.edit.message = Some(match res {
-                        Ok(p) => (tr!("Opgeslagen: {p}", p = p), false),
-                        Err(e) => (e, true),
-                    });
-                }
+                Msg::Edit(m) => self.sh.edit_msg(ctx, m),
                 Msg::StackScanned(res) => {
                     let st = &mut self.sh.stack;
                     st.scanning = false;
@@ -1270,7 +1267,7 @@ impl eframe::App for App {
                             Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
                             Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
                             Page::Image => image_page::show(ui, &p, &mut self.sh),
-                            Page::Edit => edit_page::show(ui, &p, &mut self.sh),
+                            Page::Edit => edit::show(ui, &p, &mut self.sh),
                             Page::Stack => stack_page::show(ui, &p, &mut self.sh),
                         }
                     });
