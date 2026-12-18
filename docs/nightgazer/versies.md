@@ -4,7 +4,7 @@ De Rust-versie van Nightgazer verschijnt als pre-release met tag `rust-v<versie>
 
 | Versie | Wat er bij kwam |
 |---|---|
-| 0.14.0 | Kleine verbeteringen uit de UX-analyse: *Bladeren…* en *Recent* bij Beeld, Bewerken en Collimatie, mapkiezer bij Pipeline; duidelijke vinkjes; NINA-knoppen alleen actief met verbinding; *Zet in NINA-sequence* werkt weer, met bevestiging; het laatste weer wordt bewaard en getoond als er geen internet is; foutmeldingen in gewone taal; vensterstand en laatste tabblad onthouden; helderheid van de rode modus instelbaar. |
+| 0.14.0 | Uitrusting (telescoop, camera met keuzelijst, montering) en horizon (tekenen of NINA-`.hrz` importeren) in *Instellingen*; welkom bij de eerste start; zijbalk toont jouw uitrusting. Kleine verbeteringen uit de UX-analyse: *Bladeren…* en *Recent* bij Beeld, Bewerken en Collimatie, mapkiezer bij Pipeline; duidelijke vinkjes; NINA-knoppen alleen actief met verbinding; *Zet in NINA-sequence* werkt weer, met bevestiging; het laatste weer wordt bewaard en getoond als er geen internet is; foutmeldingen in gewone taal; vensterstand en laatste tabblad onthouden; helderheid van de rode modus instelbaar. |
 | 0.13.1 | Installatie met Setup-wizard voor Windows (Start-menu, bureaublad, verwijderen); deze documentatie. |
 | 0.13.0 | Nieuwe naam **Nightgazer**, logo en huisstijl van nightgazer.space, lettertypen Inter en JetBrains Mono. |
 | 0.12.0 | Tabblad **Bewerken**: processen, voor/na, presets, historie met ongedaan maken, werkstromen; `werkstroom` op de opdrachtregel. |

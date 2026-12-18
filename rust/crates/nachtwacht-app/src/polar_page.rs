@@ -47,7 +47,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui,
                 p,
                 "Pooluitlijning",
-                "iOptron CEM25P · grof met de poolzoeker, fijn met TPPA in NINA",
+                &format!(
+                    "{} · grof met de poolzoeker, fijn met TPPA in NINA",
+                    sh.settings.equipment().mount
+                ),
             )
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

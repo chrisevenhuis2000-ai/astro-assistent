@@ -523,7 +523,7 @@ pub fn image_panel(
         [c + rot(vec2(0.0, -8.0), r_), c + rot(vec2(0.0, 8.0), r_)],
         dot,
     );
-    let mut label = format!("6D · {:.2}° × {:.2}°", frame.0, frame.1);
+    let mut label = format!("Beeldveld {:.2}° × {:.2}°", frame.0, frame.1);
     if rot_deg.abs() >= 0.5 {
         label.push_str(&format!(" · {rot_deg:+.0}°"));
     }

@@ -409,6 +409,8 @@ struct App {
     rx: Receiver<Msg>,
     logo: Option<egui::TextureHandle>,
     first_frame: bool,
+    /// Welkom tonen bij de allereerste start (nog geen instellingenbestand).
+    welcome: bool,
 }
 
 impl App {
@@ -416,6 +418,8 @@ impl App {
         theme::install_fonts(&cc.egui_ctx);
         let (tx, rx) = channel();
         let settings = Settings::load_default();
+        let welcome = std::env::var_os("NACHTWACHT_WELCOME").is_some()
+            || (!settings.path.exists() && std::env::var_os("NACHTWACHT_PAGE").is_none());
         let loc = settings.location();
         let night = night_for(loc.lat, loc.lon, loc.elevation, night_noon(0));
         let mut sh = Shared {
@@ -519,6 +523,59 @@ impl App {
             rx,
             logo,
             first_frame: true,
+            welcome,
+        }
+    }
+}
+
+impl App {
+    fn show_welcome(&mut self, ctx: &egui::Context, p: &theme::Palette) {
+        let loc = self.sh.settings.location();
+        let eq = self.sh.settings.equipment();
+        let mut close: Option<Option<Page>> = None;
+        egui::Modal::new(egui::Id::unique("welkom")).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.label(RichText::new("Welkom bij Nightgazer").size(20.0).strong());
+            ui.add_space(6.0);
+            ui.label(
+                "Nightgazer helpt je van planning tot eindbeeld: is het vannacht helder, welk \
+                 doel past in je beeld, en hoe maak je van je opnames een foto.",
+            );
+            ui.add_space(8.0);
+            ui.label(RichText::new("Controleer eerst deze twee dingen:").strong());
+            ui.label(format!(
+                "• Je plek: nu {}, {:.2}° N {:.2}° O. Hiermee rekent de app de nacht, de \
+                 maan en het weer uit.",
+                loc.name, loc.lat, loc.lon
+            ));
+            ui.label(format!(
+                "• Je uitrusting en horizon: nu {} met {}. Hiermee bepaalt de app wat in je \
+                 beeld past en wanneer een doel vrij staat.",
+                eq.telescope, eq.camera
+            ));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let b = egui::Button::new(
+                    RichText::new("Naar Instellingen")
+                        .strong()
+                        .color(egui::Color32::from_rgb(11, 11, 20)),
+                )
+                .fill(p.accent);
+                if ui.add(b).clicked() {
+                    close = Some(Some(Page::Settings));
+                }
+                if ui.button("Later").clicked() {
+                    close = Some(None);
+                }
+            });
+        });
+        if let Some(go) = close {
+            self.welcome = false;
+            if let Some(pg) = go {
+                self.page = pg;
+            }
+            // vanaf nu bestaat het instellingenbestand, dus geen welkom meer
+            let _ = self.sh.settings.save();
         }
     }
 }
@@ -645,12 +702,33 @@ impl eframe::App for App {
                     );
                 }
                 ui.add_space(2.0);
-                ui.label(
-                    RichText::new("ES 152 · 6D · CEM25P")
-                        .size(10.5)
-                        .family(egui::FontFamily::Monospace)
-                        .color(p.faint),
+                let eq = self.sh.settings.equipment();
+                let o = self.sh.settings.optics();
+                let gear = format!(
+                    "{:.0} mm f/{:.1} · {} · {}",
+                    o.focal_length_mm,
+                    o.focal_length_mm / o.aperture_mm.max(1.0),
+                    eq.camera_short(),
+                    eq.mount_short()
                 );
+                let r = ui.add(
+                    egui::Label::new(
+                        RichText::new(&gear)
+                            .size(10.5)
+                            .family(egui::FontFamily::Monospace)
+                            .color(p.faint),
+                    )
+                    .truncate()
+                    .sense(egui::Sense::click()),
+                );
+                if r.on_hover_text(format!(
+                    "{}\n{}\n{}\nKlik om te wijzigen",
+                    eq.telescope, eq.camera, eq.mount
+                ))
+                .clicked()
+                {
+                    self.page = Page::Settings;
+                }
                 ui.add_space(18.0);
                 for (pg, name) in PAGES {
                     let sel = self.page == pg;
@@ -713,6 +791,10 @@ impl eframe::App for App {
                     }
                 });
             });
+
+        if self.welcome {
+            self.show_welcome(ctx, &p);
+        }
 
         egui::CentralPanel::default()
             .frame(

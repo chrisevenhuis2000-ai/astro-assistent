@@ -370,7 +370,7 @@ fn sky_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, plan: &TargetPlan, fov: (
         for (i, name, tip) in [
             (
                 0u8,
-                "In je 6D",
+                "In je camera",
                 "Survey-opname met het kader van je camera erop",
             ),
             (

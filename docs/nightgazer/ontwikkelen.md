@@ -46,6 +46,7 @@ toestand zonder klikken:
 | `NACHTWACHT_EDIT_FILE`, `_STEPS`, `_KIND` | open in *Bewerken*, speel een werkstroom-JSON af, kies een stap |
 | `NACHTWACHT_DONUT_FILE` | meet dit beeld in *Collimatie* |
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
+| `NACHTWACHT_WELCOME=1` | toon het welkom van de eerste start |
 | `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
 
 ```bash

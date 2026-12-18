@@ -40,6 +40,8 @@ pub fn defaults() -> Value {
         "horizon": [[0, 20], [90, 20], [180, 20], [270, 20]],
         "optics": {"focal_length_mm": 731, "aperture_mm": 152, "sensor_w_mm": 35.8,
                    "sensor_h_mm": 23.9, "pixel_um": 6.54},
+        "equipment": {"telescope": "Explore Scientific 152 Mak-Newton", "camera": "Canon EOS 6D",
+                      "mount": "iOptron CEM25P"},
         "nina": {"host": "localhost", "port": 1888},
         "pipeline": {"folder": "", "python": "", "work_dir": ""},
         "update": {"repo": "chrisevenhuis2000-ai/astro-assistent", "check_on_start": true},
@@ -79,6 +81,161 @@ impl Default for Optics {
     fn default() -> Self {
         serde_json::from_value(defaults()["optics"].clone()).unwrap()
     }
+}
+
+/// Namen van de uitrusting (de getallen staan in [`Optics`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Equipment {
+    pub telescope: String,
+    pub camera: String,
+    pub mount: String,
+}
+
+impl Default for Equipment {
+    fn default() -> Self {
+        serde_json::from_value(defaults()["equipment"].clone()).unwrap()
+    }
+}
+
+impl Equipment {
+    /// Korte cameranaam voor labels: "Canon EOS 6D" -> "6D", "ZWO ASI2600MC Pro" -> "ASI2600MC Pro".
+    pub fn camera_short(&self) -> String {
+        short_name(&self.camera)
+    }
+
+    /// Korte naam van de montering: "iOptron CEM25P" -> "CEM25P".
+    pub fn mount_short(&self) -> String {
+        short_name(&self.mount)
+    }
+}
+
+fn short_name(name: &str) -> String {
+    let mut n = name.trim();
+    for brand in [
+        "Canon EOS ",
+        "Canon ",
+        "Nikon ",
+        "Sony ",
+        "ZWO ",
+        "QHY ",
+        "iOptron ",
+        "Sky-Watcher ",
+        "Skywatcher ",
+        "Celestron ",
+    ] {
+        if let Some(rest) = n.strip_prefix(brand) {
+            n = rest;
+            break;
+        }
+    }
+    if n.is_empty() {
+        name.trim().to_string()
+    } else {
+        n.to_string()
+    }
+}
+
+/// Camera's met bekende sensormaat en pixelgrootte, om snel te kiezen.
+pub struct CameraPreset {
+    pub name: &'static str,
+    pub sensor_w_mm: f64,
+    pub sensor_h_mm: f64,
+    pub pixel_um: f64,
+}
+
+pub const CAMERAS: &[CameraPreset] = &[
+    CameraPreset {
+        name: "Canon EOS 6D",
+        sensor_w_mm: 35.8,
+        sensor_h_mm: 23.9,
+        pixel_um: 6.54,
+    },
+    CameraPreset {
+        name: "Canon EOS 6D Mark II",
+        sensor_w_mm: 35.9,
+        sensor_h_mm: 24.0,
+        pixel_um: 5.67,
+    },
+    CameraPreset {
+        name: "Canon EOS 5D Mark IV",
+        sensor_w_mm: 36.0,
+        sensor_h_mm: 24.0,
+        pixel_um: 5.36,
+    },
+    CameraPreset {
+        name: "Canon EOS R / Ra",
+        sensor_w_mm: 36.0,
+        sensor_h_mm: 24.0,
+        pixel_um: 5.36,
+    },
+    CameraPreset {
+        name: "Canon EOS 600D / 700D",
+        sensor_w_mm: 22.3,
+        sensor_h_mm: 14.9,
+        pixel_um: 4.29,
+    },
+    CameraPreset {
+        name: "Nikon D810A",
+        sensor_w_mm: 35.9,
+        sensor_h_mm: 24.0,
+        pixel_um: 4.88,
+    },
+    CameraPreset {
+        name: "Sony A7 III",
+        sensor_w_mm: 35.6,
+        sensor_h_mm: 23.8,
+        pixel_um: 5.93,
+    },
+    CameraPreset {
+        name: "ZWO ASI2600MC Pro",
+        sensor_w_mm: 23.5,
+        sensor_h_mm: 15.7,
+        pixel_um: 3.76,
+    },
+    CameraPreset {
+        name: "ZWO ASI533MC Pro",
+        sensor_w_mm: 11.31,
+        sensor_h_mm: 11.31,
+        pixel_um: 3.76,
+    },
+    CameraPreset {
+        name: "ZWO ASI294MC Pro",
+        sensor_w_mm: 19.1,
+        sensor_h_mm: 13.0,
+        pixel_um: 4.63,
+    },
+    CameraPreset {
+        name: "ZWO ASI183MC Pro",
+        sensor_w_mm: 13.2,
+        sensor_h_mm: 8.8,
+        pixel_um: 2.4,
+    },
+];
+
+/// Horizon uit een NINA-horizonbestand (.hrz): per regel "azimut hoogte", `#` = commentaar.
+pub fn parse_nina_horizon(text: &str) -> Result<Vec<[f64; 2]>, String> {
+    let mut pts = vec![];
+    for (i, line) in text.lines().enumerate() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let nums: Vec<f64> = line
+            .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+            .filter(|t| !t.is_empty())
+            .map(|t| t.parse::<f64>())
+            .collect::<Result<_, _>>()
+            .map_err(|_| format!("regel {}: geen getallen ({line})", i + 1))?;
+        if nums.len() < 2 {
+            return Err(format!("regel {}: azimut en hoogte verwacht", i + 1));
+        }
+        pts.push([nums[0].rem_euclid(360.0), nums[1].clamp(0.0, 90.0)]);
+    }
+    if pts.is_empty() {
+        return Err("geen punten gevonden".into());
+    }
+    pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    Ok(pts)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -138,6 +295,10 @@ impl Settings {
         serde_json::from_value(self.data["optics"].clone()).unwrap_or_default()
     }
 
+    pub fn equipment(&self) -> Equipment {
+        serde_json::from_value(self.data["equipment"].clone()).unwrap_or_default()
+    }
+
     pub fn location(&self) -> Location {
         serde_json::from_value(self.data["location"].clone())
             .unwrap_or_else(|_| serde_json::from_value(defaults()["location"].clone()).unwrap())
@@ -155,6 +316,26 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_names() {
+        let e = Equipment::default();
+        assert_eq!(e.camera_short(), "6D");
+        assert_eq!(e.mount_short(), "CEM25P");
+        assert_eq!(short_name("ZWO ASI2600MC Pro"), "ASI2600MC Pro");
+        assert_eq!(short_name("Mijn camera"), "Mijn camera");
+    }
+
+    #[test]
+    fn nina_horizon_file() {
+        let h = parse_nina_horizon("# balkon\n0 20\n90\t35\n180,10\n\n270 25 # muur\n").unwrap();
+        assert_eq!(
+            h,
+            vec![[0.0, 20.0], [90.0, 35.0], [180.0, 10.0], [270.0, 25.0]]
+        );
+        assert!(parse_nina_horizon("hallo").is_err());
+        assert!(parse_nina_horizon("").is_err());
+    }
 
     #[test]
     fn reads_python_settings_and_keeps_unknown_keys() {

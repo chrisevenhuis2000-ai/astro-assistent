@@ -485,7 +485,7 @@ pub fn fov_preview(ui: &mut Ui, p: &Palette, plan: &TargetPlan, fov: (f64, f64),
     painter.text(
         frame.left_top() + vec2(6.0, 6.0),
         Align2::LEFT_TOP,
-        format!("6D · {:.2}° × {:.2}°", fov.0, fov.1),
+        format!("Beeldveld {:.2}° × {:.2}°", fov.0, fov.1),
         FontId::proportional(11.0),
         p.accent,
     );
@@ -503,4 +503,108 @@ pub fn fov_preview(ui: &mut Ui, p: &Palette, plan: &TargetPlan, fov: (f64, f64),
         FontId::proportional(11.0),
         p.ink,
     );
+}
+
+const COMPASS: [&str; 8] = ["N", "NO", "O", "ZO", "Z", "ZW", "W", "NW"];
+
+/// Horizon tekenen: per richting (elke 22,5°) de laagste bruikbare hoogte. Klik of sleep in de
+/// grafiek om een richting hoger of lager te zetten. Geeft `true` als het profiel veranderde;
+/// het wordt dan opgeslagen als 16 punten.
+pub fn horizon_editor(ui: &mut Ui, p: &Palette, horizon: &mut Vec<[f64; 2]>, height: f32) -> bool {
+    use nachtwacht_core::astro::horizon_alt;
+    const N: usize = 16;
+    const TOP: f64 = 60.0;
+    let mut alts: Vec<f64> = (0..N)
+        .map(|i| horizon_alt(horizon, i as f64 * 360.0 / N as f64))
+        .collect();
+    let w = ui.available_width();
+    let (resp, painter) = ui.allocate_painter(vec2(w, height), Sense::click_and_drag());
+    let rect = resp.rect;
+    let plot = Rect::from_min_max(
+        pos2(rect.left() + 30.0, rect.top() + 6.0),
+        pos2(rect.right() - 8.0, rect.bottom() - 20.0),
+    );
+    let x_of = |az: f64| plot.left() + (az / 360.0) as f32 * plot.width();
+    let y_of = |alt: f64| plot.bottom() - (alt.clamp(0.0, TOP) / TOP) as f32 * plot.height();
+    painter.rect_filled(plot, CornerRadius::same(2), p.night);
+    for a in [0.0, 15.0, 30.0, 45.0, 60.0] {
+        let y = y_of(a);
+        painter.line_segment(
+            [pos2(plot.left(), y), pos2(plot.right(), y)],
+            Stroke::new(1.0, p.grid),
+        );
+        painter.text(
+            pos2(plot.left() - 6.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{a:.0}°"),
+            FontId::proportional(10.5),
+            p.muted,
+        );
+    }
+    for (i, name) in COMPASS.iter().enumerate() {
+        let x = x_of(i as f64 * 45.0);
+        painter.line_segment(
+            [pos2(x, plot.top()), pos2(x, plot.bottom())],
+            Stroke::new(1.0, p.grid),
+        );
+        painter.text(
+            pos2(x, plot.bottom() + 4.0),
+            Align2::CENTER_TOP,
+            *name,
+            FontId::proportional(10.5),
+            p.muted,
+        );
+    }
+    // klikken of slepen: de dichtstbijzijnde richting krijgt de hoogte onder de muis
+    let mut changed = false;
+    if let Some(pos) = resp.interact_pointer_pos() {
+        if resp.is_pointer_button_down_on() && plot.expand(12.0).contains(pos) {
+            let az = ((pos.x - plot.left()) / plot.width()).clamp(0.0, 1.0) as f64 * 360.0;
+            let i = ((az / (360.0 / N as f64)).round() as usize) % N;
+            let alt = (((plot.bottom() - pos.y) / plot.height()) as f64 * TOP)
+                .clamp(0.0, TOP)
+                .round();
+            if (alts[i] - alt).abs() > 0.1 {
+                alts[i] = alt;
+                changed = true;
+            }
+        }
+    }
+    let pts: Vec<egui::Pos2> = (0..=N)
+        .map(|i| pos2(x_of(i as f64 * 360.0 / N as f64), y_of(alts[i % N])))
+        .collect();
+    // gevulde vorm per strook (een concave polygoon tekent egui niet goed)
+    for wnd in pts.windows(2) {
+        let (a, b) = (wnd[0], wnd[1]);
+        painter.add(Shape::convex_polygon(
+            vec![a, b, pos2(b.x, plot.bottom()), pos2(a.x, plot.bottom())],
+            p.horizon.gamma_multiply(0.22),
+            Stroke::NONE,
+        ));
+    }
+    painter.add(Shape::line(pts.clone(), Stroke::new(2.0, p.horizon)));
+    for pt in &pts[..N] {
+        painter.circle_filled(*pt, 4.0, p.horizon);
+    }
+    if let Some(h) = resp.hover_pos().filter(|h| plot.contains(*h)) {
+        let az = ((h.x - plot.left()) / plot.width()) as f64 * 360.0;
+        let i = ((az / (360.0 / N as f64)).round() as usize) % N;
+        let dir = i as f64 * 360.0 / N as f64;
+        painter.circle_stroke(pts[i], 7.0, Stroke::new(1.5, p.ink));
+        resp.clone().on_hover_text(format!(
+            "{dir:.1}°{}: vrij boven {:.0}°",
+            if i.is_multiple_of(2) {
+                format!(" ({})", COMPASS[i / 2])
+            } else {
+                String::new()
+            },
+            alts[i]
+        ));
+    }
+    if changed {
+        *horizon = (0..N)
+            .map(|i| [i as f64 * 360.0 / N as f64, alts[i]])
+            .collect();
+    }
+    changed
 }

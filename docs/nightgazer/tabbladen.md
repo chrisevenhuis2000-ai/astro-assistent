@@ -125,6 +125,12 @@ pipeline staat (*Bladeren…* opent een mapkiezer).
 ## Instellingen
 
 - **Locatie**: breedte, lengte, hoogte.
+- **Uitrusting**: telescoop (brandpuntsafstand, opening), camera (kies er een uit de lijst of vul
+  sensormaat en pixelgrootte zelf in) en montering. Daaruit volgen f-getal, beeldveld en
+  boogseconden per pixel, die doorwerken in *Doelen* en in de zijbalk.
+- **Horizon**: klik of sleep in de grafiek om per richting (elke 22,5°) in te stellen vanaf welke
+  hoogte de lucht vrij is. *Overal op* zet alles op één hoogte; *Importeer NINA-horizon…* leest
+  een `.hrz`-bestand (per regel azimut en hoogte).
 - **NINA**: adres van de laptop met NINA (`localhost` als het dezelfde is).
 - **Rode modus**: helderheid van 20 tot 100%.
 - **Updates**: zie [installeren.md](installeren.md#bijwerken).
