@@ -48,17 +48,38 @@ toestand zonder klikken:
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
 | `NACHTWACHT_WELCOME=1` | toon het welkom van de eerste start |
 | `NACHTWACHT_STACK_DIR` | doorzoek deze nachtmap in *Stapelen* |
+| `NACHTWACHT_LANG` | `en` of `nl`, gaat voor de taal uit de instellingen |
+| `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
 
 Zonder telescoop de nachtbewaking testen: start `python tools/nep_nina.py` (of `... bad` voor
 slechte guiding). Dat is een nep-Advanced-API op poort 1888 met status, beeldgeschiedenis en een
 laatste opname.
-| `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
 
 ```bash
 Xvfb :99 -screen 0 1320x860x24 &
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=bewerken \
   NACHTWACHT_EDIT_FILE=stack.fits ./target/release/nachtwacht
 ```
+
+## Teksten en vertalen
+
+De app is Nederlands van bron en heeft een Engelse vertaling in
+`rust/crates/nachtwacht-i18n/en.tsv` (per regel: Nederlands, tab, Engels; `\n` is een nieuwe
+regel).
+
+- Een tekst op het scherm schrijf je als `tr!("Nieuwe tekst")`. Met waarden:
+  `tr!("Nog {n} minuten", n = 5)`; de plekken heten in beide talen hetzelfde. Getallen
+  opmaken doe je vooraf: `tr!("{a} km/u", a = format!("{:.0}", v))`.
+- In een `const` (bijvoorbeeld een lijst met tabbladen of checklistpunten) zet je
+  `nachtwacht_i18n::n_("…")` en vertaal je waar hij getoond wordt met `nachtwacht_i18n::t(…)`.
+  Wat bewaard wordt (checklistvinkjes, soort van een eigen doel) blijft zo Nederlands, ongeacht
+  de taal.
+- Teksten die van buiten komen (namen en soorten uit de catalogus) vertaal je bij het tonen met
+  `nachtwacht_i18n::t_dyn(…)`.
+- Geen `tr!` voor sleutels, bestandsnamen, JSON-velden van NINA of FITS-headers.
+- `cargo test -p nachtwacht-i18n` zoekt alle `tr!`/`n_` in de broncode en faalt als er een
+  tekst niet in `en.tsv` staat, of als de plekken in een regel niet kloppen. Voeg de regel toe
+  en de test is weer groen.
 
 ## Continue integratie
 

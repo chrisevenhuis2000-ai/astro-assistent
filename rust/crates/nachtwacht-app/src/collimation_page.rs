@@ -8,28 +8,53 @@ use chrono::Local;
 use eframe::egui::{
     self, pos2, vec2, Align2, ColorImage, CornerRadius, FontId, Rect, RichText, Stroke, Ui,
 };
+use nachtwacht_i18n::tr;
 use nachtwacht_imaging::collimation::{self as col, DonutResult, Gray};
 use std::time::{Duration, Instant};
 
 const NOTES: [&str; 9] = [
     "",
-    "Schroef 1 rechtsom",
-    "Schroef 1 linksom",
-    "Schroef 2 rechtsom",
-    "Schroef 2 linksom",
-    "Schroef 3 rechtsom",
-    "Schroef 3 linksom",
-    "Vangspiegel",
-    "Alleen ster gecentreerd",
+    nachtwacht_i18n::n_("Schroef 1 rechtsom"),
+    nachtwacht_i18n::n_("Schroef 1 linksom"),
+    nachtwacht_i18n::n_("Schroef 2 rechtsom"),
+    nachtwacht_i18n::n_("Schroef 2 linksom"),
+    nachtwacht_i18n::n_("Schroef 3 rechtsom"),
+    nachtwacht_i18n::n_("Schroef 3 linksom"),
+    nachtwacht_i18n::n_("Vangspiegel"),
+    nachtwacht_i18n::n_("Alleen ster gecentreerd"),
 ];
 
-const GUIDE: [(&str, &str); 6] = [
-    ("Uitkoelen.", "Zet de telescoop minstens een uur buiten. De dikke corrector koelt traag; een warme buis geeft onrustige donuts en dan meet je onzin."),
-    ("Grove controle met laser of Cheshire", "(binnen of in de schemering, telescoop horizontaal). De laserpunt moet op de middenmarkering van de hoofdspiegel vallen; dat regel je met de vangspiegel. De teruggekaatste punt moet terug in het gat van de laser vallen; dat regel je met de hoofdspiegel. Draai telkens een klein stukje en draai de borgschroeven daarna licht vast."),
-    ("Sterrentest", "(dit scherm). Kies een heldere ster (magnitude 2-3) hoog aan de hemel, zet hem precies in het midden van het beeld en draai de focus uit tot je een duidelijke ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte."),
-    ("Klik Opname via NINA", "(of Live). De app tekent de buitenrand (blauw) en het gat (oranje) en zegt hoe ver het gat uit het midden zit."),
-    ("Draai een kwartslag aan één schroef", "van de hoofdspiegel, zet de ster terug in het midden en meet opnieuw. Noteer in de tabel welke schroef je draaide; de app zegt of het beter of slechter werd. Slechter? Draai dezelfde schroef de andere kant op."),
-    ("Klaar", "als de afwijking onder de 2-3% zit. Controleer daarna een keer scherp gesteld op een ster: die moet overal in het midden rond zijn."),
+const GUIDE: [(&str, &str, &str); 6] = [
+    (
+        nachtwacht_i18n::n_("Uitkoelen"),
+        nachtwacht_i18n::n_("Minstens een uur buiten."),
+        nachtwacht_i18n::n_("De dikke corrector koelt traag. Met een warme buis worden de donuts onrustig en klopt de meting niet."),
+    ),
+    (
+        nachtwacht_i18n::n_("Grof met laser of Cheshire"),
+        nachtwacht_i18n::n_("Binnen, telescoop horizontaal."),
+        nachtwacht_i18n::n_("Laserpunt op het midden van de hoofdspiegel: regel je met de vangspiegel. Teruggekaatste punt in het gat van de laser: regel je met de hoofdspiegel. Kleine stapjes, borgschroeven daarna licht vast."),
+    ),
+    (
+        nachtwacht_i18n::n_("Ster kiezen"),
+        nachtwacht_i18n::n_("Helder, hoog, in het midden, onscherp."),
+        nachtwacht_i18n::n_("Magnitude 2–3. Draai de focus uit tot je een ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte."),
+    ),
+    (
+        nachtwacht_i18n::n_("Meten"),
+        nachtwacht_i18n::n_("Opname via NINA, of Live."),
+        nachtwacht_i18n::n_("De app tekent de rand (blauw) en het gat (oranje) en toont hoe ver het gat uit het midden zit."),
+    ),
+    (
+        nachtwacht_i18n::n_("Bijstellen"),
+        nachtwacht_i18n::n_("Kwartslag aan één schroef, opnieuw meten."),
+        nachtwacht_i18n::n_("Zet de ster terug in het midden en kies in de tabel welke schroef je draaide. Slechter? Draai dezelfde schroef de andere kant op."),
+    ),
+    (
+        nachtwacht_i18n::n_("Klaar"),
+        nachtwacht_i18n::n_("Afwijking onder 2–3%."),
+        nachtwacht_i18n::n_("Controleer nog één keer scherp op een ster: die moet overal rond zijn."),
+    ),
 ];
 
 pub struct Row {
@@ -87,7 +112,7 @@ pub fn to_gray(bytes: &[u8]) -> Result<Gray, String> {
         return Gray::from_fits_bytes(bytes).map_err(|e| e.to_string());
     }
     let img = image::load_from_memory(bytes)
-        .map_err(|_| "Kan dit beeld niet lezen".to_string())?
+        .map_err(|_| tr!("Kan dit beeld niet lezen").to_string())?
         .to_rgb8();
     Ok(Gray::from_rgb8(
         img.width() as usize,
@@ -150,7 +175,7 @@ impl Shared {
         if self.coll.busy {
             return;
         }
-        self.coll.message = Some(("Opname loopt…".into(), false));
+        self.coll.message = Some((tr!("Opname loopt…").into(), false));
         let cli = self.nina_client();
         let secs = self.coll.exposure;
         self.analyse_job(ctx, move || cli.capture_jpg(secs, 90).map_err(|e| e.0));
@@ -230,13 +255,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             page_header(
                 ui,
                 p,
-                "Collimatie",
-                "Meet een onscherpe ster en zie of elke schroefdraai helpt",
+                tr!("Collimatie"),
+                tr!("Meet een onscherpe ster en zie of elke schroefdraai helpt"),
             );
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let b = egui::Button::new(
-                RichText::new("Opname via NINA")
+                RichText::new(tr!("Opname via NINA"))
                     .strong()
                     .color(egui::Color32::from_rgb(11, 11, 20)),
             )
@@ -246,26 +271,29 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
             let live = sh.coll.live;
             if ui
-                .add(egui::Button::new(if live { "Live: aan" } else { "Live" }).selected(live))
-                .on_hover_text("Steeds opnieuw opnemen en meten, tot je hem uitzet")
+                .add(
+                    egui::Button::new(if live { tr!("Live: aan") } else { tr!("Live") })
+                        .selected(live),
+                )
+                .on_hover_text(tr!("Steeds opnieuw opnemen en meten, tot je hem uitzet"))
                 .clicked()
             {
                 sh.coll.live = !live;
                 sh.coll.next = None;
             }
             if ui
-                .add_enabled(!sh.coll.busy, egui::Button::new("Laatste NINA-beeld"))
+                .add_enabled(!sh.coll.busy, egui::Button::new(tr!("Laatste NINA-beeld")))
                 .clicked()
             {
                 let cli = sh.nina_client();
-                sh.coll.message = Some(("Laatste beeld ophalen…".into(), false));
+                sh.coll.message = Some((tr!("Laatste beeld ophalen…").into(), false));
                 sh.analyse_job(&ctx, move || cli.latest_image_jpg(90).map_err(|e| e.0));
             }
             ui.add(
                 egui::DragValue::new(&mut sh.coll.exposure)
                     .range(0.1..=30.0)
                     .speed(0.1)
-                    .suffix(" s belichting"),
+                    .suffix(tr!(" s belichting")),
             );
         });
     });
@@ -277,29 +305,21 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.allocate_ui_with_layout(vec2(w * 0.34, h), td, |ui| {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Collimatie van de Explore Scientific 152 Mak-Newton").strong().size(15.0));
-                ui.label("Een Mak-Newton houdt zijn collimatie meestal goed, omdat de vangspiegel vast aan de correctorlens zit. Bijstellen doe je dus bijna altijd alleen met de hoofdspiegel (de schroeven achterop). Raak de vangspiegel alleen aan als stap 2 laat zien dat die echt scheef staat.");
-                for (i, (head, rest)) in GUIDE.iter().enumerate() {
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(RichText::new(format!("{}.", i + 1)).color(p.muted));
-                        ui.label(RichText::new(*head).strong().color(p.accent));
-                        ui.label(*rest);
-                    });
-                }
-                ui.add_space(6.0);
-                ui.label(RichText::new("Let op: de richting in het beeld hangt af van hoe de camera gedraaid zit. Daarom werkt de app met meten en vergelijken in plaats van vaste schroefnamen.").italics().color(p.muted));
+                section(ui, p, tr!("STAPPEN"));
+                ui.add_space(4.0);
+                step_list(ui, p, "collimatie", &GUIDE);
+                ui.add_space(4.0);
+                ui.label(RichText::new(tr!("Mak-Newton: bijna altijd alleen de hoofdspiegel (schroeven achterop). De richting in beeld hangt af van de camerastand, daarom meten en vergelijken.")).size(11.5).color(p.muted));
                 ui.add_space(10.0);
-                section(ui, p, "BEELD UIT EEN BESTAND");
+                section(ui, p, tr!("BEELD UIT EEN BESTAND"));
                 ui.horizontal(|ui| {
                     let busy = sh.coll.busy;
                     let w = ui.available_width() - 250.0;
-                    if crate::files::file_bar(ui, &mut sh.settings, "collimatie", &mut sh.coll.path, busy, "pad naar .fits, .jpg, .png of .tif", crate::files::IMAGES, w.max(80.0)) {
+                    if crate::files::file_bar(ui, &mut sh.settings, "collimatie", &mut sh.coll.path, busy, tr!("pad naar .fits, .jpg, .png of .tif"), crate::files::IMAGES, w.max(80.0)) {
                         open_path(sh, &ctx);
                     }
                 });
-                ui.label(RichText::new("Of sleep een bestand op dit venster.").size(11.5).color(p.muted));
+                ui.label(RichText::new(tr!("Of sleep een bestand op dit venster.")).size(11.5).color(p.muted));
             });
         });
         ui.allocate_ui_with_layout(vec2(ui.available_width(), h), td, |ui| {
@@ -313,25 +333,25 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             "Matig" => p.warning,
                             _ => p.critical,
                         };
-                        kpi(&mut c[0], p, "AFWIJKING", &format!("{:.1}%", r.offset_frac * 100.0), &format!("{} · doel onder 2-3%", r.quality()), Some(tok));
+                        kpi(&mut c[0], p, tr!("AFWIJKING"), &format!("{:.1}%", r.offset_frac * 100.0), &tr!("{a} · doel onder 2-3%", a = nachtwacht_i18n::t(r.quality())), Some(tok));
                         let d = col::direction_word(r.angle_deg);
                         let mut d = d.to_string();
                         d[..1].make_ascii_uppercase();
-                        kpi(&mut c[1], p, "RICHTING SCHADUW", &d, &format!("klokstand {} uur in het beeld", r.clock_hour()), None);
+                        kpi(&mut c[1], p, tr!("RICHTING SCHADUW"), &d, &tr!("klokstand {a} uur in het beeld", a = r.clock_hour()), None);
                     }
                     None => {
-                        kpi(&mut c[0], p, "AFWIJKING", "-", "nog geen meting", None);
-                        kpi(&mut c[1], p, "RICHTING SCHADUW", "-", "", None);
+                        kpi(&mut c[0], p, tr!("AFWIJKING"), "-", tr!("nog geen meting"), None);
+                        kpi(&mut c[1], p, tr!("RICHTING SCHADUW"), "-", "", None);
                     }
                 }
                 match last.map(|l| l.effect).filter(|e| !e.is_empty()) {
                     Some(e) => {
                         let tok = match e { "beter" => p.good, "slechter" => p.critical, _ => p.warning };
-                        let mut t = e.to_string();
+                        let mut t = nachtwacht_i18n::t(e).to_string();
                         t[..1].make_ascii_uppercase();
-                        kpi(&mut c[2], p, "LAATSTE DRAAI", &t, "vergeleken met de vorige meting", Some(tok));
+                        kpi(&mut c[2], p, tr!("LAATSTE DRAAI"), &t, tr!("vergeleken met de vorige meting"), Some(tok));
                     }
-                    None => kpi(&mut c[2], p, "LAATSTE DRAAI", "-", "Draai een schroef en meet opnieuw", None),
+                    None => kpi(&mut c[2], p, tr!("LAATSTE DRAAI"), "-", tr!("Draai een schroef en meet opnieuw"), None),
                 }
             });
             ui.add_space(6.0);
@@ -346,12 +366,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(6.0);
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "METINGEN");
+                section(ui, p, tr!("METINGEN"));
                 if sh.coll.history.is_empty() {
-                    ui.label(RichText::new("Nog geen metingen.").color(p.muted));
+                    ui.label(RichText::new(tr!("Nog geen metingen.")).color(p.muted));
                 }
                 egui::Grid::new("metingen").num_columns(5).striped(true).spacing(vec2(18.0, 6.0)).show(ui, |ui| {
-                    for t in ["Tijd", "Afwijking", "Richting", "Wat deed je ervoor?", "Effect"] {
+                    for t in [tr!("Tijd"), tr!("Afwijking"), tr!("Richting"), tr!("Wat deed je ervoor?"), tr!("Effect")] {
                         ui.label(RichText::new(t).size(11.5).strong().color(p.muted));
                     }
                     ui.end_row();
@@ -361,17 +381,17 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         ui.label(row.dir);
                         egui::ComboBox::from_id_salt(("noot", i))
                             .width(190.0)
-                            .selected_text(if row.note.is_empty() { "kies…" } else { row.note.as_str() })
+                            .selected_text(if row.note.is_empty() { tr!("kies…") } else { nachtwacht_i18n::t_dyn(&row.note) })
                             .show_ui(ui, |ui| {
                                 for n in NOTES {
-                                    ui.selectable_value(&mut row.note, n.to_string(), if n.is_empty() { "(niets)" } else { n });
+                                    ui.selectable_value(&mut row.note, n.to_string(), if n.is_empty() { tr!("(niets)") } else { nachtwacht_i18n::t(n) });
                                 }
                             });
                         ui.horizontal(|ui| {
                             if !row.effect.is_empty() {
                                 dot(ui, match row.effect { "beter" => p.good, "slechter" => p.critical, _ => p.warning });
                             }
-                            ui.label(row.effect);
+                            ui.label(nachtwacht_i18n::t(row.effect));
                         });
                         ui.end_row();
                     }
@@ -386,7 +406,7 @@ pub fn open_path(sh: &mut Shared, ctx: &egui::Context) {
     if path.is_empty() {
         return;
     }
-    sh.coll.message = Some(("Beeld inlezen…".into(), false));
+    sh.coll.message = Some((tr!("Beeld inlezen…").into(), false));
     sh.analyse_job(ctx, move || {
         std::fs::read(&path).map_err(|e| format!("{path}: {e}"))
     });
@@ -401,7 +421,7 @@ fn donut_view(ui: &mut Ui, p: &Palette, c: &CollState, height: f32) {
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
-            "Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname via NINA",
+            tr!("Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname via NINA"),
             FontId::proportional(14.0),
             p.muted,
         );

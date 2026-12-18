@@ -7,6 +7,7 @@ use chrono::Duration;
 use eframe::egui::{self, RichText, Ui};
 use egui_extras::{Column, TableBuilder};
 use nachtwacht_core::weather::{self, Hour, Verdict};
+use nachtwacht_i18n::tr;
 
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let loc = sh.settings.location();
@@ -16,28 +17,35 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             page_header(
                 ui,
                 p,
-                "Vannacht",
+                tr!("Vannacht"),
                 &format!(
-                    "{} · {} · {:.2}° N {:.2}° O",
+                    "{} · {} · {:.2}° N {:.2}° {}",
                     night_label(n.sunset, n.sunrise),
                     loc.name,
                     loc.lat,
-                    loc.lon
+                    loc.lon,
+                    tr!("O")
                 ),
             );
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .add_enabled(!sh.weather.loading, egui::Button::new("Vernieuwen"))
+                .add_enabled(!sh.weather.loading, egui::Button::new(tr!("Vernieuwen")))
                 .clicked()
             {
                 sh.refresh_weather(ui.ctx());
             }
             let before = sh.day_offset;
             egui::ComboBox::from_id_salt("dag")
-                .selected_text(["Vannacht", "Morgennacht", "Overmorgen"][sh.day_offset as usize])
+                .selected_text(
+                    [tr!("Vannacht"), tr!("Morgennacht"), tr!("Overmorgen")]
+                        [sh.day_offset as usize],
+                )
                 .show_ui(ui, |ui| {
-                    for (i, t) in ["Vannacht", "Morgennacht", "Overmorgen"].iter().enumerate() {
+                    for (i, t) in [tr!("Vannacht"), tr!("Morgennacht"), tr!("Overmorgen")]
+                        .iter()
+                        .enumerate()
+                    {
                         ui.selectable_value(&mut sh.day_offset, i as i64, *t);
                     }
                 });
@@ -64,6 +72,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     };
     let dark = if dark.is_empty() { hours.clone() } else { dark };
 
+    let best = weather::best_window(&dark);
     ui.columns(2, |cols| {
         let (left, right) = cols.split_at_mut(1);
         let ui = &mut left[0];
@@ -78,21 +87,21 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     score_ring(ui, p, avg, 150.0);
                     ui.vertical(|ui| {
                         ui.add_space(18.0);
-                        section(ui, p, "OORDEEL");
+                        section(ui, p, tr!("OORDEEL"));
                         if let (Some(err), true) = (&sh.weather.error, sh.weather.hours.is_empty())
                         {
-                            ui.label(RichText::new("Geen weerdata").size(26.0).strong());
+                            ui.label(RichText::new(tr!("Geen weerdata")).size(26.0).strong());
                             ui.label(
-                                RichText::new(crate::files::friendly("Weer ophalen", err))
+                                RichText::new(crate::files::friendly(tr!("Weer ophalen"), err))
                                     .color(p.muted),
                             )
                             .on_hover_text(err.as_str());
                             ui.label(
-                                RichText::new("Probeer Vernieuwen zodra je internet hebt.")
+                                RichText::new(tr!("Probeer Vernieuwen zodra je internet hebt."))
                                     .color(p.muted),
                             );
                         } else if sh.weather.loading && sh.weather.hours.is_empty() {
-                            ui.label(RichText::new("Weer ophalen…").size(26.0).strong());
+                            ui.label(RichText::new(tr!("Weer ophalen…")).size(26.0).strong());
                         } else {
                             let (v, text) = weather::verdict(&dark);
                             let col = match v {
@@ -107,20 +116,23 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                 let age = chrono::Utc::now() - at;
                                 let when = format!("{} {}", weekday(at), local(at));
                                 let (txt, col) = if sh.weather.error.is_some() {
-                                    (format!("Weer van {when}; vernieuwen lukte niet"), p.warning)
+                                    (
+                                        tr!("Weer van {when}; vernieuwen lukte niet", when = when),
+                                        p.warning,
+                                    )
                                 } else if age > Duration::hours(3) {
-                                    (format!("Weer van {when}"), p.warning)
+                                    (tr!("Weer van {when}", when = when), p.warning)
                                 } else {
-                                    (format!("Weer van {when}"), p.faint)
+                                    (tr!("Weer van {when}", when = when), p.faint)
                                 };
                                 ui.label(RichText::new(txt).size(11.5).color(col));
                             }
                             if let Some((a, b)) = weather::best_window(&dark) {
                                 ui.label(
-                                    RichText::new(format!(
-                                        "Beste venster: {} – {}",
-                                        local(a),
-                                        local(b)
+                                    RichText::new(tr!(
+                                        "Beste venster: {a} – {a2}",
+                                        a = local(a),
+                                        a2 = local(b)
                                     ))
                                     .color(p.muted),
                                 );
@@ -130,8 +142,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 });
             });
         }
+        ui.add_space(2.0);
         // --- kerncijfers
-        let ui = &mut right[0];
         {
             ui.columns(2, |c| {
                 let ui = &mut c[0];
@@ -139,20 +151,21 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     (Some(a), Some(b)) => kpi(
                         ui,
                         p,
-                        "ECHT DONKER",
+                        tr!("ECHT DONKER"),
                         &format!("{} – {}", local(a), local(b)),
-                        &format!(
-                            "{:.1} uur, waarvan {:.1} zonder maan",
-                            n.dark_hours, n.moonless_dark_hours
+                        &tr!(
+                            "{a} uur, waarvan {a2} zonder maan",
+                            a = format!("{:.1}", n.dark_hours),
+                            a2 = format!("{:.1}", n.moonless_dark_hours)
                         ),
                         None,
                     ),
                     _ => kpi(
                         ui,
                         p,
-                        "ECHT DONKER",
-                        "Geen",
-                        "Het wordt niet helemaal donker",
+                        tr!("ECHT DONKER"),
+                        tr!("Geen"),
+                        tr!("Het wordt niet helemaal donker"),
                         Some(p.warning),
                     ),
                 }
@@ -160,19 +173,30 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 {
                     let up = n.moon_alt.first().is_some_and(|m| m.1 > 0.0);
                     let rise = if up {
-                        "al op".to_string()
+                        tr!("al op").to_string()
                     } else {
-                        format!("op {}", local_opt(n.moonrise))
+                        tr!("op {a}", a = local_opt(n.moonrise))
                     };
                     card(p).show(ui, |ui| {
                         ui.set_min_height(74.0);
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            section(ui, p, "MAAN");
+                            section(ui, p, tr!("MAAN"));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    moon_icon(ui, p, n.moon_illum, n.moon_waxing, 26.0);
+                                    let (r, _) = ui.allocate_exact_size(
+                                        egui::vec2(30.0, 30.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    crate::dome::moon_sphere(
+                                        ui.painter(),
+                                        p,
+                                        r.center(),
+                                        13.0,
+                                        n.moon_illum,
+                                        n.moon_waxing,
+                                    );
                                 },
                             );
                         });
@@ -182,10 +206,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                 .strong(),
                         );
                         ui.label(
-                            RichText::new(format!(
-                                "{} · {rise} · onder {}",
-                                if n.moon_waxing { "wassend" } else { "afnemend" },
-                                local_opt(n.moonset)
+                            RichText::new(tr!(
+                                "{a} · {rise} · onder {a2}",
+                                a = if n.moon_waxing {
+                                    tr!("wassend")
+                                } else {
+                                    tr!("afnemend")
+                                },
+                                rise = rise,
+                                a2 = local_opt(n.moonset)
                             ))
                             .size(12.0)
                             .color(p.muted),
@@ -198,7 +227,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let ui = &mut c[0];
                 {
                     if dark.is_empty() {
-                        kpi(ui, p, "DAUW", "–", "Nog geen weerdata", None);
+                        kpi(ui, p, tr!("DAUW"), "–", tr!("Nog geen weerdata"), None);
                     } else {
                         let m = dark
                             .iter()
@@ -206,36 +235,39 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             .fold(f64::INFINITY, f64::min);
                         let (v, s, c) = if m <= 0.0 {
                             (
-                                "Hoog risico",
-                                "Temperatuur zakt tot het dauwpunt: dauwband aan".to_string(),
+                                tr!("Hoog risico"),
+                                tr!("Temperatuur zakt tot het dauwpunt: dauwband aan").to_string(),
                                 p.critical,
                             )
                         } else if m < 2.0 {
                             (
-                                "Hoog risico",
-                                format!("Tot {m:.1}° boven het dauwpunt: dauwband aan"),
+                                tr!("Hoog risico"),
+                                tr!(
+                                    "Tot {m}° boven het dauwpunt: dauwband aan",
+                                    m = format!("{:.1}", m)
+                                ),
                                 p.critical,
                             )
                         } else if m < 4.0 {
                             (
-                                "Let op",
-                                format!("Tot {m:.1}° boven het dauwpunt"),
+                                tr!("Let op"),
+                                tr!("Tot {m}° boven het dauwpunt", m = format!("{:.1}", m)),
                                 p.warning,
                             )
                         } else {
                             (
-                                "Laag",
-                                format!("Minstens {m:.1}° boven het dauwpunt"),
+                                tr!("Laag"),
+                                tr!("Minstens {m}° boven het dauwpunt", m = format!("{:.1}", m)),
                                 p.good,
                             )
                         };
-                        kpi(ui, p, "DAUW", v, &s, Some(c));
+                        kpi(ui, p, tr!("DAUW"), v, &s, Some(c));
                     }
                 }
                 let ui = &mut c[1];
                 {
                     if dark.is_empty() {
-                        kpi(ui, p, "WIND", "–", "Nog geen weerdata", None);
+                        kpi(ui, p, tr!("WIND"), "–", tr!("Nog geen weerdata"), None);
                     } else {
                         let wind = dark.iter().map(|h| h.wind).fold(0.0, f64::max);
                         let gust = dark.iter().map(|h| h.gust).fold(0.0, f64::max);
@@ -247,44 +279,94 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             p.critical
                         };
                         let extra = if c != p.good {
-                            " · let op op het balkon"
+                            tr!(" · let op op het balkon")
                         } else {
                             ""
                         };
                         kpi(
                             ui,
                             p,
-                            "WIND",
-                            &format!("{wind:.0} km/u"),
-                            &format!("Vlagen tot {gust:.0} km/u{extra}"),
+                            tr!("WIND"),
+                            &tr!("{a} km/u", a = format!("{wind:.0}")),
+                            &tr!(
+                                "Vlagen tot {gust} km/u{extra}",
+                                gust = format!("{:.0}", gust),
+                                extra = extra
+                            ),
                             Some(c),
                         );
                     }
                 }
             });
         }
+        // --- hemelkoepel in 3D
+        let ui = &mut right[0];
+        card(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            section(ui, p, tr!("DE HEMEL VANNACHT"));
+            let paths = dome_paths(p, sh, &n);
+            let id = egui::Id::unique("koepel-tijd");
+            let span = (n.sunrise - n.sunset).num_seconds().max(1) as f32;
+            let start_at = {
+                let now = chrono::Utc::now();
+                let t = if now > n.sunset && now < n.sunrise {
+                    now
+                } else {
+                    n.dark_start.unwrap_or(n.sunset) + Duration::hours(1)
+                };
+                ((t - n.sunset).num_seconds() as f32 / span).clamp(0.0, 1.0)
+            };
+            let mut t_sel: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(start_at);
+            crate::dome::sky_dome(ui, p, &n, &sh.settings.horizon(), &paths, &mut t_sel, 318.0);
+            crate::dome::time_scrubber(ui, p, &n, &mut t_sel);
+            ui.data_mut(|d| d.insert_temp(id, t_sel));
+        });
     });
 
     ui.add_space(6.0);
     card(p).show(ui, |ui| {
-        section(ui, p, "DE NACHT IN ÉÉN OOGOPSLAG");
-        night_chart(ui, p, &n, &hours, 240.0);
+        section(ui, p, tr!("BEWOLKING PER UUR"));
+        night_chart(ui, p, &n, &hours, 190.0);
     });
     ui.add_space(6.0);
-    section(ui, p, "WEER PER UUR · OPEN-METEO");
+    ui.columns(2, |c| {
+        card(p).show(&mut c[0], |ui| {
+            section(ui, p, tr!("TEMPERATUUR EN DAUWPUNT"));
+            temp_chart(ui, p, &n, &hours, 170.0);
+        });
+        card(p).show(&mut c[1], |ui| {
+            section(ui, p, tr!("DONKER EN MAAN"));
+            ui.add_space(4.0);
+            night_timeline(ui, p, &n, best);
+        });
+    });
+    ui.add_space(6.0);
+    let open = egui::CollapsingHeader::new(
+        RichText::new(tr!("WEER PER UUR · OPEN-METEO"))
+            .size(10.5)
+            .family(egui::FontFamily::Monospace)
+            .color(p.muted),
+    )
+    .id_salt("weer-per-uur")
+    .default_open(false)
+    .show(ui, |_| {})
+    .fully_open();
+    if !open {
+        return;
+    }
     card(p).show(ui, |ui| {
         TableBuilder::new(ui)
             .striped(true)
             .columns(Column::remainder(), 7)
             .header(26.0, |mut h| {
                 for t in [
-                    "Tijd",
-                    "Lucht",
-                    "Bewolking",
-                    "Laag · midden · hoog",
-                    "Temp / dauwpunt",
-                    "Wind",
-                    "Neerslag",
+                    tr!("Tijd"),
+                    tr!("Lucht"),
+                    tr!("Bewolking"),
+                    tr!("Laag · midden · hoog"),
+                    tr!("Temp / dauwpunt"),
+                    tr!("Wind"),
+                    tr!("Neerslag"),
                 ] {
                     h.col(|ui| {
                         ui.label(RichText::new(t).size(11.5).strong().color(p.muted));
@@ -313,15 +395,19 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     row.col(|ui| {
                         let t = RichText::new(format!("{:.0}° / {:.0}°", h.temp, h.dew));
                         if h.dew_margin() < 3.0 {
-                            ui.label(t.color(p.warning)).on_hover_text(
-                                "Minder dan 3° boven het dauwpunt: kans op beslagen optiek",
-                            );
+                            ui.label(t.color(p.warning)).on_hover_text(tr!(
+                                "Minder dan 3° boven het dauwpunt: kans op beslagen optiek"
+                            ));
                         } else {
                             ui.label(t);
                         }
                     });
                     row.col(|ui| {
-                        ui.label(format!("{:.0} km/u (vlagen {:.0})", h.wind, h.gust));
+                        ui.label(tr!(
+                            "{a} km/u (vlagen {a2})",
+                            a = format!("{:.0}", h.wind),
+                            a2 = format!("{:.0}", h.gust)
+                        ));
                     });
                     row.col(|ui| {
                         ui.label(format!("{:.0}%", h.rain));
@@ -329,4 +415,35 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 });
             });
     });
+}
+
+/// Banen voor de koepel: de doelen uit je nachtplan, anders de twee met de hoogste score.
+/// Twee doelen plus de balkonhorizon: zo blijven de kleuren (blauw, oranje, aqua) uit elkaar.
+fn dome_paths<'a>(
+    p: &Palette,
+    sh: &'a Shared,
+    n: &nachtwacht_core::astro::Night,
+) -> Vec<crate::dome::Path<'a>> {
+    let plan = sh.settings.night_plan();
+    let mut list: Vec<&nachtwacht_core::astro::TargetPlan> = sh
+        .plans
+        .iter()
+        .filter(|t| plan.contains(&t.target.name))
+        .collect();
+    if list.is_empty() {
+        list = sh.plans.iter().collect();
+        list.sort_by(|a, b| {
+            nachtwacht_core::plan::score(b, n).total_cmp(&nachtwacht_core::plan::score(a, n))
+        });
+    }
+    let colors = [p.series1, p.series3];
+    list.into_iter()
+        .take(2)
+        .zip(colors)
+        .map(|(t, color)| crate::dome::Path {
+            name: &t.target.name,
+            color,
+            points: t.curve.clone(),
+        })
+        .collect()
 }

@@ -3,6 +3,7 @@
 //! RA in uren (J2000), Dec in graden, grootte in boogminuten (lange x korte as).
 //! De lijst staat in `data/catalog.json` (gemaakt uit de Python-catalogus).
 
+use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
@@ -23,7 +24,7 @@ impl Target {
         if self.common.is_empty() {
             self.name.clone()
         } else {
-            format!("{} – {}", self.name, self.common)
+            format!("{} – {}", self.name, nachtwacht_i18n::t_dyn(&self.common))
         }
     }
 }
@@ -311,7 +312,7 @@ pub fn resolve_online(name: &str) -> Result<(f64, f64), String> {
         .body_mut()
         .read_to_string()
         .map_err(|e| e.to_string())?;
-    parse_sesame(&text).ok_or_else(|| format!("\"{}\" niet gevonden", name.trim()))
+    parse_sesame(&text).ok_or_else(|| tr!("\"{a}\" niet gevonden", a = name.trim()))
 }
 
 #[cfg(test)]

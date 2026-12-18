@@ -1,0 +1,838 @@
+# Nederlands	Engels. Een regel per tekst; \n is een nieuwe regel. Nieuwe teksten: zie docs/nightgazer/ontwikkelen.md.
+Checklist	Checklist
+Voor de nacht van {key} · wordt per nacht bewaard	For the night of {key} · saved per night
+Alles uitvinken	Uncheck all
+{done} van {a} klaar	{done} of {a} done
+Schroef 1 rechtsom	Screw 1 clockwise
+Schroef 1 linksom	Screw 1 anticlockwise
+Schroef 2 rechtsom	Screw 2 clockwise
+Schroef 2 linksom	Screw 2 anticlockwise
+Schroef 3 rechtsom	Screw 3 clockwise
+Schroef 3 linksom	Screw 3 anticlockwise
+Vangspiegel	Secondary mirror
+Alleen ster gecentreerd	Only centred the star
+Uitkoelen.	Cool down.
+Zet de telescoop minstens een uur buiten. De dikke corrector koelt traag; een warme buis geeft onrustige donuts en dan meet je onzin.	Put the telescope outside for at least an hour. The thick corrector cools slowly; a warm tube gives restless donuts and then you measure nonsense.
+Grove controle met laser of Cheshire	Rough check with a laser or Cheshire
+(binnen of in de schemering, telescoop horizontaal). De laserpunt moet op de middenmarkering van de hoofdspiegel vallen; dat regel je met de vangspiegel. De teruggekaatste punt moet terug in het gat van de laser vallen; dat regel je met de hoofdspiegel. Draai telkens een klein stukje en draai de borgschroeven daarna licht vast.	(indoors or at dusk, telescope horizontal). The laser dot must land on the centre mark of the primary mirror; you adjust that with the secondary. The reflected dot must fall back into the laser's hole; you adjust that with the primary. Turn a little at a time and lightly tighten the locking screws afterwards.
+Sterrentest	Star test
+(dit scherm). Kies een heldere ster (magnitude 2-3) hoog aan de hemel, zet hem precies in het midden van het beeld en draai de focus uit tot je een duidelijke ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte.	(this screen). Pick a bright star (magnitude 2-3) high in the sky, put it exactly in the centre of the frame and defocus until you see a clear ring with a dark hole, about a tenth of the frame height.
+Klik Opname via NINA	Click Capture via NINA
+(of Live). De app tekent de buitenrand (blauw) en het gat (oranje) en zegt hoe ver het gat uit het midden zit.	(or Live). The app draws the outer edge (blue) and the hole (orange) and tells you how far the hole is off centre.
+Draai een kwartslag aan één schroef	Turn one screw a quarter turn
+van de hoofdspiegel, zet de ster terug in het midden en meet opnieuw. Noteer in de tabel welke schroef je draaide; de app zegt of het beter of slechter werd. Slechter? Draai dezelfde schroef de andere kant op.	on the primary mirror, put the star back in the centre and measure again. Note in the table which screw you turned; the app says whether it got better or worse. Worse? Turn the same screw the other way.
+Klaar	Done
+als de afwijking onder de 2-3% zit. Controleer daarna een keer scherp gesteld op een ster: die moet overal in het midden rond zijn.	when the offset is below 2-3%. Then check once in focus on a star: it must be round everywhere in the centre.
+Kan dit beeld niet lezen	Cannot read this image
+Opname loopt…	Capturing…
+Collimatie	Collimation
+Meet een onscherpe ster en zie of elke schroefdraai helpt	Measure a defocused star and see whether each screw turn helps
+Opname via NINA	Capture via NINA
+Live: aan	Live: on
+Live	Live
+Steeds opnieuw opnemen en meten, tot je hem uitzet	Keep capturing and measuring until you turn it off
+Laatste NINA-beeld	Latest NINA image
+Laatste beeld ophalen…	Fetching the latest image…
+ s belichting	 s exposure
+Collimatie van de Explore Scientific 152 Mak-Newton	Collimating the Explore Scientific 152 Mak-Newtonian
+Een Mak-Newton houdt zijn collimatie meestal goed, omdat de vangspiegel vast aan de correctorlens zit. Bijstellen doe je dus bijna altijd alleen met de hoofdspiegel (de schroeven achterop). Raak de vangspiegel alleen aan als stap 2 laat zien dat die echt scheef staat.	A Mak-Newtonian usually holds its collimation well, because the secondary is fixed to the corrector lens. So you almost always adjust only the primary mirror (the screws at the back). Only touch the secondary if step 2 shows it really is tilted.
+Let op: de richting in het beeld hangt af van hoe de camera gedraaid zit. Daarom werkt de app met meten en vergelijken in plaats van vaste schroefnamen.	Note: the direction in the image depends on how the camera is rotated. That is why the app works by measuring and comparing instead of fixed screw names.
+BEELD UIT EEN BESTAND	IMAGE FROM A FILE
+pad naar .fits, .jpg, .png of .tif	path to .fits, .jpg, .png or .tif
+Of sleep een bestand op dit venster.	Or drop a file onto this window.
+AFWIJKING	OFFSET
+{a} · doel onder 2-3%	{a} · aim below 2-3%
+RICHTING SCHADUW	SHADOW DIRECTION
+klokstand {a} uur in het beeld	{a} o'clock in the image
+nog geen meting	no measurement yet
+LAATSTE DRAAI	LAST TURN
+vergeleken met de vorige meting	compared with the previous measurement
+Draai een schroef en meet opnieuw	Turn a screw and measure again
+METINGEN	MEASUREMENTS
+Nog geen metingen.	No measurements yet.
+Tijd	Time
+kies…	choose…
+(niets)	(nothing)
+Beeld inlezen…	Reading image…
+Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname via NINA	No image yet\n\nPut a bright star in the centre, defocus\nand click Capture via NINA
+Volle resolutie: stap {a} van {n}, {a2}…	Full resolution: step {a} of {n}, {a2}…
+kan het beeld niet maken	cannot create the image
+{a} (ook .png en .jpg)	{a} (also .png and .jpg)
+Laden…	Loading…
+Werkstroom toegepast ({a} stappen)	Workflow applied ({a} steps)
+Volle resolutie: bezig…	Full resolution: working…
+Werkstroom toepassen…	Apply workflow…
+Laag {a} ({a2} px)	Layer {a} ({a2} px)
+Lagen	Layers
+Haalt horizontale strepen van de 6D weg (lineair, vóór de stretch).	Removes the horizontal stripes of the 6D (linear, before the stretch).
+Graad	Degree
+Raster	Grid
+Tolerantie (σ)	Tolerance (σ)
+Graad 1 = helling; hoger = gebogen gradiënten (stadslicht, maan).	Degree 1 = slope; higher = curved gradients (city light, moon).
+Achtergrond neutraal	Neutral background
+Rood ×	Red ×
+Blauw ×	Blue ×
+Groen weg	Remove green
+Fotometrisch met sterren: nachtwacht-cli kleur (vraagt internet).	Photometric with stars: nachtwacht-cli kleur (needs internet).
+Sterkte	Strength
+Ook kleurruis	Chroma noise too
+Drempel per laag in σ; 0 = laag ongemoeid.	Threshold per layer in σ; 0 = layer untouched.
+Alleen waar signaal is; de achtergrondruis blijft zoals hij is.	Only where there is signal; the background noise stays as it is.
+Automatisch	Automatic
+Achtergrond	Background
+Zoals de schermstretch, per kanaal (neutrale achtergrond).	Like the screen stretch, per channel (neutral background).
+Rondes	Rounds
+Sterren blijven klein en de kern van een nevel brandt niet door.	Stars stay small and the core of a nebula does not burn out.
+CLAHE-limiet	CLAHE limit
+Deringing	Deringing
+Masked stretch plus nevelverloop, lokaal contrast en deringing.	Masked stretch plus nebula gradation, local contrast and deringing.
+Straal (px)	Radius (px)
+Limiet	Limit
+Hoeveelheid	Amount
+CLAHE op de helderheid; na de stretch.	CLAHE on the luminance; after the stretch.
+Factor	Factor
+In Lab; de donkere achtergrond krijgt geen extra kleur.	In Lab; the dark background gets no extra colour.
+Recht	Straight
+Klik om een punt toe te voegen, sleep om te verschuiven, dubbelklik om weg te halen. Na de stretch.	Click to add a point, drag to move, double-click to remove. After the stretch.
+Stappen	Steps
+Sterren worden kleiner en minder overheersend; nevels blijven. Na de stretch.	Stars become smaller and less dominant; nebulae stay. After the stretch.
+Links	Left
+Boven	Top
+Rechts	Right
+Onder	Bottom
+In procenten van breedte en hoogte, zodat het ook op het volle beeld klopt. Handig tegen stapelranden.	In percent of width and height, so it also matches on the full image. Handy against stacking edges.
+Na het bijsnijden	After cropping
+Voor	Before
+Bewerken	Edit
+Stap voor stap bewerken met een direct voor/na-voorbeeld; opslaan draait dezelfde stappen op het volle beeld	Edit step by step with an instant before/after preview; saving runs the same steps on the full image
+Pad naar een gestapeld .fits-bestand (of sleep het op het venster)	Path to a stacked .fits file (or drop it onto the window)
+Nog geen beeld geopend.	No image opened yet.
+LINEAIR	LINEAR
+DETAIL	DETAIL
+STRETCH	STRETCH
+NA DE STRETCH	AFTER THE STRETCH
+AFWERKEN	FINISHING
+Beeld: lineair	Image: linear
+Beeld: gestretcht	Image: stretched
+Voorbeeld berekenen…	Computing preview…
+Voorbeeld klaar ({ms} ms). Sleep de scheiding om te vergelijken. {a}.	Preview ready ({ms} ms). Drag the divider to compare. {a}.
+Verander een instelling voor een voorbeeld.	Change a setting to see a preview.
+Hoort vóór de stretch (beeld is al gestretcht)	Belongs before the stretch (image is already stretched)
+Hoort na de stretch (beeld is nog lineair)	Belongs after the stretch (image is still linear)
+Preset	Preset
+kiezen…	choose…
+Toepassen	Apply
+Standaard	Default
+naam van preset	preset name
+Bewaren	Save
+HISTORIE	HISTORY
+Origineel	Original
+Ongedaan maken	Undo
+Ctrl+Z	Ctrl+Z
+Opnieuw	Redo
+Ctrl+Y	Ctrl+Y
+WERKSTROOM	WORKFLOW
+Nog geen bewaarde werkstromen	No saved workflows yet
+naam van werkstroom	workflow name
+Opslaan op volle resolutie (FITS, PNG, JPG)	Save at full resolution (FITS, PNG, JPG)
+Voorbeeld op {a}×{a2} (volle beeld {w}×{h}{a3}).	Preview at {a}×{a2} (full image {w}×{h}{a3}).
+Preset “{name}” bewaard	Preset “{name}” saved
+Werkstroom “{name}” bewaard	Workflow “{name}” saved
+Bladeren…	Browse…
+Kies een bestand met het venster van je systeem	Choose a file with your system's dialog
+Beelden	Images
+Recent	Recent
+Nog geen recente bestanden	No recent files yet
+Openen	Open
+er antwoordt niets op dat adres	nothing answers at that address
+het duurde te lang voordat er antwoord kwam	it took too long to get an answer
+het adres is niet gevonden; is er internet?	the address was not found; is there internet?
+de verbinding werd geweigerd (proxy of firewall)	the connection was refused (proxy or firewall)
+er is geen netwerkverbinding	there is no network connection
+de beveiligde verbinding lukte niet; klopt de klok van de laptop?	the secure connection failed; is the laptop's clock right?
+het bestand bestaat niet (meer)	the file does not exist (any more)
+geen toegang tot het bestand	no access to the file
+{what} lukte niet: {hint}.	{what} failed: {hint}.
+Opslaan…	Saving…
+{a} (lineair)	{a} (linear)
+Histogram (log)	Histogram (log)
+Stretchcurve	Stretch curve
+Beeld	Image
+Bekijk een FITS-bestand met een schermstretch; de data zelf verandert niet	View a FITS file with a screen stretch; the data itself does not change
+Pad naar een .fits-bestand (of sleep het op het venster)	Path to a .fits file (or drop it onto the window)
+BEELD	IMAGE
+mozaïek {b}	mosaic {b}
+{n} kanalen	{n} channels
+Achtergrond (mediaan): {a}	Background (median): {a}
+FWHM ≈ {a} px ({a2} sterren in het midden)	FWHM ≈ {a} px ({a2} stars in the centre)
+SCHERMSTRETCH	SCREEN STRETCH
+Zwartpunt	Black point
+Middentonen	Midtones
+Witpunt	White point
+Auto	Auto
+Lineair	Linear
+Per kanaal	Per channel
+Auto per kleurkanaal: maakt de achtergrond neutraal grijs	Auto per colour channel: makes the background neutral grey
+Opslaan als PNG (16 bit, met deze stretch)	Save as PNG (16 bit, with this stretch)
+PLANNEN	PLAN
+OPBOUWEN	SET UP
+OPNEMEN	CAPTURE
+VERWERKEN	PROCESS
+Vannacht	Tonight
+Doelen	Targets
+Pooluitlijning	Polar alignment
+Stapelen	Stacking
+Pipeline	Pipeline
+Instellingen	Settings
+Zoeken…	Searching…
+Je hebt de nieuwste versie.	You have the latest version.
+Versie {a} is beschikbaar.	Version {a} is available.
+Downloaden… {a}%	Downloading… {a}%
+Versie {v} staat klaar. Start Nightgazer opnieuw om hem te gebruiken.	Version {v} is ready. Restart Nightgazer to use it.
+{a} mislukt: {e}	{a} failed: {e}
+{name} naar NINA sturen…	Sending {name} to NINA…
+{name} staat in de sequence, met jouw uitsnede: {a}, {a2}, draaiing {rot}°. Zonder rotator draai je de camera zelf.	{name} is in the sequence, with your framing: {a}, {a2}, rotation {rot}°. Without a rotator you rotate the camera yourself.
+{name} staat in de sequence.	{name} is in the sequence.
+Nachtplan naar NINA sturen…	Sending the night plan to NINA…
+{a} van de {a2} doelen staan in NINA. {name} lukte niet: {a3}. Heeft de sequence {a2} target-containers?	{a} of the {a2} targets are in NINA. {name} failed: {a3}. Does the sequence have {a2} target containers?
+Nachtplan staat in NINA: {a}.	The night plan is in NINA: {a}.
+offline (NACHTWACHT_OFFLINE)	offline (NACHTWACHT_OFFLINE)
+Welkom bij Nightgazer	Welcome to Nightgazer
+Controleer eerst deze twee dingen:	First check these two things:
+Naar Instellingen	Go to Settings
+Later	Later
+Opgeslagen: {p}	Saved: {p}
+Mislukt: {e}	Failed: {e}
+Geen groepen van minstens twee darks of bias gevonden.	No groups of at least two darks or bias frames found.
+{n} masters toegevoegd.	{n} masters added.
+■ Klaar (code {code})\n	■ Done (code {code})\n
+{a}\n{a2}\n{a3}\nKlik om te wijzigen	{a}\n{a2}\n{a3}\nClick to change
+Versie {a}	Version {a}
+Rode modus aan (Ctrl+R)	Red mode on (Ctrl+R)
+Rode modus (Ctrl+R)	Red mode (Ctrl+R)
+Ctrl+R	Ctrl+R
+Update {a} beschikbaar	Update {a} available
+Negeren	Dismiss
+Bekijken	View
+Nightgazer	Nightgazer
+Nu verversen	Refresh now
+Nacht bewaken (elke 5 s)	Watch the night (every 5 s)
+niet bereikbaar	not reachable
+NINA reageert niet op {addr}. Staat NINA aan en is de Advanced API ingeschakeld?	NINA does not respond at {addr}. Is NINA running with the Advanced API enabled?
+Verbonden met NINA · bijgewerkt {a}	Connected to NINA · updated {a}
+Nog niet verbonden	Not connected yet
+Geen status. Draait NINA met de Advanced API aan?	No status. Is NINA running with the Advanced API?
+BEDIENING	CONTROLS
+De knoppen werken zodra NINA verbonden is.	The buttons work once NINA is connected.
+NINA is niet verbonden	NINA is not connected
+Nee	No
+EENMALIG INSTELLEN	ONE-TIME SETUP
+Open NINA > Plugins > Available, installeer Advanced API, herstart NINA en zet in Plugins > Installed > Advanced API de schakelaar API enabled aan (poort 1888). Draait de app op een andere computer dan NINA, vul dan in Instellingen het IP-adres van de laptop in.	Open NINA > Plugins > Available, install Advanced API, restart NINA and in Plugins > Installed > Advanced API turn on the API enabled switch (port 1888). If the app runs on a different computer than NINA, enter the laptop's IP address in Settings.
+CAMERA	CAMERA
+neemt op	exposing
+RA {r}" · Dec {d}"	RA {r}" · Dec {d}"
+guidet niet	not guiding
+GUIDING	GUIDING
+MERIDIAN FLIP	MERIDIAN FLIP
+uu:mm:ss tot de flip	hh:mm:ss until the flip
+OPNAMES	FRAMES
+laatste HFR {h}	last HFR {h}
+nog geen lichtframes	no light frames yet
+GUIDING-RMS (BOOGSECONDEN)	GUIDING RMS (ARCSECONDS)
+HFR PER OPNAME	HFR PER FRAME
+Stippellijn: je grens uit Instellingen > Bewaking.	Dashed line: your limit from Settings > Monitoring.
+LAATSTE OPNAME	LATEST FRAME
+Verschijnt na de eerste opname van de sequence.	Appears after the first frame of the sequence.
+KOMENDE UREN	COMING HOURS
+Geen weerbericht	No weather forecast
+wolken {c}%	clouds {c}%
+dauwmarge {d}°	dew margin {d}°
+⚠ In deze map staat geen astro_pipeline. Kies de juiste map.\n	⚠ There is no astro_pipeline in this folder. Choose the right folder.\n
+⚠ Starten mislukt: {e}\n	⚠ Start failed: {e}\n
+Sorteren, kalibreren, stacken en mailen met Siril	Sort, calibrate, stack and mail with Siril
+Pipeline-map:	Pipeline folder:
+Map van astro-pipeline (waar config.yaml staat)	Folder of astro-pipeline (where config.yaml is)
+In deze map staat geen config.yaml. Kies de map van astro-pipeline.	There is no config.yaml in this folder. Choose the astro-pipeline folder.
+Kies eerst de map van astro-pipeline (waar config.yaml staat)	First choose the astro-pipeline folder (where config.yaml is)
+Pipeline nu draaien	Run the pipeline now
+Alleen sorteren	Sort only
+Testmail	Test mail
+Stoppen	Stop
+Geen e-mail sturen	Don't send e-mail
+Resultatenmap openen	Open results folder
+Nog niets gestart.	Nothing started yet.
+LAATSTE RESULTAAT	LATEST RESULT
+Nog geen resultaat gevonden	No result found yet
+Stap 1 – Grof met de poolzoeker	Step 1 – Rough with the polar scope
+Zet de montering in de nul-positie (contragewicht omlaag, telescoop naar de pool).	Put the mount in the home position (counterweight down, telescope pointing at the pole).
+Kijk door de poolzoeker en zet Polaris met de azimut- en poolhoogteknoppen op de plek die hiernaast getekend staat (op de cirkel, op de aangegeven klokstand).	Look through the polar scope and use the azimuth and altitude knobs to put Polaris where it is drawn here (on the circle, at the indicated clock position).
+Controleer de klokstand één keer met je handcontroller. Klopt hij gespiegeld, zet dan het vinkje "omkerend beeld" om; de app onthoudt dat.	Check the clock position once with your hand controller. If it is mirrored, toggle the "inverted view" checkbox; the app remembers it.
+Stap 2 – Fijn met NINA (TPPA)	Step 2 – Fine with NINA (TPPA)
+Installeer in NINA de plugin Three Point Polar Alignment (Plugins > Available).	Install the Three Point Polar Alignment plugin in NINA (Plugins > Available).
+Verbind camera en montering, open Imaging > Three Point Polar Alignment.	Connect camera and mount, open Imaging > Three Point Polar Alignment.
+Belichting 2–4 s, ISO 1600, start. NINA draait drie keer een stukje en meet de fout.	Exposure 2–4 s, ISO 1600, start. NINA rotates a little three times and measures the error.
+Draai aan de azimut- en hoogteknoppen tot de totale fout onder de 1' zit (op 731 mm met guiding is < 2' ook prima). Draai de knoppen daarna licht tegen elkaar vast.	Turn the azimuth and altitude knobs until the total error is below 1' (at 731 mm with guiding, < 2' is fine too). Then lightly tighten the knobs against each other.
+Stap 3 – Controleren	Step 3 – Check
+Start PHD2 en kijk naar de Dec-correcties: gaan die vooral één kant op, dan is de uitlijning nog niet goed. Een Guiding Assistant-run in PHD2 geeft de restfout in boogminuten.	Start PHD2 and watch the Dec corrections: if they mostly go one way, the alignment is not good yet. A Guiding Assistant run in PHD2 gives the remaining error in arcminutes.
+{a} · grof met de poolzoeker, fijn met TPPA in NINA	{a} · rough with the polar scope, fine with TPPA in NINA
+Omgekeerd beeld (zoals door de poolzoeker)	Inverted view (as through the polar scope)
+Vooraf	Before you start
+Statief waterpas (libel op de montering), poolhoogteschaal grof op je breedtegraad, montering ongeveer op het noorden. Op een balkon: zet de pootjes op vaste punten (stickers), dan hoef je de volgende keer alleen fijn bij te stellen.	Tripod level (bubble on the mount), altitude scale roughly at your latitude, mount roughly pointing north. On a balcony: put the legs on fixed marks (stickers), so next time you only need to fine-tune.
+POLARIS IN DE POOLZOEKER	POLARIS IN THE POLAR SCOPE
+{a} uur	{a} o'clock
+omkerend beeld	inverted view
+zoals met het blote oog	as with the naked eye
+UURHOEK POLARIS	POLARIS HOUR ANGLE
+locatie {a}° N {a2}° O	location {a}° N {a2}° E
+AFSTAND TOT DE POOL	DISTANCE TO THE POLE
+Polaris staat op deze cirkel om de pool	Polaris is on this circle around the pole
+Poolzoeker	Polar scope
+Zoekkaart (blote oog)	Finder chart (naked eye)
+Zo zie je het door de poolzoeker, met de echte sterren eromheen. Zet Polaris in het rondje.	This is how you see it through the polar scope, with the real stars around it. Put Polaris in the circle.
+Kijk naar het noorden. Volg vanaf de Grote Beer de lijn Merak - Dubhe ongeveer vijf keer zo ver door, dan kom je bij Polaris. Cassiopeia staat aan de andere kant.	Look north. From the Big Dipper, follow the line Merak - Dubhe about five times as far and you reach Polaris. Cassiopeia is on the other side.
+Poolzoekerbeeld niet geladen: {e}	Polar scope image not loaded: {e}
+Sterrenbeeld wordt online opgehaald (één keer, daarna bewaard)…	Star field is being fetched online (once, then kept)…
+Polaris	Polaris
+Instellingen & updates	Settings & updates
+Opgeslagen in {a}	Saved in {a}
+LOCATIE	LOCATION
+Naam	Name
+Breedte (°N)	Latitude (°N)
+Lengte (°O)	Longitude (°E)
+Hoogte (m)	Elevation (m)
+Breedte en lengte in graden, bijvoorbeeld uit Google Maps (rechtsklik op je plek). Oost en noord zijn positief.	Latitude and longitude in degrees, for example from Google Maps (right-click on your spot). East and north are positive.
+Adres	Address
+Poort	Port
+localhost als NINA op deze laptop draait, anders het IP-adres van de laptop.	localhost if NINA runs on this laptop, otherwise the laptop's IP address.
+UPDATES	UPDATES
+Deze versie: {a}	This version: {a}
+Bij het starten naar updates zoeken	Check for updates at start-up
+Zoek naar update	Check for update
+Downloaden en installeren	Download and install
+Terug naar vorige versie	Back to the previous version
+Bij de volgende start draait versie {v}.	At the next start version {v} runs.
+Bij de volgende start draait de geïnstalleerde versie.	At the next start the installed version runs.
+RODE MODUS	RED MODE
+Helderheid	Brightness
+Hoe lager, hoe beter je ogen aan het donker gewend blijven. Zet de rode modus aan met Ctrl+R of onderaan de zijbalk.	The lower, the better your eyes stay adapted to the dark. Turn on red mode with Ctrl+R or at the bottom of the sidebar.
+UITRUSTING	EQUIPMENT
+Telescoop	Telescope
+Brandpuntsafstand	Focal length
+Met reducer of corrector: de afstand die eruit komt	With a reducer or corrector: the resulting focal length
+Opening	Aperture
+Camera	Camera
+Kies…	Choose…
+Sensor	Sensor
+Pixelgrootte	Pixel size
+Montering	Mount
+f/{a} · beeldveld {a2}° × {a3}° · {a4}"/pixel	f/{a} · field of view {a2}° × {a3}° · {a4}"/pixel
+Het beeldveld werkt door in Doelen (kader en "In beeld") en in de zijbalk.	The field of view carries through to Targets (frame and "In frame") and the sidebar.
+HORIZON	HORIZON
+Hoe hoog moet een doel staan om vrij te zijn van muren, daken en bomen? Klik of sleep in de grafiek per richting.	How high must a target be to clear walls, roofs and trees? Click or drag in the chart per direction.
+Overal	Everywhere
+Zet alle richtingen op dezelfde hoogte	Set all directions to the same height
+Importeer NINA-horizon…	Import NINA horizon…
+Een .hrz-bestand: per regel azimut en hoogte	An .hrz file: azimuth and altitude per line
+NINA-horizon	NINA horizon
+{a} punten ingelezen.	{a} points read.
+Horizon inlezen	Read horizon
+BEWAKING	MONITORING
+Guiding-RMS hoger dan	Guiding RMS above
+Sterren dikker dan	Stars fatter than
+Dauwmarge kleiner dan	Dew margin below
+Bewolking meer dan	Cloud cover above
+Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbalk. Bewaken loopt zolang "Nacht bewaken" op het tabblad NINA aan staat.	When an alert fires, a bar appears at the top and Nightgazer flashes in the taskbar. Monitoring runs as long as "Watch the night" is on in the NINA tab.
+TELEFOONPAGINA	PHONE PAGE
+Status tonen op je telefoon (thuisnetwerk)	Show status on your phone (home network)
+Opnieuw proberen	Try again
+Open op je telefoon:	Open on your phone:
+Kopiëren	Copy
+Alleen lezen, zonder knoppen. Telefoon en laptop moeten op hetzelfde wifi zitten. Windows vraagt de eerste keer of Nightgazer het netwerk op mag: kies "Particuliere netwerken".	Read-only, no buttons. Phone and laptop must be on the same Wi-Fi. The first time, Windows asks whether Nightgazer may use the network: choose "Private networks".
+beeld onleesbaar: {e}	image unreadable: {e}
+maker en licentie staan op de bestandspagina	author and licence are on the file page
+Foto: Wikimedia Commons	Photo: Wikimedia Commons
+Dubhe	Dubhe
+zenit (boven)	zenith (up)
+horizon (noorden)	horizon (north)
+Beeldveld {a}° × {a2}°	Field of view {a}° × {a2}°
+Die map bestaat niet.	That folder does not exist.
+Geen FITS- of CR2-bestanden gevonden in deze map (ook niet in submappen).	No FITS or CR2 files found in this folder (nor in subfolders).
+Darks en bias uit {dir} in de bibliotheek zetten…	Adding darks and bias from {dir} to the library…
+Van de subs van een nacht naar één gestapeld beeld: kalibreren, debayeren, uitlijnen en stapelen	From one night's subs to one stacked image: calibrate, debayer, align and stack
+Map van de nacht (met lights, en liefst darks, flats en bias)	Folder of the night (with lights, and preferably darks, flats and bias)
+Doorzoeken	Scan
+Map doorzoeken…	Scanning folder…
+GEVONDEN	FOUND
+Soort	Type
+Onbekend	Unknown
+{lights} lights stapelen ({a} uur belichting)	Stack {lights} lights ({a} h exposure)
+{a} bestanden overgeslagen	{a} files skipped
+Uitvoer in {a}	Output in {a}
+Minstens twee lights nodig	At least two lights needed
+Kies de map van een nacht.	Choose the folder of a night.
+VOORTGANG	PROGRESS
+Bezig… dit kan bij een volle nacht een tijd duren.	Working… for a full night this can take a while.
+RESULTAAT	RESULT
+Map openen	Open folder
+MASTERBIBLIOTHEEK	MASTER LIBRARY
+Nog leeg.	Empty so far.
+Verwijderen	Remove
+Darks en bias importeren…	Import darks and bias…
+Kies een map met losse darks en/of bias (FITS of CR2); per ISO en belichting wordt er een master van gemaakt	Choose a folder with individual darks and/or bias frames (FITS or CR2); a master is made per ISO and exposure
+te groot	too large
+Opzoeken	Look up
+Beeldveld {a}° × {a2}° · {a3}"/pixel · bruikbaar = in het donker en boven je balkonhorizon	Field of view {a}° × {a2}° · {a3}"/pixel · usable = in darkness and above your balcony horizon
+Zet in NINA-sequence	Put in NINA sequence
+Zet het gekozen doel (met je uitsnede) in de eerste target-container van de geladen sequence	Put the chosen target (with your framing) in the first target container of the loaded sequence
+{name} naar NINA sturen?	Send {name} to NINA?
+Met jouw uitsnede en draaiing.	With your framing and rotation.
+Versturen	Send
+Annuleren	Cancel
+Plan	Plan
+Vink doelen aan voor het nachtplan	Tick targets for the night plan
+Doel	Target
+Score	Score
+Bruikbaar	Usable
+Venster	Window
+Meridian flip	Meridian flip
+Max hoogte	Max altitude
+Maan-afstand	Moon distance
+In beeld	In frame
+Klik om te sorteren	Click to sort
+{word}: bruikbare uren, hoogte, maan en beeldvulling samen	{word}: usable hours, altitude, moon and frame fill combined
+Geen doel in je lijst past bij de zoekterm.	No target in your list matches the search.
+{a} is een eigen doel.	{a} is one of your own targets.
+Verwijderen uit mijn doelen	Remove from my targets
+{kind} · mag. {a}	{kind} · mag. {a}
+Niet in het donker boven je horizon	Not in darkness above your horizon
+BRUIKBAAR	USABLE
+Hoogste punt {a}°	Highest point {a}°
+IN BEELD	IN FRAME
+Vult {a} van {a2}° × {a3}°	Fills {a} of {a2}° × {a3}°
+HOOGTE DOOR DE NACHT	ALTITUDE THROUGH THE NIGHT
+NINA flipt rond {a}: laat de kabels genoeg speling.	NINA flips around {a}: leave enough slack in the cables.
+In je camera	In your camera
+Survey-opname met het kader van je camera erop	Survey image with your camera's frame on it
+Foto	Photo
+De foto uit het Wikipedia-artikel over dit object	The photo from the Wikipedia article about this object
+DSS2 werkt overal; Pan-STARRS is scherper maar alleen boven declinatie -30°	DSS2 works everywhere; Pan-STARRS is sharper but only above declination -30°
+Draaiing van de camera (positiehoek, tegen de klok in vanaf noord)	Camera rotation (position angle, counter-clockwise from north)
+Midden	Centre
+Kader terug op het object, zonder draaiing	Frame back on the object, without rotation
+Geen beeld: {e}	No image: {e}
+{a} wordt opgehaald…	Fetching {a}…
+Kadermidden {a}, {a2} · draaiing {rot}°. 	Frame centre {a}, {a2} · rotation {rot}°. 
+Kader staat midden op het object. 	Frame is centred on the object. 
+{head}Sleep het kader, draai met het muiswiel (Shift = 5°), dubbelklik = terug.	{head}Drag the frame, rotate with the mouse wheel (Shift = 5°), double-click = reset.
+Zoek: M101, NGC 7000, Caldwell 49, Rozetnevel, bolhoop…	Search: M101, NGC 7000, Caldwell 49, Rosette Nebula, globular…
+Wissen	Clear
+Eigen doel…	Own target…
+Een doel dat niet in de catalogus staat: met coördinaten of online opzoeken	A target that is not in the catalogue: by coordinates or looked up online
+Nevel	Nebula
+IN DE CATALOGUS	IN THE CATALOGUE
+Niets anders gevonden in de catalogus.	Nothing else found in the catalogue.
+ · mag. {a}	 · mag. {a}
+Toevoegen	Add
+Staat het er niet bij?	Not listed?
+Online opzoeken…	Look up online…
+Catalogus: {a}	Catalogue: {a}
+Eigen doel	Own target
+Online opzoeken	Look up online
+Zoekt de naam op bij CDS (Simbad, NED, VizieR)	Looks up the name at CDS (Simbad, NED, VizieR)
+Dec	Dec
+Grootte	Size
+Emissienevel	Emission nebula
+Reflectienevel	Reflection nebula
+Donkere nevel	Dark nebula
+Supernovarest	Supernova remnant
+Planetaire nevel	Planetary nebula
+Sterrenstelsel	Galaxy
+Open sterrenhoop	Open cluster
+Bolhoop	Globular cluster
+Komeet of ander	Comet or other
+RA als uu:mm:ss (of graden met °), Dec als ±gg:mm:ss.	RA as hh:mm:ss (or degrees with °), Dec as ±dd:mm:ss.
+Coördinaten J2000, zoals in Stellarium of Simbad.	J2000 coordinates, as in Stellarium or Simbad.
+NACHTPLAN	NIGHT PLAN
+Plan wissen	Clear plan
+Plan naar NINA	Plan to NINA
+Doel 1 in de eerste target-container van de sequence, doel 2 in de tweede, enz.	Target 1 in the first target container of the sequence, target 2 in the second, and so on.
+Geen tijd over voor: {a}.	No time left for: {a}.
+Wie het eerst ondergaat, gaat eerst; elk doel krijgt een eerlijk deel van de donkere tijd. Dun = wanneer het doel bruikbaar is.	Whoever sets first goes first; each target gets a fair share of the dark time. Thin = when the target is usable.
+Nachtplan naar NINA sturen?	Send the night plan to NINA?
+De geladen sequence heeft {a} target-containers nodig. Ze worden in deze volgorde gevuld: {a2}. Wat er stond, wordt vervangen. De wisseltijden stel je in NINA in (bijvoorbeeld met een tijdsvoorwaarde per container).	The loaded sequence needs {a} target containers. They are filled in this order: {a2}. Whatever was there is replaced. Set the switch times in NINA (for example with a time condition per container).
+Vernieuwen	Refresh
+OORDEEL	VERDICT
+Geen weerdata	No weather data
+Weer ophalen	Fetch weather
+Probeer Vernieuwen zodra je internet hebt.	Try Refresh once you have internet.
+Weer ophalen…	Fetching weather…
+Weer van {when}; vernieuwen lukte niet	Weather from {when}; refresh failed
+Weer van {when}	Weather from {when}
+Beste venster: {a} – {a2}	Best window: {a} – {a2}
+ECHT DONKER	TRULY DARK
+{a} uur, waarvan {a2} zonder maan	{a} h, of which {a2} without moon
+Geen	None
+Het wordt niet helemaal donker	It does not get fully dark
+{a} · {rise} · onder {a2}	{a} · {rise} · sets {a2}
+Nog geen weerdata	No weather data yet
+Hoog risico	High risk
+Temperatuur zakt tot het dauwpunt: dauwband aan	Temperature drops to the dew point: turn the dew heater on
+Tot {m}° boven het dauwpunt: dauwband aan	Down to {m}° above the dew point: turn the dew heater on
+Let op	Caution
+Tot {m}° boven het dauwpunt	Down to {m}° above the dew point
+Laag	Low
+Minstens {m}° boven het dauwpunt	At least {m}° above the dew point
+ · let op op het balkon	 · take care on the balcony
+Vlagen tot {gust} km/u{extra}	Gusts up to {gust} km/h{extra}
+DE NACHT IN ÉÉN OOGOPSLAG	THE NIGHT AT A GLANCE
+WEER PER UUR · OPEN-METEO	WEATHER PER HOUR · OPEN-METEO
+Lucht	Sky
+Bewolking	Cloud cover
+Laag · midden · hoog	Low · mid · high
+Temp / dauwpunt	Temp / dew point
+Wind	Wind
+Neerslag	Precipitation
+Minder dan 3° boven het dauwpunt: kans op beslagen optiek	Less than 3° above the dew point: risk of fogged optics
+{a} km/u (vlagen {a2})	{a} km/h (gusts {a2})
+Nacht van {first} op {a} {a2} {a3}	Night of {first} to {a} {a2} {a3}
+VAN 100	OUT OF 100
+{a}: {w} (score {a2})\nBewolking {a3}% (laag {a4}, midden {a5}, hoog {a6})\n{a7}° / dauwpunt {a8}°, wind {a9} km/u	{a}: {w} (score {a2})\nCloud cover {a3}% (low {a4}, mid {a5}, high {a6})\n{a7}° / dew point {a8}°, wind {a9} km/h
+flip {a}	flip {a}
+Balkonhorizon	Balcony horizon
+Maan	Moon
+{dir}°{a}: vrij boven {a2}°	{dir}°{a}: clear above {a2}°
+Muiswiel = inzoomen	Mouse wheel = zoom in
+Zoom {a}× · slepen = verschuiven · dubbelklik = passend	Zoom {a}× · drag = pan · double-click = fit
+Nog te weinig metingen	Too few measurements yet
+Overdag	During the day
+Accu's van de 6D geladen (of dummy-accu op netstroom)	6D batteries charged (or dummy battery on mains power)
+Laptop geladen, NINA en PHD2 bijgewerkt	Laptop charged, NINA and PHD2 updated
+Genoeg vrije schijfruimte (> 30 GB)	Enough free disk space (> 30 GB)
+Weer en doel gekozen in de app	Weather and target chosen in the app
+Opbouw	Setup
+Statief op de vaste punten, waterpas	Tripod on the fixed marks, level
+Montering op en contragewicht erop	Mount on and counterweight attached
+Telescoop erop en in balans (RA en Dec)	Telescope on and balanced (RA and Dec)
+Telescoop buiten laten uitkoelen (minstens 1 uur)	Let the telescope cool down outside (at least 1 hour)
+Dauwband om de corrector, aangesloten	Dew heater around the corrector, plugged in
+Kabels vastgezet, ruimte voor de meridian flip	Cables secured, room for the meridian flip
+Camera: RAW, handmatig, beeldstabilisatie en lange-sluitertijd-ruisonderdrukking UIT	Camera: RAW, manual, image stabilisation and long-exposure noise reduction OFF
+Uitlijnen	Alignment
+Pooluitlijning grof (poolzoeker) en fijn (TPPA < 2′)	Polar alignment rough (polar scope) and fine (TPPA < 2′)
+Collimatie gecontroleerd met een onscherpe ster	Collimation checked with a defocused star
+Scherpgesteld (Bahtinov-masker of NINA-autofocus)	Focused (Bahtinov mask or NINA autofocus)
+PHD2 gekalibreerd en guiding loopt (RMS < 1")	PHD2 calibrated and guiding running (RMS < 1")
+Sequence	Sequence
+Doel ingevuld in NINA (via het tabblad Doelen)	Target entered in NINA (via the Targets tab)
+ISO en belichting goed, dithering aan	ISO and exposure right, dithering on
+Meridian flip aan in NINA	Meridian flip on in NINA
+Einde: montering parkeren + run_pipeline.bat	End: park mount + run_pipeline.bat
+Proefopname bekeken (histogram niet tegen links)	Test frame checked (histogram not against the left edge)
+Afbouw / ochtend	Teardown / morning
+Flats gemaakt met dezelfde focus en camerastand	Flats taken with the same focus and camera orientation
+Darks bij dezelfde temperatuur (eventueel overdag in de koelkast niet nodig: bibliotheek)	Darks at the same temperature (or none needed overnight: library)
+Telescoop afgedekt binnen laten opwarmen (voorkomt condens)	Let the covered telescope warm up indoors (prevents condensation)
+Resultaat in de mail gecontroleerd	Result checked in the mail
+NINA gaf fout {status}	NINA returned error {status}
+NINA niet bereikbaar op {a} ({e}). Draait NINA met de Advanced API-plugin aan?	NINA not reachable at {a} ({e}). Is NINA running with the Advanced API plugin?
+Onverwacht antwoord van NINA ({status})	Unexpected answer from NINA ({status})
+NINA niet bereikbaar op {a} ({e})	NINA not reachable at {a} ({e})
+Geen beeld ontvangen van NINA	No image received from NINA
+Sequence starten	Start sequence
+Sequence stoppen	Stop sequence
+Guiding starten	Start guiding
+Guiding stoppen	Stop guiding
+Montering unparken	Unpark mount
+Montering parkeren	Park mount
+versie API {a}	API version {a}
+, accu {b}%	, battery {b}%
+{a} – {a2}, ISO {a3}{extra}	{a} – {a2}, ISO {a3}{extra}
+niet verbonden	not connected
+{a} – RA {a2}, Dec {a3}, hoogte {a4}	{a} – RA {a2}, Dec {a3}, altitude {a4}
+ (geparkeerd)	 (parked)
+, volgt	, tracking
+, meridian flip over {f}	, meridian flip in {f}
+ – RMS {a}"	 – RMS {a}"
+Guiding	Guiding
+Focuser	Focuser
+{a} – positie {a2}	{a} – position {a2}
+NINA antwoordt al {a} min niet meer	NINA has not answered for {a} min
+De camera neemt op, maar de guiding loopt niet meer	The camera is exposing, but guiding has stopped
+Guiding onrustig: RMS {m}" (grens {a}")	Guiding unsteady: RMS {m}" (limit {a}")
+De montering is geparkeerd: de sequence is klaar	The mount is parked: the sequence has finished
+De camera maakt al {a} min geen opnames meer	The camera has not taken a frame for {a} min
+Sterren worden dikker: HFR {t} tegen {a} gemiddeld (+{rise}%). Focus of dauw?	Stars are getting fatter: HFR {t} against {a} on average (+{rise}%). Focus or dew?
+Dauwkans: {a}° met dauwpunt {a2}° rond {a3}	Dew risk: {a}° with dew point {a2}° around {a3}
+Wolken op komst: {c}% rond {a}	Clouds coming: {c}% around {a}
+ongeldige tijd	invalid time
+ongeldige tijd {s}: {e}	invalid time {s}: {e}
+Goede nacht	Good night
+Wisselend	Mixed
+Geen goede nacht	Not a good night
+Geen weerdata voor de donkere uren.	No weather data for the dark hours.
+ Let op dauw: zet de dauwverwarming aan.	 Watch out for dew: turn the dew heater on.
+{good} heldere uren (gemiddelde score {avg}).{dew}	{good} clear hours (average score {avg}).{dew}
+Maar {good} goede uren, wisselvallig.{dew}	Only {good} good hours, changeable.{dew}
+Te veel bewolking (gemiddelde score {avg}).{dew}	Too much cloud (average score {avg}).{dew}
+Lights	Lights
+Darks	Darks
+Flats	Flats
+Bias	Bias
+Master {a}	Master {a}
+ · ISO {i}	 · ISO {i}
+ · {a} frames · {a2}	 · {a} frames · {a2}
+{a}: master maken uit {a2} frames	{a}: make master from {a2} frames
+{a}: uit de bibliotheek ({a2})	{a}: from the library ({a2})
+{a}: geen	{a}: none
+soort onbekend (geen IMAGETYP en geen herkenbare naam)	type unknown (no IMAGETYP and no recognisable name)
+light met een andere belichting, ISO of formaat dan de meeste	light with a different exposure, ISO or size than most
+{a} past niet bij de lights	{a} does not match the lights
+maar één frame; minstens twee nodig	only one frame; at least two needed
+Minstens twee lights nodig om te stapelen.	At least two lights are needed to stack.
+Geen flats: vignettering en stofdonuts blijven zichtbaar.	No flats: vignetting and dust donuts stay visible.
+Flats zonder bias: de flatcorrectie wordt minder nauwkeurig.	Flats without bias: the flat correction is less accurate.
+minstens twee lights nodig	at least two lights needed
+{a}: uit de bibliotheek	{a}: from the library
+Master {a} uit {a2} frames…	Master {a} from {a2} frames…
+Master {a} bewaard in de bibliotheek	Master {a} saved in the library
+Gekalibreerd {a}/{n}	Calibrated {a}/{n}
+Uitlijnen en stapelen…	Aligning and stacking…
+Overgeslagen: {name} ({why})	Skipped: {name} ({why})
+Klaar: {used} van {n} lights gestapeld in {a}	Done: stacked {used} of {n} lights in {a}
+Master {a} maken uit {a2} frames…	Making master {a} from {a2} frames…
+Toegevoegd: {a}	Added: {a}
+Rijbanding	Row banding
+Kleurbalans	Colour balance
+Ruis	Noise
+Verscherpen	Sharpen
+Stretch	Stretch
+Lokaal contrast	Local contrast
+Verzadiging	Saturation
+Curven	Curves
+Sterren kleiner	Reduce stars
+Bijsnijden	Crop
+Alleen helling	Slope only
+Sterke gradiënt (stad)	Strong gradient (city)
+Licht	Light
+Sterk	Strong
+Fijn detail	Fine detail
+Nevelstructuur	Nebula structure
+Masked stretch	Masked stretch
+Meer contrast	More contrast
+Achtergrond donkerder	Darker background
+Randen 3%	Edges 3%
+Rijbanding, {lagen} lagen	Row banding, {lagen} layers
+Achtergrond, graad {graad}	Background, degree {graad}
+Kleurbalans R×{rood} B×{blauw} G−{groen_weg}	Colour balance R×{rood} B×{blauw} G−{groen_weg}
+Ruis {a} σ, {a2} %	Noise {a} σ, {a2} %
+Verscherpen {a}	Sharpen {a}
+Stretch automatisch ({achtergrond})	Stretch automatic ({achtergrond})
+Masked stretch {iteraties}× ({mediaan})	Masked stretch {iteraties}× ({mediaan})
+HDR-stretch ({mediaan})	HDR stretch ({mediaan})
+Lokaal contrast {limiet}, {a} %	Local contrast {limiet}, {a} %
+Verzadiging ×{factor}	Saturation ×{factor}
+Curven {a}, {a2} punten	Curves {a}, {a2} points
+Sterren kleiner {a} %, {iteraties}×	Reduce stars {a} %, {iteraties}×
+Bijsnijden {a}/{a2}/{a3}/{a4} %	Crop {a}/{a2}/{a3}/{a4} %
+{a}: ongeldige uitkomst	{a}: invalid result
+werkstroom: {e}	workflow: {e}
+Geen darks voor deze belichting en ISO, ook niet in de bibliotheek. Hot pixels blijven dan staan; het stapelen met afwijzing haalt er veel weg.	No darks for this exposure and ISO, not in the library either. Hot pixels stay in; stacking with rejection removes most of them.
+Open een gestapeld, lineair beeld (nachtwacht-cli stapel). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen komt de stap in de historie.	Open a stacked, linear image (nachtwacht-cli stapel). Pick a process on the left, adjust the settings on the right and compare before and after; Apply adds the step to the history.
+Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en herkent de soort aan de header van NINA (IMAGETYP) of aan namen als "darks" of "flat_001". Hij gebruikt de lights met de meest voorkomende belichting en ISO. Zijn er geen darks of bias, dan pakt hij een passende master uit de bibliotheek.	Nightgazer searches up to three folders deep for FITS and CR2 files and recognises the type from the NINA header (IMAGETYP) or from names like "darks" or "flat_001". It uses the lights with the most common exposure and ISO. If there are no darks or bias, it takes a matching master from the library.
+Master darks en bias per ISO, belichting en formaat. Ze worden gebruikt als een nacht zelf geen darks of bias heeft.	Master darks and bias per ISO, exposure and size. They are used when a night has no darks or bias of its own.
+Een gestapeld resultaat (nachtwacht-cli stapel) of een losse sub. Een Bayer-mozaïek wordt voor de weergave samengevoegd per 2×2.	A stacked result (nachtwacht-cli stapel) or a single sub. A Bayer mosaic is binned 2×2 for display.
+Nightgazer helpt je van planning tot eindbeeld: is het vannacht helder, welk doel past in je beeld, en hoe maak je van je opnames een foto.	Nightgazer helps you from planning to final image: is it clear tonight, which target fits your frame, and how do you turn your frames into a picture.
+• Je plek: nu {a}, {a2}° N {a3}° O. Hiermee rekent de app de nacht, de maan en het weer uit.	• Your location: now {a}, {a2}° N {a3}° E. The app uses it to work out the night, the moon and the weather.
+• Je uitrusting en horizon: nu {a} met {a2}. Hiermee bepaalt de app wat in je beeld past en wanneer een doel vrij staat.	• Your equipment and horizon: now {a} with {a2}. The app uses it to decide what fits your frame and when a target is clear.
+Het doel komt in de eerste target-container van de sequence die nu in NINA geladen is. Wat daar staat, wordt vervangen.	The target goes into the first target container of the sequence currently loaded in NINA. Whatever is there is replaced.
+Geldt voor de hele app, direct. De opdrachtregel (nachtwacht-cli) blijft Nederlands.	Applies to the whole app, right away. The command line (nachtwacht-cli) stays Dutch.
+Poort {port} is niet vrij ({e}). Kies een andere poort.	Port {port} is not free ({e}). Choose another port.
+Bijgewerkt {a}	Updated {a}
+NINA niet verbonden	NINA not connected
+Rood	Red
+Flip over	Flip in
+LAATSTE OPNAME · {n} DEZE NACHT	LATEST FRAME · {n} TONIGHT
+Laatste opname	Latest frame
+APPARATUUR	EQUIPMENT
+Geen status van NINA.	No status from NINA.
+"{a}" niet gevonden	"{a}" not found
+, mozaïek {b}	, mosaic {b}
+APASS ophalen mislukt ({last})	Fetching APASS failed ({last})
+Aantal	Count
+Afwijking	Offset
+Alle bestanden	All files
+Beeld: Axel Mellinger, Milky Way Panorama, via CDS hips2fits	Image: Axel Mellinger, Milky Way Panorama, via CDS hips2fits
+Beeld: Digitized Sky Survey (STScI/NASA, Caltech/Palomar, AAO) via CDS hips2fits	Image: Digitized Sky Survey (STScI/NASA, Caltech/Palomar, AAO) via CDS hips2fits
+Beeld: Pan-STARRS1 (STScI/IfA Hawaii) via CDS hips2fits	Image: Pan-STARRS1 (STScI/IfA Hawaii) via CDS hips2fits
+Belichting	Exposure
+Bewolkt	Cloudy
+DAUW	DEW
+DOEL	TARGET
+DSS2 kleur	DSS2 colour
+Effect	Effect
+Formaat	Size
+Geen foto gevonden op Wikipedia voor {title}.	No photo found on Wikipedia for {title}.
+Goed	Good
+Grote Beer	Big Dipper
+Helder	Clear
+Hemelbeeld ophalen lukte niet ({last}). Is er internet?	Fetching the sky image failed ({last}). Is there internet?
+Kleine Beer	Little Dipper
+MAAN	MOON
+Masked	Masked
+Matig	Fair
+Morgennacht	Tomorrow night
+O	E
+Overmorgen	Night after
+Richting	Direction
+Slecht	Poor
+Uitstekend	Excellent
+WIND	WIND
+Wat deed je ervoor?	What did you change?
+afnemend	waning
+al op	already up
+apr	Apr
+aug	Aug
+dec	Dec
+di	Tue
+do	Thu
+feb	Feb
+geen punten gevonden	no points found
+geen uurdata in het antwoord	no hourly data in the response
+jan	Jan
+jul	Jul
+jun	Jun
+klein	small
+ma	Mon
+maan	moon
+mei	May
+mrt	Mar
+nov	Nov
+okt	Oct
+op {a}	rises {a}
+regel {n}: azimut en hoogte verwacht	line {n}: azimuth and altitude expected
+regel {n}: geen getallen ({line})	line {n}: no numbers ({line})
+sep	Sep
+vr	Fri
+wassend	waxing
+wo	Wed
+za	Sat
+zo	Sun
+{a} km/u	{a} km/h
+{a} u	{a} h
+{host}: geen sterren in het antwoord	{host}: no stars in the response
+# Namen en soorten uit data/catalog.json en data/zoekcatalogus.json
+Andromedanevel	Andromeda Galaxy
+Driehoeknevel	Triangulum Galaxy
+Orionnevel	Orion Nebula
+Plejaden	Pleiades
+Krabnevel	Crab Nebula
+Lagunenevel	Lagoon Nebula
+Herculescluster	Hercules Cluster
+Adelaarsnevel	Eagle Nebula
+Omeganevel	Omega Nebula
+Trifidnevel	Trifid Nebula
+Halternevel	Dumbbell Nebula
+Draaikolkstelsel	Whirlpool Galaxy
+Ringnevel	Ring Nebula
+Zonnebloemstelsel	Sunflower Galaxy
+Bodes stelsel	Bode's Galaxy
+Sigaarstelsel	Cigar Galaxy
+Uilnevel	Owl Nebula
+Windmolenstelsel	Pinwheel Galaxy
+Sombrerostelsel	Sombrero Galaxy
+Rozetnevel	Rosette Nebula
+Noord-Amerikanevel	North America Nebula
+Pelikaannevel	Pelican Nebula
+Sluiernevel West	Western Veil Nebula
+Sluiernevel Oost	Eastern Veil Nebula
+Bellennevel	Bubble Nebula
+Hartnevel	Heart Nebula
+Zielnevel	Soul Nebula
+Paardenkopnevel	Horsehead Nebula
+Vlamnevel	Flame Nebula
+Californianevel	California Nebula
+Kegelnevel/Kerstboom	Cone Nebula/Christmas Tree
+Helixnevel	Helix Nebula
+Dubbele sterrenhoop	Double Cluster
+Naaldstelsel	Needle Galaxy
+Eskimonevel	Eskimo Nebula
+Grotnevel	Cave Nebula
+Fantoomstelsel	Phantom Galaxy
+Leo-triplet	Leo Triplet
+Sterrenstelsels	Galaxy group
+NO	NE
+ZO	SE
+Z	S
+ZW	SW
+Live status via de Advanced API-plugin	Live status via the Advanced API plugin
+beter	better
+slechter	worse
+gelijk	same
+wacht	idle
+guidet	guiding
+✓ Gekopieerd	✓ Copied
+Afwijking onder 2–3%.	Offset below 2–3%.
+Azimut- en hoogteknoppen tot de fout onder 1' zit.	Azimuth and altitude knobs until the error is below 1'.
+BEWOLKING PER UUR	CLOUD COVER PER HOUR
+Bijstellen	Adjust
+Binnen, telescoop horizontaal.	Indoors, telescope horizontal.
+Contragewicht omlaag, telescoop naar de pool. Zet Polaris met de azimut- en poolhoogteknoppen op de cirkel, op de klokstand hiernaast. Klopt het gespiegeld, zet dan het vinkje "omkerend beeld" om.	Counterweight down, telescope pointing at the pole. Use the azimuth and altitude knobs to put Polaris on the circle at the clock position shown. If it is mirrored, toggle the "inverted view" checkbox.
+Controleer nog één keer scherp op een ster: die moet overal rond zijn.	Check once more in focus on a star: it must be round everywhere.
+Controleren in PHD2	Check in PHD2
+DE HEMEL VANNACHT	TONIGHT'S SKY
+DONKER EN MAAN	DARKNESS AND MOON
+De Guiding Assistant in PHD2 geeft de restfout in boogminuten.	The Guiding Assistant in PHD2 gives the remaining error in arcminutes.
+De app tekent de rand (blauw) en het gat (oranje) en toont hoe ver het gat uit het midden zit.	The app draws the edge (blue) and the hole (orange) and shows how far the hole is off centre.
+De dikke corrector koelt traag. Met een warme buis worden de donuts onrustig en klopt de meting niet.	The thick corrector cools slowly. With a warm tube the donuts get restless and the measurement is off.
+Dec-correcties vooral één kant op? Dan nog niet goed.	Dec corrections mostly one way? Then it is not right yet.
+Fout wegdraaien	Turn out the error
+Grof met laser of Cheshire	Rough with laser or Cheshire
+Helder, hoog, in het midden, onscherp.	Bright, high, centred, defocused.
+Imaging > Three Point Polar Alignment, 2–4 s, ISO 1600.	Imaging > Three Point Polar Alignment, 2–4 s, ISO 1600.
+Kwartslag aan één schroef, opnieuw meten.	Quarter turn on one screw, measure again.
+Laserpunt op het midden van de hoofdspiegel: regel je met de vangspiegel. Teruggekaatste punt in het gat van de laser: regel je met de hoofdspiegel. Kleine stapjes, borgschroeven daarna licht vast.	Laser dot on the centre of the primary: adjust with the secondary. Reflected dot back in the laser's hole: adjust with the primary. Small steps, then lightly tighten the locking screws.
+Maan vannacht	Moon tonight
+Magnitude 2–3. Draai de focus uit tot je een ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte.	Magnitude 2–3. Defocus until you see a ring with a dark hole, about a tenth of the frame height.
+Mak-Newton: bijna altijd alleen de hoofdspiegel (schroeven achterop). De richting in beeld hangt af van de camerastand, daarom meten en vergelijken.	Mak-Newtonian: almost always only the primary (screws at the back). The direction in the image depends on the camera orientation, hence measure and compare.
+Maximaliseren	Maximise
+Meten	Measure
+Minimaliseren	Minimise
+Minstens een uur buiten.	At least an hour outside.
+Montering in nul-positie, Polaris op de getekende klokstand.	Mount in home position, Polaris at the drawn clock position.
+NINA niet bereikbaar	NINA not reachable
+NINA nog niet verbonden	NINA not connected yet
+NINA verbonden	NINA connected
+Niets gevonden	Nothing found
+Op 731 mm met guiding is onder 2' ook prima. Draai de knoppen daarna licht tegen elkaar vast.	At 731 mm with guiding, below 2' is fine too. Then lightly tighten the knobs against each other.
+Op een balkon: zet de pootjes op vaste punten (stickers), dan hoef je de volgende keer alleen fijn bij te stellen.	On a balcony: put the legs on fixed marks (stickers), so next time you only need to fine-tune.
+Opname via NINA, of Live.	Capture via NINA, or Live.
+Plugin nog niet geïnstalleerd? Plugins > Available. Verbind camera en montering; NINA draait drie keer een stukje en meet de fout.	Plugin not installed yet? Plugins > Available. Connect camera and mount; NINA rotates a little three times and measures the error.
+Polaris in de poolzoeker	Polaris in the polar scope
+STAPPEN	STEPS
+Score voor vannacht (van 100)	Score for tonight (out of 100)
+Slepen = draaien · dubbelklik = terug	Drag = rotate · double-click = reset
+Sluiten	Close
+Ster kiezen	Pick a star
+TABBLAD	TAB
+TEMPERATUUR EN DAUWPUNT	TEMPERATURE AND DEW POINT
+TPPA in NINA starten	Start TPPA in NINA
+Terug (Alt+←)	Back (Alt+←)
+Uitkoelen	Cool down
+Verkleinen	Restore
+Vink het af in de checklist.	Tick it off in the checklist.
+Vooruit (Alt+→)	Forward (Alt+→)
+Waterpas, poolhoogte op je breedtegraad, ongeveer noord.	Level, altitude at your latitude, roughly north.
+Weer en NINA vernieuwen	Refresh weather and NINA
+Zet de ster terug in het midden en kies in de tabel welke schroef je draaide. Slechter? Draai dezelfde schroef de andere kant op.	Put the star back in the centre and pick in the table which screw you turned. Worse? Turn the same screw the other way.
+Zoek een tabblad of doel (M42, Rozetnevel…)	Search a tab or target (M42, Rosette Nebula…)
+score	score
+zenit	zenith
+Beste venster	Best window
+Dauwpunt	Dew point
+Echt donker	Truly dark
+Maan op	Moon up
+Opnieuw beginnen	Start over
+Temperatuur	Temperature
+Volgende stap	Next step
+Zon onder	Sun down
+{a}: {t}° / dauwpunt {d}° (marge {m}°)	{a}: {t}° / dew point {d}° (margin {m}°)

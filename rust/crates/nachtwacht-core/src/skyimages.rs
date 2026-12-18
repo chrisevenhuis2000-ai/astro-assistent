@@ -8,6 +8,7 @@ use crate::ephem::{self, DEG};
 use crate::settings::data_dir;
 use crate::sky::gnomonic;
 use chrono::{DateTime, Utc};
+use nachtwacht_i18n::tr;
 use sha1::{Digest, Sha1};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -22,20 +23,22 @@ pub const SURVEYS: [(&str, &str, &str, &str); 3] = [
     (
         "dss",
         "CDS/P/DSS2/color",
-        "DSS2 kleur",
-        "Beeld: Digitized Sky Survey (STScI/NASA, Caltech/Palomar, AAO) via CDS hips2fits",
+        nachtwacht_i18n::n_("DSS2 kleur"),
+        nachtwacht_i18n::n_(
+            "Beeld: Digitized Sky Survey (STScI/NASA, Caltech/Palomar, AAO) via CDS hips2fits",
+        ),
     ),
     (
         "panstarrs",
         "CDS/P/PanSTARRS/DR1/color-z-zg-g",
         "Pan-STARRS",
-        "Beeld: Pan-STARRS1 (STScI/IfA Hawaii) via CDS hips2fits",
+        nachtwacht_i18n::n_("Beeld: Pan-STARRS1 (STScI/IfA Hawaii) via CDS hips2fits"),
     ),
     (
         "mellinger",
         "CDS/P/Mellinger/color",
         "Mellinger",
-        "Beeld: Axel Mellinger, Milky Way Panorama, via CDS hips2fits",
+        nachtwacht_i18n::n_("Beeld: Axel Mellinger, Milky Way Panorama, via CDS hips2fits"),
     ),
 ];
 
@@ -44,7 +47,7 @@ fn survey(key: &str) -> &'static (&'static str, &'static str, &'static str, &'st
 }
 
 pub fn survey_name(key: &str) -> &'static str {
-    survey(key).2
+    nachtwacht_i18n::t(survey(key).2)
 }
 
 /// Polaris, J2000 (Hipparcos), zoals in de Python-app.
@@ -77,7 +80,7 @@ impl SkyMeta {
             fov,
             width,
             height,
-            credit: survey(survey_key).3.to_string(),
+            credit: nachtwacht_i18n::t(survey(survey_key).3).to_string(),
         }
     }
 
@@ -251,8 +254,9 @@ pub fn survey_image(
                 Err(e) => last = e,
             }
         }
-        Err(format!(
-            "Hemelbeeld ophalen lukte niet ({last}). Is er internet?"
+        Err(tr!(
+            "Hemelbeeld ophalen lukte niet ({last}). Is er internet?",
+            last = last
         ))
     })?;
     Ok(SkyImage {
@@ -359,7 +363,10 @@ pub fn wiki_photo(name: &str, size: u32) -> Result<WikiPhoto, String> {
         let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         let page = &v["query"]["pages"][0];
         let Some(src) = page["thumbnail"]["source"].as_str() else {
-            return Err(format!("Geen foto gevonden op Wikipedia voor {title}."));
+            return Err(tr!(
+                "Geen foto gevonden op Wikipedia voor {title}.",
+                title = title
+            ));
         };
         Ok([
             src,
@@ -469,9 +476,9 @@ pub const LINES: [(&str, &str); 18] = [
 pub const POINTERS: (&str, &str) = ("Merak", "Dubhe");
 
 pub const CONSTELLATIONS: [(&str, &str); 4] = [
-    ("Grote Beer", "Megrez"),
+    (nachtwacht_i18n::n_("Grote Beer"), "Megrez"),
     ("Cassiopeia", "gamma Cas"),
-    ("Kleine Beer", "Pherkad"),
+    (nachtwacht_i18n::n_("Kleine Beer"), "Pherkad"),
     ("Cepheus", "Alderamin"),
 ];
 

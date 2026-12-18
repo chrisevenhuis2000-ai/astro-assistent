@@ -1,6 +1,7 @@
 //! Instellingen en vaste mappen. Zelfde map en zelfde `settings.json` als de Python-app,
 //! zodat je instellingen blijven staan als je overstapt.
 
+use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -227,14 +228,14 @@ pub fn parse_nina_horizon(text: &str) -> Result<Vec<[f64; 2]>, String> {
             .filter(|t| !t.is_empty())
             .map(|t| t.parse::<f64>())
             .collect::<Result<_, _>>()
-            .map_err(|_| format!("regel {}: geen getallen ({line})", i + 1))?;
+            .map_err(|_| tr!("regel {n}: geen getallen ({line})", n = i + 1, line = line))?;
         if nums.len() < 2 {
-            return Err(format!("regel {}: azimut en hoogte verwacht", i + 1));
+            return Err(tr!("regel {n}: azimut en hoogte verwacht", n = i + 1));
         }
         pts.push([nums[0].rem_euclid(360.0), nums[1].clamp(0.0, 90.0)]);
     }
     if pts.is_empty() {
-        return Err("geen punten gevonden".into());
+        return Err(tr!("geen punten gevonden").into());
     }
     pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
     Ok(pts)

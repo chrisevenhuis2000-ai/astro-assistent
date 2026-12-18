@@ -3,6 +3,7 @@
 //! SIL Open Font License (assets/fonts).
 
 use eframe::egui::{self, Color32, CornerRadius, Stroke, Visuals};
+use nachtwacht_i18n::tr;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
@@ -24,6 +25,8 @@ pub struct Palette {
     pub warning: Color32,
     pub critical: Color32,
     pub series1: Color32,
+    /// Derde categoriekleur (aqua); de tweede is de horizon (oranje).
+    pub series3: Color32,
     pub horizon: Color32,
     pub moon: Color32,
     pub night: Color32,
@@ -56,6 +59,7 @@ pub const DARK: Palette = Palette {
     warning: hex(0xe5a93c),
     critical: hex(0xe0685a),
     series1: hex(0x378add),
+    series3: hex(0x00a888),
     horizon: hex(0xe76624),
     moon: hex(0xc9d2ea),
     night: hex(0x0a0c1a),
@@ -83,6 +87,7 @@ pub const RED: Palette = Palette {
     warning: hex(0xe03a2a),
     critical: hex(0xff2020),
     series1: hex(0xff4040),
+    series3: hex(0xff9a7a),
     horizon: hex(0xff7a5a),
     moon: hex(0xa03030),
     night: hex(0x000000),
@@ -113,6 +118,7 @@ pub fn red(brightness: f32) -> Palette {
         &mut p.warning,
         &mut p.critical,
         &mut p.series1,
+        &mut p.series3,
         &mut p.horizon,
         &mut p.moon,
         &mut p.flip,
@@ -131,11 +137,11 @@ pub fn is_red(p: &Palette) -> bool {
 /// (kleur, woord) voor een score 0..100.
 pub fn status(p: &Palette, score: f64) -> (Color32, &'static str) {
     if score >= 70.0 {
-        (p.good_text, "Helder")
+        (p.good_text, tr!("Helder"))
     } else if score >= 40.0 {
-        (p.warning, "Matig")
+        (p.warning, tr!("Matig"))
     } else {
-        (p.critical, "Bewolkt")
+        (p.critical, tr!("Bewolkt"))
     }
 }
 

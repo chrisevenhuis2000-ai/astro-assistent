@@ -10,6 +10,7 @@ use crate::calibrate::{self, Kind as MasterKind, Masters};
 use crate::debayer;
 use crate::fits::{self, FitsError, Header};
 use crate::stack;
+use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -31,10 +32,10 @@ impl FrameKind {
 
     pub fn name(self) -> &'static str {
         match self {
-            FrameKind::Light => "Lights",
-            FrameKind::Dark => "Darks",
-            FrameKind::Flat => "Flats",
-            FrameKind::Bias => "Bias",
+            FrameKind::Light => tr!("Lights"),
+            FrameKind::Dark => tr!("Darks"),
+            FrameKind::Flat => tr!("Flats"),
+            FrameKind::Bias => tr!("Bias"),
         }
     }
 
@@ -210,9 +211,9 @@ pub struct LibraryEntry {
 
 impl LibraryEntry {
     pub fn describe(&self) -> String {
-        let mut s = format!("Master {}", self.kind.single());
+        let mut s = tr!("Master {a}", a = self.kind.single());
         if let Some(i) = self.iso {
-            s.push_str(&format!(" · ISO {i}"));
+            s.push_str(&tr!(" · ISO {i}", i = i));
         }
         if let Some(e) = self.exposure.filter(|_| self.kind == FrameKind::Dark) {
             s.push_str(&format!(" · {e:.0} s"));
@@ -220,7 +221,11 @@ impl LibraryEntry {
         if let Some(t) = self.temp {
             s.push_str(&format!(" · {t:.0} °C"));
         }
-        s.push_str(&format!(" · {} frames · {}", self.frames, self.created));
+        s.push_str(&tr!(
+            " · {a} frames · {a2}",
+            a = self.frames,
+            a2 = self.created
+        ));
         s
     }
 }
@@ -332,9 +337,17 @@ pub enum Source {
 impl Source {
     pub fn describe(&self, kind: FrameKind) -> String {
         match self {
-            Source::Frames(f) => format!("{}: master maken uit {} frames", kind.name(), f.len()),
-            Source::Library(e) => format!("{}: uit de bibliotheek ({})", kind.name(), e.describe()),
-            Source::None => format!("{}: geen", kind.name()),
+            Source::Frames(f) => tr!(
+                "{a}: master maken uit {a2} frames",
+                a = kind.name(),
+                a2 = f.len()
+            ),
+            Source::Library(e) => tr!(
+                "{a}: uit de bibliotheek ({a2})",
+                a = kind.name(),
+                a2 = e.describe()
+            ),
+            Source::None => tr!("{a}: geen", a = kind.name()),
         }
     }
 }
@@ -372,7 +385,7 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
         .map(|f| {
             (
                 f.path.clone(),
-                "soort onbekend (geen IMAGETYP en geen herkenbare naam)".into(),
+                tr!("soort onbekend (geen IMAGETYP en geen herkenbare naam)").into(),
             )
         })
         .collect();
@@ -390,7 +403,7 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
         } else {
             skipped.push((
                 f.path.clone(),
-                "light met een andere belichting, ISO of formaat dan de meeste".into(),
+                tr!("light met een andere belichting, ISO of formaat dan de meeste").into(),
             ));
         }
     }
@@ -411,7 +424,10 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
             } else {
                 skipped.push((
                     f.path.clone(),
-                    format!("{} past niet bij de lights", kind.name().to_lowercase()),
+                    tr!(
+                        "{a} past niet bij de lights",
+                        a = kind.name().to_lowercase()
+                    ),
                 ));
             }
         }
@@ -421,7 +437,7 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
         if good.len() == 1 {
             skipped.push((
                 good[0].clone(),
-                "maar één frame; minstens twee nodig".into(),
+                tr!("maar één frame; minstens twee nodig").into(),
             ));
         }
         match (kind, size) {
@@ -445,20 +461,20 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
     });
     let flat = pick(FrameKind::Flat, &|_| true);
     if lights.len() < 2 {
-        warnings.push("Minstens twee lights nodig om te stapelen.".into());
+        warnings.push(tr!("Minstens twee lights nodig om te stapelen.").into());
     }
     if dark == Source::None {
         warnings.push(
-            "Geen darks voor deze belichting en ISO, ook niet in de bibliotheek. Hot pixels blijven \
-             dan staan; het stapelen met afwijzing haalt er veel weg."
+            tr!("Geen darks voor deze belichting en ISO, ook niet in de bibliotheek. Hot pixels blijven \
+             dan staan; het stapelen met afwijzing haalt er veel weg.")
                 .into(),
         );
     }
     if flat == Source::None {
-        warnings.push("Geen flats: vignettering en stofdonuts blijven zichtbaar.".into());
+        warnings.push(tr!("Geen flats: vignettering en stofdonuts blijven zichtbaar.").into());
     }
     if matches!(flat, Source::Frames(_)) && bias == Source::None && dark == Source::None {
-        warnings.push("Flats zonder bias: de flatcorrectie wordt minder nauwkeurig.".into());
+        warnings.push(tr!("Flats zonder bias: de flatcorrectie wordt minder nauwkeurig.").into());
     }
     Plan {
         dir: dir.to_path_buf(),
@@ -516,7 +532,7 @@ pub fn run(
         log.push(s);
     };
     if plan.lights.len() < 2 {
-        return Err(FitsError::Invalid("minstens twee lights nodig".into()));
+        return Err(FitsError::Invalid(tr!("minstens twee lights nodig").into()));
     }
     let first = &plan.lights[0];
     let (iso, exposure, size) = (first.iso, first.exposure, first.size.unwrap_or((0, 0)));
@@ -531,17 +547,17 @@ pub fn run(
         match src {
             Source::None => Ok(None),
             Source::Library(e) => {
-                say(format!("{}: uit de bibliotheek", kind.name()), log);
+                say(tr!("{a}: uit de bibliotheek", a = kind.name()), log);
                 Ok(Some(lib.path(e)))
             }
             Source::Frames(paths) => {
                 let mk = kind.master().expect("geen light");
                 let rej = calibrate::default_rejection(mk, paths.len());
                 say(
-                    format!(
-                        "Master {} uit {} frames…",
-                        kind.name().to_lowercase(),
-                        paths.len()
+                    tr!(
+                        "Master {a} uit {a2} frames…",
+                        a = kind.name().to_lowercase(),
+                        a2 = paths.len()
                     ),
                     log,
                 );
@@ -566,9 +582,9 @@ pub fn run(
                     };
                     lib.add(e, &res.image, &header)?;
                     say(
-                        format!(
-                            "Master {} bewaard in de bibliotheek",
-                            kind.name().to_lowercase()
+                        tr!(
+                            "Master {a} bewaard in de bibliotheek",
+                            a = kind.name().to_lowercase()
                         ),
                         log,
                     );
@@ -614,11 +630,11 @@ pub fn run(
         let p = cal_dir.join(format!("{name}_c.fits"));
         fits::write(&p, &img, Some(&hdr))?;
         calibrated.push(p);
-        say(format!("Gekalibreerd {}/{n}", i + 1), &mut log);
+        say(tr!("Gekalibreerd {a}/{n}", a = i + 1, n = n), &mut log);
     }
 
     // stapelen
-    say("Uitlijnen en stapelen…".into(), &mut log);
+    say(tr!("Uitlijnen en stapelen…").into(), &mut log);
     let o = stack::StackOptions {
         max_fwhm_ratio: Some(1.6),
         ..Default::default()
@@ -628,7 +644,10 @@ pub fn run(
     for f in &r.frames {
         if let Some(why) = &f.skipped {
             let name = f.path.file_name().unwrap_or_default().to_string_lossy();
-            say(format!("Overgeslagen: {name} ({why})"), &mut log);
+            say(
+                tr!("Overgeslagen: {name} ({why})", name = name, why = why),
+                &mut log,
+            );
         }
     }
     let object = plan
@@ -649,9 +668,11 @@ pub fn run(
     let stack_path = out.join(format!("{safe}_stapel.fits"));
     fits::write(&stack_path, &r.integration.image, Some(&r.header))?;
     say(
-        format!(
-            "Klaar: {used} van {n} lights gestapeld in {}",
-            stack_path.file_name().unwrap_or_default().to_string_lossy()
+        tr!(
+            "Klaar: {used} van {n} lights gestapeld in {a}",
+            used = used,
+            n = n,
+            a = stack_path.file_name().unwrap_or_default().to_string_lossy()
         ),
         &mut log,
     );
@@ -693,10 +714,10 @@ pub fn import_to_library(
         }
         let paths: Vec<PathBuf> = fs.iter().map(|f| f.path.clone()).collect();
         let mk = kind.master().expect("dark of bias");
-        progress(&format!(
-            "Master {} maken uit {} frames…",
-            kind.single(),
-            paths.len()
+        progress(&tr!(
+            "Master {a} maken uit {a2} frames…",
+            a = kind.single(),
+            a2 = paths.len()
         ));
         let rej = calibrate::default_rejection(mk, paths.len());
         let (res, header, _) =
@@ -719,7 +740,7 @@ pub fn import_to_library(
             file: String::new(),
         };
         let e = lib.add(e, &res.image, &header)?;
-        progress(&format!("Toegevoegd: {}", e.describe()));
+        progress(&tr!("Toegevoegd: {a}", a = e.describe()));
         added.push(e);
     }
     Ok(added)

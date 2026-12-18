@@ -6,6 +6,7 @@ use crate::theme::Palette;
 use crate::widgets::*;
 use crate::{Msg, Shared};
 use eframe::egui::{self, RichText, Ui};
+use nachtwacht_i18n::tr;
 use nachtwacht_imaging::session::{self, FrameKind, FrameMeta, Library, Plan, Source};
 use std::path::{Path, PathBuf};
 
@@ -30,7 +31,7 @@ impl Shared {
     pub fn stack_scan(&mut self, ctx: &egui::Context) {
         let dir = PathBuf::from(crate::files::clean(&self.stack.dir));
         if !dir.is_dir() {
-            self.stack.error = Some("Die map bestaat niet.".into());
+            self.stack.error = Some(tr!("Die map bestaat niet.").into());
             return;
         }
         let st = &mut self.stack;
@@ -41,10 +42,10 @@ impl Shared {
         self.spawn(ctx, move || {
             let frames = session::scan(&dir);
             if frames.is_empty() {
-                return Msg::StackScanned(Err(
+                return Msg::StackScanned(Err(tr!(
                     "Geen FITS- of CR2-bestanden gevonden in deze map (ook niet in submappen)."
-                        .into(),
-                ));
+                )
+                .into()));
             }
             let plan = session::plan(&dir, &frames, &library());
             Msg::StackScanned(Ok(Box::new((frames, plan))))
@@ -73,7 +74,10 @@ impl Shared {
 
     pub fn stack_import(&mut self, ctx: &egui::Context, dir: String) {
         self.stack.running = true;
-        self.stack.log = vec![format!("Darks en bias uit {dir} in de bibliotheek zetten…")];
+        self.stack.log = vec![tr!(
+            "Darks en bias uit {dir} in de bibliotheek zetten…",
+            dir = dir
+        )];
         let tx = self.tx.clone();
         let c = ctx.clone();
         self.spawn(ctx, move || {
@@ -131,20 +135,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     page_header(
         ui,
         p,
-        "Stapelen",
-        "Van de subs van een nacht naar één gestapeld beeld: kalibreren, debayeren, uitlijnen en stapelen",
+        tr!("Stapelen"),
+        tr!("Van de subs van een nacht naar één gestapeld beeld: kalibreren, debayeren, uitlijnen en stapelen"),
     );
     let busy = sh.stack.scanning || sh.stack.running;
     ui.horizontal(|ui| {
         let r = ui.add(
             egui::TextEdit::singleline(&mut sh.stack.dir)
-                .hint_text("Map van de nacht (met lights, en liefst darks, flats en bias)")
+                .hint_text(tr!(
+                    "Map van de nacht (met lights, en liefst darks, flats en bias)"
+                ))
                 .desired_width(ui.available_width() - 330.0),
         );
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let mut go = enter;
         if ui
-            .add_enabled(!busy, egui::Button::new("Bladeren…"))
+            .add_enabled(!busy, egui::Button::new(tr!("Bladeren…")))
             .clicked()
         {
             if let Some(d) = crate::files::pick_folder(&sh.stack.dir) {
@@ -154,7 +160,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
         let recent = crate::files::recent(&sh.settings, "stapelen");
         ui.add_enabled_ui(!busy && !recent.is_empty(), |ui| {
-            ui.menu_button("Recent", |ui| {
+            ui.menu_button(tr!("Recent"), |ui| {
                 for d in &recent {
                     if ui.button(d).clicked() {
                         sh.stack.dir = d.clone();
@@ -167,7 +173,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if ui
             .add_enabled(
                 !busy && !sh.stack.dir.trim().is_empty(),
-                egui::Button::new("Doorzoeken"),
+                egui::Button::new(tr!("Doorzoeken")),
             )
             .clicked()
         {
@@ -182,7 +188,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.label(RichText::new(e).color(p.critical));
     }
     if sh.stack.scanning {
-        ui.label(RichText::new("Map doorzoeken…").color(p.muted));
+        ui.label(RichText::new(tr!("Map doorzoeken…")).color(p.muted));
     }
     ui.add_space(6.0);
 
@@ -193,18 +199,18 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if sh.stack.plan.is_some() {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "GEVONDEN");
+                section(ui, p, tr!("GEVONDEN"));
                 egui::Grid::new("stapel-groepen")
                     .num_columns(5)
                     .striped(true)
                     .spacing([16.0, 6.0])
                     .show(ui, |ui| {
-                        for h in ["Soort", "Aantal", "Belichting", "ISO", "Formaat"] {
+                        for h in [tr!("Soort"), tr!("Aantal"), tr!("Belichting"), "ISO", tr!("Formaat")] {
                             ui.label(RichText::new(h).color(p.muted).size(12.0));
                         }
                         ui.end_row();
                         for (k, e, iso, size, n) in groups(&sh.stack.frames) {
-                            ui.label(k.map(|k| k.name()).unwrap_or("Onbekend"));
+                            ui.label(k.map(|k| k.name()).unwrap_or(tr!("Onbekend")));
                             ui.label(format!("{n}"));
                             ui.label(exposure(e));
                             ui.label(iso.map(|i| i.to_string()).unwrap_or_else(|| "–".into()));
@@ -224,10 +230,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let lights = plan.lights.len();
                 let total: f64 = plan.lights.iter().filter_map(|f| f.exposure).sum();
                 ui.label(
-                    RichText::new(format!(
-                        "{lights} lights stapelen ({:.1} uur belichting)",
-                        total / 3600.0
-                    ))
+                    RichText::new(tr!("{lights} lights stapelen ({a} uur belichting)", lights = lights, a = format!("{:.1}", total / 3600.0)))
                     .strong(),
                 );
                 for (k, src) in [
@@ -255,7 +258,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     ui.label(RichText::new(w).size(12.0).color(p.warning));
                 }
                 if !plan.skipped.is_empty() {
-                    let t = format!("{} bestanden overgeslagen", plan.skipped.len());
+                    let t = tr!("{a} bestanden overgeslagen", a = plan.skipped.len());
                     if ui
                         .add(egui::Button::new(RichText::new(t).color(p.muted)).frame(false))
                         .clicked()
@@ -271,16 +274,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new(format!(
-                        "Uitvoer in {}",
-                        plan.dir.join(session::OUT_DIR).display()
-                    ))
+                    RichText::new(tr!("Uitvoer in {a}", a = plan.dir.join(session::OUT_DIR).display()))
                     .size(11.5)
                     .color(p.muted),
                 );
                 let can = !busy && lights >= 2;
                 let b = egui::Button::new(
-                    RichText::new("Stapelen")
+                    RichText::new(tr!("Stapelen"))
                         .strong()
                         .color(egui::Color32::from_rgb(11, 11, 20)),
                 )
@@ -289,7 +289,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.horizontal(|ui| {
                     if ui
                         .add_enabled(can, b)
-                        .on_disabled_hover_text("Minstens twee lights nodig")
+                        .on_disabled_hover_text(tr!("Minstens twee lights nodig"))
                         .clicked()
                     {
                         sh.stack_run(&ctx);
@@ -299,14 +299,14 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         } else if !sh.stack.scanning {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Kies de map van een nacht.").color(p.ink));
+                ui.label(RichText::new(tr!("Kies de map van een nacht.")).color(p.ink));
                 ui.label(
                     RichText::new(
-                        "Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en \
+                        tr!("Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en \
                          herkent de soort aan de header van NINA (IMAGETYP) of aan namen als \
                          \"darks\" of \"flat_001\". Hij gebruikt de lights met de meest voorkomende \
                          belichting en ISO. Zijn er geen darks of bias, dan pakt hij een passende \
-                         master uit de bibliotheek.",
+                         master uit de bibliotheek."),
                     )
                     .color(p.muted),
                 );
@@ -317,7 +317,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if !sh.stack.log.is_empty() || sh.stack.running {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "VOORTGANG");
+                section(ui, p, tr!("VOORTGANG"));
                 egui::ScrollArea::vertical()
                     .max_height(220.0)
                     .stick_to_bottom(true)
@@ -333,7 +333,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         if sh.stack.running {
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                ui.label(RichText::new("Bezig… dit kan bij een volle nacht een tijd duren.").color(p.muted));
+                                ui.label(RichText::new(tr!("Bezig… dit kan bij een volle nacht een tijd duren.")).color(p.muted));
                             });
                         }
                     });
@@ -343,11 +343,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if let Some(res) = sh.stack.result.clone() {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, "RESULTAAT");
+                section(ui, p, tr!("RESULTAAT"));
                 ui.label(RichText::new(res.display().to_string()).strong());
                 ui.horizontal(|ui| {
                     let b = egui::Button::new(
-                        RichText::new("Bewerken")
+                        RichText::new(tr!("Bewerken"))
                             .strong()
                             .color(egui::Color32::from_rgb(11, 11, 20)),
                     )
@@ -358,12 +358,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         sh.edit_open(&ctx);
                         sh.goto = Some(crate::Page::Edit);
                     }
-                    if ui.button("Bekijken").clicked() {
+                    if ui.button(tr!("Bekijken")).clicked() {
                         sh.image.path = res.display().to_string();
                         sh.image_open(&ctx);
                         sh.goto = Some(crate::Page::Image);
                     }
-                    if ui.button("Map openen").clicked() {
+                    if ui.button(tr!("Map openen")).clicked() {
                         if let Some(d) = res.parent() {
                             open_folder(d);
                         }
@@ -389,17 +389,17 @@ fn library_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool) {
     let mut lib = library();
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        section(ui, p, "MASTERBIBLIOTHEEK");
+        section(ui, p, tr!("MASTERBIBLIOTHEEK"));
         ui.label(
             RichText::new(
-                "Master darks en bias per ISO, belichting en formaat. Ze worden gebruikt als een \
-                 nacht zelf geen darks of bias heeft.",
+                tr!("Master darks en bias per ISO, belichting en formaat. Ze worden gebruikt als een \
+                 nacht zelf geen darks of bias heeft."),
             )
             .size(11.5)
             .color(p.muted),
         );
         if lib.entries.is_empty() {
-            ui.label(RichText::new("Nog leeg.").color(p.muted));
+            ui.label(RichText::new(tr!("Nog leeg.")).color(p.muted));
         }
         let mut remove: Option<String> = None;
         for e in &lib.entries {
@@ -407,7 +407,7 @@ fn library_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool) {
                 ui.label(e.describe());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Verwijderen").small())
+                        .add_enabled(!busy, egui::Button::new(tr!("Verwijderen")).small())
                         .clicked()
                     {
                         remove = Some(e.file.clone());
@@ -420,15 +420,15 @@ fn library_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool) {
         }
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(!busy, egui::Button::new("Darks en bias importeren…"))
-                .on_hover_text("Kies een map met losse darks en/of bias (FITS of CR2); per ISO en belichting wordt er een master van gemaakt")
+                .add_enabled(!busy, egui::Button::new(tr!("Darks en bias importeren…")))
+                .on_hover_text(tr!("Kies een map met losse darks en/of bias (FITS of CR2); per ISO en belichting wordt er een master van gemaakt"))
                 .clicked()
             {
                 if let Some(d) = crate::files::pick_folder("") {
                     sh.stack_import(&ui.ctx().clone(), d);
                 }
             }
-            if ui.button("Map openen").clicked() {
+            if ui.button(tr!("Map openen")).clicked() {
                 let _ = std::fs::create_dir_all(&lib.dir);
                 open_folder(&lib.dir);
             }

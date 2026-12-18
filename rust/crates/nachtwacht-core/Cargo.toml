@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+nachtwacht-i18n = { path = "../nachtwacht-i18n" }
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

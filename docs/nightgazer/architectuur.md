@@ -1,12 +1,13 @@
 # Architectuur
 
-Nightgazer is een Cargo-werkruimte in `rust/` met vijf crates:
+Nightgazer is een Cargo-werkruimte in `rust/` met zes crates:
 
 ```
 nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, instellingen)
                  ├── nachtwacht-imaging   (FITS en alle beeldstappen)
                  └── nachtwacht-update    (GitHub Releases, installeren, terugvallen)
 nachtwacht-cli ──┴── core + imaging
+nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core en imaging)
 ```
 
 ## nachtwacht-core
@@ -23,6 +24,14 @@ Alles zonder venster of beeld:
 - `settings`: `settings.json` in de gegevensmap, gedeeld met de Python-app. Onbekende sleutels
   blijven bewaard, zodat beide apps naast elkaar kunnen bestaan.
 - `checklist`, `pipeline`, `version`.
+
+## nachtwacht-i18n
+
+De taal van de app. De bron is Nederlands: elke tekst die op het scherm komt staat in de code
+als `tr!("…")` (of `n_("…")` in een `const`, vertaald waar hij getoond wordt). Bij Engels zoekt
+`tr!` de tekst op in `en.tsv`; benoemde plekken (`{a}`, `{name}`) worden daarna ingevuld. De
+gekozen taal staat in `settings.json` onder `ui.lang`. Zie
+[ontwikkelen.md](ontwikkelen.md#teksten-en-vertalen).
 
 ## nachtwacht-imaging
 

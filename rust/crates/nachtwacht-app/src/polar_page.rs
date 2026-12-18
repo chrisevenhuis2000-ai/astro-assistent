@@ -9,30 +9,40 @@ use chrono::Utc;
 use eframe::egui::{self, pos2, vec2, Align2, FontId, RichText, Sense, Stroke, Ui};
 use nachtwacht_core::astro::{clock_str, polaris_position};
 use nachtwacht_core::skyimages::{self as sky, POLARIS};
+use nachtwacht_i18n::tr;
 use serde_json::json;
 use std::f32::consts::PI;
 
-const STEPS: [(&str, &[&str]); 3] = [
+const STEPS: [(&str, &str, &str); 6] = [
     (
-        "Stap 1 – Grof met de poolzoeker",
-        &[
-            "Zet de montering in de nul-positie (contragewicht omlaag, telescoop naar de pool).",
-            "Kijk door de poolzoeker en zet Polaris met de azimut- en poolhoogteknoppen op de plek die hiernaast getekend staat (op de cirkel, op de aangegeven klokstand).",
-            "Controleer de klokstand één keer met je handcontroller. Klopt hij gespiegeld, zet dan het vinkje \"omkerend beeld\" om; de app onthoudt dat.",
-        ],
+        nachtwacht_i18n::n_("Vooraf"),
+        nachtwacht_i18n::n_("Waterpas, poolhoogte op je breedtegraad, ongeveer noord."),
+        nachtwacht_i18n::n_("Op een balkon: zet de pootjes op vaste punten (stickers), dan hoef je de volgende keer alleen fijn bij te stellen."),
     ),
     (
-        "Stap 2 – Fijn met NINA (TPPA)",
-        &[
-            "Installeer in NINA de plugin Three Point Polar Alignment (Plugins > Available).",
-            "Verbind camera en montering, open Imaging > Three Point Polar Alignment.",
-            "Belichting 2–4 s, ISO 1600, start. NINA draait drie keer een stukje en meet de fout.",
-            "Draai aan de azimut- en hoogteknoppen tot de totale fout onder de 1' zit (op 731 mm met guiding is < 2' ook prima). Draai de knoppen daarna licht tegen elkaar vast.",
-        ],
+        nachtwacht_i18n::n_("Polaris in de poolzoeker"),
+        nachtwacht_i18n::n_("Montering in nul-positie, Polaris op de getekende klokstand."),
+        nachtwacht_i18n::n_("Contragewicht omlaag, telescoop naar de pool. Zet Polaris met de azimut- en poolhoogteknoppen op de cirkel, op de klokstand hiernaast. Klopt het gespiegeld, zet dan het vinkje \"omkerend beeld\" om."),
     ),
     (
-        "Stap 3 – Controleren",
-        &["Start PHD2 en kijk naar de Dec-correcties: gaan die vooral één kant op, dan is de uitlijning nog niet goed. Een Guiding Assistant-run in PHD2 geeft de restfout in boogminuten."],
+        nachtwacht_i18n::n_("TPPA in NINA starten"),
+        nachtwacht_i18n::n_("Imaging > Three Point Polar Alignment, 2–4 s, ISO 1600."),
+        nachtwacht_i18n::n_("Plugin nog niet geïnstalleerd? Plugins > Available. Verbind camera en montering; NINA draait drie keer een stukje en meet de fout."),
+    ),
+    (
+        nachtwacht_i18n::n_("Fout wegdraaien"),
+        nachtwacht_i18n::n_("Azimut- en hoogteknoppen tot de fout onder 1' zit."),
+        nachtwacht_i18n::n_("Op 731 mm met guiding is onder 2' ook prima. Draai de knoppen daarna licht tegen elkaar vast."),
+    ),
+    (
+        nachtwacht_i18n::n_("Controleren in PHD2"),
+        nachtwacht_i18n::n_("Dec-correcties vooral één kant op? Dan nog niet goed."),
+        nachtwacht_i18n::n_("De Guiding Assistant in PHD2 geeft de restfout in boogminuten."),
+    ),
+    (
+        nachtwacht_i18n::n_("Klaar"),
+        nachtwacht_i18n::n_("Vink het af in de checklist."),
+        "",
     ),
 ];
 
@@ -46,10 +56,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             page_header(
                 ui,
                 p,
-                "Pooluitlijning",
-                &format!(
-                    "{} · grof met de poolzoeker, fijn met TPPA in NINA",
-                    sh.settings.equipment().mount
+                tr!("Pooluitlijning"),
+                &tr!(
+                    "{a} · grof met de poolzoeker, fijn met TPPA in NINA",
+                    a = sh.settings.equipment().mount
                 ),
             )
         });
@@ -58,7 +68,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui,
                 p,
                 &mut inverted,
-                "Omgekeerd beeld (zoals door de poolzoeker)",
+                tr!("Omgekeerd beeld (zoals door de poolzoeker)"),
             )
             .changed()
             {
@@ -97,42 +107,33 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.allocate_ui_with_layout(vec2(w * 0.42, h), td, |ui| {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Vooraf").strong());
-                ui.label("Statief waterpas (libel op de montering), poolhoogteschaal grof op je breedtegraad, montering ongeveer op het noorden. Op een balkon: zet de pootjes op vaste punten (stickers), dan hoef je de volgende keer alleen fijn bij te stellen.");
-                for (title, items) in STEPS {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(title).strong().color(p.accent));
-                    for (i, t) in items.iter().enumerate() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(format!("{}.", i + 1)).color(p.muted));
-                            ui.label(*t);
-                        });
-                    }
-                }
+                section(ui, p, tr!("STAPPEN"));
+                ui.add_space(4.0);
+                step_list(ui, p, "pool", &STEPS);
             });
         });
         ui.allocate_ui_with_layout(vec2(ui.available_width(), h), td, |ui| {
             ui.columns(3, |c| {
-                kpi(&mut c[0], p, "POLARIS IN DE POOLZOEKER", &format!("{} uur", clock_str(clock)), if inverted { "omkerend beeld" } else { "zoals met het blote oog" }, None);
+                kpi(&mut c[0], p, tr!("POLARIS IN DE POOLZOEKER"), &tr!("{a} uur", a = clock_str(clock)), if inverted { tr!("omkerend beeld") } else { tr!("zoals met het blote oog") }, None);
                 let hh = pos.hour_angle_h.trunc();
                 let mm = ((pos.hour_angle_h - hh) * 60.0).trunc();
-                kpi(&mut c[1], p, "UURHOEK POLARIS", &format!("{:02}:{:02}", hh as i64, mm as i64), &format!("locatie {:.2}° N {:.2}° O", loc.lat, loc.lon), None);
-                kpi(&mut c[2], p, "AFSTAND TOT DE POOL", &format!("{:.1}'", pos.distance_deg * 60.0), "Polaris staat op deze cirkel om de pool", None);
+                kpi(&mut c[1], p, tr!("UURHOEK POLARIS"), &format!("{:02}:{:02}", hh as i64, mm as i64), &tr!("locatie {a}° N {a2}° O", a = format!("{:.2}", loc.lat), a2 = format!("{:.2}", loc.lon)), None);
+                kpi(&mut c[2], p, tr!("AFSTAND TOT DE POOL"), &format!("{:.1}'", pos.distance_deg * 60.0), tr!("Polaris staat op deze cirkel om de pool"), None);
             });
             ui.add_space(6.0);
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    for (i, name) in [(0u8, "Poolzoeker"), (1u8, "Zoekkaart (blote oog)")] {
+                    for (i, name) in [(0u8, tr!("Poolzoeker")), (1u8, tr!("Zoekkaart (blote oog)"))] {
                         if ui.add(egui::Button::new(name).selected(sh.polar_view == i)).clicked() {
                             sh.polar_view = i;
                         }
                     }
                 });
                 let hint = if sh.polar_view == 0 {
-                    "Zo zie je het door de poolzoeker, met de echte sterren eromheen. Zet Polaris in het rondje."
+                    tr!("Zo zie je het door de poolzoeker, met de echte sterren eromheen. Zet Polaris in het rondje.")
                 } else {
-                    "Kijk naar het noorden. Volg vanaf de Grote Beer de lijn Merak - Dubhe ongeveer vijf keer zo ver door, dan kom je bij Polaris. Cassiopeia staat aan de andere kant."
+                    tr!("Kijk naar het noorden. Volg vanaf de Grote Beer de lijn Merak - Dubhe ongeveer vijf keer zo ver door, dan kom je bij Polaris. Cassiopeia staat aan de andere kant.")
                 };
                 ui.label(RichText::new(hint).color(p.muted));
                 let side = ui.available_width().min(h - 230.0).max(260.0);
@@ -150,11 +151,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 match (img, sh.sky.images.get(key)) {
                     (Some(r), _) => skyview::credit(ui, p, r),
                     (None, Some(Entry::Failed(e))) if sh.polar_view == 0 => {
-                        ui.label(RichText::new(format!("Poolzoekerbeeld niet geladen: {e}")).size(11.5).color(p.muted));
+                        ui.label(RichText::new(tr!("Poolzoekerbeeld niet geladen: {e}", e = e)).size(11.5).color(p.muted));
                     }
                     (None, Some(Entry::Failed(_))) => {}
                     _ => {
-                        ui.label(RichText::new("Sterrenbeeld wordt online opgehaald (één keer, daarna bewaard)…").size(11.5).color(p.muted));
+                        ui.label(RichText::new(tr!("Sterrenbeeld wordt online opgehaald (één keer, daarna bewaard)…")).size(11.5).color(p.muted));
                     }
                 }
             });
@@ -203,7 +204,7 @@ fn reticle(
     painter.text(
         pos2(star.x + 16.0, star.y),
         Align2::LEFT_CENTER,
-        "Polaris",
+        tr!("Polaris"),
         FontId::proportional(13.0),
         p.ink,
     );

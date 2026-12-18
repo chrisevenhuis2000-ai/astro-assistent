@@ -3,6 +3,7 @@
 
 use eframe::egui::{self, Ui};
 use nachtwacht_core::settings::Settings;
+use nachtwacht_i18n::tr;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -57,7 +58,7 @@ fn start_dir(path: &str) -> Option<std::path::PathBuf> {
 pub fn pick_file(current: &str, label: &str, exts: &[&str]) -> Option<String> {
     let mut d = rfd::FileDialog::new()
         .add_filter(label, exts)
-        .add_filter("Alle bestanden", &["*"]);
+        .add_filter(tr!("Alle bestanden"), &["*"]);
     if let Some(dir) = start_dir(current) {
         d = d.set_directory(dir);
     }
@@ -96,18 +97,18 @@ pub fn file_bar(
         open = true;
     }
     if ui
-        .add_enabled(!busy, egui::Button::new("Bladeren…"))
-        .on_hover_text("Kies een bestand met het venster van je systeem")
+        .add_enabled(!busy, egui::Button::new(tr!("Bladeren…")))
+        .on_hover_text(tr!("Kies een bestand met het venster van je systeem"))
         .clicked()
     {
-        if let Some(f) = pick_file(path, "Beelden", exts) {
+        if let Some(f) = pick_file(path, tr!("Beelden"), exts) {
             *path = f;
             open = true;
         }
     }
     let list = recent(settings, key);
     ui.add_enabled_ui(!busy && !list.is_empty(), |ui| {
-        ui.menu_button("Recent", |ui| {
+        ui.menu_button(tr!("Recent"), |ui| {
             for f in &list {
                 let name = Path::new(f)
                     .file_name()
@@ -121,12 +122,12 @@ pub fn file_bar(
             }
         })
         .response
-        .on_disabled_hover_text("Nog geen recente bestanden");
+        .on_disabled_hover_text(tr!("Nog geen recente bestanden"));
     });
     if ui
         .add_enabled(
             !busy && !path.trim().is_empty(),
-            egui::Button::new("Openen"),
+            egui::Button::new(tr!("Openen")),
         )
         .clicked()
     {
@@ -147,29 +148,29 @@ pub fn file_bar(
 pub fn friendly(what: &str, err: &str) -> String {
     let e = err.to_lowercase();
     let hint = if e.contains("refused") || e.contains("os error 111") || e.contains("10061") {
-        "er antwoordt niets op dat adres"
+        tr!("er antwoordt niets op dat adres")
     } else if e.contains("timed out") || e.contains("timeout") {
-        "het duurde te lang voordat er antwoord kwam"
+        tr!("het duurde te lang voordat er antwoord kwam")
     } else if e.contains("dns")
         || e.contains("resolve")
         || e.contains("no such host")
         || e.contains("11001")
     {
-        "het adres is niet gevonden; is er internet?"
+        tr!("het adres is niet gevonden; is er internet?")
     } else if e.contains("proxy") || e.contains("403") {
-        "de verbinding werd geweigerd (proxy of firewall)"
+        tr!("de verbinding werd geweigerd (proxy of firewall)")
     } else if e.contains("network is unreachable") || e.contains("os error 101") {
-        "er is geen netwerkverbinding"
+        tr!("er is geen netwerkverbinding")
     } else if e.contains("certificate") || e.contains("tls") {
-        "de beveiligde verbinding lukte niet; klopt de klok van de laptop?"
+        tr!("de beveiligde verbinding lukte niet; klopt de klok van de laptop?")
     } else if e.contains("no such file") || e.contains("os error 2") || e.contains("cannot find") {
-        "het bestand bestaat niet (meer)"
+        tr!("het bestand bestaat niet (meer)")
     } else if e.contains("permission") || e.contains("access is denied") {
-        "geen toegang tot het bestand"
+        tr!("geen toegang tot het bestand")
     } else {
         return format!("{what}: {err}");
     };
-    format!("{what} lukte niet: {hint}.")
+    tr!("{what} lukte niet: {hint}.", what = what, hint = hint)
 }
 
 #[cfg(test)]
