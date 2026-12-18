@@ -10,6 +10,8 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 |---|---|---|
 | Zon, maan, schemering, hoogte | `core::ephem` | J. Meeus, *Astronomical Algorithms* (2e druk, 1998). Getest tegen PyEphem. |
 | FITS lezen en schrijven | `imaging::fits` | IAU FITS Working Group, *Definition of the FITS Standard* 4.0 (2016). |
+| Canon CR2 lezen | `imaging::cr2` | Adobe, *TIFF 6.0* (1992); ITU-T T.81 (ISO/IEC 10918-1), annex H (lossless JPEG); L. Clévy, *Understanding what is stored in a Canon RAW .CR2 file* (2016) voor de slices en SensorInfo. Geen code van dcraw, LibRaw of rawloader gebruikt. |
+| Nacht sorteren en masterbibliotheek | `imaging::session` | Eigen werk: soort uit `IMAGETYP` (NINA) of de naam, groeperen op ISO, belichting en formaat. |
 | Robuuste statistiek | `imaging::stats`, `pcc` | Mediaan, MAD en Qn (P. Rousseeuw & C. Croux, *Alternatives to the median absolute deviation*, JASA 1993). |
 | Masters, Winsorized sigma-clipping | `imaging::calibrate`, `integrate` | V. Peris, *Master Calibration Frames* (PixInsight-tutorial); winsorisatie naar P. Huber, *Robust Statistics* (1981). |
 | Dark-optimalisatie | `imaging::calibrate` | Eigen schatter: schaalfactor k met kleinste kwadraten op de fijnste schaal (pixel min het gemiddelde van zijn buren van dezelfde kleur), zodat de fijne ruis minimaal is. |
