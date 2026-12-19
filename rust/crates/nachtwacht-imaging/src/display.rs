@@ -17,8 +17,16 @@ use crate::stretch::{auto_stf, linked, mtf, StfParams};
 /// Schermstretch-parameters per kanaal uit `like` (automatisch: zwartpunt −2,8 MAD,
 /// achtergrond op 0,2). `linked`: voor alle kanalen het gemiddelde.
 pub fn screen_params(like: &Image, linked_channels: bool) -> Vec<StfParams> {
-    let mut params: Vec<StfParams> = par::map(like.channels, like.data.len(), |c| {
-        auto_stf(like.plane(c), -2.8, 0.2)
+    screen_params_for(like.channels, like, linked_channels)
+}
+
+/// Schermstretch voor een beeld met `channels` kanalen, gemeten op `like`: kanaal `c` neemt
+/// kanaal `min(c, laatste)` van `like` (zo toont de app een model of sterrenlaag even
+/// helder als het beeld zelf).
+pub fn screen_params_for(channels: usize, like: &Image, linked_channels: bool) -> Vec<StfParams> {
+    let last = like.channels.max(1) - 1;
+    let mut params: Vec<StfParams> = par::map(channels, like.data.len(), |c| {
+        auto_stf(like.plane(c.min(last)), -2.8, 0.2)
     });
     if linked_channels {
         let l = linked(&params);

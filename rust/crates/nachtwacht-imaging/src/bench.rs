@@ -4,8 +4,8 @@
 use crate::debayer::{self, Bayer, Method};
 use crate::image::Image;
 use crate::mask::MaskType;
-use crate::workflow::{FlowState, Kind, Step};
-use crate::{calibrate, cr2, display, fits, par, register, stack, stars, stretch};
+use crate::workflow::{FlowState, Kind, Step, Task};
+use crate::{calibrate, cr2, display, fits, par, region, register, stack, stars, stretch};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -278,6 +278,41 @@ pub fn run(
             ""
         };
         push(meas(name, secs, m, note.into(), Some(hash_bytes(&r))));
+    }
+    // --- preview op volle resolutie: alleen het venster rekenen ---------------------------
+    if want("preview:venster") {
+        log("preview:venster…");
+        let tasks: Vec<Task> = [
+            Kind::Ruis,
+            Kind::Stretch,
+            Kind::LokaalContrast,
+            Kind::Curven,
+        ]
+        .map(|k| Task::from(k.default_step()))
+        .into();
+        // werkbeelden zoals in de app: dezelfde stappen op het verkleinde beeld
+        let scale = linear.width as f32 / work.width as f32;
+        let mut states = vec![work.clone()];
+        let mut st = FlowState::new(true);
+        for t in &tasks {
+            let next = t.apply(states.last().unwrap(), &mut st, scale)?;
+            states.push(next);
+        }
+        let win = region::window(w, h, [0.4, 0.4, 0.6, 0.6], &tasks, 0);
+        let (secs, r) = timed(|| region::run(&linear, true, &win, &states, &tasks));
+        let (res, _) = r.map_err(|(i, e)| format!("stap {}: {e}", i + 1))?;
+        let shown = win.view(&res.last().unwrap().0);
+        let outer = res[0].0.plane_len() as f64 / 1e6;
+        push(meas(
+            "preview:venster",
+            secs,
+            outer,
+            format!(
+                "ruis, stretch, lokaal contrast, curven; regio {}×{} px, venster {}×{} px",
+                shown.width, shown.height, res[0].0.width, res[0].0.height
+            ),
+            Some(hash_image(&shown)),
+        ));
     }
     for (name, old) in [("scherm:rgb8", false), ("scherm:rgb8-oud", true)] {
         if !want(name) {

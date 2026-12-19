@@ -279,7 +279,28 @@ const BINS: usize = 1024;
 
 /// CLAHE op één vlak (0..1).
 pub fn clahe(p: &[f32], w: usize, h: usize, o: &ClaheOptions) -> Vec<f32> {
-    let tile = (2 * o.radius).max(8);
+    clahe_at(p, w, h, o, (0, 0))
+}
+
+/// Tegelgrootte van CLAHE met deze instellingen.
+pub fn clahe_tile(o: &ClaheOptions) -> usize {
+    (2 * o.radius).max(8)
+}
+
+/// CLAHE op een uitsnede die in het hele beeld op `origin` begint (een veelvoud van de
+/// tegelgrootte): de tegels en de interpolatie liggen dan net als in het hele beeld, zodat
+/// pixels minstens één tegel van de rand van de uitsnede (of op de rand van het beeld)
+/// bit voor bit dezelfde uitkomst krijgen. Met `origin` (0, 0) is dit gewoon [`clahe`].
+pub fn clahe_at(
+    p: &[f32],
+    w: usize,
+    h: usize,
+    o: &ClaheOptions,
+    origin: (usize, usize),
+) -> Vec<f32> {
+    let tile = clahe_tile(o);
+    debug_assert!(origin.0.is_multiple_of(tile) && origin.1.is_multiple_of(tile));
+    let (kx, ky) = (origin.0 / tile, origin.1 / tile);
     let (tx, ty) = (w.div_ceil(tile), h.div_ceil(tile));
     let bin = |v: f32| ((v.clamp(0.0, 1.0) * (BINS - 1) as f32).round()) as usize;
     // afbeeldingstabel per tegel
@@ -317,13 +338,14 @@ pub fn clahe(p: &[f32], w: usize, h: usize, o: &ClaheOptions) -> Vec<f32> {
     });
     let mut out = vec![0f32; p.len()];
     par_rows(&mut out, w, |y, row| {
-        // tegelmiddens: (i + 0,5)·tile
-        let fy = (y as f32 / tile as f32 - 0.5).clamp(0.0, (ty - 1) as f32);
-        let (j0, wy) = (fy.floor() as usize, fy.fract());
+        // tegelmiddens: (i + 0,5)·tile, in coördinaten van het hele beeld
+        let fy = ((origin.1 + y) as f32 / tile as f32 - 0.5).clamp(ky as f32, (ky + ty - 1) as f32);
+        let (j0, wy) = (fy.floor() as usize - ky, fy.fract());
         let j1 = (j0 + 1).min(ty - 1);
         for (x, o2) in row.iter_mut().enumerate() {
-            let fx = (x as f32 / tile as f32 - 0.5).clamp(0.0, (tx - 1) as f32);
-            let (i0, wx) = (fx.floor() as usize, fx.fract());
+            let fx =
+                ((origin.0 + x) as f32 / tile as f32 - 0.5).clamp(kx as f32, (kx + tx - 1) as f32);
+            let (i0, wx) = (fx.floor() as usize - kx, fx.fract());
             let i1 = (i0 + 1).min(tx - 1);
             let v = p[y * w + x];
             let b = bin(v);
@@ -339,8 +361,18 @@ pub fn clahe(p: &[f32], w: usize, h: usize, o: &ClaheOptions) -> Vec<f32> {
 /// CLAHE op de helderheid van een beeld; `protect` (0..1, 1 = niet aanraken) houdt de
 /// sterren buiten schot. Kleur blijft: het helderheidsverschil gaat op alle kanalen.
 pub fn local_contrast(img: &Image, o: &ClaheOptions, protect: Option<&[f32]>) -> Image {
+    local_contrast_at(img, o, protect, (0, 0))
+}
+
+/// [`local_contrast`] op een uitsnede die op `origin` begint (zie [`clahe_at`]).
+pub fn local_contrast_at(
+    img: &Image,
+    o: &ClaheOptions,
+    protect: Option<&[f32]>,
+    origin: (usize, usize),
+) -> Image {
     let l = luminance(img);
-    let l2 = clahe(&l, img.width, img.height, o);
+    let l2 = clahe_at(&l, img.width, img.height, o, origin);
     let mut out = img.clone();
     for c in 0..img.channels {
         for (i, v) in out.plane_mut(c).iter_mut().enumerate() {
