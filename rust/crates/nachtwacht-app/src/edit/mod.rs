@@ -132,7 +132,7 @@ pub struct Preview {
 #[derive(Debug, Clone)]
 pub enum DragItem {
     /// Het open proces met zijn instellingen (de "nieuwe instantie").
-    Instance(Task),
+    Instance(Box<Task>),
     Icon(usize),
 }
 
@@ -286,7 +286,7 @@ pub enum EditMsg {
     /// Automatisch gekozen steunpunten voor "Gradiënt (steunpunten)".
     Samples(Result<Vec<[f32; 2]>, String>),
     /// Direct toegepaste stap (icoon of instantie op het beeld gesleept).
-    Applied(Result<Entry, String>),
+    Applied(Result<Box<Entry>, String>),
     Log(Level, String),
     Batch(scripts::BatchEvent),
 }
@@ -816,7 +816,7 @@ impl Shared {
                         );
                         let s = &mut self.edit;
                         s.hist.truncate(s.cursor);
-                        s.hist.push(e);
+                        s.hist.push(*e);
                         s.cursor = s.hist.len();
                         s.hist_version += 1;
                         s.invalidate();
@@ -1071,11 +1071,13 @@ impl Shared {
             .log(Level::Info, tr!("Toepassen: {a}…", a = task.summary()));
         self.edit_spawn(ctx, move || {
             let t0 = Instant::now();
-            EditMsg::Applied(task.apply(&img, &mut st, scale).map(|out| Entry {
-                st: st.without_info(),
-                task,
-                img: out,
-                ms: t0.elapsed().as_millis(),
+            EditMsg::Applied(task.apply(&img, &mut st, scale).map(|out| {
+                Box::new(Entry {
+                    st: st.without_info(),
+                    task,
+                    img: out,
+                    ms: t0.elapsed().as_millis(),
+                })
             }))
         });
     }

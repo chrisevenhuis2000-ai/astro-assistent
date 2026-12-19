@@ -24,8 +24,12 @@ const RIGHT_W: f32 = 330.0;
 const GAP: f32 = 14.0;
 
 /// Groepen in de procesverkenner.
-fn groups() -> [(&'static str, &'static [Kind]); 6] {
+fn groups() -> [(&'static str, &'static [Kind]); 7] {
     [
+        (
+            tr!("KANALEN"),
+            &[Kind::Combineren, Kind::Dualband, Kind::Lrgb],
+        ),
         (
             tr!("LINEAIR"),
             &[
@@ -703,7 +707,10 @@ fn icons_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 } else {
                     sh.edit.icon_name.trim().to_string()
                 };
-                sh.edit.icons.push(Icon { naam: name.clone(), task });
+                sh.edit.icons.push(Icon {
+                    naam: name.clone(),
+                    task: *task,
+                });
                 sh.edit_icons_save();
                 sh.edit.console.log(Level::Ok, tr!("Icoon gemaakt: {a}", a = name));
             }
@@ -726,7 +733,10 @@ fn icons_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 } else {
                     sh.edit.icon_name.trim().to_string()
                 };
-                sh.edit.icons.push(Icon { naam: name.clone(), task });
+                sh.edit.icons.push(Icon {
+                    naam: name.clone(),
+                    task,
+                });
                 sh.edit.icon_name.clear();
                 sh.edit_icons_save();
                 sh.edit.console.log(Level::Ok, tr!("Icoon gemaakt: {a}", a = name));
@@ -1205,7 +1215,7 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
     }
     if let Some(item) = dropped {
         let task = match (*item).clone() {
-            DragItem::Instance(t) => Some(t),
+            DragItem::Instance(t) => Some(*t),
             DragItem::Icon(i) => sh.edit.icons.get(i).map(|ic| ic.task.clone()),
         };
         if let Some(t) = task {
@@ -1253,7 +1263,7 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let task = sh.edit.draft_task();
                 ui.dnd_drag_source(
                     egui::Id::unique("instantie"),
-                    DragItem::Instance(task),
+                    DragItem::Instance(Box::new(task)),
                     |ui| {
                         egui::Frame::new()
                             .fill(p.accent_soft)

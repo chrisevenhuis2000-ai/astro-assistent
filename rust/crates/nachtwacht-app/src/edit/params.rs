@@ -4,8 +4,12 @@ use crate::theme::Palette;
 use crate::widgets::*;
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_i18n::tr;
+use nachtwacht_imaging::channels::{Equalize, Slot};
 use nachtwacht_imaging::mask::{Mask, MaskKind, MaskType};
-use nachtwacht_imaging::workflow::{GradientMode, Kind, StarBlend, Step, StretchKind, WhiteRef};
+use nachtwacht_imaging::palette::Balance;
+use nachtwacht_imaging::workflow::{
+    CombineMode, DualbandOut, GradientMode, Kind, StarBlend, Step, StretchKind, WhiteRef,
+};
 
 // --- Bediening ------------------------------------------------------------------------------
 
@@ -548,6 +552,312 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
                 tr!("Zet de sterren van \"Sterren weg\" terug. Hoeveelheid onder 1 = rustiger sterrenveld."),
             );
         }
+        Step::Combineren { .. } => ch |= combine_ui(ui, p, step),
+        Step::Dualband {
+            matrix,
+            correctie,
+            uitvoer,
+            balans,
+            formule,
+            sterren,
+        } => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(tr!("Uitvoer")).color(p.ink));
+                for o in [
+                    DualbandOut::Hoo,
+                    DualbandOut::Eigen,
+                    DualbandOut::Ha,
+                    DualbandOut::Oiii,
+                ] {
+                    if ui
+                        .add(egui::Button::new(o.label()).selected(*uitvoer == o))
+                        .clicked()
+                        && *uitvoer != o
+                    {
+                        *uitvoer = o;
+                        ch = true;
+                    }
+                }
+            });
+            ch |= check(
+                ui,
+                p,
+                correctie,
+                RichText::new(tr!("Overspraak corrigeren")).color(p.ink),
+            )
+            .changed();
+            if *correctie {
+                for (c, name) in ["R", "G", "B"].iter().enumerate() {
+                    ch |= slider(
+                        ui,
+                        p,
+                        &tr!("Hα in {a}", a = *name),
+                        &mut matrix[c][0],
+                        0.0..=1.5,
+                        false,
+                    );
+                    ch |= slider(
+                        ui,
+                        p,
+                        &tr!("OIII in {a}", a = *name),
+                        &mut matrix[c][1],
+                        0.0..=1.5,
+                        false,
+                    );
+                }
+                hint(
+                    ui,
+                    p,
+                    tr!("Respons van elk kleurkanaal op Hα en OIII. De standaard is een ruwe benadering voor een gewone kleurensensor, geen fabriekswaarde: pas aan tot een gebied met alleen Hα geen OIII meer toont."),
+                );
+            }
+            if matches!(uitvoer, DualbandOut::Hoo | DualbandOut::Eigen) {
+                ch |= balance_ui(ui, p, balans);
+                if *uitvoer == DualbandOut::Eigen {
+                    ch |= formula_ui(ui, p, formule, 2);
+                }
+                ch |= check(
+                    ui,
+                    p,
+                    sterren,
+                    RichText::new(tr!("Sterren wit (apart van de nevel)")).color(p.ink),
+                )
+                .changed();
+            }
+            hint(
+                ui,
+                p,
+                tr!("Voor een dualbandfilter (Hα + OIII) op een kleurencamera zoals de 6D: op de lineaire, gedebayerde stapel."),
+            );
+        }
+        Step::Lrgb {
+            l,
+            gewicht,
+            verzadiging,
+            kleurruis,
+            chroma_volgt,
+        } => {
+            ch |= path_row(ui, p, "L", l);
+            ch |= slider(ui, p, tr!("Aandeel L"), gewicht, 0.0..=1.0, false);
+            ch |= slider(ui, p, tr!("Verzadiging"), verzadiging, 0.0..=2.0, false);
+            ch |= slider(ui, p, tr!("Kleurruis weg"), kleurruis, 0.0..=1.0, false);
+            ch |= check(
+                ui,
+                p,
+                chroma_volgt,
+                RichText::new(tr!("Kleur volgt de helderheid")).color(p.ink),
+            )
+            .changed();
+            hint(
+                ui,
+                p,
+                tr!("Het beeld is de kleur (RGB), het bestand de luminantie (L); beide gestrekt en op elkaar. Lineaire invoer wordt eerst automatisch gestrekt."),
+            );
+        }
+    }
+    ch
+}
+
+/// Pad met bladerknop; `huidig` = het beeld in Bewerken.
+fn path_row(ui: &mut Ui, p: &Palette, label: &str, path: &mut String) -> bool {
+    let mut ch = false;
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(44.0, 18.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(44.0);
+                ui.label(RichText::new(label).color(p.ink));
+            },
+        );
+        let r = ui.add(
+            egui::TextEdit::singleline(path)
+                .hint_text(tr!("bestand of \"huidig\""))
+                .desired_width(ui.available_width() - 34.0),
+        );
+        ch |= r.lost_focus();
+        if ui
+            .button("…")
+            .on_hover_text(tr!("Bestand kiezen"))
+            .clicked()
+        {
+            if let Some(f) = crate::files::pick_file(path, "FITS", &["fits", "fit", "fts"]) {
+                *path = f;
+                ch = true;
+            }
+        }
+    });
+    ch
+}
+
+fn balance_ui(ui: &mut Ui, p: &Palette, balans: &mut Balance) -> bool {
+    let mut ch = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(tr!("Balans")).color(p.ink));
+        for b in [Balance::Uit, Balance::Signaal, Balance::Stretch] {
+            if ui
+                .add(egui::Button::new(b.label()).selected(*balans == b))
+                .clicked()
+                && *balans != b
+            {
+                *balans = b;
+                ch = true;
+            }
+        }
+    });
+    ch
+}
+
+/// Formule per uitvoerkanaal: `a·Hα + b·OIII (+ c·SII)`; `sources` = 2 of 3.
+fn formula_ui(ui: &mut Ui, p: &Palette, f: &mut [[f32; 3]; 3], sources: usize) -> bool {
+    let mut ch = false;
+    for (c, out) in ["R", "G", "B"].iter().enumerate() {
+        for (k, src) in ["Hα", "OIII", "SII"].iter().take(sources).enumerate() {
+            ch |= slider(
+                ui,
+                p,
+                &format!("{out} ← {src}"),
+                &mut f[c][k],
+                -1.0..=3.0,
+                false,
+            );
+        }
+    }
+    ch
+}
+
+/// Instellingen van "Kanalen combineren".
+fn combine_ui(ui: &mut Ui, p: &Palette, step: &mut Step) -> bool {
+    let mut ch = false;
+    let srcs: Vec<(Slot, String)> = {
+        let all = step.combine_sources();
+        Slot::ALL
+            .into_iter()
+            .map(|s| {
+                (
+                    s,
+                    all.iter()
+                        .find(|x| x.0 == s)
+                        .map(|x| x.1.clone())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect()
+    };
+    let Step::Combineren {
+        modus,
+        formule,
+        gelijk,
+        balans,
+        gewichten,
+        groen,
+        goud,
+        magenta,
+        sterren,
+        sterren_hoeveelheid,
+        uitlijnen,
+        ..
+    } = step
+    else {
+        return false;
+    };
+    ui.horizontal_wrapped(|ui| {
+        for m in CombineMode::ALL {
+            if ui
+                .add(egui::Button::new(m.label()).selected(*modus == m))
+                .clicked()
+                && *modus != m
+            {
+                *modus = m;
+                ch = true;
+            }
+        }
+    });
+    let rgb = *modus == CombineMode::Rgb;
+    let shown: Vec<Slot> = if rgb {
+        vec![Slot::R, Slot::G, Slot::B]
+    } else if *sterren {
+        vec![Slot::Ha, Slot::Oiii, Slot::Sii, Slot::R, Slot::G, Slot::B]
+    } else {
+        vec![Slot::Ha, Slot::Oiii, Slot::Sii]
+    };
+    let mut new_paths: Vec<(Slot, String)> = vec![];
+    for (s, path) in &srcs {
+        if shown.contains(s) {
+            let mut v = path.clone();
+            if path_row(ui, p, s.label(), &mut v) {
+                new_paths.push((*s, v));
+            }
+        }
+    }
+    ch |= check(
+        ui,
+        p,
+        uitlijnen,
+        RichText::new(tr!("Eerst op elkaar leggen")).color(p.ink),
+    )
+    .changed();
+    if rgb {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(tr!("Gelijktrekken")).color(p.ink));
+            for e in [Equalize::Uit, Equalize::Achtergrond, Equalize::LineaireFit] {
+                if ui
+                    .add(egui::Button::new(e.label()).selected(*gelijk == e))
+                    .clicked()
+                    && *gelijk != e
+                {
+                    *gelijk = e;
+                    ch = true;
+                }
+            }
+        });
+        for (k, n) in ["R", "G", "B"].iter().enumerate() {
+            ch |= slider(
+                ui,
+                p,
+                &tr!("Gewicht {a}", a = *n),
+                &mut gewichten[k],
+                0.0..=3.0,
+                false,
+            );
+        }
+    } else {
+        ch |= balance_ui(ui, p, balans);
+        for (k, n) in ["Hα", "OIII", "SII"].iter().enumerate() {
+            ch |= slider(
+                ui,
+                p,
+                &tr!("Gewicht {a}", a = *n),
+                &mut gewichten[k],
+                0.0..=4.0,
+                false,
+            );
+        }
+        if *modus == CombineMode::Eigen {
+            ch |= formula_ui(ui, p, formule, 3);
+        }
+        ch |= slider(ui, p, tr!("Groen minder"), groen, 0.0..=1.0, false);
+        ch |= slider(ui, p, tr!("Groen → goud"), goud, 0.0..=1.0, false);
+        ch |= slider(ui, p, tr!("Magenta minder"), magenta, 0.0..=1.0, false);
+        ch |= check(
+            ui,
+            p,
+            sterren,
+            RichText::new(tr!("Natuurlijke sterkleuren")).color(p.ink),
+        )
+        .changed();
+        if *sterren {
+            ch |= slider(ui, p, tr!("Sterren"), sterren_hoeveelheid, 0.0..=2.0, false);
+        }
+    }
+    hint(
+        ui,
+        p,
+        tr!("Vervangt het beeld door de combinatie van de bestanden. \"huidig\" = het beeld dat nu open is. Uitgebreid (met voorbeeld per palet): tabblad Combineren."),
+    );
+    for (s, v) in new_paths {
+        step.set_combine_source(s, v);
+        ch = true;
     }
     ch
 }

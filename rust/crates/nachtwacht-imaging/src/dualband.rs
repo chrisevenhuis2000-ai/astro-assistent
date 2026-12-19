@@ -80,12 +80,7 @@ pub struct Extracted {
 type Solved = (Vec<f32>, Vec<f32>, [f32; 3], [f32; 3]);
 
 /// Hα en OIII per pixel uit drie vlakken (achtergrond eraf).
-fn solve(
-    planes: [&[f32]; 3],
-    w: usize,
-    h: usize,
-    o: &DualbandOptions,
-) -> Result<Solved, String> {
+fn solve(planes: [&[f32]; 3], w: usize, h: usize, o: &DualbandOptions) -> Result<Solved, String> {
     let mut bg = [0f32; 3];
     let mut noise = [0f32; 3];
     for c in 0..3 {

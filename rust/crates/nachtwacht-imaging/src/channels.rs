@@ -438,6 +438,33 @@ pub fn align_images(
     Ok((cropped, c, reps))
 }
 
+/// Verkleinen naar `w`×`h` met een vakgemiddelde (elk doelpixel het gemiddelde van de
+/// bronpixels die erin vallen; vergroten = dichtstbijzijnde).
+pub fn resize(img: &Image, w: usize, h: usize) -> Image {
+    let (sw, sh) = (img.width, img.height);
+    let mut out = Image::new(w, h, img.channels);
+    for c in 0..img.channels {
+        let src = img.plane(c);
+        let dst = out.plane_mut(c);
+        for y in 0..h {
+            let y0 = y * sh / h;
+            let y1 = ((y + 1) * sh / h).max(y0 + 1).min(sh);
+            for x in 0..w {
+                let x0 = x * sw / w;
+                let x1 = ((x + 1) * sw / w).max(x0 + 1).min(sw);
+                let mut s = 0f32;
+                for yy in y0..y1 {
+                    for xx in x0..x1 {
+                        s += src[yy * sw + xx];
+                    }
+                }
+                dst[y * w + x] = s / ((y1 - y0) * (x1 - x0)) as f32;
+            }
+        }
+    }
+    out
+}
+
 /// Beeld naar één vlak: mono blijft, kleur wordt het gemiddelde van de kanalen.
 pub fn to_mono(img: &Image) -> Image {
     if img.channels == 1 {
