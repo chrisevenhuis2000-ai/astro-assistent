@@ -562,3 +562,37 @@ fn bench_step(k: Kind, o: &Options, input: &Image) -> Result<Step, String> {
     }
     Ok(step)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Elke gemeten stap (werkstroom, maskers, scherm, FITS, CR2, debayer, kalibreren,
+    /// sterren, uitlijnen, stapelen) geeft met 1 thread bit voor bit hetzelfde als met 4.
+    /// Het beeld is groot genoeg voor meerdere stukken per vlak.
+    #[test]
+    fn same_result_for_any_thread_count() {
+        let run_with = |t: usize| {
+            let dir = tempfile::tempdir().unwrap();
+            let o = Options {
+                mp: 0.1,
+                only: vec![],
+                dir: dir.path().to_path_buf(),
+                frames: 2,
+            };
+            par::with_threads(t, || run(&o, |_| {}, |_| {}).unwrap())
+        };
+        let one = run_with(1);
+        let four = run_with(4);
+        assert_eq!(one.len(), four.len());
+        for (a, b) in one.iter().zip(&four) {
+            assert_eq!(a.name, b.name);
+            assert!(
+                a.hash.is_some() || !a.note.is_empty(),
+                "{}: geen uitkomst",
+                a.name
+            );
+            assert_eq!(a.hash, b.hash, "{}: 1 en 4 threads verschillen", a.name);
+        }
+    }
+}

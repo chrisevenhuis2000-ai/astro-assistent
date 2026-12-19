@@ -219,18 +219,25 @@ impl Layout {
     }
 
     fn decode(&self, data: &[u8]) -> Result<Vec<f32>, FitsError> {
-        let mut out = Vec::with_capacity(data.len() / self.bpp);
-        for chunk in data.chunks_exact(self.bpp) {
-            let raw = match self.bitpix {
-                8 => chunk[0] as f64,
-                16 => i16::from_be_bytes([chunk[0], chunk[1]]) as f64,
-                32 => i32::from_be_bytes(chunk.try_into().unwrap()) as f64,
-                -32 => f32::from_be_bytes(chunk.try_into().unwrap()) as f64,
-                _ => f64::from_be_bytes(chunk.try_into().unwrap()),
-            };
-            out.push(((self.bzero + self.bscale * raw - self.lo) / self.range) as f32);
-        }
-        Ok(out)
+        let n = data.len() / self.bpp;
+        let bpp = self.bpp;
+        Ok(crate::par::fill(
+            n,
+            crate::par::CHUNK,
+            |i0, part: &mut [f32]| {
+                let bytes = &data[i0 * bpp..(i0 + part.len()) * bpp];
+                for (o, chunk) in part.iter_mut().zip(bytes.chunks_exact(bpp)) {
+                    let raw = match self.bitpix {
+                        8 => chunk[0] as f64,
+                        16 => i16::from_be_bytes([chunk[0], chunk[1]]) as f64,
+                        32 => i32::from_be_bytes(chunk.try_into().unwrap()) as f64,
+                        -32 => f32::from_be_bytes(chunk.try_into().unwrap()) as f64,
+                        _ => f64::from_be_bytes(chunk.try_into().unwrap()),
+                    };
+                    *o = ((self.bzero + self.bscale * raw - self.lo) / self.range) as f32;
+                }
+            },
+        ))
     }
 }
 
@@ -341,8 +348,16 @@ pub fn write(
     cards.push(format!("{:<80}", "END"));
     let mut head: Vec<u8> = cards.concat().into_bytes();
     head.resize(head.len().div_ceil(BLOCK) * BLOCK, b' ');
-    let mut body: Vec<u8> = img.data.iter().flat_map(|v| v.to_be_bytes()).collect();
-    body.resize(body.len().div_ceil(BLOCK) * BLOCK, 0);
+    let mut body = vec![0u8; (img.data.len() * 4).div_ceil(BLOCK) * BLOCK];
+    crate::par::chunks_mut(
+        &mut body[..img.data.len() * 4],
+        crate::par::CHUNK * 4,
+        |i0, part| {
+            for (o, v) in part.chunks_exact_mut(4).zip(&img.data[i0 / 4..]) {
+                o.copy_from_slice(&v.to_be_bytes());
+            }
+        },
+    );
     let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
     f.write_all(&head)?;
     f.write_all(&body)?;

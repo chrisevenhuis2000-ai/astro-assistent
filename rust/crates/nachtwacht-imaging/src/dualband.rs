@@ -83,18 +83,30 @@ type Solved = (Vec<f32>, Vec<f32>, [f32; 3], [f32; 3]);
 fn solve(planes: [&[f32]; 3], w: usize, h: usize, o: &DualbandOptions) -> Result<Solved, String> {
     let mut bg = [0f32; 3];
     let mut noise = [0f32; 3];
+    let per: Vec<(f32, f32)> = crate::par::map(3, w * h * 3, |c| {
+        (
+            crate::channels::sky_level(planes[c], w, h),
+            stack::fine_noise(planes[c], w, h).max(1e-7),
+        )
+    });
     for c in 0..3 {
-        bg[c] = crate::channels::sky_level(planes[c], w, h);
-        noise[c] = stack::fine_noise(planes[c], w, h).max(1e-7);
+        (bg[c], noise[c]) = per[c];
     }
     let n = w * h;
     let mut ha = vec![0f32; n];
     let mut oi = vec![0f32; n];
+    // achtergrond terug op een sokkel (de gemiddelde achtergrond van de invoer)
+    let ped = (bg[0] + bg[1] + bg[2]) / 3.0;
     if !o.correct {
-        for i in 0..n {
-            ha[i] = planes[0][i] - bg[0];
-            oi[i] = 0.5 * ((planes[1][i] - bg[1]) + (planes[2][i] - bg[2]));
-        }
+        crate::par::chunks_mut2(&mut ha, &mut oi, crate::par::CHUNK, |i0, ha, oi| {
+            for (k, (a, b)) in ha.iter_mut().zip(oi.iter_mut()).enumerate() {
+                let i = i0 + k;
+                *a = planes[0][i] - bg[0];
+                *b = 0.5 * ((planes[1][i] - bg[1]) + (planes[2][i] - bg[2]));
+                *a += ped;
+                *b += ped;
+            }
+        });
     } else {
         let m = o.matrix;
         let wt: [f64; 3] = if o.noise_weights {
@@ -123,20 +135,20 @@ fn solve(planes: [&[f32]; 3], w: usize, h: usize, o: &DualbandOptions) -> Result
             kh[c] = (wt[c] * (i11 * p + i12 * q)) as f32;
             ko[c] = (wt[c] * (i12 * p + i22 * q)) as f32;
         }
-        for i in 0..n {
-            let y = [
-                planes[0][i] - bg[0],
-                planes[1][i] - bg[1],
-                planes[2][i] - bg[2],
-            ];
-            ha[i] = kh[0] * y[0] + kh[1] * y[1] + kh[2] * y[2];
-            oi[i] = ko[0] * y[0] + ko[1] * y[1] + ko[2] * y[2];
-        }
-    }
-    // achtergrond terug op een sokkel (de gemiddelde achtergrond van de invoer)
-    let ped = (bg[0] + bg[1] + bg[2]) / 3.0;
-    for v in ha.iter_mut().chain(oi.iter_mut()) {
-        *v += ped;
+        crate::par::chunks_mut2(&mut ha, &mut oi, crate::par::CHUNK, |i0, ha, oi| {
+            for (k, (a, b)) in ha.iter_mut().zip(oi.iter_mut()).enumerate() {
+                let i = i0 + k;
+                let y = [
+                    planes[0][i] - bg[0],
+                    planes[1][i] - bg[1],
+                    planes[2][i] - bg[2],
+                ];
+                *a = kh[0] * y[0] + kh[1] * y[1] + kh[2] * y[2];
+                *b = ko[0] * y[0] + ko[1] * y[1] + ko[2] * y[2];
+                *a += ped;
+                *b += ped;
+            }
+        });
     }
     Ok((ha, oi, bg, noise))
 }

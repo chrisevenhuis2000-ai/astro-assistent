@@ -372,12 +372,16 @@ fn convolve(p: &[f32], w: usize, h: usize, k: &[f32], step: usize) -> Vec<f32> {
     });
     let mut out = vec![0f32; w * h];
     par_rows(&mut out, w, |y, row| {
+        // eerst in een eigen rij optellen, dan één keer schrijven (geen lezen uit onaangeraakt
+        // geheugen); per pixel dezelfde optelvolgorde
+        let mut acc = vec![0f32; w];
         for (j, kv) in k.iter().enumerate() {
             let yy = mirror(y as isize + (j as isize - r) * st, h);
-            for (o, v) in row.iter_mut().zip(&tmp[yy * w..(yy + 1) * w]) {
+            for (o, v) in acc.iter_mut().zip(&tmp[yy * w..(yy + 1) * w]) {
                 *o += kv * v;
             }
         }
+        row.copy_from_slice(&acc);
     });
     out
 }

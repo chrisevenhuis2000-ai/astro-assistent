@@ -14,13 +14,11 @@ pub fn neutralize_background(img: &mut Image) {
     if img.channels < 3 {
         return;
     }
-    let meds: Vec<f32> = (0..3).map(|c| stats::median(img.plane(c))).collect();
+    let meds: Vec<f32> = crate::par::map(3, img.data.len(), |c| stats::median(img.plane(c)));
     let target = meds.iter().cloned().fold(f32::MAX, f32::min);
     for c in 0..3 {
         let shift = meds[c] - target;
-        for v in img.plane_mut(c) {
-            *v -= shift;
-        }
+        crate::par::for_each_mut(img.plane_mut(c), |v| *v -= shift);
     }
 }
 
@@ -31,9 +29,7 @@ pub fn white_balance(img: &mut Image, factors: [f32; 3]) {
         return;
     }
     for (c, f) in factors.iter().enumerate() {
-        for v in img.plane_mut(c) {
-            *v *= f;
-        }
+        crate::par::for_each_mut(img.plane_mut(c), |v| *v *= f);
     }
 }
 
@@ -43,11 +39,16 @@ pub fn remove_green(img: &mut Image, amount: f32) {
     }
     let n = img.plane_len();
     let amount = amount.clamp(0.0, 1.0);
-    for i in 0..n {
-        let (r, g, b) = (img.data[i], img.data[n + i], img.data[2 * n + i]);
-        let neutral = g.min((r + b) / 2.0);
-        img.data[n + i] = g * (1.0 - amount) + neutral * amount;
-    }
+    let (r, rest) = img.data.split_at_mut(n);
+    let (g, b) = rest.split_at_mut(n);
+    let (r, b) = (&*r, &b[..n]);
+    crate::par::chunks_mut(g, crate::par::CHUNK, |i0, part| {
+        for (k, g) in part.iter_mut().enumerate() {
+            let (rv, bv) = (r[i0 + k], b[i0 + k]);
+            let neutral = g.min((rv + bv) / 2.0);
+            *g = *g * (1.0 - amount) + neutral * amount;
+        }
+    });
 }
 
 #[cfg(test)]

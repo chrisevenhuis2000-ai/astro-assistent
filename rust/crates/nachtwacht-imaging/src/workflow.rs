@@ -8,8 +8,8 @@ use crate::image::Image;
 use crate::mask::Mask;
 use crate::palette::{self, Balance, HueOptions, Palette, PaletteOptions, StarColours};
 use crate::{
-    background, bgspline, color, deconv, finish, hdr, lines, mmt, narrowband, nlm, starless, stats,
-    stretch,
+    background, bgspline, color, deconv, finish, hdr, lines, mmt, narrowband, nlm, par, starless,
+    stats, stretch,
 };
 use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
@@ -1435,12 +1435,14 @@ impl Step {
     }
 
     fn apply_core(&self, img: &Image, st: &mut FlowState, scale: f32) -> Result<Image, String> {
-        let mut out = img.clone();
+        // pas een kopie maken als de stap ter plekke werkt (de andere maken zelf een nieuw beeld)
+        let mut out: Image;
         // een laag minder per factor 2 verkleining, minimaal 1
         let drop = scale.max(1.0).log2().floor() as usize;
         let fewer = |n: usize| -> usize { n.saturating_sub(drop).max(1) };
         match self {
             Step::Banding { lagen } => {
+                out = img.clone();
                 let o = lines::Options {
                     axis: lines::Axis::Rows,
                     layers: lagen.saturating_sub(drop as u32).max(3),
@@ -1453,6 +1455,7 @@ impl Step {
                 raster,
                 tolerantie,
             } => {
+                out = img.clone();
                 background::subtract_background(
                     &mut out,
                     &background::BackgroundOptions {
@@ -1468,6 +1471,7 @@ impl Step {
                 blauw,
                 groen_weg,
             } => {
+                out = img.clone();
                 if *neutraal {
                     color::neutralize_background(&mut out);
                 }
@@ -1504,6 +1508,7 @@ impl Step {
             }
             Step::Stretch(k) => match k {
                 StretchKind::Auto { achtergrond } => {
+                    out = img.clone();
                     stretch::auto_stretch(&mut out, false, *achtergrond);
                 }
                 StretchKind::Masked { iteraties, mediaan } => {
@@ -1541,6 +1546,7 @@ impl Step {
                 }
             },
             Step::Histogram { zwart, midden, wit } => {
+                out = img.clone();
                 for c in 0..out.channels {
                     let p = hist_params(zwart, midden, wit, c.min(2));
                     stretch::apply_stf(out.plane_mut(c), p);
@@ -1562,24 +1568,38 @@ impl Step {
                 );
             }
             Step::Verzadiging { factor } => {
+                out = img.clone();
                 if img.channels == 3 {
                     let n = img.plane_len();
-                    for i in 0..n {
-                        let rgb = [img.data[i], img.data[n + i], img.data[2 * n + i]];
-                        let mut lab = narrowband::rgb_to_lab(rgb);
-                        // donkere achtergrond (ruis) niet opkleuren
-                        let w = ((lab[0] - 15.0) / 25.0).clamp(0.0, 1.0);
-                        let f = 1.0 + (factor - 1.0) * w;
-                        lab[1] *= f;
-                        lab[2] *= f;
-                        let back = narrowband::lab_to_rgb(lab);
-                        for (c, v) in back.iter().enumerate() {
-                            out.data[c * n + i] = v.clamp(0.0, 1.0);
+                    let factor = *factor;
+                    let (r, rest) = out.data.split_at_mut(n);
+                    let (g, b) = rest.split_at_mut(n);
+                    let bands: Vec<_> = r
+                        .chunks_mut(par::CHUNK)
+                        .zip(g.chunks_mut(par::CHUNK))
+                        .zip(b.chunks_mut(par::CHUNK))
+                        .collect();
+                    par::for_each_owned(bands, |k, ((r, g), b)| {
+                        let i0 = k * par::CHUNK;
+                        for j in 0..r.len() {
+                            let i = i0 + j;
+                            let rgb = [img.data[i], img.data[n + i], img.data[2 * n + i]];
+                            let mut lab = narrowband::rgb_to_lab(rgb);
+                            // donkere achtergrond (ruis) niet opkleuren
+                            let w = ((lab[0] - 15.0) / 25.0).clamp(0.0, 1.0);
+                            let f = 1.0 + (factor - 1.0) * w;
+                            lab[1] *= f;
+                            lab[2] *= f;
+                            let back = narrowband::lab_to_rgb(lab);
+                            r[j] = back[0].clamp(0.0, 1.0);
+                            g[j] = back[1].clamp(0.0, 1.0);
+                            b[j] = back[2].clamp(0.0, 1.0);
                         }
-                    }
+                    });
                 }
             }
             Step::Curven { kanaal, punten } => {
+                out = img.clone();
                 let ch = match kanaal.as_str() {
                     "r" => Some(0),
                     "g" => Some(1),
@@ -1631,6 +1651,7 @@ impl Step {
             Step::Kleurkalibratie {
                 factoren, neutraal, ..
             } => {
+                out = img.clone();
                 scale_channels(&mut out, factoren);
                 if *neutraal && out.channels >= 3 {
                     let meds: Vec<f32> = (0..3).map(|c| stats::median(out.plane(c))).collect();
@@ -1668,7 +1689,7 @@ impl Step {
                             measured: true,
                             skipped: true,
                         });
-                        return Ok(out);
+                        return Ok(img.clone());
                     }
                     return Err(tr!(
                         "Deconvolutie: PSF meten mislukt, te weinig geschikte (ronde, onverzadigde, losse) sterren. Kies een handmatige PSF."
@@ -1685,7 +1706,9 @@ impl Step {
                     measured: *psf_automatisch,
                     skipped,
                 });
-                if !skipped {
+                if skipped {
+                    out = img.clone();
+                } else {
                     out = deconv::deconvolve(
                         img,
                         &psf,
@@ -1936,7 +1959,7 @@ impl Step {
                 st.stars = None;
             }
         }
-        if out.data.iter().any(|v| !v.is_finite()) {
+        if !all_finite(&out.data) {
             return Err(tr!("{a}: ongeldige uitkomst", a = self.kind().label()));
         }
         Ok(out)
@@ -1997,6 +2020,13 @@ fn stretched_star_layer(starless: &Image, stars: &Image, params: &[stretch::StfP
 /// Een bronbestand voor "Combineren"/"LRGB" laden: [`CURRENT`] = het beeld zelf; een
 /// Bayer-mozaïek wordt gedebayerd (MHC). Op een verkleind voorbeeld (Bewerken) wordt het
 /// bestand naar de grootte van het beeld gebracht als de verhouding klopt.
+/// Zijn alle waarden eindig? (Parallel, in vaste stukken.)
+pub fn all_finite(v: &[f32]) -> bool {
+    par::map_ranges(v.len(), par::CHUNK, |r| v[r].iter().all(|x| x.is_finite()))
+        .into_iter()
+        .all(|b| b)
+}
+
 pub fn load_source(path: &str, current: &Image) -> Result<Image, String> {
     if path.trim().eq_ignore_ascii_case(CURRENT) {
         return Ok(current.clone());
@@ -2163,7 +2193,7 @@ impl Task {
                         }
                     }
                 }
-                crate::mask::blend(img, &out, &mask)
+                crate::mask::blend_into(img, out, &mask)
             }
             None => out,
         };

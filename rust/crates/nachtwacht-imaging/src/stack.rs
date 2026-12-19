@@ -59,13 +59,19 @@ pub struct FrameInfo {
 /// Ruis op de fijnste schaal: pixel min het gemiddelde van zijn vier buren, gedeeld door
 /// √(1 + 1/4) zodat het weer σ van één pixel is.
 pub fn fine_noise(p: &[f32], w: usize, h: usize) -> f32 {
-    let mut d = Vec::with_capacity(w * h / 4);
-    for y in (1..h.saturating_sub(1)).step_by(2) {
-        for x in (1..w.saturating_sub(1)).step_by(2) {
-            let i = y * w + x;
-            d.push(p[i] - 0.25 * (p[i - 1] + p[i + 1] + p[i - w] + p[i + w]));
+    // zelfde volgorde als rij voor rij (de bemonstering in sigma_mad hangt ervan af)
+    let ny = (1..h.saturating_sub(1)).step_by(2).len();
+    let nx = (1..w.saturating_sub(1)).step_by(2).len();
+    let mut d = vec![0f32; nx * ny];
+    crate::par::rows_mut(&mut d, nx, crate::par::band_rows(nx), |r0, band| {
+        for (r, row) in band.chunks_mut(nx.max(1)).enumerate() {
+            let y = 1 + 2 * (r0 + r);
+            for (k, o) in row.iter_mut().enumerate() {
+                let i = y * w + 1 + 2 * k;
+                *o = p[i] - 0.25 * (p[i - 1] + p[i + 1] + p[i - w] + p[i + w]);
+            }
         }
-    }
+    });
     crate::stats::sigma_mad(&d) / 1.25f32.sqrt()
 }
 

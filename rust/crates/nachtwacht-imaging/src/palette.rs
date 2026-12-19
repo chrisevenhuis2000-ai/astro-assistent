@@ -301,8 +301,9 @@ pub fn measure(p: &[f32], w: usize, h: usize) -> SourceLevel {
         .map(|(v, _)| v - bg)
         .collect();
     let signal = if sig.len() >= 20 {
-        sig.sort_by(f32::total_cmp);
-        sig[((sig.len() as f32 * 0.95) as usize).min(sig.len() - 1)]
+        // het element op die rang (zelfde als na volledig sorteren, maar in lineaire tijd)
+        let k = ((sig.len() as f32 * 0.95) as usize).min(sig.len() - 1);
+        *sig.select_nth_unstable_by(k, f32::total_cmp).1
     } else {
         // geen nevel: dan de ruis als maat (een lege bron wordt niet opgeblazen)
         10.0 * noise
@@ -337,11 +338,7 @@ fn normalise(
             _ => l.signal,
         };
         let wt = o.weights[k].clamp(0.0, 4.0);
-        let mut v: Vec<f32> = img
-            .data
-            .iter()
-            .map(|x| (x - l.background) / scale)
-            .collect();
+        let mut v: Vec<f32> = crate::par::map_slice(&img.data, |x| (x - l.background) / scale);
         if o.balance == Balance::Stretch {
             // eigen MTF: de nevel (≈ 1) blijft hoog, de achtergrond naar 0,15
             let mut p: Vec<f32> = v.iter().map(|x| (x * 0.5 + 0.02).clamp(0.0, 1.0)).collect();
@@ -349,9 +346,7 @@ fn normalise(
             stretch::apply_stf(&mut p, s);
             v = p;
         }
-        for x in &mut v {
-            *x *= wt;
-        }
+        crate::par::for_each_mut(&mut v, |x| *x *= wt);
         out[k] = Some(v);
     }
     out
@@ -375,25 +370,34 @@ pub fn adjust_hues(img: &mut Image, o: &HueOptions) {
         }
     };
     let n = img.plane_len();
-    for i in 0..n {
-        let rgb = [img.data[i], img.data[n + i], img.data[2 * n + i]];
-        let lab = narrowband::rgb_to_lab(rgb);
-        let c = lab[1].hypot(lab[2]);
-        if c < 1e-4 {
-            continue;
+    let (r, rest) = img.data.split_at_mut(n);
+    let (g, b) = rest.split_at_mut(n);
+    let bands: Vec<_> = r
+        .chunks_mut(crate::par::CHUNK)
+        .zip(g.chunks_mut(crate::par::CHUNK))
+        .zip(b.chunks_mut(crate::par::CHUNK))
+        .collect();
+    crate::par::for_each_owned(bands, |_, ((r, g), b)| {
+        for i in 0..r.len() {
+            let rgb = [r[i], g[i], b[i]];
+            let lab = narrowband::rgb_to_lab(rgb);
+            let c = lab[1].hypot(lab[2]);
+            if c < 1e-4 {
+                continue;
+            }
+            let mut h = lab[2].atan2(lab[1]).to_degrees();
+            let wg = win(h, GREEN);
+            let wm = win(h, MAGENTA);
+            let mut c2 = c * (1.0 - o.green.clamp(0.0, 1.0) * wg);
+            c2 *= 1.0 - o.magenta.clamp(0.0, 1.0) * wm;
+            h -= o.gold.clamp(0.0, 1.0) * wg * WIDTH;
+            let (s, co) = h.to_radians().sin_cos();
+            let back = narrowband::lab_to_rgb([lab[0], c2 * co, c2 * s]);
+            r[i] = back[0].max(0.0);
+            g[i] = back[1].max(0.0);
+            b[i] = back[2].max(0.0);
         }
-        let mut h = lab[2].atan2(lab[1]).to_degrees();
-        let wg = win(h, GREEN);
-        let wm = win(h, MAGENTA);
-        let mut c2 = c * (1.0 - o.green.clamp(0.0, 1.0) * wg);
-        c2 *= 1.0 - o.magenta.clamp(0.0, 1.0) * wm;
-        h -= o.gold.clamp(0.0, 1.0) * wg * WIDTH;
-        let (s, co) = h.to_radians().sin_cos();
-        let back = narrowband::lab_to_rgb([lab[0], c2 * co, c2 * s]);
-        for k in 0..3 {
-            img.data[k * n + i] = back[k].max(0.0);
-        }
-    }
+    });
 }
 
 /// Smalbandbronnen (Hα, OIII, SII; even groot, op elkaar, lineair) met een palet
@@ -462,11 +466,12 @@ pub fn combine(
             }
         }
     }
-    let levels: [Option<SourceLevel>; 3] = [0, 1, 2].map(|k| {
+    let measured = crate::par::map(3, w * h * 3, |k| {
         nebula[k]
             .as_ref()
             .map(|img| measure(&img.data, img.width, img.height))
     });
+    let levels: [Option<SourceLevel>; 3] = [measured[0], measured[1], measured[2]];
     let norm = normalise(&nebula, &levels, o);
     let n = w * h;
     let pedestal = if o.balance == Balance::Stretch {
@@ -495,23 +500,22 @@ pub fn combine(
     let mut out = Image::new(w, h, 3);
     for c in 0..3 {
         let dst = out.plane_mut(c);
-        for v in dst.iter_mut() {
-            *v = pedestal;
-        }
-        for k in 0..3 {
-            let (Some(src), coef) = (&norm[k], m[c][k]) else {
-                continue;
-            };
-            if coef == 0.0 {
-                continue;
+        // per pixel: sokkel + Σ coef·bron (bronnen in vaste volgorde), dan ≥ 0
+        let terms: Vec<(&Vec<f32>, f32)> = (0..3)
+            .filter_map(|k| match (&norm[k], m[c][k]) {
+                (Some(src), coef) if coef != 0.0 => Some((src, coef)),
+                _ => None,
+            })
+            .collect();
+        crate::par::chunks_mut(dst, crate::par::CHUNK, |i0, part| {
+            for (j, d) in part.iter_mut().enumerate() {
+                let mut v = pedestal;
+                for (src, coef) in &terms {
+                    v += coef * src[i0 + j];
+                }
+                *d = v.max(0.0);
             }
-            for (d, s) in dst.iter_mut().zip(src) {
-                *d += coef * s;
-            }
-        }
-        for v in dst.iter_mut() {
-            *v = v.max(0.0);
-        }
+        });
     }
     adjust_hues(&mut out, &o.hue);
     let linear = o.balance != Balance::Stretch;
@@ -588,12 +592,14 @@ pub fn combine(
             out = starless::recombine(&out, &stars_img, 1.0, BlendMode::Screen);
         }
     }
-    // alleen terugschalen als iets boven 1 komt
-    let hi = out.data.iter().fold(0f32, |a, b| a.max(*b));
+    // alleen terugschalen als iets boven 1 komt (maximum: volgorde maakt niet uit)
+    let hi = crate::par::map_ranges(out.data.len(), crate::par::CHUNK, |r| {
+        out.data[r].iter().fold(0f32, |a, b| a.max(*b))
+    })
+    .into_iter()
+    .fold(0f32, f32::max);
     if hi > 1.0 {
-        for v in &mut out.data {
-            *v /= hi;
-        }
+        crate::par::for_each_mut(&mut out.data, |v| *v /= hi);
     }
     Ok(PaletteResult {
         image: out,

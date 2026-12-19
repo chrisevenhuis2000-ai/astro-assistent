@@ -18,6 +18,7 @@
 //! morfologische dilatie, Gauss-vervaging, HSV); geen code van andere programma's.
 
 use crate::image::Image;
+use crate::par;
 use crate::{mmt, stars, stretch};
 use serde::{Deserialize, Serialize};
 
@@ -201,10 +202,9 @@ impl Mask {
                 vervagen,
             } => {
                 let range = (wit - zwart).max(1e-4);
-                let l: Vec<f32> = lum()
-                    .into_iter()
-                    .map(|v| stretch::mtf(*middentonen, ((v - zwart) / range).clamp(0.0, 1.0)))
-                    .collect();
+                let l: Vec<f32> = par::map_slice(&lum(), |v| {
+                    stretch::mtf(*middentonen, ((v - zwart) / range).clamp(0.0, 1.0))
+                });
                 gaussian_blur(&l, w, h, vervagen / s)
             }
             MaskKind::Sterren {
@@ -217,12 +217,13 @@ impl Mask {
                 let n = (*lagen).clamp(1, 6);
                 let (layers, _) = mmt::decompose(&l, w, h, n);
                 let sigma = mmt::noise_sigma(&layers[0]).max(1e-5);
-                let mut m: Vec<f32> = (0..l.len())
-                    .map(|i| {
-                        let v: f32 = layers.iter().map(|ly| ly[i]).sum();
-                        ((v - drempel * sigma) / (2.0 * drempel * sigma).max(1e-6)).clamp(0.0, 1.0)
-                    })
-                    .collect();
+                let mut m: Vec<f32> = par::fill(l.len(), par::CHUNK, |i0, part: &mut [f32]| {
+                    for (k, o) in part.iter_mut().enumerate() {
+                        let v: f32 = layers.iter().map(|ly| ly[i0 + k]).sum();
+                        *o = ((v - drempel * sigma) / (2.0 * drempel * sigma).max(1e-6))
+                            .clamp(0.0, 1.0);
+                    }
+                });
                 let grow = ((*groei as f32) / s).round() as usize;
                 for _ in 0..grow {
                     m = dilate3(&m, w, h);
@@ -236,10 +237,9 @@ impl Mask {
                 vervagen,
             } => {
                 let (lo, hi, soft) = (*laag, *hoog, zachtheid.max(1e-4));
-                let l: Vec<f32> = lum()
-                    .into_iter()
-                    .map(|v| smoothstep(lo - soft, lo, v) * (1.0 - smoothstep(hi, hi + soft, v)))
-                    .collect();
+                let l: Vec<f32> = par::map_slice(&lum(), |&v| {
+                    smoothstep(lo - soft, lo, v) * (1.0 - smoothstep(hi, hi + soft, v))
+                });
                 gaussian_blur(&l, w, h, vervagen / s)
             }
             MaskKind::Kleur {
@@ -260,49 +260,58 @@ impl Mask {
                         stretch::apply_stf(work.plane_mut(c), p);
                     }
                 }
-                (0..n)
-                    .map(|i| {
+                par::fill(n, par::CHUNK, |i0, part: &mut [f32]| {
+                    for (k, o) in part.iter_mut().enumerate() {
+                        let i = i0 + k;
                         let ch = |c: usize| work.data[c.min(work.channels - 1) * n + i];
                         let (hue, sat) = hue_sat(ch(0), ch(1), ch(2));
                         let d = hue_distance(hue, *tint);
                         let soft = zachtheid.max(0.5);
                         let wh = 1.0 - smoothstep(*breedte, breedte + soft, d);
                         let ws = smoothstep(min_verzadiging * 0.5, *min_verzadiging, sat);
-                        wh * ws
-                    })
-                    .collect()
+                        *o = wh * ws;
+                    }
+                })
             }
         };
         let k = self.sterkte.clamp(0.0, 1.0);
-        for v in m.iter_mut() {
-            let x = if self.omkeren { 1.0 - *v } else { *v };
+        let omkeren = self.omkeren;
+        par::for_each_mut(&mut m, |v| {
+            let x = if omkeren { 1.0 - *v } else { *v };
             // sterkte < 1: buiten het masker werkt de stap toch gedeeltelijk
             *v = (1.0 - k) + k * x.clamp(0.0, 1.0);
-        }
+        });
         m
     }
 }
 
 /// Meng voor en na met een masker. Andere maat (bijsnijden): gewoon `after`.
 pub fn blend(before: &Image, after: &Image, mask: &[f32]) -> Image {
+    blend_into(before, after.clone(), mask)
+}
+
+/// Als [`blend`], maar mengt in `after` zelf (geen extra kopie van het hele beeld).
+pub fn blend_into(before: &Image, mut after: Image, mask: &[f32]) -> Image {
     if before.width != after.width
         || before.height != after.height
         || before.channels != after.channels
         || mask.len() != before.plane_len()
     {
-        return after.clone();
+        return after;
     }
-    let mut out = after.clone();
     let n = before.plane_len();
     for c in 0..before.channels {
-        let (b, a) = (before.plane(c), after.plane(c));
-        let o = &mut out.data[c * n..(c + 1) * n];
-        for i in 0..n {
-            let m = mask[i];
-            o[i] = b[i] * (1.0 - m) + a[i] * m;
-        }
+        let b = before.plane(c);
+        let o = &mut after.data[c * n..(c + 1) * n];
+        par::chunks_mut(o, par::CHUNK, |i0, part| {
+            for (k, a) in part.iter_mut().enumerate() {
+                let i = i0 + k;
+                let m = mask[i];
+                *a = b[i] * (1.0 - m) + *a * m;
+            }
+        });
     }
-    out
+    after
 }
 
 fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
@@ -339,19 +348,22 @@ fn hue_distance(a: f32, b: f32) -> f32 {
 /// 3×3-maximumfilter (dilatie).
 fn dilate3(p: &[f32], w: usize, h: usize) -> Vec<f32> {
     let mut out = vec![0.0; p.len()];
-    for y in 0..h {
-        let ys = [y.saturating_sub(1), y, (y + 1).min(h - 1)];
-        for x in 0..w {
-            let xs = [x.saturating_sub(1), x, (x + 1).min(w - 1)];
-            let mut m = f32::MIN;
-            for yy in ys {
-                for xx in xs {
-                    m = m.max(p[yy * w + xx]);
+    par::rows_mut(&mut out, w, par::band_rows(w), |y0, band| {
+        for (r, row) in band.chunks_mut(w).enumerate() {
+            let y = y0 + r;
+            let ys = [y.saturating_sub(1), y, (y + 1).min(h - 1)];
+            for (x, o) in row.iter_mut().enumerate() {
+                let xs = [x.saturating_sub(1), x, (x + 1).min(w - 1)];
+                let mut m = f32::MIN;
+                for yy in ys {
+                    for xx in xs {
+                        m = m.max(p[yy * w + xx]);
+                    }
                 }
+                *o = m;
             }
-            out[y * w + x] = m;
         }
-    }
+    });
     out
 }
 
@@ -368,26 +380,38 @@ pub fn gaussian_blur(p: &[f32], w: usize, h: usize, sigma: f32) -> Vec<f32> {
     let k: Vec<f32> = k.iter().map(|v| v / sum).collect();
     let clampi = |v: isize, n: usize| v.clamp(0, n as isize - 1) as usize;
     let mut tmp = vec![0.0; p.len()];
-    for y in 0..h {
-        let row = &p[y * w..(y + 1) * w];
-        for x in 0..w {
-            let mut s = 0.0;
-            for (j, kv) in k.iter().enumerate() {
-                s += kv * row[clampi(x as isize + j as isize - r, w)];
+    par::rows_mut(&mut tmp, w, par::band_rows(w), |y0, band| {
+        for (ry, trow) in band.chunks_mut(w).enumerate() {
+            let y = y0 + ry;
+            let row = &p[y * w..(y + 1) * w];
+            for (x, t) in trow.iter_mut().enumerate() {
+                let mut s = 0.0;
+                for (j, kv) in k.iter().enumerate() {
+                    s += kv * row[clampi(x as isize + j as isize - r, w)];
+                }
+                *t = s;
             }
-            tmp[y * w + x] = s;
         }
-    }
+    });
     let mut out = vec![0.0; p.len()];
-    for y in 0..h {
-        for x in 0..w {
-            let mut s = 0.0;
+    par::rows_mut(&mut out, w, par::band_rows(w), |y0, band| {
+        // optellen in een eigen rij en één keer wegschrijven: nooit lezen uit nog onaangeraakt
+        // geheugen (dat kost bij meerdere threads veel paginafouten)
+        let mut acc = vec![0.0f32; w];
+        for (ry, orow) in band.chunks_mut(w).enumerate() {
+            let y = y0 + ry;
+            // rij voor rij optellen (cachevriendelijk); per pixel dezelfde volgorde van
+            // optellen als voorheen (kern j = 0, 1, ..., beginnend bij 0), dus bit voor bit gelijk
+            acc.fill(0.0);
             for (j, kv) in k.iter().enumerate() {
-                s += kv * tmp[clampi(y as isize + j as isize - r, h) * w + x];
+                let yy = clampi(y as isize + j as isize - r, h);
+                for (o, t) in acc.iter_mut().zip(&tmp[yy * w..(yy + 1) * w]) {
+                    *o += kv * t;
+                }
             }
-            out[y * w + x] = s;
+            orow.copy_from_slice(&acc);
         }
-    }
+    });
     out
 }
 

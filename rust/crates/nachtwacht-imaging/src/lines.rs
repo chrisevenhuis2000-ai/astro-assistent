@@ -137,16 +137,19 @@ fn median_of(v: &mut [f32]) -> f32 {
 /// dwars op de lijnen, zodat lijnen van één pixel breed niet in het grote-schaalmodel lekken.
 pub fn small_scale(p: &[f32], w: usize, h: usize, layers: u32) -> Vec<f32> {
     let mut across = vec![0.0f32; w * h];
-    let mut win = [0.0f32; 9];
-    for y in 0..h {
-        let row = &p[y * w..(y + 1) * w];
-        for x in 0..w {
-            for (i, d) in (-4i64..=4).enumerate() {
-                win[i] = row[(x as i64 + d).clamp(0, w as i64 - 1) as usize];
+    crate::par::rows_mut(&mut across, w, crate::par::band_rows(w), |y0, band| {
+        let mut win = [0.0f32; 9];
+        for (r, arow) in band.chunks_mut(w).enumerate() {
+            let y = y0 + r;
+            let row = &p[y * w..(y + 1) * w];
+            for (x, o) in arow.iter_mut().enumerate() {
+                for (i, d) in (-4i64..=4).enumerate() {
+                    win[i] = row[(x as i64 + d).clamp(0, w as i64 - 1) as usize];
+                }
+                *o = median_of(&mut win);
             }
-            across[y * w + x] = median_of(&mut win);
         }
-    }
+    });
     let ls = large_scale(&across, w, h, layers);
     p.iter().zip(&ls).map(|(a, b)| a - b).collect()
 }
@@ -464,9 +467,8 @@ pub fn correct_plane(
         .filter(|d| d.axis_rows == rows)
         .map(|d| d.index)
         .collect();
-    let full: Vec<f32> = (0..cw)
-        .map(|x| column_median(&ss, &rej, cw, x, 0, ch - 1))
-        .collect();
+    let full: Vec<f32> =
+        crate::par::map(cw, cw * ch, |x| column_median(&ss, &rej, cw, x, 0, ch - 1));
     let line_median = |x: usize, y0: usize, y1: usize| {
         if y0 == 0 && y1 == ch - 1 {
             full[x]
@@ -506,10 +508,16 @@ pub fn correct_plane(
 pub fn correct(img: &mut Image, o: &Options, defects: &[Defect], entire_image: bool) -> Image {
     let (w, h) = (img.width, img.height);
     let mut pattern = Image::new(w, h, img.channels);
-    for c in 0..img.channels {
-        let pat = correct_plane(img.plane_mut(c), w, h, o, defects, entire_image);
-        pattern.plane_mut(c).copy_from_slice(&pat);
-    }
+    // de kanalen zijn onafhankelijk: tegelijk
+    let n = img.plane_len().max(1);
+    let jobs: Vec<_> = img
+        .data
+        .chunks_mut(n)
+        .zip(pattern.data.chunks_mut(n))
+        .collect();
+    crate::par::for_each_owned(jobs, |_, (plane, pat)| {
+        pat.copy_from_slice(&correct_plane(plane, w, h, o, defects, entire_image));
+    });
     pattern
 }
 
