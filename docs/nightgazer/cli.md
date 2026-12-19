@@ -194,6 +194,32 @@ verzadiging, het aantal sterren en FWHM/HFR. Bij een Canon bewaart `belicht` het
 het CR2 de naam van dat bestand met `.cr2` erachter (`uit=m42.fits bewaar=beide` geeft `m42.cr2`
 en `m42.fits`). `iso=` kiest de ISO, net als bij de simulator.
 
+## Geleiden met PHD2
+
+PHD2 blijft het geleiden doen; `guiding` praat met de server van PHD2 (Tools › *Enable Server*,
+standaard aan) op poort 4400, of 4400 + N − 1 voor instantie N. Adres, instantie, settle- en
+ditherwaarden komen uit de app (*Apparatuur* → *Geleiden* → *Instellingen*); `--host`, `--poort`
+en `--instantie` gaan daar voor dit ene commando overheen. Elk commando verbindt, doet zijn werk,
+wacht waar nodig tot PHD2 *tot rust* is gekomen (de settle uit de instellingen) en verbreekt dan
+weer. PHD2 zelf blijft gewoon draaien en geleiden.
+
+```powershell
+nachtwacht-cli guiding                      # toestand, profiel, pixelschaal, kalibratie, ster, RMS
+nachtwacht-cli guiding profielen            # profielen in PHD2, * = het gekozen profiel
+nachtwacht-cli guiding start                # lus, ster kiezen, zo nodig kalibreren, geleiden
+nachtwacht-cli guiding dither               # ditheren met de waarde uit de app (5 px)
+nachtwacht-cli guiding dither 3             # of met 3 pixels (van de geleidecamera)
+nachtwacht-cli guiding pauze                # pauzeren, bijvoorbeeld rond een meridiaanwissel
+nachtwacht-cli guiding hervat
+nachtwacht-cli guiding stop                 # geleiden en de opnames van PHD2 stoppen
+nachtwacht-cli guiding --instantie 2        # een tweede PHD2 (phd2 -i 2, poort 4401)
+```
+
+Zonder opdracht (of met `status`) wacht `guiding` even op een paar geleidestappen en toont dan
+ook de RMS per as in boogseconden en pixels. Lukt `start` niet (geen ster, kalibratie mislukt,
+niet tot rust binnen de tijd), dan zegt hij waarom en is de exit-code 1. Luistert PHD2 niet, dan
+noemt de fout het adres en wat je kunt nakijken; zie ook [problemen](problemen.md#geleiden-met-phd2).
+
 ## Snelheid meten
 
 `snelheid` meet hoe lang elke stap duurt op een synthetisch testbeeld (standaard 20 MP,
@@ -421,6 +447,15 @@ Gebruik:
   nachtwacht focus STAND | +N | -N     focuser naar een stand, of N stappen naar buiten/binnen
   nachtwacht filter NAAM | NUMMER      filter kiezen (nummer vanaf 1)
   Gemeenschappelijk: [--sim] de ingebouwde simulator in plaats van de drivers uit de app
+  Geleiden met PHD2 (PHD2 moet draaien met Tools › Enable Server):
+  nachtwacht guiding                   toestand, profiel, pixelschaal, ster en RMS
+  nachtwacht guiding start             geleiden starten (zo nodig ster kiezen en kalibreren) en
+                                       wachten tot het tot rust is
+  nachtwacht guiding stop              geleiden en opnames van PHD2 stoppen
+  nachtwacht guiding dither [PX]       ditheren (standaard uit de instellingen) en wachten
+  nachtwacht guiding pauze | hervat    geleiden pauzeren of hervatten
+  nachtwacht guiding profielen         profielen van PHD2 (* = gekozen)
+  Opties: [--host NAAM] [--poort 4400 | --instantie N]; anders zoals in de app
   Snelheid meten (synthetische beelden, niets van jou nodig):
   nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
       [--mp 20]                        grootte van het testbeeld in megapixels

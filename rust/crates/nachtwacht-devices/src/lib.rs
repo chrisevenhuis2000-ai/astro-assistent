@@ -1,6 +1,6 @@
 //! Apparaatlaag van Nightgazer: één set traits voor camera, montering, focuser en filterwiel,
 //! met daaronder een driver per soort verbinding (`sim`, `alpaca`, `ascom` op Windows en
-//! `ioptron` serieel; `canon` over PTP).
+//! `ioptron` serieel; `canon` over PTP), en geleiden met PHD2 via zijn server (`phd2`).
 //!
 //! De rest van de app praat alleen met deze traits (meestal via [`manager`]) en weet niet welk
 //! merk of welke driver eronder hangt. De betekenis van eigenschappen volgt de openbare
@@ -23,6 +23,7 @@ pub mod capture;
 pub mod config;
 pub mod ioptron;
 pub mod manager;
+pub mod phd2;
 pub mod ptp;
 pub mod sim;
 

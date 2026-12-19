@@ -12,6 +12,7 @@ use nachtwacht_imaging::{
 use std::process::ExitCode;
 
 mod devices_cmd;
+mod guiding_cmd;
 
 const HELP: &str = "Nightgazer
 
@@ -474,8 +475,15 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             println!("{}", r.message);
         }
+        Some("guiding") => guiding_cmd::run(&args[1..], &s)?,
         Some(c) if devices_cmd::COMMANDS.contains(&c) => devices_cmd::run(c, &args[1..], &s)?,
-        _ => return Err(format!("{HELP}\n{}", devices_cmd::HELP)),
+        _ => {
+            return Err(format!(
+                "{HELP}\n{}{}",
+                devices_cmd::HELP,
+                guiding_cmd::HELP
+            ))
+        }
     }
     Ok(())
 }

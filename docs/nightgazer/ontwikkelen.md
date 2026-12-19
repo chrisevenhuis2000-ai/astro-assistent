@@ -30,6 +30,11 @@ cargo test --workspace
 De rekenkern wordt getest tegen referentiewaarden uit de Python-app
 (`tools/rust_parity_fixtures.py`). De beeldstappen worden getest op synthetische beelden met
 een bekende uitkomst (sterren op bekende plekken, een bekende gradiënt, bekende kleurfactoren).
+Het geleiden met PHD2 wordt getest tegen `FakePhd2` (`nachtwacht-devices/src/phd2/fake.rs`), een
+nagebootste PHD2-server op een vrije poort die het protocol van de echte server volgt (zelfde
+methodes, events en foutcodes) en zijn tijd tot honderden keren sneller laat lopen
+(`FakeState::time_scale`; `0` = alleen stappen met `run_frames`). Zo duren ook de tests met
+kalibreren, settle, herstel en opnieuw verbinden samen ruim een seconde.
 
 ### Snelheid meten
 
@@ -126,6 +131,7 @@ toestand zonder klikken:
 | poort `nep` of `sim` | verborgen poortnamen van de iOptron-driver (`ioptron::DEMO_PORTS`): in de app (*Poort* › *Zelf invullen…*) en in `settings.json` (`"montering": {"driver": "ioptron", "poort": "nep"}`, ook voor `nachtwacht-cli apparaten`, `richt`, `parkeer`) praat de driver dan met één gedeelde `FakeIoptron` per proces in plaats van een seriële poort. Zo is de hele iOptron-weg zonder montering te proberen. Niet voor gebruikers gedocumenteerd |
 | `NACHTWACHT_PORTS_DEMO` | extra seriële poorten in de iOptron-poortenlijst, als `COM3=Omschrijving;COM4=…` (alleen voor schermafbeeldingen; verbinden met zo'n poort mislukt) |
 | `NACHTWACHT_CANON_DEMO` | *Apparatuur* met de camera op de Canon-driver over de nagebootste 6D (`FakeEos`, id `nep`, echte tijd), met een zoekerbeeld vol sterren; de cameralijst in de app en `nachtwacht-cli apparaten camera's` tonen ook *Canon EOS 6D (demo)*. `1`: verbinden (paneel *Canon EOS-instellingen*); `kaart`: alleen kiezen, niet verbonden (voor de cameralijst); `knop`: de modusknop staat op Av (de waarschuwing); `live`: live view aan met een kader voor 5×; `ophalen`: een opname van 2 s die langzaam binnenkomt (voortgangsbalk) en als CR2 in `<ASTROASSIST_HOME>/opnames` komt. Niets van de keuzes wordt bewaard |
+| `NACHTWACHT_PHD2_DEMO` | *Apparatuur* met de kaart *Geleiden · PHD2* verbonden met de nagebootste PHD2 (`phd2::fake::FakePhd2`: profielen, lus, ster kiezen, kalibreren, geleiden met ruis, dither en settle, ster kwijt, meldingen; luistert op `127.0.0.1:4400`, of een vrije poort als 4400 bezet is). `1`: geleiden met een volle grafiek (de eerste 90 stappen meteen, daarna in echte tijd); `uit`: niet verbonden; `instellingen`: niet verbonden met de instellingen open; `dither`: steeds een dither met een lange settle (40 s), zodat de voortgang in beeld is; `kwijt`: na 6 s raakt de ster weg (melding van PHD2, herstel wacht en start opnieuw); `omdraaien`: de vraag *Kalibratie omdraaien?*. Gaat voor de andere demo's. Niets wordt bewaard |
 | camera-id `nep` of `sim` | verborgen id's van de Canon-driver (`canon::DEMO_IDS`): in `settings.json` (`"camera": {"driver": "canon", "id": "nep"}`, ook voor `nachtwacht-cli apparaten` en `belicht`) praat de driver met één gedeelde `FakeEos` per proces in plaats van een camera. Niet voor gebruikers gedocumenteerd |
 | `NACHTWACHT_ASCOM_DEMO` | doe alsof dit Windows met het ASCOM Platform 7.0 is en zet alle vier de kaarten op ASCOM met voorbeelddrivers (de lijst komt uit de app, niet uit het register; verbinden mislukt buiten Windows). `venster`: het instellingenvenster van de montering-driver staat 20 s "open"; `leeg`: platform zonder drivers; `geen`: platform niet geïnstalleerd. Niets wordt bewaard |
 | `NACHTWACHT_LANG` | `en` of `nl`, gaat voor de taal uit de instellingen |
