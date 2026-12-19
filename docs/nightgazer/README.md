@@ -16,6 +16,7 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 | [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning, Collimatie, Stapelen, Combineren, Beeld, Bewerken, Apparatuur, NINA, Automatisch, Instellingen |
 | [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, cosmetische correctie, stapelen (lokale normalisatie, drizzle), mono en smalband per filter, RGB/LRGB, paletten, dualband, gradiënt, kleur, deconvolutie, ruis, sterren apart, stretch |
 | [Opdrachtregel (nachtwacht-cli)](cli.md) | Alle commando's met voorbeelden |
+| [Eerste proef met de CEM25P](proef-cem25p.md) | Tien minuten binnen, zonder telescoop: verbinden, kleine bewegingen, stoppen, parkeren, logboek insturen |
 | [Vragen en problemen](problemen.md) | SmartScreen, virusscanner, NINA niet bereikbaar, update mislukt |
 | [Privacybeleid](../../PRIVACY.md) | Welke diensten Nightgazer gebruikt en hoe je dat uitzet |
 | [Code signing policy](ondertekening.md) | Hoe Windows-releases worden ondertekend |

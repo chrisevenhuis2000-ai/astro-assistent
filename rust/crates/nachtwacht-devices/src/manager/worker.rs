@@ -84,6 +84,18 @@ impl Cmd {
     }
 }
 
+impl Cmd {
+    /// Een stop die ook bij ontkoppelen en afsluiten nog naar het apparaat moet.
+    pub(super) fn is_stop(&self) -> bool {
+        matches!(
+            self,
+            Cmd::Mount(MountCmd::Stop | MountCmd::NudgeStop)
+                | Cmd::Camera(CameraCmd::Abort)
+                | Cmd::Focuser(FocuserCmd::Halt)
+        )
+    }
+}
+
 pub(super) struct Envelope {
     pub(super) cmd: Cmd,
     pub(super) reply: Option<Reply>,
@@ -298,7 +310,12 @@ pub(super) fn run<D: Driver>(mut d: D, q: Arc<Queue>, cx: Ctx) {
             let mut g = lock(&q.inner);
             loop {
                 if g.shutdown {
-                    break Msg::Shutdown;
+                    // bij ontkoppelen blijven alleen stops staan: die gaan nog naar het
+                    // apparaat, daarna stopt de thread
+                    break match g.cmds.pop_front() {
+                        Some(e) => Msg::Cmd(e),
+                        None => Msg::Shutdown,
+                    };
                 }
                 if let Some(e) = g.cmds.pop_front() {
                     break Msg::Cmd(e);

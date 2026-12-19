@@ -147,6 +147,9 @@ impl Mount for SimMount {
             parked: g.mount.parked,
             at_home: g.mount.at_home,
             pier_side: g.mount_side(),
+            pier_side_estimated: false,
+            // pulsen zijn in de simulator ogenblikkelijk
+            pulse_guiding: false,
             utc: Some(utc),
             site_lat_deg: Some(lat),
             site_lon_deg: Some(lon),

@@ -1,5 +1,6 @@
 //! Tabblad "Apparatuur": eigen aansturing van montering, camera, focuser en filterwiel via
-//! [`nachtwacht_devices`] (Alpaca of de ingebouwde simulator), naast de koppeling met NINA.
+//! [`nachtwacht_devices`] (Alpaca, ASCOM op Windows, iOptron over de seriële poort of de
+//! ingebouwde simulator), naast de koppeling met NINA.
 //!
 //! Het scherm praat alleen met de [`DeviceHub`]: elke knop zet een opdracht in de wachtrij en
 //! keert direct terug; wat er getoond wordt komt uit `hub.snapshot()`. Zoeken naar
@@ -8,6 +9,8 @@
 //! apparaat of het netwerk.
 //!
 //! - `connect.rs`: de vier apparaatkaarten links (driver kiezen, Alpaca zoeken, verbinden).
+//! - `native.rs`: de velden voor iOptron (seriële poort) en ASCOM (driver, instellingenvenster).
+//! - `ioptron_panel.rs`: instellingen die alleen een iOptron-montering heeft.
 //! - `mount.rs`: positie, richten met bevestiging, handbediening, parkeren, tijd en plaats.
 //! - `camera.rs`: belichten, continu, voorbeeld met statistiek en bewaren als FITS.
 //! - `other.rs`: focuser, filterwiel, veiligheid, simulator en logboek.
@@ -16,7 +19,9 @@
 mod camera;
 mod connect;
 pub mod coords;
+mod ioptron_panel;
 mod mount;
+mod native;
 mod other;
 
 use std::collections::VecDeque;
@@ -60,6 +65,18 @@ pub enum DevMsg {
     DemoTarget(String, f64, f64),
     /// De demo is klaar met richten: neem een opname.
     DemoExpose,
+    /// Gevonden seriële poorten.
+    Ports(Vec<nachtwacht_devices::ioptron::PortInfo>),
+    /// ASCOM-profiel gelezen: versie van het platform en de drivers van deze soort.
+    AscomDrivers(
+        DeviceKind,
+        Option<String>,
+        Vec<nachtwacht_devices::ascom::AscomDriverEntry>,
+    ),
+    /// Het instellingenvenster van een ASCOM-driver is gesloten.
+    AscomSetup(DeviceKind, Result<(), String>),
+    /// Iets van het iOptron-paneel.
+    Ioptron(ioptron_panel::IoptMsg),
 }
 
 /// Velden voor een Alpaca-adres zoals ze getypt worden.
@@ -80,6 +97,15 @@ pub struct DevicesState {
     attached: [Option<DriverChoice>; 4],
     pub alpaca: [AlpacaEdit; 4],
     pub search: [connect::SearchState; 4],
+    /// iOptron: poort en baudrate zoals gekozen, en de gevonden poorten.
+    pub ioptron: native::IoptronEdit,
+    pub ports: native::PortList,
+    /// ASCOM: laatst gekozen driver per soort, de geïnstalleerde drivers en het venster.
+    pub ascom: [String; 4],
+    pub ascom_list: [native::AscomList; 4],
+    pub ascom_setup: [native::AscomSetup; 4],
+    /// Instellingen van een gekoppelde iOptron-montering.
+    pub iopt: ioptron_panel::IoptronUi,
     tx: Sender<DevMsg>,
     rx: Receiver<DevMsg>,
     /// Snapshot van dit beeld (goedkope kopie).
@@ -118,6 +144,12 @@ impl Default for DevicesState {
             attached: Default::default(),
             alpaca: Default::default(),
             search: Default::default(),
+            ioptron: Default::default(),
+            ports: Default::default(),
+            ascom: Default::default(),
+            ascom_list: Default::default(),
+            ascom_setup: Default::default(),
+            iopt: Default::default(),
             tx,
             rx,
             snap: HubSnapshot::default(),
@@ -177,8 +209,8 @@ impl DevicesState {
         l
     }
 
-    /// Bij het afsluiten: beweegt de montering met de hand of richt hij, stop hem dan eerst
-    /// (de hub zelf beweegt niets meer als hij opgeruimd wordt).
+    /// Bij het afsluiten: beweegt de montering met de hand of richt hij, stop hem dan eerst.
+    /// De hub bezorgt die stop nog bij het opruimen en beweegt verder niets.
     pub fn shutdown(&mut self) {
         let Some(hub) = self.hub.take() else { return };
         let moving = self.snap.mount.as_ref().is_some_and(|m| {
@@ -186,12 +218,9 @@ impl DevicesState {
         });
         if moving {
             hub.stop();
-            let _ = hub.wait_idle(
-                DeviceKind::Mount,
-                Duration::from_secs(2),
-                &Default::default(),
-            );
         }
+        self.iopt.reset(None);
+        drop(hub);
     }
 }
 
@@ -223,6 +252,35 @@ impl Shared {
                     number: "0".into(),
                 },
             };
+            match &d.choices[i] {
+                DriverChoice::Ioptron { poort, baud } if i == 0 => {
+                    d.ioptron = native::IoptronEdit {
+                        port: poort.clone(),
+                        baud: *baud,
+                        manual: false,
+                    };
+                }
+                DriverChoice::Ascom { progid } => d.ascom[i] = progid.clone(),
+                _ => {}
+            }
+        }
+        // de laatst gebruikte iOptron-poort en ASCOM-drivers, ook als nu iets anders gekozen is
+        if let Some(e) = a["ioptron_laatst"].as_object() {
+            if !matches!(d.choices[0], DriverChoice::Ioptron { .. }) {
+                d.ioptron.port = e
+                    .get("poort")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .into();
+                d.ioptron.baud = e.get("baud").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            }
+        }
+        for (i, key) in KIND_KEYS.iter().enumerate() {
+            if d.ascom[i].is_empty() {
+                if let Some(v) = a["ascom_laatst"][*key].as_str() {
+                    d.ascom[i] = v.into();
+                }
+            }
         }
         d.min_alt = a["min_hoogte"].as_f64().unwrap_or(10.0);
         d.use_horizon = a["horizon_gebruiken"].as_bool().unwrap_or(true);
@@ -248,6 +306,18 @@ impl Shared {
         }
         for (i, key) in KIND_KEYS.iter().enumerate() {
             sec[*key] = serde_json::to_value(&d.choices[i]).unwrap_or_default();
+        }
+        if !d.ioptron.port.trim().is_empty() {
+            sec["ioptron_laatst"] = json!({"poort": d.ioptron.port.trim(), "baud": d.ioptron.baud});
+        }
+        let mut last = json!({});
+        for (i, key) in KIND_KEYS.iter().enumerate() {
+            if !d.ascom[i].is_empty() {
+                last[*key] = json!(d.ascom[i]);
+            }
+        }
+        if last.as_object().is_some_and(|o| !o.is_empty()) {
+            sec["ascom_laatst"] = last;
         }
         sec["min_hoogte"] = json!(d.min_alt);
         sec["horizon_gebruiken"] = json!(d.use_horizon);
@@ -284,7 +354,10 @@ impl Shared {
         let hub = self.dev_hub();
         if self.devices.attached[i].as_ref() != Some(&choice) || !hub.is_attached(kind) {
             let ok = match kind {
-                DeviceKind::Mount => config::open_mount(&choice).map(|d| hub.attach_mount(d)),
+                DeviceKind::Mount => config::open_mount_with_control(&choice).map(|(d, ctl)| {
+                    hub.attach_mount(d);
+                    self.devices.iopt.reset(ctl);
+                }),
                 DeviceKind::Camera => config::open_camera(&choice).map(|d| hub.attach_camera(d)),
                 DeviceKind::Focuser => config::open_focuser(&choice).map(|d| hub.attach_focuser(d)),
                 DeviceKind::FilterWheel => {
@@ -297,9 +370,11 @@ impl Shared {
             self.devices.attached[i] = Some(choice);
         }
         hub.connect(kind);
-        // de simulator staat op de plek en de klok van de laptop, net als een goed ingestelde
-        // echte montering
-        if kind == DeviceKind::Mount && self.devices.choices[i] == DriverChoice::Sim {
+        // de simulator (en de nagebootste iOptron) staat op de plek en de klok van de laptop,
+        // net als een goed ingestelde echte montering
+        let fake = matches!(&self.devices.choices[i],
+            DriverChoice::Ioptron { poort, .. } if nachtwacht_devices::ioptron::is_demo_port(poort));
+        if kind == DeviceKind::Mount && (self.devices.choices[i] == DriverChoice::Sim || fake) {
             let loc = self.settings.location();
             hub.sync_time_and_site(chrono::Utc::now(), loc.lat, loc.lon, loc.elevation);
         }
@@ -328,6 +403,9 @@ impl Shared {
                 }
                 h.detach(kind);
             }
+        }
+        if kind == DeviceKind::Mount {
+            self.devices.iopt.reset(None);
         }
         self.devices.attached[i] = None;
         self.devices.search[i] = Default::default();
@@ -377,8 +455,11 @@ impl Shared {
                     self.devices.cam.object = name;
                 }
                 DevMsg::DemoExpose => self.cam_expose(),
+                DevMsg::Ioptron(m) => self.devices.iopt.handle(m),
+                other => self.dev_native_msg(other),
             }
         }
+        self.iopt_tick(ctx);
         let Some(hub) = self.devices.hub.clone() else {
             return;
         };
@@ -425,13 +506,7 @@ impl Shared {
         world.set_pointing_error_arcmin(0.0, 0.0);
         self.dev_try_simulator();
         let hub = self.dev_hub();
-        let limits = self.devices.limits(&self.settings);
-        let night_plan = self.settings.night_plan();
-        let plans: Vec<(String, f64, f64)> = self
-            .plans
-            .iter()
-            .map(|p| (p.target.name.clone(), p.target.ra_h, p.target.dec_d))
-            .collect();
+        let pick = self.dev_demo_picker();
         let tx = self.devices.tx.clone();
         let ctx2 = ctx.clone();
         std::thread::spawn(move || {
@@ -439,25 +514,9 @@ impl Shared {
             for k in DeviceKind::ALL {
                 let _ = hub.wait_idle(k, Duration::from_secs(20), &cancel);
             }
-            // doel: M42, anders het eerste uit het nachtplan, anders het hoogste
-            let now = chrono::Utc::now();
-            let above = |ra: f64, dec: f64| {
-                let (r, d) = nachtwacht_devices::manager::j2000_to_jnow(ra, dec, now);
-                let (alt, az) = limits.alt_az(r, d, now);
-                (alt - limits.limit_at(az), alt)
+            let Some((name, ra, dec)) = pick() else {
+                return;
             };
-            let find = |n: &str| plans.iter().find(|p| p.0 == n).cloned();
-            let mut pick = std::iter::once("M42".to_string())
-                .chain(night_plan)
-                .filter_map(|n| find(&n))
-                .find(|p| above(p.1, p.2).0 > 3.0);
-            if pick.is_none() {
-                pick = plans
-                    .iter()
-                    .max_by(|a, b| above(a.1, a.2).1.total_cmp(&above(b.1, b.2).1))
-                    .cloned();
-            }
-            let Some((name, ra, dec)) = pick else { return };
             let _ = tx.send(DevMsg::DemoTarget(name, ra, dec));
             ctx2.request_repaint();
             hub.unpark();
@@ -492,6 +551,114 @@ impl Shared {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Doel voor een demo: M42, anders het eerste uit het nachtplan boven de grens, anders het
+    /// hoogste. Te gebruiken in een werkthread.
+    fn dev_demo_picker(&self) -> impl FnOnce() -> Option<(String, f64, f64)> + Send + 'static {
+        let limits = self.devices.limits(&self.settings);
+        let night_plan = self.settings.night_plan();
+        let plans: Vec<(String, f64, f64)> = self
+            .plans
+            .iter()
+            .map(|p| (p.target.name.clone(), p.target.ra_h, p.target.dec_d))
+            .collect();
+        move || {
+            let now = chrono::Utc::now();
+            let above = |ra: f64, dec: f64| {
+                let (r, d) = nachtwacht_devices::manager::j2000_to_jnow(ra, dec, now);
+                let (alt, az) = limits.alt_az(r, d, now);
+                (alt - limits.limit_at(az), alt)
+            };
+            let find = |n: &str| plans.iter().find(|p| p.0 == n).cloned();
+            let pick = std::iter::once("M42".to_string())
+                .chain(night_plan)
+                .filter_map(|n| find(&n))
+                .find(|p| above(p.1, p.2).0 > 3.0);
+            pick.or_else(|| {
+                plans
+                    .iter()
+                    .max_by(|a, b| above(a.1, a.2).1.total_cmp(&above(b.1, b.2).1))
+                    .cloned()
+            })
+        }
+    }
+
+    /// Testhaken voor schermafbeeldingen en proeven zonder apparatuur (zie
+    /// `docs/nightgazer/ontwikkelen.md`): `NACHTWACHT_DEVICES_DEMO`, `NACHTWACHT_IOPTRON_DEMO`
+    /// en `NACHTWACHT_ASCOM_DEMO`.
+    pub fn dev_env_hooks(&mut self, ctx: &egui::Context) {
+        if std::env::var_os("NACHTWACHT_DEVICES_DEMO").is_some() {
+            self.dev_demo(ctx);
+        } else if let Ok(v) = std::env::var("NACHTWACHT_IOPTRON_DEMO") {
+            self.dev_ioptron_demo(ctx, &v);
+        } else if let Ok(v) = std::env::var("NACHTWACHT_ASCOM_DEMO") {
+            self.dev_ascom_demo(ctx, &v);
+        }
+    }
+
+    /// `NACHTWACHT_IOPTRON_DEMO`: de montering op de nagebootste iOptron (poort `nep`).
+    /// `kaart`: alleen kiezen; anders verbinden en naar een doel richten.
+    fn dev_ioptron_demo(&mut self, ctx: &egui::Context, how: &str) {
+        self.dev_load();
+        self.devices.demo = true;
+        let m = idx(DeviceKind::Mount);
+        let port = if how == "kaart" { "" } else { "nep" };
+        self.devices.ioptron = native::IoptronEdit {
+            port: port.into(),
+            baud: 0,
+            manual: false,
+        };
+        self.devices.choices[m] = DriverChoice::Ioptron {
+            poort: port.into(),
+            baud: 0,
+        };
+        self.dev_choice_changed(DeviceKind::Mount);
+        if how == "kaart" {
+            return;
+        }
+        self.dev_connect(DeviceKind::Mount);
+        if std::env::var("NACHTWACHT_DEVICES_DIALOG").as_deref() == Ok("nulstand") {
+            self.devices.iopt.confirm_zero = true;
+        }
+        let hub = self.dev_hub();
+        let pick = self.dev_demo_picker();
+        let tx = self.devices.tx.clone();
+        let ctx2 = ctx.clone();
+        std::thread::spawn(move || {
+            let cancel = Default::default();
+            let _ = hub.wait_idle(DeviceKind::Mount, Duration::from_secs(20), &cancel);
+            let Some((name, ra, dec)) = pick() else {
+                return;
+            };
+            let _ = tx.send(DevMsg::DemoTarget(name, ra, dec));
+            ctx2.request_repaint();
+            let _ = hub.slew_and_wait(ra, dec, Duration::from_secs(120), &cancel);
+            ctx2.request_repaint();
+        });
+    }
+
+    /// `NACHTWACHT_ASCOM_DEMO`: alle vier de kaarten op ASCOM, met voorbeelddrivers (alsof dit
+    /// Windows is). `venster`: daarna ook het instellingenvenster van de montering "open".
+    fn dev_ascom_demo(&mut self, ctx: &egui::Context, how: &str) {
+        self.dev_load();
+        self.devices.demo = true;
+        for k in DeviceKind::ALL {
+            let i = idx(k);
+            let progid = match (how, k) {
+                ("geen" | "leeg", _) => String::new(),
+                (_, DeviceKind::Mount) => "ASCOM.iOptron2017.Telescope".into(),
+                (_, DeviceKind::Camera) => "ASCOM.Simulator.Camera".into(),
+                (_, DeviceKind::Focuser) => "ASCOM.Simulator.Focuser".into(),
+                (_, DeviceKind::FilterWheel) => "ASCOM.Simulator.FilterWheel".into(),
+            };
+            self.devices.ascom[i] = progid.clone();
+            self.devices.choices[i] = DriverChoice::Ascom { progid };
+            self.dev_choice_changed(k);
+        }
+        if how == "venster" {
+            self.dev_ascom_setup(ctx, DeviceKind::Mount, self.devices.ascom[0].clone());
         }
     }
 
@@ -638,7 +805,7 @@ pub fn activity_text(a: &Activity) -> Option<String> {
 }
 
 /// Breedte van de linkerkolom met de apparaatkaarten.
-const LEFT_W: f32 = 310.0;
+const LEFT_W: f32 = 330.0;
 
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     sh.dev_load();
@@ -690,7 +857,7 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .to_string()
     } else {
         tr!(
-            "{a} van {b} verbonden · eigen aansturing via Alpaca of de simulator",
+            "{a} van {b} verbonden · eigen aansturing via Alpaca, ASCOM, iOptron of de simulator",
             a = connected,
             b = chosen
         )
@@ -754,6 +921,10 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if d.connected(DeviceKind::Mount) {
             mount::panel(ui, p, sh);
             ui.add_space(10.0);
+            if sh.devices.iopt.control.is_some() {
+                ioptron_panel::panel(ui, p, sh);
+                ui.add_space(10.0);
+            }
         }
         if sh.devices.connected(DeviceKind::Camera) {
             camera::panel(ui, p, sh);
@@ -813,8 +984,9 @@ fn empty_state(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             RichText::new(tr!(
                 "Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit \
                  Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat \
-                 op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), of de \
-                 ingebouwde simulator."
+                 op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een \
+                 ASCOM-driver op deze Windows-computer, een iOptron-montering rechtstreeks via \
+                 de seriële poort, of de ingebouwde simulator."
             ))
             .color(p.ink),
         );

@@ -90,12 +90,32 @@ Eigen aansturing van de apparatuur, zonder NINA (tabblad *Apparatuur* en de CLI-
   uit de catalogus op de plek waar de montering werkelijk heen wijst.
 - `alpaca`: de Alpaca-driver (HTTP/JSON via `ureq`, beelden als *ImageBytes*) en het zoeken
   naar servers (UDP-broadcast op poort 32227, `/management/v1/...`).
-- `config`: `DriverChoice` (`geen`, `sim`, `alpaca {host, poort, nummer}`) zoals bewaard in
-  `settings.json` onder `apparatuur`, en `open_mount`/`open_camera`/... die er een apparaat van
-  maken.
+- `ioptron` (met `protocol`, `transport`, `fake`): iOptron-monteringen rechtstreeks over de
+  seriële poort ("RS-232 Command Language 2014"). `protocol` is zuiver (modellen, elk veld
+  ontleden en opmaken, de schatter voor de pierzijde). `transport` heeft de trait `Transport`
+  (openen op een baudrate, schrijven, lezen tot `#` of een vast aantal tekens, met time-out), de
+  echte `SerialTransport` (crate `serialport`), `list_ports` en `Link`: één opdracht met antwoord
+  als ondeelbaar geheel. `fake` is `FakeIoptron`, een nagebootste CEM25P die het protocol byte
+  voor byte volgt (ook fouten: onzin, half antwoord, stilte, te laat). Tests en de demostand
+  gebruiken hem via `IoptronMount::with_transport`. Instellingen buiten de `Mount`-trait
+  (geleidesnelheid, hoogtegrens, meridiaan, richtsnelheid, GPS, tijdbron, nulstand) staan op
+  `IoptronControl`, een kloon die dezelfde poort deelt; de app bewaart er een bij het koppelen.
+- `ascom` (met `com`, `devices`): ASCOM-drivers op Windows via COM (late binding over
+  `IDispatch`). Alleen `com` (alleen op Windows gebouwd) bevat `unsafe`; de apparaatlogica in
+  `devices` praat met een `Dispatch`-trait en wordt op Linux met een nep-driver getest. Elk
+  `Ascom*`-apparaat heeft een eigen COM-thread (STA, met berichtenlus) die het driverobject maakt
+  en opdrachten via een kanaal uitvoert; `Park` en `FindHome` lopen daar op de achtergrond.
+  `list_drivers` en `platform_version` lezen het ASCOM-profiel in het register, `setup_dialog`
+  opent het venster van de driver op een eigen thread en blokkeert tot het sluit (dus nooit op
+  de UI-thread). Buiten Windows compileert alles en meldt `available()` `false`.
+- `config`: `DriverChoice` (`geen`, `sim`, `alpaca {host, poort, nummer}`, `ioptron {poort,
+  baud}`, `ascom {progid}`) zoals bewaard in `settings.json` onder `apparatuur`, en
+  `open_mount`/`open_camera`/... die er een apparaat van maken. `open_mount_with_control` geeft
+  bij iOptron ook de `IoptronControl` terug.
 - `manager`: de `DeviceHub`. Elk gekoppeld apparaat draait op een eigen werkthread (`worker`):
   een trage camera-download houdt een stopopdracht voor de montering niet op. Opdrachten van de
   hub zetten alleen iets in een wachtrij en keren meteen terug; `stop` en `stop_all` gaan voor.
+  Bij ontkoppelen of opruimen vervalt de wachtrij, behalve stops: die gaan nog naar het apparaat.
   De toestand lees je als goedkope kopie met `snapshot()`, het logboek met `events_since()` en
   de laatste opname met `take_frame()`. De werkthread vraagt ongeveer elke seconde de status
   (sneller tijdens bewegen en belichten), bewaakt de veiligheidsgrens (`SafetyLimits`: richten
@@ -111,10 +131,12 @@ als hij nodig is. Elk beeld leest de interface alleen de snapshot; zoeken op het
 verwerken en bewaren van opnames gebeurt op een eigen thread en meldt zich via een kanaal
 terug. De interface tekent alleen opnieuw als er iets verbonden is (vaker tijdens bewegen of
 belichten). `mod.rs` heeft de toestand en de kop, `connect.rs` de apparaatkaarten en het
-zoeken, `mount.rs`, `camera.rs` en `other.rs` (focuser, filterwiel, veiligheid, simulator,
-logboek) de bediening.
+zoeken, `native.rs` de velden voor iOptron (poorten zoeken) en ASCOM (drivers zoeken, het venster
+van de driver), `mount.rs`, `ioptron_panel.rs`, `camera.rs` en `other.rs` (focuser, filterwiel,
+veiligheid, simulator, logboek) de bediening. Poorten opsommen, het register lezen, het venster
+van een ASCOM-driver en elke `IoptronControl`-aanroep lopen in een werkthread.
 
-**Een driver toevoegen** (bijvoorbeeld ASCOM op Windows of een seriële montering):
+**Een driver toevoegen** (bijvoorbeeld een Canon over USB):
 
 1. Maak een module met een type per apparaat dat `Device` en de trait van die soort
    implementeert. Houd je aan de afspraken bovenaan `lib.rs`: elke aanroep blokkeert kort,
@@ -122,8 +144,8 @@ logboek) de bediening.
    fouten worden een `DeviceError` met een tekst voor de gebruiker.
 2. Voeg een variant toe aan `DriverChoice` en een tak aan `open_*` in `config.rs`. De hub, de
    veiligheid, het logboek en het opnieuw verbinden werken dan vanzelf.
-3. Zet de keuze in de interface (`DRIVERS` en de velden in `devices/connect.rs`) en in
-   `nachtwacht-cli/src/devices_cmd.rs`.
+3. Zet de keuze in de interface (`Driver` en de velden in `devices/connect.rs`, eigen velden
+   zoals in `devices/native.rs`) en in `nachtwacht-cli/src/devices_cmd.rs`.
 4. Test tegen de simulator of een nep-server, zoals `alpaca/tests.rs` doet.
 
 ## nachtwacht-update

@@ -484,9 +484,13 @@ NINA. Bovenaan staat hoeveel apparaten verbonden zijn, met *Alles verbinden*, *A
 en de rode knop *Alles stoppen* (richten en bewegen stoppen, belichting afbreken, focuser
 stoppen). Die knop is er altijd zodra er iets verbonden is.
 
-**Links: de apparaten.** Per apparaat een kaart met de driver (*Geen*, *Simulator* of
-*Alpaca*), de toestand (niet verbonden, verbinden, verbonden, fout) en *Verbinden* of
-*Verbreken*. Raakt een apparaat de verbinding kwijt, dan probeert Nightgazer het zelf opnieuw;
+**Links: de apparaten.** Per apparaat een kaart met de *Verbinding* (een keuzelijst: *Geen*,
+*Simulator*, *Alpaca (netwerk)*, *ASCOM (Windows)* en voor de montering ook *iOptron (seriële
+poort)*), de velden die bij die verbinding horen, de toestand (niet verbonden, verbinden,
+verbonden, fout) en *Verbinden* of *Verbreken*. Zolang een apparaat verbonden is, liggen de
+verbinding en (bij iOptron en ASCOM) de poort of driver vast; verbreek eerst om iets anders te
+kiezen. Op Linux staat ASCOM
+grijs in de lijst (ASCOM bestaat alleen op Windows). Raakt een apparaat de verbinding kwijt, dan probeert Nightgazer het zelf opnieuw;
 de kaart telt af tot de volgende poging. Onder *Details* staat wat het apparaat kan (richten,
 parkeren, binning, versterking, temperatuurcompensatie, filters …). Onder de apparaten staan de
 kaarten *Simulator* (als er een simulator gekozen is) en *Veiligheid*.
@@ -495,7 +499,10 @@ kaarten *Simulator* (als er een simulator gekozen is) en *Veiligheid*.
 
 - *Positie*: RA/Dec zoals de montering het meldt (JNow of J2000) en omgerekend naar J2000,
   hoogte en azimut (met de grens in die richting), sterrentijd, uurhoek, tijd tot of sinds de
-  meridiaan, pierzijde en volgen (aan/uit en de volgsnelheid).
+  meridiaan, pierzijde en volgen (aan/uit en de volgsnelheid). Meldt de montering zijn
+  pierzijde niet zelf (iOptron), dan staat er *(geschat)* achter: Nightgazer leidt hem af uit de
+  uurhoek na elke richtbeweging en meridiaanwissel. Tijdens pulsgeleiden staat er *Geleidt*
+  bovenaan.
 - *Richten*: zoek een doel in de catalogus, kies een doel uit je nachtplan, of typ RA en Dec
   (J2000; `05 35 17`, `05:35:17` of `5.588h`, en `-05 23 28` of `-5.39`). Voor je richt zie je
   hoe hoog het doel nu staat, de grens daar en aan welke kant van de pier de telescoop
@@ -557,6 +564,78 @@ temperatuur, wijsfout en tempo in (bewegingen en belichtingen tot zoveel keer sn
    (OmniSim: `localhost`, `32323`; ASCOM Remote: standaard `11111`) en het apparaatnummer
    (meestal 0).
 4. Klik op *Verbinden*. De keuze wordt bewaard (`settings.json`, onder `apparatuur`).
+
+**Een iOptron-montering rechtstreeks (bijvoorbeeld de CEM25P).** Nightgazer praat dan zelf het
+iOptron-protocol over de seriële poort, zonder ASCOM, iOptron Commander of NINA ertussen. Dat
+werkt voor de CEM25(/P), CEM25-EC, CEM40(-EC), CEM60(-EC), iEQ30 Pro, iEQ45 Pro, SmartEQ Pro+
+en Cube II in equatoriale stand.
+
+1. *Kabel.* Verbind de computer met de seriële poort van de montering of van de handcontroller:
+   met een USB-kabel als je montering of handcontroller een USB-aansluiting heeft, of met de
+   seriële kabel van iOptron (RS-232) en zo nodig een USB-serieelverloopje. Op de computer
+   verschijnt dat als een COM-poort (`COM3`, `COM4` …; onder Linux `/dev/ttyUSB0`). Zie je geen
+   poort, dan mist de driver voor de USB-serieelchip (Prolific, FTDI, CH340, CP210x …): installeer
+   die van de fabrikant van de kabel; in *Apparaatbeheer* staat de poort dan onder *Poorten (COM
+   & LPT)*.
+2. *Aanzetten.* Zet de montering aan terwijl hij in de **nulstand** staat (contragewicht recht
+   omlaag, telescoop recht naar de pool). De montering rekent vanaf die stand; staat hij er bij
+   het aanzetten niet, dan richt hij overal naast.
+3. Kies bij *Montering* de verbinding *iOptron (seriële poort)*. De lijst *Poort* toont de
+   gevonden poorten met hun omschrijving (de knop met het pijltje zoekt opnieuw, bijvoorbeeld na
+   het insteken van de kabel); staat de jouwe er niet bij, kies dan *Zelf invullen…* en typ de
+   naam. *Baudrate*: *Automatisch* probeert eerst 9600 (CEM25, iEQ30/45, CEM60) en daarna
+   115200 (CEM40-reeks); kies een vaste waarde als je die weet.
+4. Klik op *Verbinden*. De kaart toont daarna het model, de poort en baudrate en de
+   firmwaredatums van hoofdbord, handcontroller en motoren. Is de firmware te oud, dan staat er
+   een waarschuwing (werk de montering dan bij met de iOptron Upgrade Utility).
+5. Klik onder *Tijd en plaats* op *Tijd en plaats naar montering*. Nightgazer zet de klok in
+   UTC (verschil 0, geen zomertijd); de handcontroller toont daarna UTC als plaatselijke tijd.
+   Dat is zo bedoeld en verandert niets aan het richten.
+
+Onder het montering-paneel staat dan **iOptron-instellingen**: wat de montering zelf onthoudt.
+Elke instelling heeft een eigen *Toepassen*; daarna leest Nightgazer de waarde terug en toont
+wat de montering nu meldt (of de fout). *Opnieuw lezen* haalt alles opnieuw op.
+
+- *Geleidesnelheid* (RA en Dec, als deel van siderisch, 0,01–0,99): hoe snel correcties bij
+  pulsgeleiden (PHD2) gaan. 0,50× is een goede start.
+- *Hoogtegrens van de montering*: onder deze hoogte weigert de montering zelf te richten en
+  stopt hij met volgen. Nightgazer controleert daarnaast al vóór het richten zijn eigen grens
+  (*Veiligheid*: minimale hoogte en balkonhorizon); zet de grens van de montering gelijk aan of
+  iets lager dan die van Nightgazer, anders weigert de montering doelen die Nightgazer goedkeurt.
+- *Gedrag bij de meridiaan*: *Stoppen* of *Omslaan* zodra de montering tijdens het volgen zoveel
+  graden (0–99) voorbij de meridiaan is.
+- *Hoogste richtsnelheid*: 7, 8 of 9 (met de snelheid in graden per seconde erbij). Lager is
+  rustiger voor een zware opstelling en de kabels.
+- Alleen lezen: *GPS* (geen, nog geen ontvangst, geldig), *Tijdbron* (via de computer, de
+  handcontroller of GPS), firmware en halfrond.
+- *Huidige stand als nulpositie instellen…*: alleen als de nulstand verlopen is (na *Thuisstand*
+  staat de montering niet meer recht). Zet hem eerst met de pijlen precies in de nulstand en
+  bevestig dan. Een verkeerde nulstand laat de montering naast elk doel richten.
+
+De pierzijde meldt het iOptron-protocol niet; Nightgazer schat hem (zie *Positie*). Direct na
+verbinden is dat een gok uit de uurhoek; na de eerste richtbeweging klopt hij weer, tenzij de
+montering zelf voorbij de meridiaan is doorgevolgd. Wil je de montering voor het eerst
+proberen, volg dan [de proef met de CEM25P](proef-cem25p.md).
+
+**Via ASCOM (Windows).** Heeft je apparaat een ASCOM-driver (bijna elke camera, focuser,
+filterwiel en montering), dan kan Nightgazer die op Windows rechtstreeks gebruiken.
+
+1. Installeer het *ASCOM Platform* (ascom-standards.org) en daarna de ASCOM-driver van de
+   fabrikant (bij een iOptron-montering bijvoorbeeld de *iOptron ASCOM Driver*; voor een camera
+   die van de camera).
+2. Kies bij het apparaat de verbinding *ASCOM (Windows)* en in de lijst *Driver* de driver.
+   Nightgazer leest de geïnstalleerde drivers uit het ASCOM-profiel; de knop met het pijltje zoekt
+   opnieuw na een installatie. Staat er dat het ASCOM Platform niet geïnstalleerd is, of dat er
+   geen driver voor deze soort is, installeer dan wat ontbreekt.
+3. *Instellingen van de driver…* opent het eigen venster van de driver (poort, model, locatie
+   …). Nightgazer wacht tot je het sluit; zolang het open is staat er een draaiend rondje. Doe
+   dit vóór het verbinden: terwijl het apparaat verbonden is, staat de knop uit, omdat veel
+   drivers hun instellingen dan niet toestaan.
+4. Klik op *Verbinden*.
+
+Nightgazer is een 64-bits programma. Een oude 32-bits driver die alleen als DLL bestaat, kan hij
+niet laden (de foutmelding zegt dat). Gebruik zo'n driver via *ASCOM Remote* en kies dan
+*Alpaca*.
 
 ## NINA
 
