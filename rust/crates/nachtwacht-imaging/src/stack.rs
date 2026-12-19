@@ -243,26 +243,17 @@ fn warp_rows(
     }
     let bh = by1 - by0;
     let band = r.rows(ch, by0, bh)?;
-    let threads = std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4);
-    let per_rows = rows.div_ceil(threads).max(1);
-    std::thread::scope(|sc| {
-        for (k, part) in out.chunks_mut(per_rows * w).enumerate() {
-            let band = &band;
-            sc.spawn(move || {
-                for (j, o) in part.iter_mut().enumerate() {
-                    let (x, y) = (j % w, y0 + k * per_rows + j / w);
-                    let (sx, sy) = t.apply(x as f64, y as f64);
-                    if sx < -0.5 || sy < -0.5 || sx > sw as f64 - 0.5 || sy > sh as f64 - 0.5 {
-                        continue;
-                    }
-                    if sy < by0 as f64 || sy > (by1 - 1) as f64 {
-                        continue;
-                    }
-                    *o = sample(band, sw, by0, bh, sx as f32, sy as f32);
-                }
-            });
+    crate::par::rows_mut(&mut out, w, crate::par::band_rows(w), |r0, part| {
+        for (j, o) in part.iter_mut().enumerate() {
+            let (x, y) = (j % w, y0 + r0 + j / w);
+            let (sx, sy) = t.apply(x as f64, y as f64);
+            if sx < -0.5 || sy < -0.5 || sx > sw as f64 - 0.5 || sy > sh as f64 - 0.5 {
+                continue;
+            }
+            if sy < by0 as f64 || sy > (by1 - 1) as f64 {
+                continue;
+            }
+            *o = sample(&band, sw, by0, bh, sx as f32, sy as f32);
         }
     });
     Ok(out)

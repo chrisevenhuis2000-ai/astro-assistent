@@ -151,17 +151,8 @@ pub fn separate(img: &Image, o: &StarlessOptions) -> Separation {
                 }
             })
             .collect();
-        let fills: Vec<Vec<f32>> = std::thread::scope(|sc| {
-            let handles: Vec<_> = (0..img.channels)
-                .map(|c| {
-                    let hole = &hole;
-                    sc.spawn(move || inpaint(img.plane(c), hole, w, h))
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|t| t.join().expect("opvullen"))
-                .collect()
+        let fills: Vec<Vec<f32>> = crate::par::map(img.channels, usize::MAX, |c| {
+            inpaint(img.plane(c), &hole, w, h)
         });
         for (c, fill) in fills.iter().enumerate() {
             let sigma = sigmas[c];
@@ -325,13 +316,6 @@ fn dist2(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
 // ---------------------------------------------------------------------------------------
 // hulpfuncties: threads, convolutie, ruis
 
-fn threads() -> usize {
-    std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4)
-        .max(1)
-}
-
 /// `f(y, rij)` voor elke rij van `out` (breedte `w`), verdeeld over threads.
 fn par_rows<F>(out: &mut [f32], w: usize, f: F)
 where
@@ -340,16 +324,9 @@ where
     if w == 0 || out.is_empty() {
         return;
     }
-    let h = out.len() / w;
-    let per = h.div_ceil(threads()).max(1);
-    std::thread::scope(|sc| {
-        for (k, part) in out.chunks_mut(per * w).enumerate() {
-            let f = &f;
-            sc.spawn(move || {
-                for (j, row) in part.chunks_mut(w).enumerate() {
-                    f(k * per + j, row);
-                }
-            });
+    crate::par::rows_mut(out, w, crate::par::band_rows(w), |y0, part| {
+        for (j, row) in part.chunks_mut(w).enumerate() {
+            f(y0 + j, row);
         }
     });
 }
@@ -897,41 +874,30 @@ fn detect_tiled(d: &[f32], w: usize, h: usize, threshold: f32) -> Vec<Star> {
         threshold,
         max_stars: usize::MAX,
     };
-    let t = threads().min(tiles.len()).max(1);
-    let tiles = &tiles;
-    let mut all: Vec<Star> = std::thread::scope(|sc| {
-        let handles: Vec<_> = (0..t)
-            .map(|k| {
-                sc.spawn(move || {
-                    let mut found = vec![];
-                    for &(x0, y0, x1, y1) in tiles.iter().skip(k).step_by(t) {
-                        let (ex0, ey0) = (x0.saturating_sub(TILE_PAD), y0.saturating_sub(TILE_PAD));
-                        let (ex1, ey1) = ((x1 + TILE_PAD).min(w), (y1 + TILE_PAD).min(h));
-                        let tw = ex1 - ex0;
-                        let mut sub = Vec::with_capacity(tw * (ey1 - ey0));
-                        for y in ey0..ey1 {
-                            sub.extend_from_slice(&d[y * w + ex0..y * w + ex1]);
-                        }
-                        // hoekpixel buiten het zoekgebied: niets geldt nog als "verzadigd"
-                        sub[0] = 1.0e6;
-                        for mut s in stars::detect(&sub, tw, ey1 - ey0, &opts) {
-                            s.x += ex0 as f32;
-                            s.y += ey0 as f32;
-                            let (ix, iy) = (s.x.round() as usize, s.y.round() as usize);
-                            if ix >= x0 && ix < x1 && iy >= y0 && iy < y1 {
-                                found.push(s);
-                            }
-                        }
-                    }
-                    found
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|t| t.join().expect("detectie"))
-            .collect()
+    // per vak, in vaste volgorde (onafhankelijk van het aantal threads)
+    let per_tile: Vec<Vec<Star>> = crate::par::map(tiles.len(), usize::MAX, |k| {
+        let (x0, y0, x1, y1) = tiles[k];
+        let (ex0, ey0) = (x0.saturating_sub(TILE_PAD), y0.saturating_sub(TILE_PAD));
+        let (ex1, ey1) = ((x1 + TILE_PAD).min(w), (y1 + TILE_PAD).min(h));
+        let tw = ex1 - ex0;
+        let mut sub = Vec::with_capacity(tw * (ey1 - ey0));
+        for y in ey0..ey1 {
+            sub.extend_from_slice(&d[y * w + ex0..y * w + ex1]);
+        }
+        // hoekpixel buiten het zoekgebied: niets geldt nog als "verzadigd"
+        sub[0] = 1.0e6;
+        let mut found = vec![];
+        for mut s in stars::detect(&sub, tw, ey1 - ey0, &opts) {
+            s.x += ex0 as f32;
+            s.y += ey0 as f32;
+            let (ix, iy) = (s.x.round() as usize, s.y.round() as usize);
+            if ix >= x0 && ix < x1 && iy >= y0 && iy < y1 {
+                found.push(s);
+            }
+        }
+        found
     });
+    let mut all: Vec<Star> = per_tile.into_iter().flatten().collect();
     all.sort_by(|a, b| b.flux.total_cmp(&a.flux));
     all
 }
@@ -1641,7 +1607,7 @@ mod tests {
         eprintln!(
             "20 MP ({w}×{h}×{ch}, {stars} sterren): {:.1} s op {} threads, {} bronnen, gat {:.1} %",
             dt.as_secs_f32(),
-            threads(),
+            crate::par::threads(),
             sep.count,
             100.0 * frac
         );

@@ -26,38 +26,17 @@ use crate::stars::luminance;
 use crate::stats;
 use crate::stretch::{self, mtf, StfParams};
 
-/// Rijen parallel vullen (zonder extra afhankelijkheid).
+/// Rijen parallel vullen: `f(y, rij)`.
 fn par_rows(out: &mut [f32], w: usize, f: impl Fn(usize, &mut [f32]) + Sync) {
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let rows = out.len() / w.max(1);
-    let per = rows.div_ceil(threads).max(1);
-    std::thread::scope(|sc| {
-        for (k, chunk) in out.chunks_mut(per * w).enumerate() {
-            let f = &f;
-            sc.spawn(move || {
-                for (r, row) in chunk.chunks_mut(w).enumerate() {
-                    f(k * per + r, row);
-                }
-            });
+    crate::par::rows_mut(out, w, crate::par::band_rows(w), |y0, band| {
+        for (r, row) in band.chunks_mut(w).enumerate() {
+            f(y0 + r, row);
         }
     });
 }
 
 fn par_map(n: usize, f: impl Fn(usize) -> Vec<f32> + Sync) -> Vec<Vec<f32>> {
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let per = n.div_ceil(threads).max(1);
-    let mut out: Vec<Vec<f32>> = vec![vec![]; n];
-    std::thread::scope(|sc| {
-        for (k, chunk) in out.chunks_mut(per).enumerate() {
-            let f = &f;
-            sc.spawn(move || {
-                for (r, o) in chunk.iter_mut().enumerate() {
-                    *o = f(k * per + r);
-                }
-            });
-        }
-    });
-    out
+    crate::par::map(n, usize::MAX, f)
 }
 
 /// Lineair beeld: zwartpunt per kanaal op `mediaan − 2,8·σ̄` (σ̄ = gemiddelde ruis van de

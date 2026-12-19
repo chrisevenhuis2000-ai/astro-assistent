@@ -40,14 +40,13 @@
 //! * Snelle `exp` (2^x met een veelterm, relatieve fout ≈ 10⁻⁴) voor de gewichten.
 //! * Gewicht 1 voor het pixel zelf (niet het grootste burengewicht uit IPOL 2011): dat
 //!   laatste vervlakte sterkernen, omdat dan de "minst slechte" buren half meetellen.
-//! * Werk in tegels van 128 × 128 px over alle kernen (`std::thread::scope`); per tegel
+//! * Werk in tegels van 128 × 128 px over alle kernen (`crate::par`); per tegel
 //!   alleen de omgeving met marge (enkele MB per thread). Daarnaast ≈ 3,5 × de beeldgrootte
 //!   aan volle vlakken (helderheid/kleurverschil, gefilterd, restvariantie, uitvoer).
 //! * Sterbescherming (optioneel): sterren uit [`crate::stars::detect`] krijgen binnen 1 FWHM
 //!   het origineel terug, aflopend tot 0 op 2 FWHM.
 
 use crate::image::Image;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Instellingen voor [`denoise`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -546,36 +545,13 @@ fn run_filter(f: &Filter) -> (Vec<Vec<f32>>, Vec<f32>, Vec<f32>) {
     let mut out = vec![vec![0f32; w * h]; np];
     let mut var_l = vec![1f32; w * h];
     let mut var_c = vec![1f32; w * h];
-    let threads = std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4);
     let tiles_x = w.div_ceil(TILE);
     // per band van tegelrijen: begrensd extra geheugen
     for y0 in (0..h).step_by(TILE) {
         let th = TILE.min(h - y0);
-        let next = AtomicUsize::new(0);
-        let results: Vec<(usize, TileOut)> = std::thread::scope(|sc| {
-            let handles: Vec<_> = (0..threads.min(tiles_x))
-                .map(|_| {
-                    let next = &next;
-                    sc.spawn(move || {
-                        let mut done = vec![];
-                        loop {
-                            let t = next.fetch_add(1, Ordering::Relaxed);
-                            if t >= tiles_x {
-                                break;
-                            }
-                            let x0 = t * TILE;
-                            done.push((x0, f.tile(x0, y0, TILE.min(w - x0), th)));
-                        }
-                        done
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .flat_map(|hd| hd.join().expect("NLM-thread"))
-                .collect()
+        let results: Vec<(usize, TileOut)> = crate::par::map(tiles_x, usize::MAX, |t| {
+            let x0 = t * TILE;
+            (x0, f.tile(x0, y0, TILE.min(w - x0), th))
         });
         for (x0, t) in results {
             let tw = TILE.min(w - x0);
@@ -1186,9 +1162,7 @@ mod tests {
             println!(
                 "20 MP, lineair {linear}: {:.1} s, {} threads, {:?}",
                 t.elapsed().as_secs_f32(),
-                std::thread::available_parallelism()
-                    .map(|t| t.get())
-                    .unwrap_or(0),
+                crate::par::threads(),
                 rep.stabilisation
             );
             assert!(d.data.iter().all(|v| v.is_finite()));
