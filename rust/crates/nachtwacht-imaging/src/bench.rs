@@ -21,6 +21,9 @@ pub struct Measurement {
     /// Vingerafdruk van de uitkomst (FNV-1a over de bits), om te controleren dat een
     /// optimalisatie niets verandert.
     pub hash: Option<u64>,
+    /// Extra geheugen (MB) op het hoogtepunt van de meting, boven wat er vóór in gebruik
+    /// was (alleen Linux: VmHWM na het terugzetten via /proc/self/clear_refs).
+    pub peak_mb: Option<f64>,
 }
 
 impl Measurement {
@@ -159,13 +162,38 @@ fn meas(name: &str, seconds: f64, megapixels: f64, note: String, hash: Option<u6
         megapixels,
         note,
         hash,
+        peak_mb: LAST_PEAK.lock().ok().and_then(|mut p| p.take()),
     }
 }
 
+/// Piekgeheugen van de laatste [`timed`].
+static LAST_PEAK: std::sync::Mutex<Option<f64>> = std::sync::Mutex::new(None);
+
+/// Waarde in kB van een regel uit /proc/self/status (Linux).
+fn proc_kb(key: &str) -> Option<f64> {
+    let s = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = s.lines().find(|l| l.starts_with(key))?;
+    line.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// Huidig en hoogste geheugengebruik van het proces (MB), alleen op Linux.
+pub fn memory_mb() -> Option<(f64, f64)> {
+    Some((proc_kb("VmRSS:")? / 1024.0, proc_kb("VmHWM:")? / 1024.0))
+}
+
 fn timed<R>(f: impl FnOnce() -> R) -> (f64, R) {
+    // hoogtepunt terugzetten naar het huidige gebruik (Linux), dan meten
+    let base = std::fs::write("/proc/self/clear_refs", "5")
+        .ok()
+        .and_then(|_| proc_kb("VmRSS:"));
     let t0 = Instant::now();
     let r = f();
-    (t0.elapsed().as_secs_f64(), r)
+    let secs = t0.elapsed().as_secs_f64();
+    let peak = base.and_then(|b| Some((proc_kb("VmHWM:")? - b).max(0.0) / 1024.0));
+    if let Ok(mut p) = LAST_PEAK.lock() {
+        *p = peak;
+    }
+    (secs, r)
 }
 
 /// Voer de metingen uit; `report` krijgt elke meting zodra hij klaar is, `log` voortgang.

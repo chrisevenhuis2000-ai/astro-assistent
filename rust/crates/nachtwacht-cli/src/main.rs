@@ -201,6 +201,8 @@ Gebruik:
       [--frames 6]                     frames voor de kleine stapel (van mp/4 elk)
       [--kernen N]                     aantal threads (standaard alle kernen)
       [--json UIT.json]                ook als JSON opslaan
+  Per meting: seconden, megapixels per seconde en (Linux) het extra geheugen op het
+  hoogtepunt van die stap.
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -2357,8 +2359,8 @@ fn speed_cmd(args: &[String]) -> Result<(), String> {
         par::detected()
     );
     println!(
-        "{:<34} {:>9} {:>9}  opmerking",
-        "meting", "seconden", "MP/s"
+        "{:<34} {:>9} {:>9} {:>8}  opmerking",
+        "meting", "seconden", "MP/s", "piek MB"
     );
     let o = bench::Options {
         mp,
@@ -2370,10 +2372,11 @@ fn speed_cmd(args: &[String]) -> Result<(), String> {
         &o,
         |m| {
             println!(
-                "{:<34} {:>9.3} {:>9.1}  {}",
+                "{:<34} {:>9.3} {:>9.1} {:>8}  {}",
                 m.name,
                 m.seconds,
                 m.mp_per_s(),
+                m.peak_mb.map_or("-".into(), |p| format!("{p:.0}")),
                 m.note
             )
         },
@@ -2381,6 +2384,7 @@ fn speed_cmd(args: &[String]) -> Result<(), String> {
     );
     let _ = std::fs::remove_dir_all(&dir);
     let res = res?;
+
     if let Some(path) = fl.get("json") {
         let rows: Vec<serde_json::Value> = res
             .iter()
@@ -2392,6 +2396,7 @@ fn speed_cmd(args: &[String]) -> Result<(), String> {
                     "mp_per_s": (m.mp_per_s() * 10.0).round() / 10.0,
                     "opmerking": m.note,
                     "controle": m.hash.map(|h| format!("{h:016x}")),
+                    "piek_mb": m.peak_mb.map(|p| p.round()),
                 })
             })
             .collect();
