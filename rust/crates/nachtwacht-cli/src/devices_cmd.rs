@@ -193,6 +193,8 @@ fn status(r: &Rig) -> Result<(), String> {
                 println!("{name}: geen apparaat ingesteld");
                 continue;
             }
+            DriverChoice::Ioptron { poort, baud } => format!("iOptron op {poort} ({baud} baud)"),
+            DriverChoice::Ascom { progid } => format!("ASCOM {progid}"),
             DriverChoice::Sim => "simulator".to_string(),
             DriverChoice::Alpaca {
                 host,

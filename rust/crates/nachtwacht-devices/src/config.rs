@@ -19,6 +19,15 @@ pub enum DriverChoice {
         #[serde(default)]
         nummer: u32,
     },
+    /// Een iOptron-montering rechtstreeks over de seriële poort (bv. `COM3`).
+    Ioptron {
+        poort: String,
+        /// Snelheid van de poort; 0 = zelf zoeken (9600, daarna 115200).
+        #[serde(default)]
+        baud: u32,
+    },
+    /// Een ASCOM-driver op deze Windows-computer (bv. `ASCOM.iOptron2017.Telescope`).
+    Ascom { progid: String },
 }
 
 impl DriverChoice {
@@ -38,6 +47,10 @@ pub fn open_mount(c: &DriverChoice) -> Option<Box<dyn crate::Mount>> {
             poort,
             nummer,
         } => Box::new(crate::alpaca::AlpacaMount::new(host, *poort, *nummer)),
+        DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomMount::new(progid)),
+        DriverChoice::Ioptron { poort, baud } => {
+            Box::new(crate::ioptron::IoptronMount::new(poort, *baud))
+        }
     })
 }
 
@@ -50,6 +63,8 @@ pub fn open_camera(c: &DriverChoice) -> Option<Box<dyn crate::Camera>> {
             poort,
             nummer,
         } => Box::new(crate::alpaca::AlpacaCamera::new(host, *poort, *nummer)),
+        DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomCamera::new(progid)),
+        DriverChoice::Ioptron { .. } => return None,
     })
 }
 
@@ -62,6 +77,8 @@ pub fn open_focuser(c: &DriverChoice) -> Option<Box<dyn crate::Focuser>> {
             poort,
             nummer,
         } => Box::new(crate::alpaca::AlpacaFocuser::new(host, *poort, *nummer)),
+        DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomFocuser::new(progid)),
+        DriverChoice::Ioptron { .. } => return None,
     })
 }
 
@@ -74,6 +91,8 @@ pub fn open_filter_wheel(c: &DriverChoice) -> Option<Box<dyn crate::FilterWheel>
             poort,
             nummer,
         } => Box::new(crate::alpaca::AlpacaFilterWheel::new(host, *poort, *nummer)),
+        DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomFilterWheel::new(progid)),
+        DriverChoice::Ioptron { .. } => return None,
     })
 }
 

@@ -98,6 +98,8 @@ fn driver_index(c: &DriverChoice) -> usize {
         DriverChoice::Geen => 0,
         DriverChoice::Sim => 1,
         DriverChoice::Alpaca { .. } => 2,
+        // De keuze voor iOptron en ASCOM komt nog in beeld; tot dan tonen we ze als "geen".
+        DriverChoice::Ioptron { .. } | DriverChoice::Ascom { .. } => 0,
     }
 }
 

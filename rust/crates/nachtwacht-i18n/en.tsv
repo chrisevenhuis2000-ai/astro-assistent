@@ -1901,3 +1901,46 @@ Logboek gekopieerd	Log copied
 Nog geen meldingen	No messages yet
 Het beeld is onvolledig	The image is incomplete
 1 opname	1 frame
+Geleidesnelheid {v} kan niet: kies tussen 0,01 en 0,99 × siderisch	Guide rate {v} is not possible: choose between 0.01 and 0.99 × sidereal
+Hoogtegrens {v}° kan niet: kies tussen -89 en 89	Altitude limit {v}° is not possible: choose between -89 and 89
+Meridiaangrens {v}° kan niet: kies tussen 0 en 99	Meridian limit {v}° is not possible: choose between 0 and 99
+Richtsnelheid {v} kan niet: kies 7, 8 of 9	Slew speed {v} is not possible: choose 7, 8 or 9
+Volgsnelheid {v} kan niet: kies tussen 0,1 en 1,9 × siderisch	Tracking rate {v} is not possible: choose between 0.1 and 1.9 × sidereal
+iOptron (onbekend model {code})	iOptron (unknown model {code})
+Geen antwoord van een iOptron-montering op {port} (geprobeerd: {bauds} baud). Staat de montering aan en is dit de goede poort?	No answer from an iOptron mount on {port} (tried: {bauds} baud). Is the mount switched on and is this the right port?
+{model} staat in alt-az-stand of is een alt-az-montering. Nightgazer stuurt iOptron-monteringen alleen equatoriaal aan; zet de montering in de EQ-stand.	{model} is in alt-az mode or is an alt-az mount. Nightgazer only drives iOptron mounts in equatorial mode; switch the mount to EQ mode.
+Let op: firmware van het hoofdbord ({fw}) is ouder dan {min}. Werk de montering bij; oudere firmware kent niet alle opdrachten.	Note: the main board firmware ({fw}) is older than {min}. Update the mount; older firmware does not know all commands.
+Firmwareversie niet te lezen	Firmware version could not be read
+Onbekend iOptron-model {code}; behandeld als equatoriale montering.	Unknown iOptron model {code}; treated as an equatorial mount.
+Poort {port}, {baud} baud	Port {port}, {baud} baud
+firmware hoofdbord {main}, handcontroller {hc}, RA-motor {ra}, Dec-motor {dec}	firmware main board {main}, hand controller {hc}, RA motor {ra}, Dec motor {dec}
+Nightgazer iOptron-driver (serieel)	Nightgazer iOptron driver (serial)
+De montering weigert dit doel. Waarschijnlijk staat het onder de hoogtegrens van de montering of voorbij een mechanische grens.	The mount refuses this target. It is probably below the mount's altitude limit or past a mechanical limit.
+De montering weigert te parkeren (bezig met richten?)	The mount refuses to park (still slewing?)
+Ongeldige snelheid	Invalid rate
+Ongeldige plaats (breedte {lat}°, lengte {lon}°)	Invalid location (latitude {lat}°, longitude {lon}°)
+Fout op poort {port}: {e}	Error on port {port}: {e}
+Poort {port} is niet open	Port {port} is not open
+Kan poort {port} niet openen: {e}	Cannot open port {port}: {e}
+Seriële poort (PCI)	Serial port (PCI)
+Bluetooth	Bluetooth
+De iOptron-montering is niet verbonden	The iOptron mount is not connected
+De montering op {port} antwoordt niet op {cmd}	The mount on {port} does not answer {cmd}
+Onleesbaar antwoord van de montering op {cmd}: {got}	Unreadable answer from the mount to {cmd}: {got}
+De ASCOM-driver liep vast	The ASCOM driver crashed
+ASCOM-drivers werken alleen op Windows. Gebruik op dit systeem een Alpaca-apparaat.	ASCOM drivers only work on Windows. On this system, use an Alpaca device.
+ASCOM-fout {code} bij {member}	ASCOM error {code} on {member}
+De driver kent {member} niet	The driver does not know {member}
+Het driverprogramma is bezig en neemt {member} nu niet aan	The driver program is busy and does not accept {member} right now
+Het driverprogramma reageert niet meer of is afgesloten ({m})	The driver program no longer responds or has been closed ({m})
+De ASCOM-driver {progid} is niet te laden. Waarschijnlijk is hij niet (meer) geïnstalleerd, of het is een 32-bits driver die een 64-bits programma zoals Nightgazer niet kan laden. Installeer de driver opnieuw, of gebruik hem via ASCOM Remote of als Alpaca-apparaat.	The ASCOM driver {progid} cannot be loaded. Most likely it is not (or no longer) installed, or it is a 32-bit driver that a 64-bit program such as Nightgazer cannot load. Reinstall the driver, or use it through ASCOM Remote or as an Alpaca device.
+Kan de ASCOM-driver {progid} niet starten (fout {code})	Cannot start the ASCOM driver {progid} (error {code})
+Onverwacht antwoord van de ASCOM-driver ({what})	Unexpected answer from the ASCOM driver ({what})
+Niet verbonden met de ASCOM-driver {progid}	Not connected to the ASCOM driver {progid}
+De verbinding met de ASCOM-driver {progid} is weggevallen	The connection to the ASCOM driver {progid} was lost
+De ASCOM-driver is nog bezig met {what} en antwoordt niet binnen {s} s	The ASCOM driver is still busy with {what} and does not answer within {s} s
+De ASCOM-driver antwoordt niet binnen {s} s	The ASCOM driver does not answer within {s} s
+COM kon op deze thread niet starten (fout {code})	COM could not start on this thread (error {code})
+Te weinig geheugen	Out of memory
+Deze waarde kan niet naar een ASCOM-driver	This value cannot be sent to an ASCOM driver
+De ASCOM-driver geeft een waarde van een onbekend type ({vt})	The ASCOM driver returns a value of an unknown type ({vt})
