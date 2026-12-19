@@ -47,7 +47,13 @@ filter een eigen deelplan (`Plan::filters`), en `run_with` stapelt die na elkaar
 master darks en bias (`MasterCache`) en legt de masters daarna met `channels::align_images` op
 één referentie.
 
-Grote stappen rekenen parallel met `std::thread::scope` over rijen of tegels. Stapelen leest
+Grote stappen rekenen parallel via `par`, een eigen hulp op `std::thread::scope` (geen
+rayon) met vaste stukken, zodat de uitkomst bij elk aantal threads bit voor bit gelijk is; de
+regels staan in [ontwikkelen.md](ontwikkelen.md#parallel-rekenen). Het aantal threads komt
+uit *Instellingen › Prestaties*, `NACHTWACHT_THREADS` of het aantal kernen. `display` zet een
+beeld met de schermstretch om naar 8 bit (parallel, met een tabel per kanaal die exact
+dezelfde bytes geeft als de rekenformule), `bench` is de meting achter `nachtwacht-cli
+snelheid`. Stapelen leest
 subs in stroken, zodat vijftig subs van 20 MP in het geheugen passen; ook met lokale
 normalisatie (alleen een grof rooster per sub in het geheugen). Drizzle houdt het hele
 uitvoerbeeld met gewichten in het geheugen (≈ 2,5 GB voor 2× van 20 MP in RGB) en weigert
@@ -57,9 +63,18 @@ boven 4 GB.
 enzovoort). Dezelfde JSON draait in de app (op een verkleinde kopie voor het voorbeeld) en in
 `nachtwacht-cli werkstroom` (op het volle beeld). Elke stap is een `Task`: de `Step` plus een
 optioneel `masker`. `mask` bouwt een masker (helderheid, sterren, bereik, kleur) uit het beeld
-van dat moment en mengt voor en na (`blend`). `region` rekent een stap op een uitsnede op volle
-resolutie (de previews); stappen die statistiek van het hele beeld nodig hebben (automatische
-stretch, achtergrond, neutrale kleurbalans) krijgen die van het werkbeeld mee.
+van dat moment en mengt voor en na (`blend`). `region` rekent de previews op volle resolutie, en
+alleen hun venster: `region::window` loopt de stappen van achter naar voren en legt om de
+regio de marge die elke stap nodig heeft (`footprint`: ruis en verscherpen 2^lagen pixels,
+sterren kleiner, NLM, deconvolutie, sterren weg, maskers met vervaging; lokaal contrast op het
+tegelraster van het hele beeld). `region::run` rekent de stappen op dat venster en
+`Window::view` geeft het zichtbare stuk. Stappen die statistiek van het hele beeld nodig
+hebben (automatische stretch, achtergrond, gradiënt, neutrale kleurbalans en kleurkalibratie,
+de schermstretch van maskers) krijgen die van het werkbeeld mee. Ruis, verscherpen, NLM en
+sterren kleiner meten het ruisniveau in het venster; masked/HDR-stretch, banding,
+deconvolutie, sterren weg en dualband meten meer over het beeld en krijgen de melding *kan
+iets afwijken*. De tests vergelijken per soort stap de preview met hetzelfde stuk van het hele
+beeld (per pixel en lokaal contrast: exact gelijk).
 
 ## nachtwacht-update
 

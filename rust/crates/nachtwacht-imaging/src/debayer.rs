@@ -98,19 +98,39 @@ pub fn debayer(cfa: &[f32], w: usize, h: usize, bayer: Bayer, method: Method) ->
 fn superpixel(cfa: &[f32], w: usize, h: usize, b: Bayer) -> Image {
     let (ow, oh) = (w / 2, h / 2);
     let mut out = Image::new(ow, oh, 3);
-    for y in 0..oh {
-        for x in 0..ow {
+    let n = ow * oh;
+    let bands = three_bands(&mut out.data, n, ow);
+    crate::par::for_each_owned(bands, |_, (i0, planes)| {
+        for k in 0..planes[0].len() {
+            let i = i0 + k;
+            let (x, y) = (i % ow, i / ow);
             let mut acc = [0f32; 3];
-            for (i, c) in b.0.iter().enumerate() {
-                acc[*c as usize] += cfa[(2 * y + i / 2) * w + 2 * x + i % 2];
+            for (j, c) in b.0.iter().enumerate() {
+                acc[*c as usize] += cfa[(2 * y + j / 2) * w + 2 * x + j % 2];
             }
             acc[1] *= 0.5;
             for (c, v) in acc.iter().enumerate() {
-                out.plane_mut(c)[y * ow + x] = *v;
+                planes[c][k] = *v;
             }
         }
-    }
+    });
     out
+}
+
+/// De drie vlakken van een RGB-beeld (`n` per vlak) in gelijke banden van rijen (breedte
+/// `w`): (eerste index, [R, G, B]).
+type Bands<'a> = Vec<(usize, [&'a mut [f32]; 3])>;
+
+fn three_bands(data: &mut [f32], n: usize, w: usize) -> Bands<'_> {
+    let chunk = crate::par::band_rows(w) * w.max(1);
+    let (r, rest) = data.split_at_mut(n);
+    let (g, b) = rest.split_at_mut(n);
+    r.chunks_mut(chunk)
+        .zip(g.chunks_mut(chunk))
+        .zip(b.chunks_mut(chunk))
+        .enumerate()
+        .map(|(k, ((r, g), b))| (k * chunk, [r, g, b]))
+        .collect()
 }
 
 #[inline]
@@ -130,52 +150,57 @@ fn mirror(i: isize, n: usize) -> usize {
 fn interpolate(cfa: &[f32], w: usize, h: usize, b: Bayer, mhc: bool) -> Image {
     let mut out = Image::new(w, h, 3);
     let at = |x: isize, y: isize| cfa[mirror(y, h) * w + mirror(x, w)];
-    let mut planes: Vec<&mut [f32]> = out.data.chunks_mut(w * h).collect();
-    for y in 0..h {
-        for x in 0..w {
-            let (xi, yi) = (x as isize, y as isize);
-            let own = b.color(x, y);
-            let v = at(xi, yi);
-            let i = y * w + x;
-            planes[own as usize][i] = v;
-            let cross = 0.25 * (at(xi - 1, yi) + at(xi + 1, yi) + at(xi, yi - 1) + at(xi, yi + 1));
-            let diag = 0.25
-                * (at(xi - 1, yi - 1)
-                    + at(xi + 1, yi - 1)
-                    + at(xi - 1, yi + 1)
-                    + at(xi + 1, yi + 1));
-            let hor = 0.5 * (at(xi - 1, yi) + at(xi + 1, yi));
-            let ver = 0.5 * (at(xi, yi - 1) + at(xi, yi + 1));
-            // MHC-correcties: gradiënt van het eigen kanaal (Malvar e.a. 2004, de α, β, γ)
-            let (lap_cross, lap_diag5, lap_h, lap_v) = if mhc {
-                let c4 = at(xi - 2, yi) + at(xi + 2, yi) + at(xi, yi - 2) + at(xi, yi + 2);
-                let h2 = at(xi - 2, yi) + at(xi + 2, yi);
-                let v2 = at(xi, yi - 2) + at(xi, yi + 2);
-                (
-                    // G op R/B: (4v − som van ±2) / 8
-                    (4.0 * v - c4) / 8.0,
-                    // R op B of B op R: (6v − 1,5·som van ±2) / 8
-                    (6.0 * v - 1.5 * c4) / 8.0,
-                    // R/B op G, buren horizontaal: 5v − horizontaal ±2 − diagonaal + ½ verticaal ±2
-                    (5.0 * v - h2 - 4.0 * diag + 0.5 * v2) / 8.0,
-                    (5.0 * v - v2 - 4.0 * diag + 0.5 * h2) / 8.0,
-                )
-            } else {
-                (0.0, 0.0, 0.0, 0.0)
-            };
-            if own == 1 {
-                // groen: rood en blauw zitten horizontaal of verticaal
-                let hcol = b.color(x + 1, y);
-                let vcol = b.color(x, y + 1);
-                planes[hcol as usize][i] = hor + lap_h;
-                planes[vcol as usize][i] = ver + lap_v;
-            } else {
-                planes[1][i] = cross + lap_cross;
-                let other = 2 - own;
-                planes[other as usize][i] = diag + lap_diag5;
+    let bands = three_bands(&mut out.data, w * h, w);
+    crate::par::for_each_owned(bands, |_, (i0, planes)| {
+        let y0 = i0 / w;
+        let rows = planes[0].len() / w;
+        for y in y0..y0 + rows {
+            for x in 0..w {
+                let (xi, yi) = (x as isize, y as isize);
+                let own = b.color(x, y);
+                let v = at(xi, yi);
+                let i = (y - y0) * w + x;
+                planes[own as usize][i] = v;
+                let cross =
+                    0.25 * (at(xi - 1, yi) + at(xi + 1, yi) + at(xi, yi - 1) + at(xi, yi + 1));
+                let diag = 0.25
+                    * (at(xi - 1, yi - 1)
+                        + at(xi + 1, yi - 1)
+                        + at(xi - 1, yi + 1)
+                        + at(xi + 1, yi + 1));
+                let hor = 0.5 * (at(xi - 1, yi) + at(xi + 1, yi));
+                let ver = 0.5 * (at(xi, yi - 1) + at(xi, yi + 1));
+                // MHC-correcties: gradiënt van het eigen kanaal (Malvar e.a. 2004, de α, β, γ)
+                let (lap_cross, lap_diag5, lap_h, lap_v) = if mhc {
+                    let c4 = at(xi - 2, yi) + at(xi + 2, yi) + at(xi, yi - 2) + at(xi, yi + 2);
+                    let h2 = at(xi - 2, yi) + at(xi + 2, yi);
+                    let v2 = at(xi, yi - 2) + at(xi, yi + 2);
+                    (
+                        // G op R/B: (4v − som van ±2) / 8
+                        (4.0 * v - c4) / 8.0,
+                        // R op B of B op R: (6v − 1,5·som van ±2) / 8
+                        (6.0 * v - 1.5 * c4) / 8.0,
+                        // R/B op G, buren horizontaal: 5v − horizontaal ±2 − diagonaal + ½ verticaal ±2
+                        (5.0 * v - h2 - 4.0 * diag + 0.5 * v2) / 8.0,
+                        (5.0 * v - v2 - 4.0 * diag + 0.5 * h2) / 8.0,
+                    )
+                } else {
+                    (0.0, 0.0, 0.0, 0.0)
+                };
+                if own == 1 {
+                    // groen: rood en blauw zitten horizontaal of verticaal
+                    let hcol = b.color(x + 1, y);
+                    let vcol = b.color(x, y + 1);
+                    planes[hcol as usize][i] = hor + lap_h;
+                    planes[vcol as usize][i] = ver + lap_v;
+                } else {
+                    planes[1][i] = cross + lap_cross;
+                    let other = 2 - own;
+                    planes[other as usize][i] = diag + lap_diag5;
+                }
             }
         }
-    }
+    });
     out
 }
 

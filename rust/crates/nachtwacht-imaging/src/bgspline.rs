@@ -108,12 +108,6 @@ impl Default for SplineOptions {
     }
 }
 
-fn threads() -> usize {
-    std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4)
-}
-
 /// Zijde van een meetvak in pixels (minstens 5).
 fn box_px(w: usize, h: usize, frac: f32) -> usize {
     let b = (frac.max(0.0) * w as f32).round() as usize;
@@ -183,36 +177,32 @@ fn measure_inner(
     }
     let b = box_px(w, h, box_size);
     let mut out = vec![(Vec::new(), 0.0f32); samples.len()];
-    let per = samples.len().div_ceil(threads()).max(1);
-    std::thread::scope(|sc| {
-        for (part, chunk) in out.chunks_mut(per).zip(samples.chunks(per)) {
-            sc.spawn(move || {
-                let mut buf = Vec::with_capacity(b * b);
-                for (o, s) in part.iter_mut().zip(chunk) {
-                    let (x0, x1, y0, y1) = box_bounds(w, h, *s, b);
-                    let mut vals = Vec::with_capacity(img.channels);
-                    for c in 0..img.channels {
-                        let p = img.plane(c);
-                        buf.clear();
-                        for y in y0..y1 {
-                            buf.extend_from_slice(&p[y * w + x0..y * w + x1]);
-                        }
-                        vals.push(clipped_median(&mut buf));
-                    }
-                    let mut frac = 0.0;
-                    if let Some((l, sigma)) = lum {
-                        buf.clear();
-                        for y in y0..y1 {
-                            buf.extend_from_slice(&l[y * w + x0..y * w + x1]);
-                        }
-                        let n = buf.len().max(1) as f32;
-                        let m = clipped_median(&mut buf.clone());
-                        let lim = m + 3.0 * sigma;
-                        frac = buf.iter().filter(|v| **v > lim).count() as f32 / n;
-                    }
-                    *o = (vals, frac);
+    crate::par::chunks_mut_work(&mut out, 16, usize::MAX, |start, part| {
+        let chunk = &samples[start..start + part.len()];
+        let mut buf = Vec::with_capacity(b * b);
+        for (o, s) in part.iter_mut().zip(chunk) {
+            let (x0, x1, y0, y1) = box_bounds(w, h, *s, b);
+            let mut vals = Vec::with_capacity(img.channels);
+            for c in 0..img.channels {
+                let p = img.plane(c);
+                buf.clear();
+                for y in y0..y1 {
+                    buf.extend_from_slice(&p[y * w + x0..y * w + x1]);
                 }
-            });
+                vals.push(clipped_median(&mut buf));
+            }
+            let mut frac = 0.0;
+            if let Some((l, sigma)) = lum {
+                buf.clear();
+                for y in y0..y1 {
+                    buf.extend_from_slice(&l[y * w + x0..y * w + x1]);
+                }
+                let n = buf.len().max(1) as f32;
+                let m = clipped_median(&mut buf.clone());
+                let lim = m + 3.0 * sigma;
+                frac = buf.iter().filter(|v| **v > lim).count() as f32 / n;
+            }
+            *o = (vals, frac);
         }
     });
     out
@@ -428,26 +418,18 @@ fn render(tps: &Tps, w: usize, h: usize, channels: usize) -> Image {
     // rooster: [kanaal][gy][gx]
     let mut grid = vec![0.0f32; channels * gx * gy];
     {
-        let mut rows: Vec<Vec<f32>> = vec![Vec::new(); gy];
-        let per = gy.div_ceil(threads()).max(1);
-        std::thread::scope(|sc| {
-            for (k, part) in rows.chunks_mut(per).enumerate() {
-                sc.spawn(move || {
-                    let mut v = vec![0.0f64; channels];
-                    for (r, row) in part.iter_mut().enumerate() {
-                        let j = k * per + r;
-                        let y = (node(j, h) as f64 + 0.5) / l;
-                        row.resize(channels * gx, 0.0);
-                        for i in 0..gx {
-                            let x = (node(i, w) as f64 + 0.5) / l;
-                            tps.eval(x, y, &mut v);
-                            for c in 0..channels {
-                                row[c * gx + i] = v[c] as f32;
-                            }
-                        }
-                    }
-                });
+        let rows: Vec<Vec<f32>> = crate::par::map(gy, usize::MAX, |j| {
+            let mut v = vec![0.0f64; channels];
+            let mut row = vec![0.0f32; channels * gx];
+            let y = (node(j, h) as f64 + 0.5) / l;
+            for i in 0..gx {
+                let x = (node(i, w) as f64 + 0.5) / l;
+                tps.eval(x, y, &mut v);
+                for c in 0..channels {
+                    row[c * gx + i] = v[c] as f32;
+                }
             }
+            row
         });
         for (j, row) in rows.iter().enumerate() {
             for c in 0..channels {
@@ -459,26 +441,20 @@ fn render(tps: &Tps, w: usize, h: usize, channels: usize) -> Image {
     // interpolatiegewichten per kolom
     let cols: Vec<(usize, usize, f32)> = (0..w).map(|x| interval(x, w, gx, step)).collect();
     let mut out = Image::new(w, h, channels);
-    let total_rows = channels * h;
-    let per = total_rows.div_ceil(threads()).max(1);
     let grid = &grid;
     let cols = &cols;
-    std::thread::scope(|sc| {
-        for (k, part) in out.data.chunks_mut(per * w).enumerate() {
-            sc.spawn(move || {
-                for (r, row) in part.chunks_mut(w).enumerate() {
-                    let gr = k * per + r;
-                    let (c, y) = (gr / h, gr % h);
-                    let (j0, j1, ty) = interval(y, h, gy, step);
-                    let g0 = &grid[(c * gy + j0) * gx..(c * gy + j0 + 1) * gx];
-                    let g1 = &grid[(c * gy + j1) * gx..(c * gy + j1 + 1) * gx];
-                    for (o, &(i0, i1, tx)) in row.iter_mut().zip(cols) {
-                        let a = g0[i0] + (g0[i1] - g0[i0]) * tx;
-                        let b = g1[i0] + (g1[i1] - g1[i0]) * tx;
-                        *o = a + (b - a) * ty;
-                    }
-                }
-            });
+    crate::par::rows_mut(&mut out.data, w, crate::par::band_rows(w), |r0, part| {
+        for (r, row) in part.chunks_mut(w).enumerate() {
+            let gr = r0 + r;
+            let (c, y) = (gr / h, gr % h);
+            let (j0, j1, ty) = interval(y, h, gy, step);
+            let g0 = &grid[(c * gy + j0) * gx..(c * gy + j0 + 1) * gx];
+            let g1 = &grid[(c * gy + j1) * gx..(c * gy + j1 + 1) * gx];
+            for (o, &(i0, i1, tx)) in row.iter_mut().zip(cols) {
+                let a = g0[i0] + (g0[i1] - g0[i0]) * tx;
+                let b = g1[i0] + (g1[i1] - g1[i0]) * tx;
+                *o = a + (b - a) * ty;
+            }
         }
     });
     out
@@ -536,18 +512,13 @@ pub fn correct(
         let floor = (med.abs() * 1e-3).max(1e-6);
         let mode = opts.mode;
         let dst = &mut out.data[c * n..(c + 1) * n];
-        let per = h.div_ceil(threads()).max(1) * w;
-        std::thread::scope(|sc| {
-            for (d, m) in dst.chunks_mut(per).zip(mp.chunks(per)) {
-                sc.spawn(move || {
-                    for (p, &mv) in d.iter_mut().zip(m) {
-                        let v = match mode {
-                            Mode::Subtract => *p - mv + med,
-                            Mode::Divide => *p * med / mv.max(floor),
-                        };
-                        *p = finite_or_zero(v).max(0.0);
-                    }
-                });
+        crate::par::chunks_mut(dst, crate::par::CHUNK, |i0, d| {
+            for (p, &mv) in d.iter_mut().zip(&mp[i0..]) {
+                let v = match mode {
+                    Mode::Subtract => *p - mv + med,
+                    Mode::Divide => *p * med / mv.max(floor),
+                };
+                *p = finite_or_zero(v).max(0.0);
             }
         });
     }
@@ -1147,7 +1118,7 @@ mod tests {
         let t_corr = t.elapsed();
         eprintln!(
             "20 MP ({} threads): auto_samples {:.2?} ({} punten), correct met {} punten {:.2?}",
-            threads(),
+            crate::par::threads(),
             t_auto,
             auto.len(),
             samples.len(),

@@ -192,36 +192,25 @@ fn median8(mut v: [f32; 8]) -> f32 {
     0.5 * (v[3] + v[4])
 }
 
-fn threads() -> usize {
-    std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4)
-}
-
 /// Residu `v − mediaan(gelijkkleurige buren)`; 0 binnen 2 px van de rand.
 fn residual(p: &[f32], w: usize, h: usize, bayer: Option<Bayer>) -> Vec<f32> {
     let mut r = vec![0f32; w * h];
     if w < 5 || h < 5 {
         return r;
     }
-    let rows = h.div_ceil(threads()).max(1);
-    std::thread::scope(|sc| {
-        for (k, part) in r.chunks_mut(rows * w).enumerate() {
-            sc.spawn(move || {
-                for (j, row) in part.chunks_mut(w).enumerate() {
-                    let y = k * rows + j;
-                    if y < 2 || y + 2 >= h {
-                        continue;
-                    }
-                    for (x, o) in row.iter_mut().enumerate().take(w - 2).skip(2) {
-                        let mut n = [0f32; 8];
-                        for (m, (dx, dy)) in offsets(bayer, x, y).iter().enumerate() {
-                            n[m] = p[(y as isize + dy) as usize * w + (x as isize + dx) as usize];
-                        }
-                        *o = p[y * w + x] - median8(n);
-                    }
+    crate::par::rows_mut(&mut r, w, crate::par::band_rows(w), |y0, part| {
+        for (j, row) in part.chunks_mut(w).enumerate() {
+            let y = y0 + j;
+            if y < 2 || y + 2 >= h {
+                continue;
+            }
+            for (x, o) in row.iter_mut().enumerate().take(w - 2).skip(2) {
+                let mut n = [0f32; 8];
+                for (m, (dx, dy)) in offsets(bayer, x, y).iter().enumerate() {
+                    n[m] = p[(y as isize + dy) as usize * w + (x as isize + dx) as usize];
                 }
-            });
+                *o = p[y * w + x] - median8(n);
+            }
         }
     });
     r
@@ -360,99 +349,87 @@ fn auto_detect(
     }
     let r = residual(p, w, h, bayer);
     let s = class_sigma(&r, w, h, bayer);
-    let rows = h.div_ceil(threads()).max(1);
-    let parts: Vec<Vec<(u32, Found)>> = std::thread::scope(|sc| {
-        let handles: Vec<_> = (0..h.div_ceil(rows))
-            .map(|k| {
-                let r = &r;
-                sc.spawn(move || {
-                    let mut out = vec![];
-                    let y_end = ((k + 1) * rows).min(h - 3);
-                    for y in (k * rows).max(3)..y_end {
-                        for x in 3..w - 3 {
-                            let i = y * w + x;
-                            let c = class(bayer, x, y);
-                            let is_hot = hot.is_some_and(|k| r[i] > k * s[c]);
-                            let is_cold = cold.is_some_and(|k| r[i] < -k * s[c]);
-                            if !is_hot && !is_cold {
+    // vaste banden van rijen, uitkomsten in volgorde: dezelfde lijst bij elk aantal threads
+    let rows = 64;
+    let parts: Vec<Vec<(u32, Found)>> = crate::par::map(h.div_ceil(rows), w * h, |k| {
+        let r = &r;
+        let mut out = vec![];
+        let y_end = ((k + 1) * rows).min(h - 3);
+        for y in (k * rows).max(3)..y_end {
+            for x in 3..w - 3 {
+                let i = y * w + x;
+                let c = class(bayer, x, y);
+                let is_hot = hot.is_some_and(|k| r[i] > k * s[c]);
+                let is_cold = cold.is_some_and(|k| r[i] < -k * s[c]);
+                if !is_hot && !is_cold {
+                    continue;
+                }
+                let bg = ring_background(p, w, x, y, bayer);
+                let e = p[i] - bg[c];
+                let mut en = [0f32; 4];
+                let mut var = 0f32;
+                let mut smean = 0f32;
+                for (m, (dx, dy)) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)]
+                    .iter()
+                    .enumerate()
+                {
+                    let (xx, yy) = ((x as isize + dx) as usize, (y as isize + dy) as usize);
+                    let cn = class(bayer, xx, yy);
+                    en[m] = p[yy * w + xx] - bg[cn];
+                    var += s[cn] * s[cn];
+                    smean += s[cn] / 4.0;
+                }
+                let sum: f32 = en.iter().sum();
+                let s_sum = var.sqrt();
+                if is_hot {
+                    if e <= hot.unwrap_or(0.0) * s[c] {
+                        continue;
+                    }
+                    en.sort_by(|a, b| b.total_cmp(a));
+                    let star = sum > (2.5 * s_sum).max(0.15 * e) && en[1] > smean.max(0.03 * e);
+                    // deel van een structuur: een van de acht buren (elke kleur)
+                    // steekt zelf duidelijk boven zijn achtergrond uit (de kern
+                    // naast een pixel op de flank, of een zwakke scherpe ster)
+                    let mut near = false;
+                    for dy in -1isize..=1 {
+                        for dx in -1isize..=1 {
+                            if dx == 0 && dy == 0 {
                                 continue;
                             }
-                            let bg = ring_background(p, w, x, y, bayer);
-                            let e = p[i] - bg[c];
-                            let mut en = [0f32; 4];
-                            let mut var = 0f32;
-                            let mut smean = 0f32;
-                            for (m, (dx, dy)) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)]
-                                .iter()
-                                .enumerate()
-                            {
-                                let (xx, yy) =
-                                    ((x as isize + dx) as usize, (y as isize + dy) as usize);
-                                let cn = class(bayer, xx, yy);
-                                en[m] = p[yy * w + xx] - bg[cn];
-                                var += s[cn] * s[cn];
-                                smean += s[cn] / 4.0;
-                            }
-                            let sum: f32 = en.iter().sum();
-                            let s_sum = var.sqrt();
-                            if is_hot {
-                                if e <= hot.unwrap_or(0.0) * s[c] {
-                                    continue;
-                                }
-                                en.sort_by(|a, b| b.total_cmp(a));
-                                let star = sum > (2.5 * s_sum).max(0.15 * e)
-                                    && en[1] > smean.max(0.03 * e);
-                                // deel van een structuur: een van de acht buren (elke kleur)
-                                // steekt zelf duidelijk boven zijn achtergrond uit (de kern
-                                // naast een pixel op de flank, of een zwakke scherpe ster)
-                                let mut near = false;
-                                for dy in -1isize..=1 {
-                                    for dx in -1isize..=1 {
-                                        if dx == 0 && dy == 0 {
-                                            continue;
-                                        }
-                                        let (xx, yy) = (
-                                            (x as isize + dx) as usize,
-                                            (y as isize + dy) as usize,
-                                        );
-                                        let cn = class(bayer, xx, yy);
-                                        let en = p[yy * w + xx] - bg[cn];
-                                        near |= en > (3.0 * s[cn]).max(0.25 * e);
-                                    }
-                                }
-                                if !star && !near {
-                                    out.push((i as u32, Found::Hot));
-                                }
-                            } else {
-                                let k = cold.unwrap_or(0.0) * s[c];
-                                if e >= -k {
-                                    continue;
-                                }
-                                // ook onder de op één na laagste buur van dezelfde kleur: op
-                                // de flank van een ster ligt een pixel wél onder de mediaan
-                                // (de buren aan de sterkant), maar niet onder de buren aan
-                                // de buitenkant
-                                let mut n = [0f32; 8];
-                                for (m, (dx, dy)) in offsets(bayer, x, y).iter().enumerate() {
-                                    n[m] = p[(y as isize + dy) as usize * w
-                                        + (x as isize + dx) as usize];
-                                }
-                                n.sort_by(f32::total_cmp);
-                                if p[i] - n[1] >= -k {
-                                    continue;
-                                }
-                                let structure = sum < -(2.5 * s_sum).max(0.15 * e.abs());
-                                if !structure {
-                                    out.push((i as u32, Found::Cold));
-                                }
-                            }
+                            let (xx, yy) = ((x as isize + dx) as usize, (y as isize + dy) as usize);
+                            let cn = class(bayer, xx, yy);
+                            let en = p[yy * w + xx] - bg[cn];
+                            near |= en > (3.0 * s[cn]).max(0.25 * e);
                         }
                     }
-                    out
-                })
-            })
-            .collect();
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
+                    if !star && !near {
+                        out.push((i as u32, Found::Hot));
+                    }
+                } else {
+                    let k = cold.unwrap_or(0.0) * s[c];
+                    if e >= -k {
+                        continue;
+                    }
+                    // ook onder de op één na laagste buur van dezelfde kleur: op
+                    // de flank van een ster ligt een pixel wél onder de mediaan
+                    // (de buren aan de sterkant), maar niet onder de buren aan
+                    // de buitenkant
+                    let mut n = [0f32; 8];
+                    for (m, (dx, dy)) in offsets(bayer, x, y).iter().enumerate() {
+                        n[m] = p[(y as isize + dy) as usize * w + (x as isize + dx) as usize];
+                    }
+                    n.sort_by(f32::total_cmp);
+                    if p[i] - n[1] >= -k {
+                        continue;
+                    }
+                    let structure = sum < -(2.5 * s_sum).max(0.15 * e.abs());
+                    if !structure {
+                        out.push((i as u32, Found::Cold));
+                    }
+                }
+            }
+        }
+        out
     });
     parts.into_iter().flatten().collect()
 }

@@ -243,9 +243,6 @@ pub fn integrate_with(
     let mut per_frame = vec![(0u64, 0u64); n];
     // strook van ±32 MB aan invoer
     let strip = ((8 << 20) / (w * n).max(1)).clamp(1, h);
-    let threads = std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4);
     let total = c * h.div_ceil(strip);
     let mut done = 0;
     for ch in 0..c {
@@ -257,54 +254,45 @@ pub fn integrate_with(
                 data.push(fetch(i, ch, y0, rows)?);
             }
             let dst = &mut out.plane_mut(ch)[y0 * w..(y0 + rows) * w];
-            let per = dst.len().div_ceil(threads).max(1);
             type Counts = (u64, u64, u64, Vec<(u64, u64)>);
-            let counts: Vec<Counts> = std::thread::scope(|sc| {
-                let handles: Vec<_> = dst
-                    .chunks_mut(per)
-                    .enumerate()
-                    .map(|(t, part)| {
-                        let data = &data;
-                        sc.spawn(move || {
-                            let mut buf = vec![(0f32, 1f32); n];
-                            let (mut l, mut hh, mut used) = (0u64, 0u64, 0u64);
-                            // per frame: (afgewezen, geldig)
-                            let mut pf = vec![(0u64, 0u64); n];
-                            for (j, o) in part.iter_mut().enumerate() {
-                                let idx = t * per + j;
-                                for (k, (b, d)) in buf.iter_mut().zip(data).enumerate() {
-                                    *b = (d[idx], weights.get(k).copied().unwrap_or(1.0));
-                                }
-                                let r = combine_weighted(&mut buf, rej);
-                                *o = if r.value.is_nan() { 0.0 } else { r.value };
-                                l += r.low as u64;
-                                hh += r.high as u64;
-                                let valid = buf.iter().filter(|p| !p.0.is_nan()).count();
-                                used += valid as u64;
-                                // welke frames vielen af: buiten [laagste, hoogste behouden]
-                                let (a, b) = (r.low as usize, valid - r.high as usize);
-                                let (lo, hi) = if a < b {
-                                    (buf[a].0, buf[b - 1].0)
-                                } else {
-                                    (f32::INFINITY, f32::NEG_INFINITY)
-                                };
-                                for (k, d) in data.iter().enumerate() {
-                                    let v = d[idx];
-                                    if v.is_nan() {
-                                        continue;
-                                    }
-                                    pf[k].1 += 1;
-                                    if (r.low > 0 && v < lo) || (r.high > 0 && v > hi) {
-                                        pf[k].0 += 1;
-                                    }
-                                }
+            // per stuk geteld (gehele getallen: de som hangt niet af van de verdeling)
+            let counts: Vec<Counts> =
+                crate::par::chunks_mut_map(dst, crate::par::CHUNK / 4, |start, part| {
+                    let mut buf = vec![(0f32, 1f32); n];
+                    let (mut l, mut hh, mut used) = (0u64, 0u64, 0u64);
+                    // per frame: (afgewezen, geldig)
+                    let mut pf = vec![(0u64, 0u64); n];
+                    for (j, o) in part.iter_mut().enumerate() {
+                        let idx = start + j;
+                        for (k, (b, d)) in buf.iter_mut().zip(&data).enumerate() {
+                            *b = (d[idx], weights.get(k).copied().unwrap_or(1.0));
+                        }
+                        let r = combine_weighted(&mut buf, rej);
+                        *o = if r.value.is_nan() { 0.0 } else { r.value };
+                        l += r.low as u64;
+                        hh += r.high as u64;
+                        let valid = buf.iter().filter(|p| !p.0.is_nan()).count();
+                        used += valid as u64;
+                        // welke frames vielen af: buiten [laagste, hoogste behouden]
+                        let (a, b) = (r.low as usize, valid - r.high as usize);
+                        let (lo, hi) = if a < b {
+                            (buf[a].0, buf[b - 1].0)
+                        } else {
+                            (f32::INFINITY, f32::NEG_INFINITY)
+                        };
+                        for (k, d) in data.iter().enumerate() {
+                            let v = d[idx];
+                            if v.is_nan() {
+                                continue;
                             }
-                            (l, hh, used, pf)
-                        })
-                    })
-                    .collect();
-                handles.into_iter().map(|h| h.join().unwrap()).collect()
-            });
+                            pf[k].1 += 1;
+                            if (r.low > 0 && v < lo) || (r.high > 0 && v > hi) {
+                                pf[k].0 += 1;
+                            }
+                        }
+                    }
+                    (l, hh, used, pf)
+                });
             for (l, hh, u, pf) in counts {
                 lo += l;
                 hi += hh;

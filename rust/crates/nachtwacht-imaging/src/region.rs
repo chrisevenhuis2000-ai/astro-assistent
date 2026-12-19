@@ -38,17 +38,7 @@ pub type Region = [f32; 4];
 /// Snijd `region` uit `img` (hele pixels; minstens 8×8).
 pub fn crop(img: &Image, r: Region) -> Image {
     let (x0, y0, x1, y1) = pixel_bounds(img.width, img.height, r);
-    let (w, h) = (x1 - x0, y1 - y0);
-    let mut out = Image::new(w, h, img.channels);
-    for c in 0..img.channels {
-        let src = img.plane(c);
-        let dst = out.plane_mut(c);
-        for y in 0..h {
-            dst[y * w..(y + 1) * w]
-                .copy_from_slice(&src[(y0 + y) * img.width + x0..(y0 + y) * img.width + x1]);
-        }
-    }
-    out
+    crop_px(img, x0, y0, x1, y1)
 }
 
 /// Pixelgrenzen (x0, y0, x1, y1) van een regio, binnen het beeld en minstens 8 px.
@@ -67,6 +57,220 @@ pub fn pixel_bounds(w: usize, h: usize, r: Region) -> (usize, usize, usize, usiz
         y0 = y1 - min;
     }
     (x0, y0, x1, y1)
+}
+
+/// Het stuk dat een preview doorrekent (`outer`, met marge) en het stuk dat je ziet
+/// (`inner`: pixels binnen de uitsnede `outer`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Window {
+    /// Uitsnede met marge, precies op hele pixels (genormaliseerd).
+    pub outer: Region,
+    /// x0, y0, x1, y1 van het zichtbare stuk binnen de uitsnede `outer`.
+    pub inner: [usize; 4],
+}
+
+impl Window {
+    /// Een venster zonder marge (oude previews, tests).
+    pub fn plain(w: usize, h: usize, region: Region) -> Self {
+        let (x0, y0, x1, y1) = pixel_bounds(w, h, region);
+        Self {
+            outer: exact(w, h, x0, y0, x1, y1),
+            inner: [0, 0, x1 - x0, y1 - y0],
+        }
+    }
+
+    /// Het zichtbare stuk van een beeld ter grootte van `outer`. Een beeld van een andere
+    /// grootte komt ongewijzigd terug.
+    pub fn view(&self, img: &Image) -> Image {
+        let [x0, y0, x1, y1] = self.inner;
+        if x1 > img.width
+            || y1 > img.height
+            || (x0 == 0 && y0 == 0 && x1 == img.width && y1 == img.height)
+        {
+            return img.clone();
+        }
+        crop_px(img, x0, y0, x1, y1)
+    }
+}
+
+/// Genormaliseerde regio die met [`pixel_bounds`] precies deze pixels geeft.
+fn exact(w: usize, h: usize, x0: usize, y0: usize, x1: usize, y1: usize) -> Region {
+    [
+        x0 as f32 / w as f32,
+        y0 as f32 / h as f32,
+        x1 as f32 / w as f32,
+        y1 as f32 / h as f32,
+    ]
+}
+
+/// Snijd pixels x0..x1 × y0..y1 uit.
+fn crop_px(img: &Image, x0: usize, y0: usize, x1: usize, y1: usize) -> Image {
+    let (w, h) = (x1 - x0, y1 - y0);
+    let mut out = Image::new(w, h, img.channels);
+    for c in 0..img.channels {
+        let src = img.plane(c);
+        let dst = out.plane_mut(c);
+        for y in 0..h {
+            dst[y * w..(y + 1) * w]
+                .copy_from_slice(&src[(y0 + y) * img.width + x0..(y0 + y) * img.width + x1]);
+        }
+    }
+    out
+}
+
+/// Hoe ver (pixels op volle resolutie) een stap om een pixel heen kijkt. `tile` > 0: de
+/// stap werkt in een vast raster van tegels vanaf de linkerbovenhoek (CLAHE); het venster
+/// moet dan op dat raster beginnen en eindigen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Footprint {
+    pub px: usize,
+    pub tile: usize,
+}
+
+/// Voetafdruk van een taak (stap plus masker) op volle resolutie.
+pub fn footprint(task: &Task) -> Footprint {
+    let layers = |n: usize| 1usize << n.min(10);
+    let mut f = match &task.step {
+        Step::Ruis {
+            drempels,
+            kleurruis,
+            ..
+        } => {
+            let n = if *kleurruis {
+                drempels.len().max(5)
+            } else {
+                drempels.len()
+            };
+            Footprint {
+                px: layers(n),
+                tile: 0,
+            }
+        }
+        Step::Verscherpen { versterking } => Footprint {
+            px: layers(versterking.len()),
+            tile: 0,
+        },
+        // sterrenmasker (3 lagen, 2× verbreden, 3×3 vervagen) en tot 5× een 3×3-minimum
+        Step::SterrenKleiner { .. } => Footprint { px: 16, tile: 0 },
+        Step::LokaalContrast { straal, .. } => {
+            let tile = (2 * (*straal).max(8)).max(8);
+            Footprint { px: tile, tile }
+        }
+        Step::RuisNlm { .. } => Footprint { px: 32, tile: 0 },
+        Step::Deconvolutie { .. } => Footprint { px: 128, tile: 0 },
+        Step::SterrenWeg {
+            rand, max_grootte, ..
+        } => Footprint {
+            px: (max_grootte.max(0.0) + rand.max(0.0)).ceil() as usize + 16,
+            tile: 0,
+        },
+        Step::Stretch(StretchKind::Hdr { .. }) => Footprint { px: 64, tile: 0 },
+        _ => Footprint::default(),
+    };
+    if let Some(m) = &task.masker {
+        f.px += mask_footprint(&m.soort);
+    }
+    f
+}
+
+fn mask_footprint(m: &crate::mask::MaskKind) -> usize {
+    use crate::mask::MaskKind;
+    let blur = |s: f32| {
+        if s < 0.3 {
+            0
+        } else {
+            (s * 3.0).ceil() as usize
+        }
+    };
+    match m {
+        MaskKind::Helderheid { vervagen, .. } | MaskKind::Bereik { vervagen, .. } => {
+            blur(*vervagen)
+        }
+        MaskKind::Sterren {
+            lagen,
+            groei,
+            vervagen,
+            ..
+        } => (1usize << (*lagen).clamp(1, 6)) + groei + blur(*vervagen),
+        MaskKind::Kleur { .. } => 0,
+    }
+}
+
+/// Stappen waarvan de uitkomst op een uitsnede zichtbaar kan afwijken van het hele beeld,
+/// ook met marge: ze meten iets over (een groot deel van) het beeld dat het werkbeeld niet
+/// kan leveren (PSF, sterdetectie, rijmediaan, kanaalniveaus) of werken niet per pixel.
+pub fn approximate(step: &Step) -> bool {
+    matches!(
+        step,
+        Step::Stretch(StretchKind::Masked { .. })
+            | Step::Stretch(StretchKind::Hdr { .. })
+            | Step::Banding { .. }
+            | Step::Deconvolutie { .. }
+            | Step::SterrenWeg { .. }
+            | Step::Dualband { .. }
+            | Step::Bijsnijden { .. }
+    )
+}
+
+/// Venster voor een preview van `region` (beeld `w`×`h`) door `tasks`, met `extra` pixels
+/// ruimte voor de stap die je nog aan het instellen bent. Van achter naar voren: elke stap
+/// heeft het venster van de stap erna nodig plus zijn eigen voetafdruk.
+pub fn window(w: usize, h: usize, region: Region, tasks: &[Task], extra: usize) -> Window {
+    let (ix0, iy0, ix1, iy1) = pixel_bounds(w, h, region);
+    let (mut x0, mut y0, mut x1, mut y1) = (ix0, iy0, ix1, iy1);
+    let mut grow = |px: usize, tile: usize| {
+        x0 = x0.saturating_sub(px);
+        y0 = y0.saturating_sub(px);
+        x1 = (x1 + px).min(w);
+        y1 = (y1 + px).min(h);
+        if tile > 0 {
+            x0 -= x0 % tile;
+            y0 -= y0 % tile;
+            x1 = (x1.div_ceil(tile) * tile).min(w);
+            y1 = (y1.div_ceil(tile) * tile).min(h);
+        }
+    };
+    grow(extra, 0);
+    for t in tasks.iter().rev() {
+        let f = footprint(t);
+        grow(f.px, f.tile);
+    }
+    Window {
+        outer: exact(w, h, x0, y0, x1, y1),
+        inner: [ix0 - x0, iy0 - y0, ix1 - x0, iy1 - y0],
+    }
+}
+
+/// Toestanden na 0..=n stappen en of er een stap bij zat die kan afwijken.
+pub type States = (Vec<(Image, FlowState)>, bool);
+
+/// Alle toestanden van een preview: het venster van het volle beeld door elke stap van
+/// `tasks` (`work[i]` is het werkbeeld vóór stap `i`, `work[i + 1]` erna als dat er is).
+/// Bijsnijden geldt voor het hele beeld en slaat de preview over. Geeft de toestanden (ter
+/// grootte van `win.outer`) en of er een stap bij zat die kan afwijken.
+pub fn run(
+    full: &Image,
+    linear: bool,
+    win: &Window,
+    work: &[Image],
+    tasks: &[Task],
+) -> Result<States, (usize, String)> {
+    let mut cur = crop(full, win.outer);
+    let mut st = FlowState::new(linear);
+    let mut approx = false;
+    let mut out = vec![(cur.clone(), st.clone())];
+    for (i, t) in tasks.iter().enumerate() {
+        approx |= approximate(&t.step);
+        if !matches!(t.step, Step::Bijsnijden { .. }) {
+            let res = apply_in_region(t, &cur, &mut st, win.outer, &work[i], work.get(i + 1))
+                .map_err(|e| (i, e))?;
+            approx |= res.approx;
+            cur = res.image;
+        }
+        st.info = None;
+        out.push((cur.clone(), st.clone()));
+    }
+    Ok((out, approx))
 }
 
 /// Bilineair monster van een vlak in genormaliseerde coördinaten (pixelmiddens).
@@ -238,6 +442,55 @@ pub fn apply_in_region(
             scale_channels(&mut out, factoren);
             neutralize_to_green(&mut out, &meds);
             out.clamp01();
+            masked(&task, crop, out, linear, work_before)
+        }
+        Step::LokaalContrast {
+            straal,
+            limiet,
+            hoeveelheid,
+        } => {
+            let o = crate::hdr::ClaheOptions {
+                radius: (*straal).max(8),
+                clip: *limiet,
+                amount: *hoeveelheid,
+            };
+            // tegels op hetzelfde raster als in het hele beeld: reken op het grootste stuk van
+            // de uitsnede dat op dat raster begint en eindigt (of op de beeldrand); de rand
+            // daarbuiten valt in de marge van het venster en blijft ongewijzigd
+            let tile = crate::hdr::clahe_tile(&o);
+            let span = |a: f32, b: f32| (b - a).max(1e-9);
+            let fw = (crop.width as f32 / span(region[0], region[2])).round() as usize;
+            let fh = (crop.height as f32 / span(region[1], region[3])).round() as usize;
+            let ox = (region[0].min(region[2]) * fw as f32).round() as usize;
+            let oy = (region[1].min(region[3]) * fh as f32).round() as usize;
+            let aligned = |o: usize, n: usize, full: usize| {
+                let a = o.div_ceil(tile) * tile;
+                let b = if o + n >= full {
+                    o + n
+                } else {
+                    (o + n) / tile * tile
+                };
+                (a.min(o + n) - o, b.max(a) - o)
+            };
+            let (ax0, ax1) = aligned(ox, crop.width, fw);
+            let (ay0, ay1) = aligned(oy, crop.height, fh);
+            let out = if ax1 > ax0 && ay1 > ay0 {
+                let sub = crop_px(crop, ax0, ay0, ax1, ay1);
+                let res = crate::hdr::local_contrast_at(&sub, &o, None, (ox + ax0, oy + ay0));
+                let mut out = crop.clone();
+                let sw = ax1 - ax0;
+                for c in 0..out.channels {
+                    let (src, cw) = (res.plane(c), crop.width);
+                    let dst = out.plane_mut(c);
+                    for y in 0..ay1 - ay0 {
+                        let d0 = (ay0 + y) * cw + ax0;
+                        dst[d0..d0 + sw].copy_from_slice(&src[y * sw..(y + 1) * sw]);
+                    }
+                }
+                out
+            } else {
+                crate::hdr::local_contrast(crop, &o, None)
+            };
             masked(&task, crop, out, linear, work_before)
         }
         _ => task.apply_masked(crop, st, 1.0, |m| {
@@ -418,5 +671,178 @@ mod tests {
             .map(|(a, b)| (a - b).abs())
             .fold(0.0, f32::max);
         assert!(err < 1e-3, "{err}");
+    }
+
+    /// Synthetisch beeld met overal dezelfde statistiek: zwakke gradiënt, ruis en sterren
+    /// verspreid over het hele beeld.
+    fn field(w: usize, h: usize) -> Image {
+        let mut img = Image::new(w, h, 3);
+        for c in 0..3 {
+            for (i, v) in img.plane_mut(c).iter_mut().enumerate() {
+                let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
+                *v = 0.06
+                    + 0.01 * c as f32
+                    + 0.02 * x
+                    + 0.01 * y
+                    + 0.004 * crate::stars::tests::gauss(i, 7 + c as u64);
+            }
+        }
+        let mut k = 0u64;
+        for j in 0..40 {
+            k = k
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407 + j);
+            let x = (k >> 33) as f32 / (1u64 << 31) as f32 * w as f32;
+            let y = ((k >> 11) & 0x3fffff) as f32 / (1u64 << 22) as f32 * h as f32;
+            let amp = 0.05 + 0.4 * ((k >> 5) & 0xff) as f32 / 255.0;
+            for c in 0..3 {
+                crate::stars::add_gaussian(
+                    img.plane_mut(c),
+                    w,
+                    h,
+                    x,
+                    y,
+                    amp * (1.0 - 0.1 * c as f32),
+                    2.5,
+                );
+            }
+        }
+        img
+    }
+
+    /// Grootste verschil tussen de preview (venster met marge) en hetzelfde stuk van het
+    /// hele beeld na `task`. Het werkbeeld is hier het volle beeld zelf (schaal 1), zodat
+    /// alleen de rand en de statistiek van het venster nog kunnen verschillen.
+    fn region_vs_full(task: &Task, img: &Image, linear: bool, region: Region, margin: bool) -> f32 {
+        let whole = task.apply(img, &mut FlowState::new(linear), 1.0).unwrap();
+        let win = if margin {
+            window(img.width, img.height, region, std::slice::from_ref(task), 0)
+        } else {
+            Window::plain(img.width, img.height, region)
+        };
+        let (states, _) = run(
+            img,
+            linear,
+            &win,
+            &[img.clone(), whole.clone()],
+            std::slice::from_ref(task),
+        )
+        .map_err(|e| e.1)
+        .unwrap();
+        let got = win.view(&states.last().unwrap().0);
+        let want = crop(&whole, region);
+        assert_eq!((got.width, got.height), (want.width, want.height));
+        got.data
+            .iter()
+            .zip(&want.data)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn region_equals_full_per_step_kind() {
+        let lin = field(240, 200);
+        let mut nonlin = lin.clone();
+        stretch::auto_stretch(&mut nonlin, false, 0.2);
+        let region = [0.3, 0.35, 0.7, 0.7];
+        let mut report = vec![];
+        for kind in Kind::ALL {
+            // bestanden of een eerdere stap nodig; bijsnijden geldt voor het hele beeld
+            if matches!(
+                kind,
+                Kind::Combineren | Kind::Lrgb | Kind::SterrenTerug | Kind::Bijsnijden
+            ) {
+                continue;
+            }
+            let task: Task = kind.default_step().into();
+            let linear = kind.wants_linear() != Some(false);
+            let img = if linear { &lin } else { &nonlin };
+            let d = region_vs_full(&task, img, linear, region, true);
+            eprintln!("{:<16} {:.2e}", kind.key(), d);
+            if footprint(&task).px > 0 {
+                // de marge moet helpen: zonder marge wijkt de rand af
+                let d0 = region_vs_full(&task, img, linear, region, false);
+                eprintln!("{:<16} {:.2e} zonder marge", "", d0);
+                assert!(d <= d0, "{}: {d} > {d0}", kind.key());
+            }
+            report.push((kind, d));
+        }
+        for (kind, d) in report {
+            let tol = match kind {
+                // per pixel, of statistiek uit het werkbeeld (hier het hele beeld)
+                Kind::Histogram
+                | Kind::Curven
+                | Kind::Verzadiging
+                | Kind::Kleurbalans
+                | Kind::Kleurkalibratie
+                | Kind::Stretch
+                | Kind::LokaalContrast => 1e-5,
+                Kind::Achtergrond => 1e-4,
+                Kind::GradientPunten => 2e-3,
+                // lokaal, met marge; ruisniveau (MAD) en signaalmasker uit het venster
+                Kind::Ruis => 2e-3,
+                Kind::Verscherpen | Kind::RuisNlm | Kind::SterrenKleiner => 5e-3,
+                // PSF en sterren in het venster gemeten; hier (gelijkmatig veld) nog gelijk
+                Kind::Deconvolutie | Kind::SterrenWeg => 1e-4,
+                // rijmediaan en kanaalniveaus over het hele beeld: alleen bij benadering
+                Kind::Banding | Kind::Dualband => f32::INFINITY,
+                _ => 0.0,
+            };
+            assert!(d <= tol, "{}: {d}", kind.key());
+        }
+    }
+
+    #[test]
+    fn region_chain_with_margins_equals_full() {
+        let full = field(480, 360);
+        let region = [0.4, 0.3, 0.6, 0.6];
+        let tasks: Vec<Task> = vec![
+            Kind::Stretch.default_step().into(),
+            Step::LokaalContrast {
+                straal: 16,
+                limiet: 2.5,
+                hoeveelheid: 0.7,
+            }
+            .into(),
+            Step::LokaalContrast {
+                straal: 20,
+                limiet: 2.0,
+                hoeveelheid: 0.5,
+            }
+            .into(),
+            Kind::Curven.default_step().into(),
+        ];
+        let mut work = vec![full.clone()];
+        let mut st = FlowState::new(true);
+        for t in &tasks {
+            let next = t.apply(work.last().unwrap(), &mut st, 1.0).unwrap();
+            work.push(next);
+        }
+        let win = window(full.width, full.height, region, &tasks, 0);
+        let (states, approx) = run(&full, true, &win, &work, &tasks).unwrap();
+        assert!(!approx);
+        for (k, (s, _)) in states.iter().enumerate() {
+            let g = win.view(s);
+            let wnt = crop(&work[k], region);
+            let d = g
+                .data
+                .iter()
+                .zip(&wnt.data)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0, f32::max);
+            assert!(d <= 1e-5, "na stap {k}: {d}");
+        }
+        let got = win.view(&states.last().unwrap().0);
+        let want = crop(work.last().unwrap(), region);
+        let d = got
+            .data
+            .iter()
+            .zip(&want.data)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(d <= 1e-5, "{d}");
+        // het venster is kleiner dan het hele beeld
+        let [x0, y0, x1, y1] = win.outer;
+        assert!(x1 - x0 < 1.0 && y1 - y0 < 1.0, "{:?}", win.outer);
     }
 }

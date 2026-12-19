@@ -148,9 +148,31 @@ moet je beide bestanden zelf op dezelfde manier stretchen en `--gestretcht` meeg
 
 Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
 
+## Snelheid meten
+
+`snelheid` meet hoe lang elke stap duurt op een synthetisch testbeeld (standaard 20 MP,
+5472×3648, drie kanalen, zoals een Canon 6D) en een kleine nacht van synthetische frames. Je
+hebt er geen eigen opnames voor nodig; hetzelfde commando geeft op elke computer dezelfde
+beelden, dus de cijfers zijn te vergelijken tussen versies en laptops.
+
+```bash
+nachtwacht-cli snelheid                           # alles, 20 MP (ongeveer 1 à 2 minuten)
+nachtwacht-cli snelheid --mp 5 --stappen stap:ruis,masker,scherm
+nachtwacht-cli snelheid --kernen 1 --json een-kern.json
+```
+
+Per meting komen de seconden, de megapixels per seconde en (alleen op Linux) het extra
+geheugen op het hoogtepunt van die stap. Gemeten worden alle stappen van *Bewerken* met hun
+standaardinstellingen (`stap:…`), de vier maskers en mengen (`masker:…`), een preview op volle
+resolutie (`preview:venster`), het schermbeeld (`scherm:…`, met `-oud` de manier van vóór 0.22
+ter vergelijking), FITS lezen en schrijven, een CR2 uitpakken, debayeren, kalibreren, sterren
+zoeken, uitlijnen en stapelen. De kolom *controle* in de JSON is een vingerafdruk van de
+uitkomst: die moet na een optimalisatie gelijk blijven, en is ook gelijk met `--kernen 1` en
+`--kernen 8`.
+
 ## Alle commando's
 
-Dit is de hulptekst van versie 0.21.0 (`nachtwacht-cli --help`):
+Dit is de hulptekst van versie 0.22.0 (`nachtwacht-cli --help`):
 
 ```
 Nightgazer
@@ -335,4 +357,14 @@ Gebruik:
                                        dezelfde stappen op het volle beeld; ook een PNG.
                                        Haalt hij sterren weg zonder ze terug te zetten, dan
                                        komt de sterrenlaag in UIT.sterren.fits.
+
+  Snelheid meten (synthetische beelden, niets van jou nodig):
+  nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
+      [--mp 20]                        grootte van het testbeeld in megapixels
+      [--stappen stap:ruis,scherm,...] alleen metingen die zo beginnen
+      [--frames 6]                     frames voor de kleine stapel (van mp/4 elk)
+      [--kernen N]                     aantal threads (standaard alle kernen)
+      [--json UIT.json]                ook als JSON opslaan
+  Per meting: seconden, megapixels per seconde en (Linux) het extra geheugen op het
+  hoogtepunt van die stap.
 ```

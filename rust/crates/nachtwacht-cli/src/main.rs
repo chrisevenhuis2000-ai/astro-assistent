@@ -193,6 +193,16 @@ Gebruik:
                                        dezelfde stappen op het volle beeld; ook een PNG.
                                        Haalt hij sterren weg zonder ze terug te zetten, dan
                                        komt de sterrenlaag in UIT.sterren.fits.
+
+  Snelheid meten (synthetische beelden, niets van jou nodig):
+  nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
+      [--mp 20]                        grootte van het testbeeld in megapixels
+      [--stappen stap:ruis,scherm,...] alleen metingen die zo beginnen
+      [--frames 6]                     frames voor de kleine stapel (van mp/4 elk)
+      [--kernen N]                     aantal threads (standaard alle kernen)
+      [--json UIT.json]                ook als JSON opslaan
+  Per meting: seconden, megapixels per seconde en (Linux) het extra geheugen op het
+  hoogtepunt van die stap.
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -435,6 +445,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("palet") => palette_cmd(&args[1..])?,
         Some("lrgb") => lrgb_cmd(&args[1..])?,
         Some("dualband") => dualband_cmd(&args[1..])?,
+        Some("snelheid") => speed_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -2305,4 +2316,102 @@ fn dualband_cmd(args: &[String]) -> Result<(), String> {
         &po.palette.key().to_uppercase(),
         res.linear,
     )
+}
+
+/// `snelheid`: meet elke stap op synthetische beelden.
+fn speed_cmd(args: &[String]) -> Result<(), String> {
+    use nachtwacht_imaging::{bench, par};
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    if let Some(p) = pos.first() {
+        return Err(format!("onbekend argument: {p}"));
+    }
+    let mp = fnum(&fl, "mp")?.unwrap_or(20.0) as f64;
+    if !(0.05..=200.0).contains(&mp) {
+        return Err("--mp tussen 0.05 en 200".into());
+    }
+    if let Some(n) = fl.get("kernen") {
+        par::set_threads(
+            n.parse()
+                .map_err(|_| format!("--kernen: geen getal: {n}"))?,
+        );
+    }
+    let frames = match fl.get("frames") {
+        Some(v) => v
+            .parse()
+            .map_err(|_| format!("--frames: geen getal: {v}"))?,
+        None => 6,
+    };
+    let only: Vec<String> = fl
+        .get("stappen")
+        .map(|v| {
+            v.split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let dir = std::env::temp_dir().join(format!("nachtwacht-snelheid-{}", std::process::id()));
+    let (w, h) = bench::size_for(mp);
+    println!(
+        "Nightgazer {} · {} threads (van {} kernen) · testbeeld {w}×{h}",
+        env!("CARGO_PKG_VERSION"),
+        par::threads(),
+        par::detected()
+    );
+    println!(
+        "{:<34} {:>9} {:>9} {:>8}  opmerking",
+        "meting", "seconden", "MP/s", "piek MB"
+    );
+    let o = bench::Options {
+        mp,
+        only,
+        dir: dir.clone(),
+        frames,
+    };
+    let res = bench::run(
+        &o,
+        |m| {
+            println!(
+                "{:<34} {:>9.3} {:>9.1} {:>8}  {}",
+                m.name,
+                m.seconds,
+                m.mp_per_s(),
+                m.peak_mb.map_or("-".into(), |p| format!("{p:.0}")),
+                m.note
+            )
+        },
+        |s| eprintln!("  {s}"),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let res = res?;
+
+    if let Some(path) = fl.get("json") {
+        let rows: Vec<serde_json::Value> = res
+            .iter()
+            .map(|m| {
+                serde_json::json!({
+                    "meting": m.name,
+                    "seconden": (m.seconds * 1e4).round() / 1e4,
+                    "megapixels": (m.megapixels * 1e3).round() / 1e3,
+                    "mp_per_s": (m.mp_per_s() * 10.0).round() / 10.0,
+                    "opmerking": m.note,
+                    "controle": m.hash.map(|h| format!("{h:016x}")),
+                    "piek_mb": m.peak_mb.map(|p| p.round()),
+                })
+            })
+            .collect();
+        let doc = serde_json::json!({
+            "versie": env!("CARGO_PKG_VERSION"),
+            "threads": par::threads(),
+            "kernen": par::detected(),
+            "breedte": w,
+            "hoogte": h,
+            "os": std::env::consts::OS,
+            "metingen": rows,
+        });
+        std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap_or_default())
+            .map_err(|e| format!("{path}: {e}"))?;
+        println!("JSON: {path}");
+    }
+    Ok(())
 }

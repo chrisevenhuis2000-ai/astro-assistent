@@ -310,14 +310,19 @@ typen of als script draaien.
 
 ### Midden: beeld en previews
 
-- Tabbladen boven het beeld: het hoofdbeeld (verkleinde werkkopie, max. 1200 pixels) en je
+- Tabbladen boven het beeld: het hoofdbeeld (verkleinde werkkopie, standaard max. 1200 pixels;
+  in te stellen onder *Instellingen › Prestaties*) en je
   **previews**. Een preview is een rechthoek die je op het hoofdbeeld tekent; dat stuk wordt op
   **volle resolutie** doorgerekend, zodat je ruis en verscherpen op ware grootte beoordeelt.
   De rechthoeken staan met naam op het hoofdbeeld (klik = openen), rechtsklik op een tabblad
-  hernoemt of verwijdert. Wat je toepast, wordt ook op alle previews bijgewerkt. Een paar stappen
-  (automatische stretch, achtergrond, neutrale kleurbalans) krijgen de statistiek van het hele
-  beeld mee. Bij de andere stretches staat in de regel boven het beeld *stretch van de uitsnede
-  zelf: kan iets afwijken*.
+  hernoemt of verwijdert. Wat je toepast, wordt ook op alle previews bijgewerkt. Een preview
+  rekent alleen zijn eigen stuk plus een rand die elke stap nodig heeft (bij ruisreductie
+  bijvoorbeeld 32 pixels), zodat de rand van de preview er net zo uitziet als op het hele beeld.
+  Stappen die het hele beeld meten (automatische stretch, achtergrond, gradiënt, neutrale
+  kleurbalans) krijgen die meting van het werkbeeld mee. Zit er een stap bij die in de
+  uitsnede zelf meet en daardoor kan afwijken (masked of HDR-stretch, banding, deconvolutie,
+  sterren weg, dualband), dan staat in de regel boven het beeld *een stap meet in de
+  uitsnede zelf: kan iets afwijken*. Zoomen en verschuiven rekenen niets opnieuw.
 - Het voorbeeld wordt een kwart seconde na je laatste schuifbeweging opnieuw berekend.
 - Een instantie of icoon kun je op het beeld neerzetten: dan wordt de stap direct toegepast.
 
@@ -591,4 +596,11 @@ pipeline staat (*Bladeren…* opent een mapkiezer).
 - **Rode modus**: helderheid van 20 tot 100%.
 - **Taal · Language**: Nederlands of English, voor de hele app en de telefoonpagina. De wissel
   werkt direct; `nachtwacht-cli` blijft Nederlands.
+- **Prestaties**: *Aantal kernen* (automatisch, of 1 tot het aantal dat je computer heeft;
+  het gevonden aantal en wat nu in gebruik is staan eronder). Minder kernen houdt de laptop
+  koeler en stiller naast de opname; de uitkomst is bij elk aantal precies gelijk, alleen de
+  tijd verschilt. *Werkbeeld*: de langste zijde van de verkleinde kopie waarop *Bewerken*
+  elke stap meteen laat zien (800, 1200, 1600 of 2400 pixels; standaard 1200). Groter toont
+  meer detail maar elke stap duurt langer; het geldt vanaf het volgende beeld dat je opent.
+  Previews en opslaan rekenen altijd op volle resolutie.
 - **Updates**: zie [installeren.md](installeren.md#bijwerken).

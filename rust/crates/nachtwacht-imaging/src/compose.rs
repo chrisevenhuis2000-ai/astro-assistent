@@ -56,27 +56,15 @@ pub fn warp(src: &Image, t: &Affine, w: usize, h: usize) -> Image {
     for c in 0..src.channels {
         let plane = src.plane(c);
         let dst = out.plane_mut(c);
-        let threads = std::thread::available_parallelism()
-            .map(|t| t.get())
-            .unwrap_or(4);
-        let rows = h.div_ceil(threads).max(1);
-        std::thread::scope(|sc| {
-            for (k, part) in dst.chunks_mut(rows * w).enumerate() {
-                sc.spawn(move || {
-                    for (j, o) in part.iter_mut().enumerate() {
-                        let (x, y) = (j % w, k * rows + j / w);
-                        let (sx, sy) = t.apply(x as f64, y as f64);
-                        *o = if sx < -0.5
-                            || sy < -0.5
-                            || sx > sw as f64 - 0.5
-                            || sy > sh as f64 - 0.5
-                        {
-                            f32::NAN
-                        } else {
-                            crate::stack::sample(plane, sw, 0, sh, sx as f32, sy as f32)
-                        };
-                    }
-                });
+        crate::par::rows_mut(dst, w, crate::par::band_rows(w), |y0, part| {
+            for (j, o) in part.iter_mut().enumerate() {
+                let (x, y) = (j % w, y0 + j / w);
+                let (sx, sy) = t.apply(x as f64, y as f64);
+                *o = if sx < -0.5 || sy < -0.5 || sx > sw as f64 - 0.5 || sy > sh as f64 - 0.5 {
+                    f32::NAN
+                } else {
+                    crate::stack::sample(plane, sw, 0, sh, sx as f32, sy as f32)
+                };
             }
         });
     }

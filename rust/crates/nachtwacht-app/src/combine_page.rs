@@ -539,8 +539,12 @@ fn write_out(path: &Path, img: &Image, linear: bool, o: &Opts) -> Result<(), Str
         "tif" | "tiff" => nachtwacht_imaging::night::write_tiff16(&out, path),
         "jpg" | "jpeg" => nachtwacht_imaging::night::write_jpeg(&out, path, 92, None),
         "png" => {
-            let rgb = image::RgbImage::from_raw(out.width as u32, out.height as u32, out.to_rgb8())
-                .ok_or(tr!("kan het beeld niet maken"))?;
+            let rgb = image::RgbImage::from_raw(
+                out.width as u32,
+                out.height as u32,
+                nachtwacht_imaging::display::to_rgb8(&out),
+            )
+            .ok_or(tr!("kan het beeld niet maken"))?;
             rgb.save(path).map_err(|e| e.to_string())
         }
         e => Err(tr!(

@@ -562,12 +562,6 @@ fn drop_band(
     }
 }
 
-fn threads() -> usize {
-    std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4)
-}
-
 /// Een voorbereid frame: vlakken (afgewezen = NaN), breedte, hoogte, het patroon (mozaïek)
 /// en het aantal (afgewezen, bekeken).
 type Prepared = (Vec<Vec<f32>>, usize, usize, Option<Bayer>, (u64, u64));
@@ -665,77 +659,68 @@ fn prepare_frame(
         };
         let mut vals = vec![f32::NAN; w * h];
         let mut z = vec![0u8; w * h];
-        let rows = h.div_ceil(threads()).max(1);
-        std::thread::scope(|sc| {
-            for (k, (vpart, zpart)) in vals
-                .chunks_mut(rows * w)
-                .zip(z.chunks_mut(rows * w))
-                .enumerate()
-            {
-                let samplers = &samplers;
-                sc.spawn(move || {
-                    for (j, (vrow, zrow)) in
-                        vpart.chunks_mut(w).zip(zpart.chunks_mut(w)).enumerate()
-                    {
-                        let y = k * rows + j;
-                        for x in 0..w {
-                            let raw = p[y * w + x];
-                            if !raw.is_finite() {
-                                continue;
+        let samplers = &samplers;
+        crate::par::chunks_mut2(
+            &mut vals,
+            &mut z,
+            crate::par::band_rows(w) * w,
+            |i0, vpart, zpart| {
+                let y0 = i0 / w;
+                for (j, (vrow, zrow)) in vpart.chunks_mut(w).zip(zpart.chunks_mut(w)).enumerate() {
+                    let y = y0 + j;
+                    for x in 0..w {
+                        let raw = p[y * w + x];
+                        if !raw.is_finite() {
+                            continue;
+                        }
+                        let (c, s) = match bayer {
+                            Some(b) => {
+                                let c = b.color(x, y) as usize;
+                                (c, &samplers[c])
                             }
-                            let (c, s) = match bayer {
-                                Some(b) => {
-                                    let c = b.color(x, y) as usize;
-                                    (c, &samplers[c])
-                                }
-                                None => (pl, &samplers[0]),
-                            };
-                            let (a, b) = s.at(x, y);
-                            let v = a * raw + b;
-                            vrow[x] = v;
-                            if o.kappa <= 0.0 {
-                                continue;
-                            }
-                            let (rx, ry) = inv.apply(x as f64, y as f64);
-                            if rx < -0.5
-                                || ry < -0.5
-                                || rx > fw as f64 - 0.5
-                                || ry > fh as f64 - 0.5
-                            {
-                                continue;
-                            }
-                            let fp = first.plane(c);
-                            let blot = sample(fp, fw, 0, fh, rx as f32, ry as f32);
-                            let (xr, yr) = (
-                                (rx.round() as usize).min(fw - 1),
-                                (ry.round() as usize).min(fh - 1),
-                            );
-                            let centre = fp[yr * fw + xr];
-                            let mut deriv = 0f32;
-                            for (dx, dy) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
-                                let (xx, yy) = (xr as isize + dx, yr as isize + dy);
-                                if xx >= 0 && yy >= 0 && (xx as usize) < fw && (yy as usize) < fh {
-                                    deriv = deriv
-                                        .max((centre - fp[yy as usize * fw + xx as usize]).abs());
-                                }
-                            }
-                            let cls = if bayer.is_some() { c } else { 0 };
-                            let level = if a.abs() > 1e-6 { (blot - b) / a } else { blot };
-                            let ratio = if lvl[cls] > 1e-6 {
-                                (level / lvl[cls]).max(1.0)
-                            } else {
-                                1.0
-                            };
-                            let sigma = a.abs() * sig[cls] * ratio.sqrt();
-                            let thr = o.kappa * sigma + o.deriv_scale * deriv;
-                            if thr > 0.0 {
-                                zrow[x] = ((v - blot).abs() / thr * 64.0).min(255.0) as u8;
+                            None => (pl, &samplers[0]),
+                        };
+                        let (a, b) = s.at(x, y);
+                        let v = a * raw + b;
+                        vrow[x] = v;
+                        if o.kappa <= 0.0 {
+                            continue;
+                        }
+                        let (rx, ry) = inv.apply(x as f64, y as f64);
+                        if rx < -0.5 || ry < -0.5 || rx > fw as f64 - 0.5 || ry > fh as f64 - 0.5 {
+                            continue;
+                        }
+                        let fp = first.plane(c);
+                        let blot = sample(fp, fw, 0, fh, rx as f32, ry as f32);
+                        let (xr, yr) = (
+                            (rx.round() as usize).min(fw - 1),
+                            (ry.round() as usize).min(fh - 1),
+                        );
+                        let centre = fp[yr * fw + xr];
+                        let mut deriv = 0f32;
+                        for (dx, dy) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
+                            let (xx, yy) = (xr as isize + dx, yr as isize + dy);
+                            if xx >= 0 && yy >= 0 && (xx as usize) < fw && (yy as usize) < fh {
+                                deriv =
+                                    deriv.max((centre - fp[yy as usize * fw + xx as usize]).abs());
                             }
                         }
+                        let cls = if bayer.is_some() { c } else { 0 };
+                        let level = if a.abs() > 1e-6 { (blot - b) / a } else { blot };
+                        let ratio = if lvl[cls] > 1e-6 {
+                            (level / lvl[cls]).max(1.0)
+                        } else {
+                            1.0
+                        };
+                        let sigma = a.abs() * sig[cls] * ratio.sqrt();
+                        let thr = o.kappa * sigma + o.deriv_scale * deriv;
+                        if thr > 0.0 {
+                            zrow[x] = ((v - blot).abs() / thr * 64.0).min(255.0) as u8;
+                        }
                     }
-                });
-            }
-        });
+                }
+            },
+        );
         if o.kappa > 0.0 {
             // afwijzen: z > 1, of z > 0,6 naast een pixel met z > 1
             let mut drop = vec![false; w * h];
@@ -816,8 +801,8 @@ pub fn drizzle(
             to_frame: f.to_frame,
             weight: f.weight.max(0.0),
         };
-        // banden uitvoerrijen over de kernen
-        let nb = (threads() * 2).min(oh).max(1);
+        // banden uitvoerrijen over de kernen (vast aantal, onafhankelijk van de threads)
+        let nb = 16.min(oh).max(1);
         let band = oh.div_ceil(nb);
         let mut dparts: Vec<Vec<&mut [f32]>> = (0..nb).map(|_| vec![]).collect();
         let mut wparts: Vec<Vec<&mut [f32]>> = (0..nb).map(|_| vec![]).collect();
@@ -831,23 +816,19 @@ pub fn drizzle(
                 wparts[b].push(part);
             }
         }
-        std::thread::scope(|sc| {
-            for (b, (mut dp, mut wp)) in dparts.into_iter().zip(wparts).enumerate() {
-                let fd = &fd;
-                sc.spawn(move || {
-                    let r0 = b * band;
-                    let r1 = ((b + 1) * band).min(oh);
-                    drop_band(
-                        fd,
-                        (ow, oh),
-                        scale as f64,
-                        pixfrac,
-                        (r0, r1),
-                        &mut dp,
-                        &mut wp,
-                    );
-                });
-            }
+        let jobs: Vec<_> = dparts.into_iter().zip(wparts).collect();
+        crate::par::for_each_owned(jobs, |b, (mut dp, mut wp)| {
+            let r0 = b * band;
+            let r1 = ((b + 1) * band).min(oh);
+            drop_band(
+                &fd,
+                (ow, oh),
+                scale as f64,
+                pixfrac,
+                (r0, r1),
+                &mut dp,
+                &mut wp,
+            );
         });
         progress(&format!("drizzle {}/{}", k + 1, frames.len()));
     }

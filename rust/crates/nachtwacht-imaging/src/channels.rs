@@ -495,10 +495,12 @@ pub fn to_mono(img: &Image) -> Image {
     }
     let n = img.plane_len();
     let mut out = Image::new(img.width, img.height, 1);
-    for i in 0..n {
-        out.data[i] =
-            (0..img.channels).map(|c| img.data[c * n + i]).sum::<f32>() / img.channels as f32;
-    }
+    crate::par::chunks_mut(&mut out.data, crate::par::CHUNK, |i0, part| {
+        for (k, o) in part.iter_mut().enumerate() {
+            let i = i0 + k;
+            *o = (0..img.channels).map(|c| img.data[c * n + i]).sum::<f32>() / img.channels as f32;
+        }
+    });
     out
 }
 
