@@ -1412,3 +1412,49 @@ vakgrootte	tile size
 heet	hot
 Verschuiving ten opzichte van de referentie (px): zo zie je of het ditheren werkte	Shift relative to the reference (px): shows whether dithering worked
 {a}: {b} sterren, ruis {c}	{a}: {b} stars, noise {c}
+Eigen formule	Custom formula
+signaal gelijk (lineair)	equal signal (linear)
+elke bron apart strekken	stretch each source separately
+{a} heeft {b} nodig: kies een bestand of zet het gewicht op 0	{a} needs {b}: choose a file or set its weight to 0
+geen smalbandbronnen	no narrowband sources
+{a} is niet even groot als de andere bronnen: eerst op elkaar leggen	{a} is not the same size as the other sources: align them first
+de RGB-master is niet even groot: eerst op elkaar leggen	the RGB master is not the same size: align it first
+geen RGB-master: sterren wit	no RGB master: white stars
+de mengmatrix scheidt Hα en OIII niet (kolommen evenredig)	the mixing matrix does not separate Hα and OIII (columns proportional)
+dualband vraagt een kleurenbeeld (RGB) of een mozaïek met BAYERPAT	dual-band needs a colour image (RGB) or a mosaic with BAYERPAT
+een mozaïek heeft één kanaal	a mosaic has one channel
+beeld te klein	image too small
+geen referentiebeeld	no reference image
+te weinig sterren in het referentiebeeld om op te leggen	too few stars in the reference image to align to
+beeld {a} is niet op de referentie te leggen (te weinig gemeenschappelijke sterren)	image {a} cannot be aligned to the reference (too few common stars)
+de beelden overlappen te weinig	the images overlap too little
+{a} ({b}) en {c} ({d}) zijn niet even groot: eerst op elkaar leggen	{a} ({b}) and {c} ({d}) differ in size: align them first
+geen bronnen	no sources
+achtergrond gelijk	equal background
+lineaire fit	linear fit
+R, G en B zijn niet even groot: eerst op elkaar leggen	R, G and B differ in size: align them first
+LRGB vraagt een RGB-beeld voor de kleur	LRGB needs an RGB image for the colour
+L en RGB zijn niet even groot: eerst op elkaar leggen	L and RGB differ in size: align them first
+L lijkt lineair: LRGB werkt op gestrekte beelden; eerst strekken	L looks linear: LRGB works on stretched images; stretch it first
+L was lineair: eerst automatisch gestrekt	L was linear: auto-stretched first
+RGB lijkt lineair: LRGB werkt op gestrekte beelden; eerst strekken	RGB looks linear: LRGB works on stretched images; stretch it first
+RGB was lineair: eerst automatisch gestrekt (gekoppeld)	RGB was linear: auto-stretched first (linked)
+geen filter	no filter
+light van een ander object of een andere camera-instelling	light of another object or camera setting
+flat met filter {a}: geen lights met dat filter	flat with filter {a}: no lights with that filter
+De flats hebben geen FILTER in de header; aangenomen dat ze bij {a} horen.	The flats have no FILTER in the header; assumed to belong to {a}.
+De lights hebben geen FILTER in de header; de flats ({a}) worden gebruikt.	The lights have no FILTER in the header; the flats ({a}) are used.
+flat met filter {a}; de lights hebben {b}	flat with filter {a}; the lights have {b}
+Geen flats met filter {a} (wel met een ander filter): dit filter wordt zonder flat gekalibreerd.	No flats with filter {a} (only with another filter): this filter is calibrated without a flat.
+Filter {a}: minder dan twee lights; overgeslagen	Filter {a}: fewer than two lights; skipped
+— Filter {a}: {n} lights	— Filter {a}: {n} lights
+Filter {a} mislukt: {e}	Filter {a} failed: {e}
+geen enkel filter kon gestapeld worden	no filter could be stacked
+Filters op elkaar leggen…	Aligning filters…
+{a}: referentie	{a}: reference
+{a}: {m} sterren, restfout {e} px, verschuiving {dx}, {dy} px, draaiing {rot}°	{a}: {m} stars, residual {e} px, shift {dx}, {dy} px, rotation {rot}°
+Gemeenschappelijk deel: {w} × {h} px (vanaf {x}, {y})	Common area: {w} × {h} px (from {x}, {y})
+Filters op elkaar leggen mislukt ({e}); de masters per filter staan er wel	Aligning the filters failed ({e}); the per-filter masters are there
+Kleurbeeld ({a}): {b}	Colour image ({a}): {b}
+Kleurbeeld niet gemaakt: {e}	Colour image not made: {e}
+{a}: master al gemaakt	{a}: master already made

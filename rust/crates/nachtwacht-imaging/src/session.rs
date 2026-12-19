@@ -121,6 +121,9 @@ pub struct FrameMeta {
     pub temp: Option<f64>,
     pub object: Option<String>,
     pub size: Option<(usize, usize)>,
+    /// Filter uit `FILTER`, genormaliseerd ([`crate::channels::normalize_filter`]); `None` =
+    /// geen filter (of niet in de header).
+    pub filter: Option<String>,
 }
 
 pub fn meta_from_header(path: &Path, h: &Header) -> FrameMeta {
@@ -139,6 +142,7 @@ pub fn meta_from_header(path: &Path, h: &Header) -> FrameMeta {
             (Some(w), Some(h)) => Some((w as usize, h as usize)),
             _ => None,
         },
+        filter: h.get("FILTER").and_then(crate::channels::normalize_filter),
     }
 }
 
@@ -189,6 +193,7 @@ pub fn scan(dir: &Path) -> Vec<FrameMeta> {
                 temp: None,
                 object: None,
                 size: None,
+                filter: None,
             })
         })
         .collect()
@@ -386,9 +391,39 @@ pub struct Plan {
     /// Frames die niet herkend werden of niet bij de lights passen.
     pub skipped: Vec<(PathBuf, String)>,
     pub warnings: Vec<String>,
+    /// Filter van deze lights (genormaliseerd; `None` = geen filter).
+    pub filter: Option<String>,
+    /// Andere filters van hetzelfde object (mononacht of smalband), elk met een eigen plan
+    /// (eigen flat, darks en HDR-groepen). Leeg bij een gewone nacht met één filter. Bij
+    /// meerdere filters staan alle overgeslagen frames en alle waarschuwingen (met het filter
+    /// ervoor) in dit, het eerste plan.
+    pub filters: Vec<Plan>,
 }
 
 impl Plan {
+    /// Aantal lights in alle belichtingsgroepen van dit filter.
+    pub fn all_lights(&self) -> usize {
+        self.lights.len() + self.hdr.iter().map(|g| g.lights.len()).sum::<usize>()
+    }
+
+    /// Dit plan en de plannen van de andere filters, in de volgorde L, R, G, B, Hα, OIII,
+    /// SII, overige.
+    pub fn all(&self) -> Vec<&Plan> {
+        let mut v = vec![self];
+        v.extend(self.filters.iter());
+        v
+    }
+
+    /// Meerdere filters (elk een eigen master)?
+    pub fn multi_filter(&self) -> bool {
+        !self.filters.is_empty()
+    }
+
+    /// Naam van het filter voor op het scherm ("geen filter" als er geen is).
+    pub fn filter_label(&self) -> String {
+        filter_label(self.filter.as_deref())
+    }
+
     /// Alle groepen lights, de hoofdgroep eerst.
     pub fn groups(&self) -> Vec<LightGroup> {
         let mut v = vec![LightGroup {
@@ -416,6 +451,7 @@ type LightKey = (
     Option<i64>,
     Option<i64>,
     Option<String>,
+    Option<String>,
 );
 
 fn light_key(f: &FrameMeta) -> LightKey {
@@ -424,7 +460,46 @@ fn light_key(f: &FrameMeta) -> LightKey {
         f.iso,
         f.exposure.map(|e| (e * 10.0).round() as i64),
         f.object.as_ref().map(|o| o.to_lowercase()),
+        f.filter.clone(),
     )
+}
+
+/// Filternaam voor op het scherm: Hα voor Ha, "geen filter" voor `None`.
+pub fn filter_label(f: Option<&str>) -> String {
+    match f {
+        None => tr!("geen filter").to_string(),
+        Some(x) => crate::channels::Slot::from_filter(x)
+            .map(|s| s.label().to_string())
+            .unwrap_or_else(|| x.to_string()),
+    }
+}
+
+/// De filters van de lights van het hoofdobject en de hoofdcamera-instelling (formaat en
+/// ISO/gain), in de volgorde L, R, G, B, Hα, OIII, SII, overige.
+pub fn light_filters(frames: &[FrameMeta]) -> Vec<Option<String>> {
+    let lights: Vec<&FrameMeta> = frames
+        .iter()
+        .filter(|f| f.kind == Some(FrameKind::Light))
+        .collect();
+    let key = most_common(
+        lights
+            .iter()
+            .map(|f| (f.size, f.iso, f.object.as_ref().map(|o| o.to_lowercase()))),
+    );
+    let mut v: Vec<Option<String>> = vec![];
+    for f in &lights {
+        if Some((f.size, f.iso, f.object.as_ref().map(|o| o.to_lowercase()))) == key
+            && !v.contains(&f.filter)
+        {
+            v.push(f.filter.clone());
+        }
+    }
+    v.sort_by(|a, b| {
+        crate::channels::Slot::order(a.as_deref())
+            .cmp(&crate::channels::Slot::order(b.as_deref()))
+            .then_with(|| a.cmp(b))
+    });
+    v
 }
 
 /// De objecten (OBJECT in de header) waarvan lights in de map staan, meeste subs eerst.
@@ -464,8 +539,98 @@ fn hdr_apart(a: Option<f64>, b: Option<f64>) -> bool {
     }
 }
 
-/// Een plan maken uit de frames van een map en de bibliotheek.
+/// Een plan maken uit de frames van een map en de bibliotheek. Hebben de lights van het
+/// hoofdobject meer dan één filter (`FILTER` in de header), dan krijgt elk filter een eigen
+/// plan ([`Plan::filters`]): lights en flats per filter, darks en bias gedeeld. Een flat
+/// hoort bij een filter als het filter gelijk is; zonder passende flat gaat dat filter zonder
+/// flat (met een waarschuwing), nooit met de flat van een ander filter.
 pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
+    let filters = light_filters(frames);
+    if filters.len() <= 1 {
+        let f = filters.into_iter().next().flatten();
+        return plan_one(dir, frames, lib, f, false);
+    }
+    // meerdere filters: elk een plan met zijn eigen lights en flats
+    let mut plans: Vec<Plan> = vec![];
+    for f in &filters {
+        let sub: Vec<FrameMeta> = frames
+            .iter()
+            .filter(|x| match x.kind {
+                Some(FrameKind::Light) | Some(FrameKind::Flat) => x.filter == *f,
+                Some(_) => true,
+                None => false,
+            })
+            .cloned()
+            .collect();
+        plans.push(plan_one(dir, &sub, lib, f.clone(), true));
+    }
+    let mut skipped: Vec<(PathBuf, String)> = frames
+        .iter()
+        .filter(|f| f.kind.is_none())
+        .map(|f| {
+            (
+                f.path.clone(),
+                tr!("soort onbekend (geen IMAGETYP en geen herkenbare naam)").into(),
+            )
+        })
+        .collect();
+    let mut warnings = vec![];
+    // lights en flats van filters zonder plan
+    for f in frames {
+        match f.kind {
+            Some(FrameKind::Light) if !filters.contains(&f.filter) => skipped.push((
+                f.path.clone(),
+                tr!("light van een ander object of een andere camera-instelling").into(),
+            )),
+            Some(FrameKind::Flat) if !filters.contains(&f.filter) => skipped.push((
+                f.path.clone(),
+                tr!(
+                    "flat met filter {a}: geen lights met dat filter",
+                    a = filter_label(f.filter.as_deref())
+                ),
+            )),
+            _ => {}
+        }
+    }
+    // overgeslagen darks en bias: alleen als geen enkel filter ze gebruikt
+    for (k, p) in plans.iter().enumerate() {
+        for (path, why) in &p.skipped {
+            let kind = frames.iter().find(|f| f.path == *path).and_then(|f| f.kind);
+            let shared = matches!(kind, Some(FrameKind::Dark | FrameKind::Bias));
+            if shared {
+                let all = plans
+                    .iter()
+                    .all(|q| q.skipped.iter().any(|(pp, _)| pp == path));
+                if k == 0 && all {
+                    skipped.push((path.clone(), why.clone()));
+                }
+            } else {
+                skipped.push((path.clone(), format!("[{}] {why}", p.filter_label())));
+            }
+        }
+        for w in &p.warnings {
+            warnings.push(format!("[{}] {w}", p.filter_label()));
+        }
+    }
+    let mut main = plans.remove(0);
+    main.skipped = skipped;
+    main.warnings = warnings;
+    for p in &mut plans {
+        p.skipped.clear();
+    }
+    main.filters = plans;
+    main
+}
+
+/// Plan voor de lights van één filter. `multi`: er zijn meerdere filters (dan alleen flats
+/// met precies dit filter).
+fn plan_one(
+    dir: &Path,
+    frames: &[FrameMeta],
+    lib: &Library,
+    filter: Option<String>,
+    multi: bool,
+) -> Plan {
     let of = |k| frames.iter().filter(move |f| f.kind == Some(k));
     let mut skipped: Vec<(PathBuf, String)> = frames
         .iter()
@@ -592,7 +757,41 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
         None,
         None,
     );
-    let flat = pick(FrameKind::Flat, &|_| true, None, None, None);
+    // flats: precies dit filter; bij één filter ook flats zonder FILTER als de lights er wel
+    // een hebben (oudere software schrijft het niet altijd), nooit een ander filter
+    let mut flat_note: Option<String> = None;
+    let mut flat = pick(FrameKind::Flat, &|f| f.filter == filter, None, None, None);
+    if flat == Source::None && !multi {
+        // één filter: een kant zonder FILTER mag (de software schreef het niet), maar alleen
+        // als de flats onderling hetzelfde filter hebben
+        let mut ff: Vec<Option<String>> = vec![];
+        for f in of(FrameKind::Flat) {
+            if !ff.contains(&f.filter) {
+                ff.push(f.filter.clone());
+            }
+        }
+        let guess = match (&filter, ff.as_slice()) {
+            (Some(_), _) if ff.contains(&None) => Some(None),
+            (None, [Some(x)]) => Some(Some(x.clone())),
+            _ => None,
+        };
+        if let Some(g) = guess {
+            flat = pick(FrameKind::Flat, &|f| f.filter == g, None, None, None);
+            if flat != Source::None {
+                flat_note = Some(match &filter {
+                    Some(_) => tr!(
+                        "De flats hebben geen FILTER in de header; aangenomen dat ze bij {a} horen.",
+                        a = filter_label(filter.as_deref())
+                    ),
+                    None => tr!(
+                        "De lights hebben geen FILTER in de header; de flats ({a}) worden gebruikt.",
+                        a = filter_label(g.as_deref())
+                    ),
+                });
+            }
+        }
+    }
+    let other_flats = of(FrameKind::Flat).any(|f| f.filter != filter);
     for kind in [FrameKind::Dark, FrameKind::Bias, FrameKind::Flat] {
         for f in of(kind) {
             if used.contains(&f.path) {
@@ -600,6 +799,12 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
             }
             let why = if single.contains(&f.path) {
                 tr!("maar één frame; minstens twee nodig").to_string()
+            } else if kind == FrameKind::Flat && f.filter != filter {
+                tr!(
+                    "flat met filter {a}; de lights hebben {b}",
+                    a = filter_label(f.filter.as_deref()),
+                    b = filter_label(filter.as_deref())
+                )
             } else {
                 tr!(
                     "{a} past niet bij de lights",
@@ -628,7 +833,17 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
         }
     }
     if flat == Source::None {
-        warnings.push(tr!("Geen flats: vignettering en stofdonuts blijven zichtbaar.").into());
+        if other_flats {
+            warnings.push(tr!(
+                "Geen flats met filter {a} (wel met een ander filter): dit filter wordt zonder flat gekalibreerd.",
+                a = filter_label(filter.as_deref())
+            ));
+        } else {
+            warnings.push(tr!("Geen flats: vignettering en stofdonuts blijven zichtbaar.").into());
+        }
+    }
+    if let Some(n) = flat_note {
+        warnings.push(n);
     }
     if matches!(flat, Source::Frames(_)) && bias == Source::None && dark == Source::None {
         warnings.push(tr!("Flats zonder bias: de flatcorrectie wordt minder nauwkeurig.").into());
@@ -642,6 +857,8 @@ pub fn plan(dir: &Path, frames: &[FrameMeta], lib: &Library) -> Plan {
         hdr,
         skipped,
         warnings,
+        filter,
+        filters: vec![],
     }
 }
 
@@ -674,6 +891,8 @@ pub struct SubQuality {
     pub cosmetic: Option<usize>,
     /// Verschuiving t.o.v. de referentie in het beeldmidden (px), uit het uitlijnen.
     pub shift: Option<(f32, f32)>,
+    /// Filter van de sub (genormaliseerd).
+    pub filter: Option<String>,
 }
 
 /// Instellingen voor het stapelen van een nacht (tabblad Stapelen, Automatisch en de CLI;
@@ -747,6 +966,40 @@ pub struct Outcome {
     pub dither: Option<DitherStats>,
     /// Opmerkingen voor het verslag (terugval, waarschuwingen).
     pub notes: Vec<String>,
+    /// Filter van een nacht met één filter.
+    pub filter: Option<String>,
+    /// Per filter de master en de op de referentie gelegde versie (leeg bij één filter).
+    pub filters: Vec<FilterStack>,
+    /// Gemeenschappelijk deel van de filtermasters in referentiecoördinaten.
+    pub crop: Option<crate::channels::Crop>,
+    /// Automatisch kleurbeeld uit de filtermasters (RGB, SHO of HOO) en hoe het gemaakt is.
+    pub colour: Option<(PathBuf, String)>,
+}
+
+/// De master van één filter in een nacht met meerdere filters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FilterStack {
+    pub filter: Option<String>,
+    /// Het eindresultaat van dit filter (HDR of drizzle als die er zijn), op zijn eigen
+    /// referentieframe.
+    pub stack: PathBuf,
+    /// Op de gemeenschappelijke referentie gelegd en bijgesneden (`None` als dat mislukte).
+    pub aligned: Option<PathBuf>,
+    pub used: usize,
+    pub total: usize,
+    pub integration: f64,
+    /// Met een master flat gekalibreerd.
+    pub flat: bool,
+    /// Dit filter is de referentie.
+    pub reference: bool,
+    /// Uitlijning op de referentie (gekoppelde sterren, restfout, verschuiving, draaiing).
+    pub align: Option<crate::channels::AlignReport>,
+}
+
+impl FilterStack {
+    pub fn label(&self) -> String {
+        filter_label(self.filter.as_deref())
+    }
 }
 
 impl Outcome {
@@ -839,6 +1092,12 @@ pub fn run(
 /// ook in de bibliotheek. `progress` krijgt korte regels voor het logboek. Lukt lokale
 /// normalisatie of drizzle niet, dan valt het terug op de gewone stapel met een opmerking;
 /// alleen afbreken (`cancel`) en echte lees-/schrijffouten geven een fout.
+///
+/// Met meerdere filters ([`Plan::filters`]) wordt elk filter apart gestapeld (met alle
+/// opties en eigen HDR-groepen), daarna worden alle filtermasters op één referentie gelegd
+/// (L, anders Hα, anders de beste) en bijgesneden tot het gemeenschappelijke deel:
+/// `<object>_<filter>_stapel.fits` en `<object>_<filter>_uitgelijnd.fits`. Daarna een
+/// automatisch kleurbeeld `<object>_kleur.fits` (RGB, SHO of HOO), dat het resultaat wordt.
 pub fn run_with(
     plan: &Plan,
     lib: &mut Library,
@@ -846,8 +1105,323 @@ pub fn run_with(
     cancel: Option<Arc<AtomicBool>>,
     mut progress: impl FnMut(&str),
 ) -> Result<Outcome, FitsError> {
+    let mut cache = vec![];
+    if !plan.multi_filter() {
+        return run_one(plan, lib, opts, cancel, None, &mut cache, &mut progress);
+    }
+    run_filters(plan, lib, opts, cancel, &mut cache, &mut progress)
+}
+
+/// Alle filters stapelen, op één referentie leggen en een kleurbeeld maken (zie
+/// [`run_with`]).
+fn run_filters(
+    plan: &Plan,
+    lib: &mut Library,
+    opts: &Options,
+    cancel: Option<Arc<AtomicBool>>,
+    cache: &mut MasterCache,
+    progress: &mut dyn FnMut(&str),
+) -> Result<Outcome, FitsError> {
+    use crate::channels::{self, Slot};
+    let out_dir = plan.dir.join(OUT_DIR);
+    std::fs::create_dir_all(&out_dir)?;
+    let mut log: Vec<String> = vec![];
+    let mut notes: Vec<String> = vec![];
+    fn emit(progress: &mut dyn FnMut(&str), log: &mut Vec<String>, s: String) {
+        progress(&s);
+        log.push(s);
+    }
+    macro_rules! say {
+        ($s:expr, $log:expr $(,)?) => {
+            emit(progress, $log, $s)
+        };
+    }
+    let plans = plan.all();
+    let mut done: Vec<(&Plan, Outcome)> = vec![];
+    for p in &plans {
+        let label = p.filter_label();
+        if p.lights.len() < 2 {
+            let m = tr!(
+                "Filter {a}: minder dan twee lights; overgeslagen",
+                a = label.clone()
+            );
+            say!(format!("⚠ {m}"), &mut log);
+            notes.push(m);
+            continue;
+        }
+        say!(
+            tr!(
+                "— Filter {a}: {n} lights",
+                a = label.clone(),
+                n = p.all_lights()
+            ),
+            &mut log,
+        );
+        let tag = p.filter.clone().unwrap_or_else(|| "geen".into());
+        let res = run_one(p, lib, opts, cancel.clone(), Some(&tag), cache, &mut |m| {
+            emit(progress, &mut log, m.to_string())
+        });
+        match res {
+            Ok(o) => done.push((p, o)),
+            Err(e) if stack::is_cancelled(&e) => return Err(e),
+            Err(e) => {
+                let m = tr!("Filter {a} mislukt: {e}", a = label, e = e.to_string());
+                say!(format!("⚠ {m}"), &mut log);
+                notes.push(m);
+            }
+        }
+    }
+    if done.is_empty() {
+        return Err(FitsError::Invalid(
+            tr!("geen enkel filter kon gestapeld worden").into(),
+        ));
+    }
+    // alle filtermasters op één referentie
+    say!(tr!("Filters op elkaar leggen…").into(), &mut log);
+    let mut imgs = vec![];
+    let mut headers = vec![];
+    for (_, o) in &done {
+        let (img, h) = fits::read(&o.stack)?;
+        imgs.push(img);
+        headers.push(h);
+    }
+    let slots: Vec<Option<Slot>> = done
+        .iter()
+        .map(|(p, _)| p.filter.as_deref().and_then(Slot::from_filter))
+        .collect();
+    let scores: Vec<f32> = imgs.iter().map(channels::star_score).collect();
+    let reference = channels::pick_reference(&slots, &scores);
+    let refs: Vec<&crate::Image> = imgs.iter().collect();
+    let object = plan
+        .all()
+        .iter()
+        .find_map(|p| p.lights.iter().find_map(|f| f.object.clone()));
+    let safe = safe_name(object.as_deref().unwrap_or("stapel"));
+    let ref_label = done[reference].0.filter_label();
+    let (aligned, crop, reports): (
+        Vec<Option<PathBuf>>,
+        Option<channels::Crop>,
+        Vec<Option<channels::AlignReport>>,
+    ) = match channels::align_images(&refs, reference) {
+        Ok((al, c, reps)) => {
+            let mut paths = vec![];
+            for (k, img) in al.iter().enumerate() {
+                let (p, _) = &done[k];
+                let tag = safe_name(p.filter.as_deref().unwrap_or("geen"));
+                let path = out_dir.join(format!("{safe}_{tag}_uitgelijnd.fits"));
+                let mut h = headers[k].clone();
+                h.set("ALIGNREF", ref_label.clone());
+                h.set("CROPX", c.x.to_string());
+                h.set("CROPY", c.y.to_string());
+                if let Some(f) = &p.filter {
+                    h.set("FILTER", f.clone());
+                }
+                fits::write(&path, img, Some(&h))?;
+                let r = reps[k];
+                say!(
+                    if r.reference {
+                        tr!("{a}: referentie", a = p.filter_label())
+                    } else {
+                        tr!(
+                                "{a}: {m} sterren, restfout {e} px, verschuiving {dx}, {dy} px, draaiing {rot}°",
+                                a = p.filter_label(),
+                                m = r.matched,
+                                e = format!("{:.2}", r.rms),
+                                dx = format!("{:+.1}", r.shift.0),
+                                dy = format!("{:+.1}", r.shift.1),
+                                rot = format!("{:+.2}", r.rotation)
+                            )
+                    },
+                    &mut log,
+                );
+                paths.push(Some(path));
+            }
+            say!(
+                tr!(
+                    "Gemeenschappelijk deel: {w} × {h} px (vanaf {x}, {y})",
+                    w = c.width,
+                    h = c.height,
+                    x = c.x,
+                    y = c.y
+                ),
+                &mut log,
+            );
+            (paths, Some(c), reps.into_iter().map(Some).collect())
+        }
+        Err(e) => {
+            let m = tr!(
+                "Filters op elkaar leggen mislukt ({e}); de masters per filter staan er wel",
+                e = e
+            );
+            say!(format!("⚠ {m}"), &mut log);
+            notes.push(m);
+            (vec![None; done.len()], None, vec![None; done.len()])
+        }
+    };
+    // automatisch kleurbeeld
+    let mut colour = None;
+    if crop.is_some() {
+        let get = |s: Slot| {
+            slots
+                .iter()
+                .position(|x| *x == Some(s))
+                .and_then(|k| aligned[k].as_ref())
+                .and_then(|p| fits::read(p).ok())
+        };
+        let made = auto_colour(&get);
+        match made {
+            Some(Ok((img, how))) => {
+                let p = out_dir.join(format!("{safe}_kleur.fits"));
+                let mut h = headers[reference].clone();
+                h.set("FILTER", how.clone());
+                h.set("IMAGETYP", "Master Light");
+                fits::write(&p, &img, Some(&h))?;
+                say!(
+                    tr!(
+                        "Kleurbeeld ({a}): {b}",
+                        a = how.clone(),
+                        b = p.file_name().unwrap_or_default().to_string_lossy()
+                    ),
+                    &mut log,
+                );
+                colour = Some((p, how));
+            }
+            Some(Err(e)) => {
+                let m = tr!("Kleurbeeld niet gemaakt: {e}", e = e);
+                say!(format!("⚠ {m}"), &mut log);
+                notes.push(m);
+            }
+            None => {}
+        }
+    }
+    // samenvatten
+    let mut filters = vec![];
+    let mut subs = vec![];
+    let (mut used, mut total, mut integration) = (0, 0, 0.0);
+    let mut cos: Option<CosmeticSummary> = None;
+    let mut local_norm = 0;
+    let mut hdr = false;
+    let mut stacks = vec![];
+    for (k, (p, o)) in done.iter().enumerate() {
+        filters.push(FilterStack {
+            filter: p.filter.clone(),
+            stack: o.stack.clone(),
+            aligned: aligned[k].clone(),
+            used: o.used,
+            total: o.total,
+            integration: o.integration,
+            flat: p.flat != Source::None,
+            reference: k == reference && crop.is_some(),
+            align: reports[k],
+        });
+        subs.extend(o.subs.iter().cloned());
+        used += o.used;
+        total += o.total;
+        integration += o.integration;
+        local_norm += o.local_norm;
+        hdr |= o.hdr;
+        stacks.extend(o.stacks.iter().cloned());
+        notes.extend(o.notes.iter().cloned());
+        if let Some(c) = o.cosmetic {
+            let s = cos.get_or_insert_with(CosmeticSummary::default);
+            s.map_hot += c.map_hot;
+            s.map_dead += c.map_dead;
+            s.mean = (s.mean * s.frames as f64 + c.mean * c.frames as f64)
+                / (s.frames + c.frames).max(1) as f64;
+            s.frames += c.frames;
+            s.max = s.max.max(c.max);
+            s.auto += c.auto;
+        }
+    }
+    let r = &done[reference].1;
+    let result = colour
+        .as_ref()
+        .map(|c| c.0.clone())
+        .or_else(|| aligned[reference].clone())
+        .unwrap_or_else(|| r.stack.clone());
+    Ok(Outcome {
+        stack: result,
+        stacks,
+        hdr,
+        used,
+        total,
+        object,
+        integration,
+        subs,
+        log,
+        options: *opts,
+        cosmetic: cos,
+        local_norm,
+        drizzle: r.drizzle.clone(),
+        drizzle_stack: r.drizzle_stack.clone(),
+        coverage: r.coverage.clone(),
+        dither: r.dither,
+        notes,
+        filter: None,
+        filters,
+        crop,
+        colour,
+    })
+}
+
+/// Eerste kleurbeeld uit de uitgelijnde filtermasters: RGB als R, G en B er zijn (lineair,
+/// achtergrond gelijk), anders SHO (Hα, OIII, SII) of HOO (Hα, OIII) met signaalbalans.
+/// `None` als er geen combinatie is.
+#[allow(clippy::type_complexity)]
+fn auto_colour(
+    get: &dyn Fn(crate::channels::Slot) -> Option<(crate::Image, Header)>,
+) -> Option<Result<(crate::Image, String), String>> {
+    use crate::channels::{self, Slot};
+    use crate::palette::{self, Palette, PaletteOptions};
+    let (r, g, b) = (get(Slot::R), get(Slot::G), get(Slot::B));
+    if let (Some(r), Some(g), Some(b)) = (&r, &g, &b) {
+        return Some(
+            channels::combine_rgb(&r.0, &g.0, &b.0, &channels::RgbOptions::default())
+                .map(|x| (x.0, "RGB".to_string())),
+        );
+    }
+    let (ha, oiii, sii) = (get(Slot::Ha), get(Slot::Oiii), get(Slot::Sii));
+    let (Some(ha), Some(oiii)) = (ha, oiii) else {
+        return None;
+    };
+    let pal = if sii.is_some() {
+        Palette::Sho
+    } else {
+        Palette::Hoo
+    };
+    let o = PaletteOptions::with_palette(pal);
+    Some(
+        palette::combine(
+            Some(&ha.0),
+            Some(&oiii.0),
+            sii.as_ref().map(|s| &s.0),
+            None,
+            &o,
+        )
+        .map(|x| (x.image, pal.key().to_uppercase())),
+    )
+}
+
+/// Gemaakte masters in deze run: (frames, bestand), zodat gedeelde darks en bias niet per
+/// filter opnieuw gemaakt worden.
+type MasterCache = Vec<(Vec<PathBuf>, PathBuf)>;
+
+/// Eén filter (of een nacht zonder filters) uitvoeren. `tag`: filternaam in de bestandsnamen.
+fn run_one(
+    plan: &Plan,
+    lib: &mut Library,
+    opts: &Options,
+    cancel: Option<Arc<AtomicBool>>,
+    tag: Option<&str>,
+    cache: &mut MasterCache,
+    progress: &mut dyn FnMut(&str),
+) -> Result<Outcome, FitsError> {
     let out = plan.dir.join(OUT_DIR);
-    let cal_root = out.join("gekalibreerd");
+    let tag = tag.map(safe_name);
+    let cal_root = match &tag {
+        Some(t) => out.join("gekalibreerd").join(t),
+        None => out.join("gekalibreerd"),
+    };
     std::fs::create_dir_all(&cal_root)?;
     let mut log: Vec<String> = vec![];
     let mut say = |s: String, log: &mut Vec<String>| {
@@ -874,6 +1448,10 @@ pub fn run_with(
                 Ok(Some(lib.path(e)))
             }
             Source::Frames(paths) => {
+                if let Some((_, p)) = cache.iter().find(|c| c.0 == *paths) {
+                    say(tr!("{a}: master al gemaakt", a = kind.name()), log);
+                    return Ok(Some(p.clone()));
+                }
                 let mk = kind.master().expect("geen light");
                 let rej = calibrate::default_rejection(mk, paths.len());
                 say(
@@ -885,12 +1463,14 @@ pub fn run_with(
                     log,
                 );
                 let (res, header, _) = calibrate::make_master(mk, paths, rej, with, |_| {})?;
-                let name = match (kind, exposure) {
-                    (FrameKind::Dark, Some(e)) => format!("master_dark_{e:.0}s.fits"),
+                let name = match (kind, exposure, &tag) {
+                    (FrameKind::Dark, Some(e), _) => format!("master_dark_{e:.0}s.fits"),
+                    (FrameKind::Flat, _, Some(t)) => format!("master_flat_{t}.fits"),
                     _ => format!("master_{}.fits", kind.single()),
                 };
                 let p = out.join(name);
                 fits::write(&p, &res.image, Some(&header))?;
+                cache.push((paths.clone(), p.clone()));
                 if matches!(kind, FrameKind::Dark | FrameKind::Bias) {
                     let e = LibraryEntry {
                         kind,
@@ -944,7 +1524,10 @@ pub fn run_with(
     )?;
 
     let object = plan.lights.iter().find_map(|f| f.object.clone());
-    let safe = safe_name(object.as_deref().unwrap_or("stapel"));
+    let safe = match &tag {
+        Some(t) => format!("{}_{t}", safe_name(object.as_deref().unwrap_or("stapel"))),
+        None => safe_name(object.as_deref().unwrap_or("stapel")),
+    };
     let multi = groups.len() > 1;
     let mut stacks: Vec<(PathBuf, f64)> = vec![];
     let mut subs: Vec<SubQuality> = vec![];
@@ -1129,6 +1712,7 @@ pub fn run_with(
                     let (x, y) = r.transform.apply(centre.0, centre.1);
                     ((x - centre.0) as f32, (y - centre.1) as f32)
                 }),
+                filter: src.filter.clone(),
             });
         }
         let path = if multi {
@@ -1261,6 +1845,10 @@ pub fn run_with(
         drizzle: drizzled.map(|d| d.2),
         dither,
         notes,
+        filter: plan.filter.clone(),
+        filters: vec![],
+        crop: None,
+        colour: None,
     })
 }
 
@@ -1821,6 +2409,277 @@ pub(crate) mod tests {
         assert_eq!(lib.entries.len(), 2);
         let h = fits::read_header(&out.stack).unwrap();
         assert_eq!(h.get("HDRCOMB"), Some("120+10 s"));
+    }
+
+    /// Een synthetische mononacht (geen BAYERPAT, `FILTER` per frame): per filter `n` lights
+    /// van hetzelfde sterrenveld, per filter verschoven en gedraaid (`(filter, dx, dy, draai°,
+    /// helderheid)`), kleine dithering per sub, darks, en flats voor de filters in `flats`
+    /// (vignettering per filter anders) plus één flatset met een filter zonder lights (SII).
+    pub(crate) fn write_mono_night(
+        dir: &Path,
+        filters: &[(&str, f32, f32, f32, f32)],
+        flats: &[&str],
+        n: usize,
+    ) {
+        let (w, h) = (192usize, 144usize);
+        // willekeurig maar vast (een rooster is symmetrisch en misleidt het koppelen)
+        let u = |k: usize, seed: u64| {
+            0.5 + 0.5 * crate::stars::tests::gauss(k, seed).clamp(-1.7, 1.7) / 1.7
+        };
+        let field: Vec<(f32, f32, f32)> = (0..70usize)
+            .map(|k| {
+                (
+                    8.0 + (w - 16) as f32 * u(k, 21),
+                    8.0 + (h - 16) as f32 * u(k, 22),
+                    0.12 + 0.8 * u(k, 23),
+                )
+            })
+            .collect();
+        let vign = |x: usize, y: usize, k: f32| {
+            let (dx, dy) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
+            1.0 - k * (dx * dx + dy * dy)
+        };
+        let write =
+            |sub: &str, name: &str, kind: &str, exp: f64, filter: Option<&str>, img: &Image| {
+                let mut hd = Header::default();
+                hd.set("SIMPLE", "T");
+                hd.set("IMAGETYP", kind);
+                hd.set("EXPTIME", format!("{exp}"));
+                hd.set("GAIN", "100");
+                if let Some(f) = filter {
+                    hd.set("FILTER", f);
+                }
+                if kind == "LIGHT" {
+                    hd.set("OBJECT", "NGC 6888");
+                }
+                let d = dir.join(sub);
+                std::fs::create_dir_all(&d).unwrap();
+                fits::write(d.join(name), img, Some(&hd)).unwrap();
+            };
+        let noise = |i: usize, seed: u64| crate::stars::tests::gauss(i, seed);
+        for (fi, (f, sx, sy, rot, amp)) in filters.iter().enumerate() {
+            let vk = 0.3 + 0.1 * fi as f32;
+            let (c, s) = (rot.to_radians().cos(), rot.to_radians().sin());
+            let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+            for k in 0..n {
+                let (dx, dy) = (
+                    0.6 * (((k * 7 + fi) % 5) as f32 / 4.0 - 0.5),
+                    0.6 * (((k * 3 + 2 * fi) % 5) as f32 / 4.0 - 0.5),
+                );
+                let mut p = vec![0.04f32; w * h];
+                for (x, y, a) in &field {
+                    let (ux, uy) = (x - cx, y - cy);
+                    let xr = cx + c * ux - s * uy + sx + dx;
+                    let yr = cy + s * ux + c * uy + sy + dy;
+                    crate::stars::add_gaussian(&mut p, w, h, xr, yr, a * amp, 2.4);
+                }
+                for (i, v) in p.iter_mut().enumerate() {
+                    *v = *v * vign(i % w, i / w, vk)
+                        + 0.02
+                        + 0.0012 * noise(i, (fi * 100 + k) as u64);
+                }
+                let img = Image {
+                    width: w,
+                    height: h,
+                    channels: 1,
+                    data: p,
+                };
+                write(
+                    "lights",
+                    &format!("{f}_{k:03}.fits"),
+                    "LIGHT",
+                    120.0,
+                    Some(f),
+                    &img,
+                );
+            }
+            if flats.contains(f) {
+                for k in 0..3 {
+                    let img = Image::from_fn(w, h, 1, |x, y, _| {
+                        0.5 * vign(x, y, vk)
+                            + 0.02
+                            + 0.001 * noise(y * w + x, 9000 + (fi * 10 + k) as u64)
+                    });
+                    write(
+                        "flats",
+                        &format!("flat_{f}_{k}.fits"),
+                        "FLAT",
+                        1.0,
+                        Some(f),
+                        &img,
+                    );
+                }
+            }
+        }
+        for k in 0..3 {
+            let img = Image::from_fn(w, h, 1, |x, y, _| {
+                0.5 * vign(x, y, 0.2) + 0.02 + 0.001 * noise(y * w + x, 7700 + k)
+            });
+            write(
+                "flats",
+                &format!("flat_SII_{k}.fits"),
+                "FLAT",
+                1.0,
+                Some("S2"),
+                &img,
+            );
+            let d = Image::from_fn(w, h, 1, |x, y, _| {
+                0.02 + 0.0008 * noise(y * w + x, 8800 + k)
+            });
+            write("darks", &format!("dark_{k}.fits"), "DARK", 120.0, None, &d);
+        }
+    }
+
+    #[test]
+    fn mono_night_per_filter() {
+        let tmp = tempfile::tempdir().unwrap();
+        let night = tmp.path().join("nacht");
+        // (filter zoals in de header, verschuiving x, y, draaiing, helderheid)
+        let filters = [
+            ("Lum", 0.0, 0.0, 0.0, 1.0),
+            ("Red", 2.6, -1.4, 0.0, 0.7),
+            ("G", -1.8, 2.2, 0.0, 0.8),
+            ("Blue", 3.3, 1.1, 0.0, 0.6),
+            ("H-alpha", -2.4, -3.1, 0.5, 0.45),
+            ("O3", 4.1, 2.7, -0.4, 0.35),
+        ];
+        write_mono_night(&night, &filters, &["Lum", "Red", "G", "Blue", "H-alpha"], 4);
+        let frames = scan(&night);
+        assert!(frames.iter().any(|f| f.filter.as_deref() == Some("Ha")));
+        let mut lib = Library::open(tmp.path().join("bib"));
+        let p = plan(&night, &frames, &lib);
+        let names: Vec<String> = p.all().iter().map(|q| q.filter_label()).collect();
+        assert_eq!(names, ["L", "R", "G", "B", "Hα", "OIII"]);
+        for q in p.all() {
+            assert_eq!(q.lights.len(), 4, "{}", q.filter_label());
+            assert!(matches!(&q.dark, Source::Frames(v) if v.len() == 3));
+            match q.filter.as_deref() {
+                Some("OIII") => assert_eq!(q.flat, Source::None),
+                Some(f) => {
+                    let Source::Frames(v) = &q.flat else {
+                        panic!("geen flat voor {f}");
+                    };
+                    assert_eq!(v.len(), 3);
+                    // alleen flats van dit filter
+                    for path in v {
+                        let m = read_meta(path).unwrap();
+                        assert_eq!(m.filter.as_deref(), Some(f));
+                    }
+                }
+                None => panic!("filter verwacht"),
+            }
+        }
+        assert!(
+            p.warnings
+                .iter()
+                .any(|w| w.starts_with("[OIII]") && w.contains("flat")),
+            "{:?}",
+            p.warnings
+        );
+        let sii: Vec<_> = p
+            .skipped
+            .iter()
+            .filter(|(path, _)| path.to_string_lossy().contains("flat_SII"))
+            .collect();
+        assert_eq!(sii.len(), 3, "{:?}", p.skipped);
+        assert!(sii[0].1.contains("SII"), "{:?}", sii[0]);
+        // uitvoeren
+        let out = run(&p, &mut lib, |_| {}).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(out.filters.len(), 6, "{:?}", out.log);
+        assert_eq!(out.total, 24);
+        assert!(out.filters[0].reference, "L is de referentie");
+        let crop = out.crop.expect("uitsnede");
+        assert!(
+            crop.width > 150 && crop.height > 110 && crop.width < 192,
+            "{crop:?}"
+        );
+        assert!(out.filters.iter().all(|f| f.flat == (f.label() != "OIII")));
+        assert!(out.subs.iter().all(|s| s.filter.is_some()));
+        // namen en mono
+        let l = out.filters[0].aligned.clone().unwrap();
+        assert!(l.ends_with("NGC_6888_L_uitgelijnd.fits"), "{l:?}");
+        assert!(out.filters[4].stack.ends_with("NGC_6888_Ha_stapel.fits"));
+        assert!(night.join(OUT_DIR).join("master_flat_Ha.fits").exists());
+        let (limg, _) = fits::read(&l).unwrap();
+        assert_eq!(limg.channels, 1);
+        // verschuiving per filter ≈ de geplante (plus hooguit de dithering)
+        for (fs, (_, sx, sy, rot, _)) in out.filters.iter().zip(&filters) {
+            let a = fs.align.unwrap();
+            assert!(
+                (a.shift.0 as f32 - sx).abs() < 1.0 && (a.shift.1 as f32 - sy).abs() < 1.0,
+                "{}: {a:?}",
+                fs.label()
+            );
+            assert!(
+                (a.rotation as f32 - rot).abs() < 0.1,
+                "{}: {a:?}",
+                fs.label()
+            );
+        }
+        // subpixel: de sterren van elk uitgelijnd filter vallen op die van L
+        let o = crate::stars::DetectOptions::default();
+        let det = |img: &Image| crate::stars::detect(&img.data, img.width, img.height, &o);
+        let ls = det(&limg);
+        for fs in &out.filters[1..] {
+            let (img, _) = fits::read(fs.aligned.as_ref().unwrap()).unwrap();
+            assert_eq!((img.width, img.height), (limg.width, limg.height));
+            let st = det(&img);
+            let mut d = vec![];
+            for a in ls.iter().take(40) {
+                let best = st
+                    .iter()
+                    .map(|b| ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt())
+                    .fold(f32::MAX, f32::min);
+                if best < 2.0 {
+                    d.push(best);
+                }
+            }
+            let med = crate::stats::median(&d);
+            assert!(
+                d.len() > 20 && med < 0.15,
+                "{}: {med} px over {}",
+                fs.label(),
+                d.len()
+            );
+        }
+        // automatisch kleurbeeld uit R, G en B
+        let (cp, how) = out.colour.clone().expect("kleurbeeld");
+        assert_eq!(how, "RGB");
+        assert_eq!(out.stack, cp);
+        let (cimg, _) = fits::read(&cp).unwrap();
+        assert_eq!(cimg.channels, 3);
+    }
+
+    #[test]
+    fn single_filter_night_with_unlabelled_flats() {
+        let tmp = tempfile::tempdir().unwrap();
+        let night = tmp.path().join("nacht");
+        write_mono_night(&night, &[("Ha", 0.0, 0.0, 0.0, 0.6)], &[], 3);
+        // flats zonder FILTER
+        for k in 0..3 {
+            let img = Image::from_fn(192, 144, 1, |_, _, _| 0.5);
+            let mut hd = Header::default();
+            hd.set("IMAGETYP", "FLAT");
+            hd.set("EXPTIME", "1");
+            hd.set("GAIN", "100");
+            fits::write(night.join(format!("vlak{k}.fits")), &img, Some(&hd)).unwrap();
+        }
+        let frames = scan(&night);
+        let lib = Library::open(tmp.path().join("bib"));
+        let p = plan(&night, &frames, &lib);
+        assert!(!p.multi_filter());
+        assert_eq!(p.filter.as_deref(), Some("Ha"));
+        assert!(matches!(&p.flat, Source::Frames(v) if v.len() == 3));
+        assert!(
+            p.warnings.iter().any(|w| w.contains("FILTER")),
+            "{:?}",
+            p.warnings
+        );
+        // de flats met een ander filter (SII) worden niet gebruikt
+        assert!(p
+            .skipped
+            .iter()
+            .any(|(path, why)| path.to_string_lossy().contains("flat_SII") && why.contains("SII")));
     }
 
     #[test]
