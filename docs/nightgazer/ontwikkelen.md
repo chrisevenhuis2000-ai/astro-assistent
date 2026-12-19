@@ -53,6 +53,7 @@ toestand zonder klikken:
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
 | `NACHTWACHT_WELCOME=1` | toon het welkom van de eerste start |
 | `NACHTWACHT_STACK_DIR` | doorzoek deze nachtmap in *Stapelen* |
+| `NACHTWACHT_STACK_RUN=1` | stapel die nachtmap daarna meteen, met de stapelopties uit de instellingen |
 | `NACHTWACHT_AUTO_RUN=1` | start in *Automatisch* meteen een verwerking (ook als de nacht al verwerkt is) |
 | `NACHTWACHT_LANG` | `en` of `nl`, gaat voor de taal uit de instellingen |
 | `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |

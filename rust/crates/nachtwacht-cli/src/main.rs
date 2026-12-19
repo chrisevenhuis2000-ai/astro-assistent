@@ -5,8 +5,8 @@ use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
 use nachtwacht_imaging::{
-    background, calibrate, collimation, color, debayer, fits, gradient, hdr, integrate, lines, mmt,
-    narrowband, pcc, stack, stretch, workflow,
+    background, calibrate, collimation, color, cosmetic, debayer, drizzle, fits, gradient, hdr,
+    integrate, lines, localnorm, mmt, narrowband, pcc, stack, stretch, workflow,
 };
 use std::process::ExitCode;
 
@@ -59,6 +59,15 @@ Gebruik:
                                        debayeren en stapelen; uitvoer in MAP/nightgazer/
       [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
       [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
+      Stapelopties (ook bij `nacht`, daar bovenop die uit het tabblad Stapelen):
+      [--geen-cosmetisch]              geen cosmetische correctie (standaard aan met een dark)
+      [--dark-sigma S | uit]           hete pixels uit de master dark boven S σ (standaard 5)
+      [--flat-dood F | uit]            dode pixels: flat < F × omgeving (standaard 0.5)
+      [--auto-heet S] [--auto-koud S]  ook per frame zoeken (standaard uit; bv. 6 en 6)
+      [--lokaal PX | uit]              lokale normalisatie, rooster PX (64..512, bv. 128)
+      [--lokaal-schaal]                ook de schaal lokaal (sterflux), niet alleen het niveau
+      [--drizzle bayer|2|2-bayer|3|uit] drizzle van de hoofdgroep (vraagt dithering en
+                                       tientallen subs); [--pixfrac F] (standaard 0.8; bayer 1)
       Andere belichtingen van hetzelfde object (bv. 10 s naast 120 s) worden apart gestapeld en
       samengevoegd (HDR), zodat een heldere kern niet uitbrandt.
   nachtwacht bibliotheek               masters in de bibliotheek tonen
@@ -78,6 +87,14 @@ Gebruik:
       [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
       [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
       [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+      [--lokaal PX] [--lokaal-schaal]  lokale normalisatie (rooster PX, 64..512)
+      [--drizzle 2|3] [--pixfrac F]    ook UIT-drizzle.fits en UIT-dekking.fits (gedebayerde
+                                       frames; Bayer-drizzle kan alleen via `sessie`)
+  nachtwacht cosmetisch UITMAP FRAMES... gekalibreerde frames (mozaïek of mono, vóór het
+                                       debayeren): hete, koude en dode pixels vervangen
+      [--dark MD.fits] [--flat MF.fits] kaart uit de masters (--dark-sigma, --flat-dood)
+      [--auto-heet S] [--auto-koud S]  per frame zoeken (zonder masters standaard 6 en 6)
+      [--patroon RGGB]                 als de header geen BAYERPAT heeft
 
   Ruis en scherpte (multiscale median transform, lineair of gestretcht):
   nachtwacht ruis IN.fits UIT.fits     helderheid en kleurruis apart
@@ -363,6 +380,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("kalibreer") => calibrate_cmd(&args[1..])?,
         Some("debayer") => debayer_cmd(&args[1..])?,
         Some("stapel") => stack_cmd(&args[1..])?,
+        Some("cosmetisch") => cosmetic_cmd(&args[1..])?,
         Some("sessie") => session_cmd(&args[1..])?,
         Some("nacht") => night_cmd(&args[1..])?,
         Some("testmail") => testmail_cmd()?,
@@ -584,6 +602,231 @@ fn fnum(fl: &std::collections::HashMap<String, String>, k: &str) -> Result<Optio
         .transpose()
 }
 
+type Flags = std::collections::HashMap<String, String>;
+
+/// Getal of "uit" (= `None`).
+fn num_or_off(fl: &Flags, k: &str, cur: Option<f32>) -> Result<Option<f32>, String> {
+    match fl.get(k).map(String::as_str) {
+        None => Ok(cur),
+        Some("uit") => Ok(None),
+        Some(v) => v
+            .parse::<f32>()
+            .map(Some)
+            .map_err(|_| format!("--{k}: geen getal: {v}")),
+    }
+}
+
+/// De vlaggen voor cosmetische correctie.
+fn cosmetic_flags(
+    fl: &Flags,
+    mut c: cosmetic::CosmeticOptions,
+) -> Result<cosmetic::CosmeticOptions, String> {
+    if fl.contains_key("geen-cosmetisch") {
+        return Ok(cosmetic::CosmeticOptions::OFF);
+    }
+    c.dark_sigma = num_or_off(fl, "dark-sigma", c.dark_sigma)?;
+    c.flat_dead = num_or_off(fl, "flat-dood", c.flat_dead)?;
+    c.auto_hot = num_or_off(fl, "auto-heet", c.auto_hot)?;
+    c.auto_cold = num_or_off(fl, "auto-koud", c.auto_cold)?;
+    Ok(c)
+}
+
+/// `--lokaal PX|uit` en `--lokaal-schaal`.
+fn local_norm_flags(
+    fl: &Flags,
+    cur: Option<localnorm::LocalNormOptions>,
+) -> Result<Option<localnorm::LocalNormOptions>, String> {
+    let mut ln = match fl.get("lokaal").map(String::as_str) {
+        None => cur,
+        Some("uit") => None,
+        Some(v) => Some(localnorm::LocalNormOptions {
+            grid: v
+                .parse::<usize>()
+                .ok()
+                .filter(|g| (64..=512).contains(g))
+                .ok_or("--lokaal: rooster in pixels, 64..512")?,
+            ..cur.unwrap_or_default()
+        }),
+    };
+    if fl.contains_key("lokaal-schaal") {
+        ln.get_or_insert_with(Default::default).scale = true;
+    }
+    Ok(ln)
+}
+
+/// `--drizzle bayer|2|2-bayer|3|uit` en `--pixfrac F`.
+fn drizzle_flags(
+    fl: &Flags,
+    cur: Option<drizzle::DrizzleOptions>,
+) -> Result<Option<drizzle::DrizzleOptions>, String> {
+    let mut d = match fl.get("drizzle").map(String::as_str) {
+        None => cur,
+        Some("uit") => None,
+        Some("bayer") => Some(drizzle::DrizzleOptions::bayer_1x()),
+        Some(v) => {
+            let (n, bayer) = match v.strip_suffix("-bayer") {
+                Some(n) => (n, true),
+                None => (v, false),
+            };
+            let scale = n
+                .parse::<u32>()
+                .ok()
+                .filter(|s| (1..=3).contains(s))
+                .ok_or("--drizzle: bayer, 2, 2-bayer, 3 of uit")?;
+            Some(drizzle::DrizzleOptions {
+                scale,
+                bayer,
+                ..Default::default()
+            })
+        }
+    };
+    if let Some(pf) = fnum(fl, "pixfrac")? {
+        if !(0.1..=1.0).contains(&pf) {
+            return Err("--pixfrac: 0.1..1".into());
+        }
+        match d.as_mut() {
+            Some(d) => d.pixfrac = pf,
+            None => return Err("--pixfrac hoort bij --drizzle".into()),
+        }
+    }
+    Ok(d)
+}
+
+const STACK_BARE: [&str; 2] = ["geen-cosmetisch", "lokaal-schaal"];
+
+/// Stapelinstellingen uit de vlaggen, bovenop `base`.
+fn session_options(
+    fl: &Flags,
+    base: nachtwacht_imaging::session::Options,
+) -> Result<nachtwacht_imaging::session::Options, String> {
+    Ok(nachtwacht_imaging::session::Options {
+        cosmetic: cosmetic_flags(fl, base.cosmetic)?,
+        local_norm: local_norm_flags(fl, base.local_norm)?,
+        drizzle: drizzle_flags(fl, base.drizzle)?,
+    })
+}
+
+/// Samenvatting van de nieuwe stapelstappen voor `sessie` en `nacht`.
+fn print_extras(out: &nachtwacht_imaging::session::Outcome) {
+    if let Some(c) = &out.cosmetic {
+        println!(
+            "Cosmetisch: kaart {} heet + {} dood; per frame gemiddeld {:.0}, hoogst {} vervangen{}",
+            c.map_hot,
+            c.map_dead,
+            c.mean,
+            c.max,
+            if c.auto > 0 {
+                format!(" ({} automatisch gevonden)", c.auto)
+            } else {
+                String::new()
+            }
+        );
+    } else {
+        println!("Cosmetisch: niet gedaan (geen master dark en geen automatisch zoeken)");
+    }
+    if out.options.local_norm.is_some() {
+        println!("Lokale normalisatie: {} frames", out.local_norm);
+    }
+    if let Some(d) = &out.dither {
+        println!(
+            "Dithering: spreiding {:.1} px, subpixelfasen {:.0}%, Bayer-fasen {:.0}%",
+            d.spread,
+            100.0 * d.phase_cover,
+            100.0 * d.bayer_cover
+        );
+    }
+    if let Some(r) = &out.drizzle {
+        println!(
+            "Drizzle {}: pixfrac {:.2}, {} frames, dekking min {:.1} / mediaan {:.1}, gaten {} ({:.3}%), afgewezen {:.2}%",
+            drizzle::DrizzleOptions { scale: r.scale, bayer: r.bayer, ..Default::default() }.label(),
+            r.pixfrac,
+            r.frames,
+            r.coverage_min,
+            r.coverage_median,
+            r.holes,
+            100.0 * r.hole_fraction,
+            100.0 * r.rejected
+        );
+    }
+    for n in &out.notes {
+        println!("Let op: {n}");
+    }
+}
+
+/// `nachtwacht cosmetisch UITMAP FRAMES...`
+fn cosmetic_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let dir = std::path::PathBuf::from(pos.first().ok_or("UITMAP ontbreekt")?);
+    let paths = integrate::expand_paths(&pos[1..]).map_err(|e| e.to_string())?;
+    if paths.is_empty() {
+        return Err("geen frames opgegeven".into());
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let rd = |k: &str| -> Result<Option<nachtwacht_imaging::Image>, String> {
+        fl.get(k)
+            .map(|p| fits::read(p).map(|x| x.0).map_err(|e| format!("{p}: {e}")))
+            .transpose()
+    };
+    let (dark, flat) = (rd("dark")?, rd("flat")?);
+    let mut base = cosmetic::CosmeticOptions::default();
+    if dark.is_none() && flat.is_none() {
+        base.auto_hot = Some(6.0);
+        base.auto_cold = Some(6.0);
+    }
+    let o = cosmetic_flags(&fl, base)?;
+    if o.is_off() {
+        return Err("alles staat uit".into());
+    }
+    let pattern = fl
+        .get("patroon")
+        .map(|p| debayer::Bayer::parse(p).ok_or(format!("ongeldig patroon {p}")))
+        .transpose()?;
+    let mut map: Option<cosmetic::DefectMap> = None;
+    let mut total = 0usize;
+    for p in &paths {
+        let (mut img, mut hdr) = fits::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if img.channels != 1 {
+            return Err(format!(
+                "{}: al gedebayerd; cosmetische correctie hoort vóór het debayeren",
+                p.display()
+            ));
+        }
+        let bayer = pattern.or_else(|| debayer::Bayer::from_header(&hdr));
+        if map.is_none() && (dark.is_some() || flat.is_some()) {
+            let m = cosmetic::defects_from_masters(dark.as_ref(), flat.as_ref(), bayer, &o);
+            if (m.width, m.height) != (img.width, img.height) {
+                return Err("masters en frames hebben een ander formaat".into());
+            }
+            println!(
+                "Kaart: {} hete en {} dode pixels",
+                m.hot.len(),
+                m.dead.len()
+            );
+            map = Some(m);
+        }
+        let r = cosmetic::correct(&mut img, bayer, map.as_ref(), &o);
+        total += r.total();
+        hdr.set("COSMETIC", r.total().to_string());
+        let name = p.file_stem().unwrap_or_default().to_string_lossy();
+        let out = dir.join(format!("{name}_cos.fits"));
+        fits::write(&out, &img, Some(&hdr)).map_err(|e| e.to_string())?;
+        println!(
+            "{}: {} vervangen (kaart {}, heet {}, koud {})",
+            out.display(),
+            r.total(),
+            r.from_map,
+            r.auto_hot,
+            r.auto_cold
+        );
+    }
+    println!(
+        "Klaar: {} frames, gemiddeld {:.0} pixels per frame",
+        paths.len(),
+        total as f64 / paths.len() as f64
+    );
+    Ok(())
+}
+
 /// `nachtwacht master bias|dark|flat UIT.fits FRAMES...`
 fn master_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
@@ -725,7 +968,8 @@ fn library_dir(fl: &std::collections::HashMap<String, String>) -> std::path::Pat
 /// `nachtwacht sessie MAP`
 fn session_cmd(args: &[String]) -> Result<(), String> {
     use nachtwacht_imaging::session;
-    let (pos, fl) = split_flags(args, &["alleen-plan"], &[])?;
+    let (pos, fl) = split_flags(args, &["alleen-plan", STACK_BARE[0], STACK_BARE[1]], &[])?;
+    let opts = session_options(&fl, session::Options::default())?;
     let dir = std::path::PathBuf::from(pos.first().ok_or("MAP ontbreekt")?);
     let mut lib = session::Library::open(library_dir(&fl));
     let frames = session::scan(&dir);
@@ -757,23 +1001,29 @@ fn session_cmd(args: &[String]) -> Result<(), String> {
     if fl.contains_key("alleen-plan") {
         return Ok(());
     }
-    let out = session::run(&plan, &mut lib, |m| println!("{m}")).map_err(|e| e.to_string())?;
+    let out = session::run_with(&plan, &mut lib, &opts, None, |m| println!("{m}"))
+        .map_err(|e| e.to_string())?;
     println!(
-        "\n{:>3}  {:<28} {:>7} {:>6} {:>9} {:>7}  status",
-        "#", "sub", "sterren", "FWHM", "ruis", "gewicht"
+        "\n{:>3}  {:<28} {:>7} {:>6} {:>9} {:>7} {:>11} {:>6}  status",
+        "#", "sub", "sterren", "FWHM", "ruis", "gewicht", "dx,dy", "cosm."
     );
     for (i, q) in out.subs.iter().enumerate() {
         println!(
-            "{:>3}  {:<28} {:>7} {:>6.2} {:>9.6} {:>7.2}  {}",
+            "{:>3}  {:<28} {:>7} {:>6.2} {:>9.6} {:>7.2} {:>11} {:>6}  {}",
             i + 1,
             q.name,
             q.stars,
             q.fwhm,
             q.noise,
             q.weight,
+            q.shift
+                .map(|(x, y)| format!("{x:.1},{y:.1}"))
+                .unwrap_or_default(),
+            q.cosmetic.map(|c| c.to_string()).unwrap_or_default(),
             q.skipped.as_deref().unwrap_or("ok")
         );
     }
+    print_extras(&out);
     println!("Resultaat: {}", out.stack.display());
     Ok(())
 }
@@ -782,8 +1032,19 @@ fn session_cmd(args: &[String]) -> Result<(), String> {
 fn night_cmd(args: &[String]) -> Result<(), String> {
     use nachtwacht_core::mail;
     use nachtwacht_imaging::{night, session, workflow::Workflow};
-    let (pos, fl) = split_flags(args, &["geen-mail", "geen-afwerking", "opnieuw"], &[])?;
+    let (pos, fl) = split_flags(
+        args,
+        &[
+            "geen-mail",
+            "geen-afwerking",
+            "opnieuw",
+            STACK_BARE[0],
+            STACK_BARE[1],
+        ],
+        &[],
+    )?;
     let s = Settings::load_default();
+    let stack_opts = session_options(&fl, session::Options::from_json(s.data.get("stapelen")))?;
     let cfg = night::NightConfig::from_settings(&s.data["nacht"]);
     let root = pos.first().cloned().unwrap_or(cfg.folder.clone());
     if root.is_empty() {
@@ -805,9 +1066,14 @@ fn night_cmd(args: &[String]) -> Result<(), String> {
         workflow: wf,
         finish: !fl.contains_key("geen-afwerking") && cfg.finish,
         force: fl.contains_key("opnieuw"),
+        stack: stack_opts,
+        cancel: None,
     };
     let mut lib = session::Library::open(library_dir(&fl));
     let res = night::run(&dir, &mut lib, &o, |m| println!("{m}"))?;
+    for t in &res.targets {
+        print_extras(&t.outcome);
+    }
     let (subject, body) = night::summary(&res);
     println!("\n{body}");
     if fl.contains_key("geen-mail") || !cfg.mail {
@@ -881,7 +1147,7 @@ fn library_cmd(args: &[String]) -> Result<(), String> {
 
 /// `nachtwacht stapel UIT.fits LIGHTS...`
 fn stack_cmd(args: &[String]) -> Result<(), String> {
-    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (pos, fl) = split_flags(args, &["lokaal-schaal"], &[])?;
     let out = pos.first().ok_or("UIT.fits ontbreekt")?;
     let paths = integrate::expand_paths(&pos[1..]).map_err(|e| e.to_string())?;
     let mut o = stack::StackOptions::default();
@@ -903,6 +1169,11 @@ fn stack_cmd(args: &[String]) -> Result<(), String> {
         None => None,
     };
     o.max_fwhm_ratio = fnum(&fl, "max-fwhm")?;
+    o.local_norm = local_norm_flags(&fl, None)?;
+    let driz = drizzle_flags(&fl, None)?;
+    if driz.is_some_and(|d| d.bayer) {
+        return Err("Bayer-drizzle kan alleen via `sessie` (die bewaart de mozaïekframes)".into());
+    }
     let started = std::time::Instant::now();
     let r = stack::stack(&paths, &o, |m| eprint!("\r{m:<40}")).map_err(|e| e.to_string())?;
     eprintln!();
@@ -940,6 +1211,69 @@ fn stack_cmd(args: &[String]) -> Result<(), String> {
         100.0 * r.integration.rejected_high,
         started.elapsed().as_secs_f32()
     );
+    for n in &r.notes {
+        println!("Let op: {n}");
+    }
+    if o.local_norm.is_some() {
+        println!(
+            "Lokale normalisatie: {} van {} frames",
+            r.local_norm,
+            r.aligned.len()
+        );
+    }
+    let ts: Vec<_> = r.aligned.iter().map(|a| a.to_frame).collect();
+    let (w, h) = (r.integration.image.width, r.integration.image.height);
+    let ds = drizzle::dither_stats(&ts, (w, h));
+    println!(
+        "Dithering: spreiding {:.1} px, subpixelfasen {:.0}%",
+        ds.spread,
+        100.0 * ds.phase_cover
+    );
+    if let Some(d) = driz {
+        let (v, why) = drizzle::advice(r.aligned.len(), Some(&ds), None, &d);
+        if v != drizzle::Verdict::Good {
+            println!("Let op: {why}");
+        }
+        let frames: Vec<drizzle::DrizzleFrame> = r
+            .aligned
+            .iter()
+            .map(|a| drizzle::DrizzleFrame {
+                path: a.path.clone(),
+                to_frame: a.to_frame,
+                weight: a.weight,
+                norm: a.norm.clone(),
+            })
+            .collect();
+        let t0 = std::time::Instant::now();
+        let res = drizzle::drizzle(&frames, &r.integration.image, &d, &None, |m| {
+            eprint!("\r{m:<40}")
+        })
+        .map_err(|e| e.to_string())?;
+        eprintln!();
+        let base = out.strip_suffix(".fits").unwrap_or(out);
+        let mut hd = r.header.clone();
+        hd.set("DRIZZLE", d.label());
+        hd.set("DRZPFRAC", format!("{:.2}", d.pixfrac));
+        let p = format!("{base}-drizzle.fits");
+        fits::write(&p, &res.image, Some(&hd)).map_err(|e| e.to_string())?;
+        fits::write(format!("{base}-dekking.fits"), &res.coverage, None)
+            .map_err(|e| e.to_string())?;
+        let rp = &res.report;
+        println!(
+            "Drizzle {}: {p} ({}×{}); dekking min {:.1} / mediaan {:.1}; gaten {}; afgewezen {:.2}%; {:.0} s",
+            d.label(),
+            res.image.width,
+            res.image.height,
+            rp.coverage_min,
+            rp.coverage_median,
+            rp.holes,
+            100.0 * rp.rejected,
+            t0.elapsed().as_secs_f32()
+        );
+        for w in &rp.warnings {
+            println!("Let op: {w}");
+        }
+    }
     Ok(())
 }
 

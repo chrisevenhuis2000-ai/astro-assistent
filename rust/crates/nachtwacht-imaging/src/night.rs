@@ -34,6 +34,10 @@ pub struct NightOptions {
     pub finish: bool,
     /// Ook draaien als deze nacht al verwerkt is.
     pub force: bool,
+    /// Stapelinstellingen (cosmetisch, lokale normalisatie, drizzle).
+    pub stack: session::Options,
+    /// Afbreken.
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 /// Uitkomst voor één object.
@@ -403,8 +407,13 @@ pub fn run(
         for w in &plan.warnings {
             progress(&format!("⚠ {w}"));
         }
-        let outcome = match session::run(&plan, lib, &mut progress) {
+        let outcome = match session::run_with(&plan, lib, &o.stack, o.cancel.clone(), &mut progress)
+        {
             Ok(oc) => oc,
+            Err(e) if crate::stack::is_cancelled(&e) => {
+                failed.push((label, e.to_string()));
+                break;
+            }
             Err(e) => {
                 progress(&tr!("✗ {a}: {e}", a = label.clone(), e = e.to_string()));
                 failed.push((label, e.to_string()));
@@ -528,6 +537,9 @@ pub fn summary(r: &NightResult) -> (String, String) {
         }
         if o.hdr {
             b.push_str(tr!("  HDR: korte en lange belichtingen samengevoegd\n"));
+        }
+        for x in o.extras() {
+            b.push_str(&format!("  {x}\n"));
         }
         let skipped = o.subs.iter().filter(|s| s.skipped.is_some()).count();
         if skipped > 0 {

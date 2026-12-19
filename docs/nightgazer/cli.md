@@ -31,6 +31,21 @@ nachtwacht-cli sessie D:\Astro\2026-12-17                 # -> D:\Astro\2026-12-
 nachtwacht-cli bibliotheek importeer D:\Astro\oude-darks   # losse darks/bias als masters bewaren
 ```
 
+Cosmetische correctie (hete pixels uit de dark) staat standaard aan als er darks zijn. Lokale
+normalisatie en drizzle zet je er zelf bij (zie [beeldverwerking.md](beeldverwerking.md)):
+
+```powershell
+nachtwacht-cli sessie D:\Astro\2026-12-17 --lokaal 128                 # wisselende gradiënt (maan, lantaarnpaal)
+nachtwacht-cli sessie D:\Astro\2026-12-17 --drizzle bayer              # kleur uit het mozaïek, zonder debayeren
+nachtwacht-cli sessie D:\Astro\2026-12-17 --drizzle 2 --pixfrac 0.7    # 2× bij onderbemonsterde sterren (dithering!)
+nachtwacht-cli sessie D:\Astro\2026-12-17 --auto-heet 6 --auto-koud 6  # ook per sub hete/koude pixels zoeken
+nachtwacht-cli cosmetisch gekal-cfa ruw\lights --dark masters\dark.fits # losse frames (mozaïek, vóór het debayeren)
+```
+
+Na het stapelen toont `sessie` per sub de verschuiving (`dx,dy`, dus of het ditheren werkte) en
+de vervangen pixels, met daaronder de samenvatting van cosmetisch, lokale normalisatie,
+dithering en drizzle.
+
 Dit kun je ook aan het eind van een NINA-sequence laten draaien (*External Script*).
 
 Of in één keer tot en met de mail, met de instellingen van het tabblad *Automatisch* (zo draait
@@ -92,7 +107,7 @@ Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
 
 ## Alle commando's
 
-Dit is de hulptekst van versie 0.19.0 (`nachtwacht-cli --help`):
+Dit is de hulptekst van versie 0.20.0 (`nachtwacht-cli --help`):
 
 ```
 Nightgazer
@@ -144,6 +159,15 @@ Gebruik:
                                        debayeren en stapelen; uitvoer in MAP/nightgazer/
       [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
       [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
+      Stapelopties (ook bij `nacht`, daar bovenop die uit het tabblad Stapelen):
+      [--geen-cosmetisch]              geen cosmetische correctie (standaard aan met een dark)
+      [--dark-sigma S | uit]           hete pixels uit de master dark boven S σ (standaard 5)
+      [--flat-dood F | uit]            dode pixels: flat < F × omgeving (standaard 0.5)
+      [--auto-heet S] [--auto-koud S]  ook per frame zoeken (standaard uit; bv. 6 en 6)
+      [--lokaal PX | uit]              lokale normalisatie, rooster PX (64..512, bv. 128)
+      [--lokaal-schaal]                ook de schaal lokaal (sterflux), niet alleen het niveau
+      [--drizzle bayer|2|2-bayer|3|uit] drizzle van de hoofdgroep (vraagt dithering en
+                                       tientallen subs); [--pixfrac F] (standaard 0.8; bayer 1)
       Andere belichtingen van hetzelfde object (bv. 10 s naast 120 s) worden apart gestapeld en
       samengevoegd (HDR), zodat een heldere kern niet uitbrandt.
   nachtwacht bibliotheek               masters in de bibliotheek tonen
@@ -163,6 +187,14 @@ Gebruik:
       [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
       [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
       [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+      [--lokaal PX] [--lokaal-schaal]  lokale normalisatie (rooster PX, 64..512)
+      [--drizzle 2|3] [--pixfrac F]    ook UIT-drizzle.fits en UIT-dekking.fits (gedebayerde
+                                       frames; Bayer-drizzle kan alleen via `sessie`)
+  nachtwacht cosmetisch UITMAP FRAMES... gekalibreerde frames (mozaïek of mono, vóór het
+                                       debayeren): hete, koude en dode pixels vervangen
+      [--dark MD.fits] [--flat MF.fits] kaart uit de masters (--dark-sigma, --flat-dood)
+      [--auto-heet S] [--auto-koud S]  per frame zoeken (zonder masters standaard 6 en 6)
+      [--patroon RGGB]                 als de header geen BAYERPAT heeft
 
   Ruis en scherpte (multiscale median transform, lineair of gestretcht):
   nachtwacht ruis IN.fits UIT.fits     helderheid en kleurruis apart
