@@ -1,0 +1,831 @@
+//! Ingebouwde simulator: montering, camera, focuser en filterwiel die samen één gedeelde
+//! "wereld" ([`World`]) gebruiken en zich natuurkundig aannemelijk gedragen. Zo zijn plate
+//! solving, centreren, autofocus, de sequencer en de meridian flip te testen en te laten zien
+//! zonder telescoop.
+//!
+//! - De montering is een Duitse equatoriale montering met twee assen, eindige draaisnelheid,
+//!   parkeren, een meridian-flipmodel (pierzijde uit de uurhoek; na de meridiaan doorvolgen tot
+//!   een grens, daarna stopt het volgen) en een instelbare wijsfout die een sync opheft.
+//! - De camera tekent het stuk hemel waar de montering *werkelijk* heen wijst (wijsfout en
+//!   rotatie meegenomen) met sterren uit [`stars_in_cone`], hemelachtergrond, ruis, hete
+//!   pixels, verzadiging, Bayer-patroon, onscherpte uit de focuserstand en sporen als de
+//!   montering niet volgt of beweegt.
+//! - De focuser heeft speling (backlash): bij omkeren gaat een aantal stappen verloren.
+//! - Het filterwiel heeft focusverschillen per filter en heeft even tijd nodig om te draaien.
+//!
+//! Tijd: de wereld loopt op een klok ([`SimClock`]), de systeemklok of een handmatige klok voor
+//! tests. Bewegingen en belichtingen gaan `time_scale` keer zo snel; de draaiing van de hemel
+//! (siderische tijd) loopt gewoon met de klok mee.
+//!
+//! Assen van de montering (mechanisch, graden): `theta` is de stand van de uuras, `delta` die
+//! van de declinatie-as. Voor `delta ≤ 90` staat de telescoop aan de oostkant van de pier
+//! (kijkt naar het westen, uurhoek = `theta`, declinatie = `delta`); daarboven aan de westkant
+//! (uurhoek = `theta + 180`, declinatie = `180 − delta`). Het contragewicht hangt omlaag zolang
+//! `theta` tussen 0 en 180 ligt; parkeren en "home" is `theta = 90, delta = 90` (naar de pool,
+//! contragewicht omlaag).
+
+mod devices;
+mod frame;
+mod render;
+mod sky;
+#[cfg(test)]
+mod tests;
+
+pub use devices::{SimCamera, SimFilterWheel, SimFocuser, SimMount};
+pub use sky::{stars_in_cone, SimStar, BRIGHTEST_MAG, FAINTEST_MAG, STARS_PER_SQ_DEG};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+use chrono::{DateTime, Duration, Utc};
+use nachtwacht_core::ephem::{self, norm360, wrap180};
+use nachtwacht_i18n::tr;
+
+use crate::{DeviceError, DeviceKind, PierSide, Result, TrackingRate};
+
+/// Draaisnelheid van de hemel in graden per (zonne)seconde.
+const SIDEREAL_DEG_S: f64 = 360.985_647_366_29 / 86_400.0;
+/// Snelheid bij pulsgeleiden: halve siderische snelheid.
+const GUIDE_RATE_DEG_S: f64 = 0.5 * SIDEREAL_DEG_S;
+/// Elektronen per seconde per cm² opening van een ster van magnitude 0 (breedband, met QE).
+const ZERO_POINT_E: f64 = 4.0e5;
+/// ISO-waarden van de simulatorcamera (index = versterking).
+const ISO: [u32; 7] = [100, 200, 400, 800, 1600, 3200, 6400];
+const DEFAULT_GAIN: usize = 3;
+const ARCSEC_PER_RAD: f64 = 206_264.806;
+const MAX_TRACK_SAMPLES: usize = 400;
+
+// ───────────────────────────── Klok ─────────────────────────────
+
+/// Klok van de simulator: de systeemklok, of een handmatige klok die tests zelf verzetten.
+#[derive(Clone, Default)]
+pub enum SimClock {
+    #[default]
+    System,
+    Manual(Arc<Mutex<DateTime<Utc>>>),
+}
+
+impl std::fmt::Debug for SimClock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SimClock::System => write!(f, "SimClock::System"),
+            SimClock::Manual(t) => write!(f, "SimClock::Manual({})", *lock(t)),
+        }
+    }
+}
+
+impl SimClock {
+    /// Handmatige klok die op `start` begint en alleen verder loopt met [`SimClock::advance`].
+    pub fn manual(start: DateTime<Utc>) -> Self {
+        SimClock::Manual(Arc::new(Mutex::new(start)))
+    }
+
+    pub fn now(&self) -> DateTime<Utc> {
+        match self {
+            SimClock::System => Utc::now(),
+            SimClock::Manual(t) => *lock(t),
+        }
+    }
+
+    /// Zet een handmatige klok `secs` seconden vooruit (de systeemklok negeert dit).
+    pub fn advance(&self, secs: f64) {
+        if let SimClock::Manual(t) = self {
+            let mut g = lock(t);
+            *g += Duration::microseconds((secs * 1e6).round() as i64);
+        }
+    }
+
+    /// Zet een handmatige klok op een tijdstip (de systeemklok negeert dit).
+    pub fn set(&self, when: DateTime<Utc>) {
+        if let SimClock::Manual(t) = self {
+            *lock(t) = when;
+        }
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+// ───────────────────────────── Instellingen ─────────────────────────────
+
+/// Alle knoppen van de gesimuleerde wereld. `Default` is een Canon 6D op een 152/731-refractor
+/// op een iOptron-achtige montering in Amsterdam.
+#[derive(Debug, Clone)]
+pub struct SimConfig {
+    pub lat_deg: f64,
+    pub lon_deg: f64,
+    pub elevation_m: f64,
+    pub focal_length_mm: f64,
+    pub aperture_mm: f64,
+    pub sensor_width: u32,
+    pub sensor_height: u32,
+    pub pixel_um: f64,
+    /// Kleurensensor met RGGB-matrix (anders mono).
+    pub color: bool,
+    pub max_adu: u16,
+    pub bias_adu: u16,
+    pub camera_name: String,
+    /// Camera met koeling (een DSLR heeft dat niet).
+    pub cooled: bool,
+    /// Draaisnelheid van de montering bij richten, graden per seconde per as.
+    pub slew_speed_deg_s: f64,
+    /// Hoeveel keer sneller bewegingen en belichtingen gaan dan in het echt.
+    pub time_scale: f64,
+    pub clock: SimClock,
+    /// Wijsfout als indexfout van de assen (uuras, declinatie-as) in boogminuten. Een sync op de
+    /// werkelijke positie heft hem op.
+    pub pointing_error_arcmin: (f64, f64),
+    /// Hoe ver (graden uurhoek) de montering na de meridiaan doorvolgt voordat hij stopt.
+    pub meridian_limit_deg: f64,
+    /// Beste focus (stappen) bij [`SimConfig::focus_reference_c`] en filter L.
+    pub best_focus: i32,
+    /// Verschuiving van de beste focus per graad Celsius.
+    pub focus_drift_per_c: f64,
+    pub focus_reference_c: f64,
+    pub focuser_start: i32,
+    pub focuser_max_step: i32,
+    pub focuser_speed_steps_s: f64,
+    /// Speling: bij omkeren gaan zoveel stappen verloren.
+    pub backlash_steps: i32,
+    /// Verplaatsing van het brandpunt per stap, micrometer.
+    pub focus_step_um: f64,
+    /// Buitentemperatuur.
+    pub temperature_c: f64,
+    /// Helderheid van de hemel in magnitude per boogseconde².
+    pub sky_mag_arcsec2: f64,
+    /// Seeing (FWHM) in boogseconden.
+    pub seeing_arcsec: f64,
+    /// Bewolking 0 (helder) tot 1 (dicht).
+    pub clouds: f64,
+    /// Hoek van de camera: positiehoek van "boven" in het beeld, van noord via oost, graden
+    /// (aan de oostkant van de pier; na een flip 180° meer).
+    pub rotation_deg: f64,
+    /// Filters met hun focusverschil in stappen.
+    pub filters: Vec<(String, i32)>,
+    /// Tijd die het filterwiel nodig heeft om te draaien, seconden.
+    pub filter_move_s: f64,
+    /// Hete pixels per miljoen pixels.
+    pub hot_pixels_per_mpx: f64,
+    /// Zaad voor ruis en hete pixels.
+    pub seed: u64,
+}
+
+impl Default for SimConfig {
+    fn default() -> Self {
+        Self {
+            lat_deg: 52.37,
+            lon_deg: 4.90,
+            elevation_m: 0.0,
+            focal_length_mm: 731.0,
+            aperture_mm: 152.0,
+            sensor_width: 5472,
+            sensor_height: 3648,
+            pixel_um: 6.54,
+            color: true,
+            max_adu: 16383,
+            bias_adu: 2048,
+            camera_name: "Sim Canon EOS 6D".into(),
+            cooled: false,
+            slew_speed_deg_s: 4.0,
+            time_scale: 1.0,
+            clock: SimClock::System,
+            pointing_error_arcmin: (12.0, -8.0),
+            meridian_limit_deg: 15.0,
+            best_focus: 25_000,
+            focus_drift_per_c: 8.0,
+            focus_reference_c: 10.0,
+            focuser_start: 24_850,
+            focuser_max_step: 50_000,
+            focuser_speed_steps_s: 800.0,
+            backlash_steps: 80,
+            focus_step_um: 1.0,
+            temperature_c: 10.0,
+            sky_mag_arcsec2: 20.0,
+            seeing_arcsec: 2.5,
+            clouds: 0.0,
+            rotation_deg: 0.0,
+            filters: [
+                ("L", 0),
+                ("R", 10),
+                ("G", 0),
+                ("B", -15),
+                ("Ha", 40),
+                ("OIII", -5),
+                ("SII", 45),
+            ]
+            .iter()
+            .map(|(n, o)| (n.to_string(), *o))
+            .collect(),
+            filter_move_s: 1.0,
+            hot_pixels_per_mpx: 200.0,
+            seed: 1,
+        }
+    }
+}
+
+impl SimConfig {
+    /// Standaardwereld met de optiek en plaats uit de instellingen van de gebruiker.
+    pub fn from_settings(s: &nachtwacht_core::settings::Settings) -> Self {
+        let o = s.optics();
+        let l = s.location();
+        let mut c = Self {
+            lat_deg: l.lat,
+            lon_deg: l.lon,
+            elevation_m: l.elevation,
+            ..Self::default()
+        };
+        if o.focal_length_mm > 0.0 {
+            c.focal_length_mm = o.focal_length_mm;
+        }
+        if o.aperture_mm > 0.0 {
+            c.aperture_mm = o.aperture_mm;
+        }
+        if o.pixel_um > 0.0 && o.sensor_w_mm > 0.0 && o.sensor_h_mm > 0.0 {
+            c.pixel_um = o.pixel_um;
+            c.sensor_width = (o.sensor_w_mm * 1000.0 / o.pixel_um).round().max(16.0) as u32;
+            c.sensor_height = (o.sensor_h_mm * 1000.0 / o.pixel_um).round().max(16.0) as u32;
+        }
+        c
+    }
+
+    /// Hoek van één (ongebinde) pixel aan de hemel, boogseconden.
+    pub fn pixel_scale_arcsec(&self) -> f64 {
+        self.pixel_um / self.focal_length_mm * 1e-3 * ARCSEC_PER_RAD
+    }
+}
+
+// ───────────────────────────── Toestand ─────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum AfterSlew {
+    Nothing,
+    Park,
+    Home,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SlewTarget {
+    /// Een plek aan de hemel in de coördinaten van de montering (JNow, graden).
+    Sky { ra: f64, dec: f64, side: PierSide },
+    /// Een vaste asstand (parkeren, home).
+    Mech {
+        theta: f64,
+        delta: f64,
+        then: AfterSlew,
+    },
+}
+
+#[derive(Debug, Clone)]
+struct MountState {
+    theta: f64,
+    delta: f64,
+    tracking: bool,
+    rate: TrackingRate,
+    slew: Option<SlewTarget>,
+    /// Snelheid van `move_axis` (graden/s; Ra positief = naar oost, Dec positief = naar noord).
+    axis_rate: [f64; 2],
+    parked: bool,
+    at_home: bool,
+    /// Wat de montering denkt dat de indexfout van de assen is (na een sync).
+    sync: (f64, f64),
+    site: (f64, f64, f64),
+    utc_offset_s: f64,
+}
+
+#[derive(Debug, Clone)]
+struct FocuserState {
+    motor: f64,
+    target: f64,
+    /// Werkelijke stand van de uittrek (motor min speling).
+    real: f64,
+    temp_comp: bool,
+    tc_ref: (f64, f64),
+}
+
+#[derive(Debug, Clone)]
+struct WheelState {
+    pos: usize,
+    target: usize,
+    remaining_s: f64,
+}
+
+/// Werkelijke richting van de optiek op één moment (JNow, graden).
+#[derive(Debug, Clone, Copy)]
+struct Pointing {
+    ra: f64,
+    dec: f64,
+    rot: f64,
+}
+
+#[derive(Debug, Clone)]
+struct ExpState {
+    start_t: f64,
+    end_t: f64,
+    seconds: f64,
+    light: bool,
+    bin: u32,
+    gain: usize,
+    subframe: (u32, u32, u32, u32),
+    track: Vec<Pointing>,
+    focus_real: f64,
+    filter: usize,
+    temperature: f64,
+    clouds: f64,
+    seeing: f64,
+    sky_mag: f64,
+    frame_no: u64,
+}
+
+#[derive(Debug, Clone)]
+enum CamPhase {
+    Idle,
+    Exposing(Box<ExpState>),
+    Ready(Box<ExpState>),
+}
+
+#[derive(Debug)]
+struct WorldState {
+    cfg: SimConfig,
+    epoch: DateTime<Utc>,
+    /// Seconden sinds `epoch` tot waar de wereld is bijgewerkt.
+    t: f64,
+    mount: MountState,
+    focuser: FocuserState,
+    wheel: WheelState,
+    camera: CamPhase,
+    gain: usize,
+    cooler: Option<f64>,
+    offline: [bool; 4],
+    frames: u64,
+    hot: Arc<Vec<(u32, u32, f32)>>,
+    limit_stops: u64,
+}
+
+/// De gedeelde gesimuleerde wereld. Goedkoop te klonen (een `Arc`); alle apparaten die dezelfde
+/// `World` krijgen, zien dezelfde hemel, montering, focus en filter.
+#[derive(Clone)]
+pub struct World(Arc<Mutex<WorldState>>);
+
+impl std::fmt::Debug for World {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("World")
+    }
+}
+
+/// Waar de optiek werkelijk heen wijst (voor tests en demo's, bv. om centreren te controleren).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TruePointing {
+    /// Rechte klimming en declinatie van het beeldmidden, JNow, graden.
+    pub ra_deg: f64,
+    pub dec_deg: f64,
+    /// Hetzelfde in J2000.
+    pub ra2000_deg: f64,
+    pub dec2000_deg: f64,
+    pub pier_side: PierSide,
+    /// Positiehoek van "boven" in het beeld, van noord via oost (graden).
+    pub image_rotation_deg: f64,
+    /// Boogseconden per ongebinde pixel.
+    pub scale_arcsec: f64,
+}
+
+impl World {
+    pub fn new(cfg: SimConfig) -> Self {
+        let epoch = cfg.clock.now();
+        let mut rng = sky::Rng::new(sky::mix(cfg.seed ^ 0x4807));
+        let n_hot =
+            (cfg.sensor_width as f64 * cfg.sensor_height as f64 * 1e-6 * cfg.hot_pixels_per_mpx)
+                .round() as usize;
+        let hot = (0..n_hot)
+            .map(|_| {
+                let x = (rng.f64() * cfg.sensor_width as f64) as u32;
+                let y = (rng.f64() * cfg.sensor_height as f64) as u32;
+                // e⁻ per seconde bij 20 °C; een paar zijn erg heet
+                let rate = (2.0 + 60.0 * rng.f64().powi(3)) as f32;
+                (x, y, rate)
+            })
+            .collect();
+        let site = (cfg.lat_deg, cfg.lon_deg, cfg.elevation_m);
+        let st = WorldState {
+            mount: MountState {
+                theta: 90.0,
+                delta: 90.0,
+                tracking: false,
+                rate: TrackingRate::Sidereal,
+                slew: None,
+                axis_rate: [0.0; 2],
+                parked: true,
+                at_home: true,
+                sync: (0.0, 0.0),
+                site,
+                utc_offset_s: 0.0,
+            },
+            focuser: FocuserState {
+                motor: cfg.focuser_start as f64,
+                target: cfg.focuser_start as f64,
+                real: (cfg.focuser_start - cfg.backlash_steps) as f64,
+                temp_comp: false,
+                tc_ref: (cfg.temperature_c, cfg.focuser_start as f64),
+            },
+            wheel: WheelState {
+                pos: 0,
+                target: 0,
+                remaining_s: 0.0,
+            },
+            camera: CamPhase::Idle,
+            gain: DEFAULT_GAIN,
+            cooler: None,
+            offline: [false; 4],
+            frames: 0,
+            hot: Arc::new(hot),
+            limit_stops: 0,
+            cfg,
+            epoch,
+            t: 0.0,
+        };
+        World(Arc::new(Mutex::new(st)))
+    }
+
+    /// De wereld van dit proces met de standaardinstellingen en de systeemklok; hiermee werken
+    /// `SimMount::new(World::shared())` enz. samen.
+    pub fn shared() -> World {
+        static W: OnceLock<World> = OnceLock::new();
+        W.get_or_init(|| World::new(SimConfig::default())).clone()
+    }
+
+    /// Toestand, bijgewerkt tot nu.
+    fn state(&self) -> MutexGuard<'_, WorldState> {
+        let mut g = lock(&self.0);
+        let now = g.cfg.clock.now();
+        g.advance_to(now);
+        g
+    }
+
+    pub fn now(&self) -> DateTime<Utc> {
+        lock(&self.0).cfg.clock.now()
+    }
+
+    /// Zet een handmatige klok vooruit en werk de wereld bij (de systeemklok negeert dit).
+    pub fn advance(&self, secs: f64) {
+        let clock = lock(&self.0).cfg.clock.clone();
+        clock.advance(secs);
+        drop(self.state());
+    }
+
+    pub fn config(&self) -> SimConfig {
+        lock(&self.0).cfg.clone()
+    }
+
+    pub fn set_clouds(&self, clouds: f64) {
+        self.state().cfg.clouds = clouds.clamp(0.0, 1.0);
+    }
+
+    pub fn set_temperature(&self, celsius: f64) {
+        self.state().cfg.temperature_c = celsius;
+    }
+
+    pub fn set_seeing(&self, fwhm_arcsec: f64) {
+        self.state().cfg.seeing_arcsec = fwhm_arcsec.max(0.1);
+    }
+
+    pub fn set_sky_brightness(&self, mag_arcsec2: f64) {
+        self.state().cfg.sky_mag_arcsec2 = mag_arcsec2;
+    }
+
+    pub fn set_rotation(&self, deg: f64) {
+        self.state().cfg.rotation_deg = deg;
+    }
+
+    /// Nieuwe wijsfout (indexfout van uuras en declinatie-as, boogminuten). Een eerdere sync
+    /// blijft staan, dus na deze aanroep wijst de montering er weer naast.
+    pub fn set_pointing_error_arcmin(&self, ra_axis: f64, dec_axis: f64) {
+        self.state().cfg.pointing_error_arcmin = (ra_axis, dec_axis);
+    }
+
+    pub fn set_time_scale(&self, scale: f64) {
+        self.state().cfg.time_scale = scale.max(1e-3);
+    }
+
+    /// Laat een apparaat alle aanroepen weigeren met een verbindingsfout (stekker eruit), of
+    /// weer werken.
+    pub fn set_offline(&self, kind: DeviceKind, offline: bool) {
+        self.state().offline[kind_index(kind)] = offline;
+    }
+
+    /// Hoe vaak de montering gestopt is omdat hij te ver voorbij de meridiaan volgde.
+    pub fn meridian_limit_stops(&self) -> u64 {
+        self.state().limit_stops
+    }
+
+    /// Waar de optiek nu werkelijk heen wijst.
+    pub fn true_pointing(&self) -> TruePointing {
+        let g = self.state();
+        let p = g.true_pointing_at(g.t);
+        let (ra2000, dec2000) = crate::manager::jnow_to_j2000(p.ra / 15.0, p.dec, g.at(g.t));
+        TruePointing {
+            ra_deg: p.ra,
+            dec_deg: p.dec,
+            ra2000_deg: ra2000 * 15.0,
+            dec2000_deg: dec2000,
+            pier_side: g.true_side(),
+            image_rotation_deg: p.rot,
+            scale_arcsec: g.cfg.pixel_scale_arcsec(),
+        }
+    }
+
+    /// Werkelijke stand van de focuser-uittrek (na speling), in stappen.
+    pub fn focuser_real_position(&self) -> f64 {
+        self.state().focuser.real
+    }
+
+    /// Beste focusstand (stappen, als werkelijke uittrek) bij de huidige temperatuur en het
+    /// huidige filter.
+    pub fn best_focus(&self) -> f64 {
+        let g = self.state();
+        g.best_focus(g.cfg.temperature_c, g.wheel.pos)
+    }
+}
+
+fn kind_index(k: DeviceKind) -> usize {
+    match k {
+        DeviceKind::Mount => 0,
+        DeviceKind::Camera => 1,
+        DeviceKind::Focuser => 2,
+        DeviceKind::FilterWheel => 3,
+    }
+}
+
+/// Asstand → (uurhoek, declinatie, pierzijde), graden.
+fn mech_to_hadec(theta: f64, delta: f64) -> (f64, f64, PierSide) {
+    if delta <= 90.0 {
+        (wrap180(theta), delta, PierSide::East)
+    } else {
+        (wrap180(theta + 180.0), 180.0 - delta, PierSide::West)
+    }
+}
+
+/// (uurhoek, declinatie) aan deze pierzijde → asstand, met `theta` in [-90, 270).
+fn hadec_to_mech(ha: f64, dec: f64, side: PierSide) -> (f64, f64) {
+    let norm = |x: f64| (x + 90.0).rem_euclid(360.0) - 90.0;
+    match side {
+        PierSide::West => (norm(ha - 180.0), 180.0 - dec),
+        _ => (norm(ha), dec),
+    }
+}
+
+fn side_for_ha(ha: f64) -> PierSide {
+    if wrap180(ha) >= 0.0 {
+        PierSide::East
+    } else {
+        PierSide::West
+    }
+}
+
+fn rate_deg_s(rate: TrackingRate) -> f64 {
+    match rate {
+        TrackingRate::Sidereal => SIDEREAL_DEG_S,
+        TrackingRate::Lunar => (360.985_647 - 13.176) / 86_400.0,
+        TrackingRate::Solar => 360.0 / 86_400.0,
+        TrackingRate::King => 15.0369 / 3600.0,
+    }
+}
+
+impl WorldState {
+    fn at(&self, t: f64) -> DateTime<Utc> {
+        self.epoch + Duration::microseconds((t * 1e6).round() as i64)
+    }
+
+    fn world_lst(&self, t: f64) -> f64 {
+        ephem::last_deg(self.at(t), self.cfg.lon_deg)
+    }
+
+    fn mount_time(&self, t: f64) -> DateTime<Utc> {
+        self.at(t + self.mount.utc_offset_s)
+    }
+
+    fn mount_lst(&self, t: f64) -> f64 {
+        ephem::last_deg(self.mount_time(t), self.mount.site.1)
+    }
+
+    fn pe(&self) -> (f64, f64) {
+        (
+            self.cfg.pointing_error_arcmin.0 / 60.0,
+            self.cfg.pointing_error_arcmin.1 / 60.0,
+        )
+    }
+
+    fn true_side(&self) -> PierSide {
+        let (_, _, side) = mech_to_hadec(self.mount.theta, self.mount.delta + self.pe().1);
+        side
+    }
+
+    fn true_pointing_at(&self, t: f64) -> Pointing {
+        let (e0, e1) = self.pe();
+        let (ha, dec, side) = mech_to_hadec(self.mount.theta + e0, self.mount.delta + e1);
+        let rot = self.cfg.rotation_deg + if side == PierSide::West { 180.0 } else { 0.0 };
+        Pointing {
+            ra: norm360(self.world_lst(t) - ha),
+            dec,
+            rot: norm360(rot),
+        }
+    }
+
+    /// Wat de montering denkt: (ra graden, dec graden), in JNow.
+    fn mount_radec(&self) -> (f64, f64) {
+        let m = &self.mount;
+        let (ha, dec, _) = mech_to_hadec(m.theta + m.sync.0, m.delta + m.sync.1);
+        (norm360(self.mount_lst(self.t) - ha), dec)
+    }
+
+    fn mount_side(&self) -> PierSide {
+        if self.mount.delta <= 90.0 {
+            PierSide::East
+        } else {
+            PierSide::West
+        }
+    }
+
+    fn best_focus(&self, temp: f64, filter: usize) -> f64 {
+        let off = self.cfg.filters.get(filter).map(|f| f.1).unwrap_or(0);
+        self.cfg.best_focus as f64
+            + self.cfg.focus_drift_per_c * (temp - self.cfg.focus_reference_c)
+            + off as f64
+    }
+
+    fn mount_moving(&self) -> bool {
+        self.mount.slew.is_some() || self.mount.axis_rate != [0.0, 0.0]
+    }
+
+    fn moving(&self) -> bool {
+        self.mount_moving()
+            || self.focuser.motor != self.focuser.target
+            || self.wheel.remaining_s > 0.0
+    }
+
+    fn advance_to(&mut self, now: DateTime<Utc>) {
+        let target = (now - self.epoch).num_microseconds().unwrap_or(i64::MAX) as f64 * 1e-6;
+        let mut steps = 0u32;
+        while self.t < target - 1e-9 {
+            let mut dt = target - self.t;
+            if self.moving() && steps < 100_000 {
+                dt = dt.min(0.2 / self.cfg.time_scale);
+            }
+            if let CamPhase::Exposing(e) = &self.camera {
+                if e.end_t > self.t + 1e-9 {
+                    dt = dt.min(e.end_t - self.t);
+                }
+            }
+            steps += 1;
+            let moving = self.mount_moving();
+            self.step(dt);
+            self.t += dt;
+            self.after_step(moving);
+        }
+    }
+
+    fn after_step(&mut self, mount_was_moving: bool) {
+        let t = self.t;
+        if !matches!(self.camera, CamPhase::Exposing(_)) {
+            return;
+        }
+        let p = self.true_pointing_at(t);
+        if let CamPhase::Exposing(e) = &mut self.camera {
+            let done = t >= e.end_t - 1e-9;
+            if mount_was_moving || done {
+                if e.track.len() >= MAX_TRACK_SAMPLES {
+                    // halveer: houd elk tweede punt (begin blijft)
+                    let kept: Vec<Pointing> = e.track.iter().step_by(2).copied().collect();
+                    e.track = kept;
+                }
+                e.track.push(p);
+            }
+            if done {
+                let e = std::mem::replace(&mut self.camera, CamPhase::Idle);
+                if let CamPhase::Exposing(e) = e {
+                    self.camera = CamPhase::Ready(e);
+                }
+            }
+        }
+    }
+
+    /// Leg de huidige richting vast in een lopende belichting (bij een wijziging van beweging).
+    fn mark_track(&mut self) {
+        let p = self.true_pointing_at(self.t);
+        if let CamPhase::Exposing(e) = &mut self.camera {
+            if e.track.len() < MAX_TRACK_SAMPLES {
+                e.track.push(p);
+            }
+        }
+    }
+
+    fn step(&mut self, dt: f64) {
+        self.mount_step(dt);
+        self.focuser_step(dt);
+        let ts = self.cfg.time_scale;
+        let w = &mut self.wheel;
+        if w.remaining_s > 0.0 {
+            w.remaining_s -= dt * ts;
+            if w.remaining_s <= 0.0 {
+                w.remaining_s = 0.0;
+                w.pos = w.target;
+            }
+        }
+    }
+
+    fn mount_step(&mut self, dt: f64) {
+        if self.mount.parked {
+            return;
+        }
+        let ts = self.cfg.time_scale;
+        if let Some(target) = self.mount.slew {
+            let (tt, td, then) = match target {
+                SlewTarget::Sky { ra, dec, side } => {
+                    let lst = self.mount_lst(self.t + dt);
+                    let (th, de) = hadec_to_mech(wrap180(lst - ra), dec, side);
+                    (
+                        th - self.mount.sync.0,
+                        de - self.mount.sync.1,
+                        AfterSlew::Nothing,
+                    )
+                }
+                SlewTarget::Mech { theta, delta, then } => (theta, delta, then),
+            };
+            let m = &mut self.mount;
+            let v = self.cfg.slew_speed_deg_s * ts * dt;
+            let (d0, d1) = (tt - m.theta, td - m.delta);
+            m.theta += d0.clamp(-v, v);
+            m.delta += d1.clamp(-v, v);
+            if d0.abs() <= v && d1.abs() <= v {
+                m.slew = None;
+                match then {
+                    AfterSlew::Park => {
+                        m.parked = true;
+                        m.tracking = false;
+                    }
+                    AfterSlew::Home => m.at_home = true,
+                    AfterSlew::Nothing => {}
+                }
+            }
+            return;
+        }
+        let lim = self.cfg.meridian_limit_deg;
+        let m = &mut self.mount;
+        if m.tracking {
+            m.theta += rate_deg_s(m.rate) * dt;
+        }
+        if m.axis_rate[0] != 0.0 {
+            m.theta -= m.axis_rate[0] * ts * dt;
+        }
+        if m.axis_rate[1] != 0.0 {
+            let s = if m.delta <= 90.0 { 1.0 } else { -1.0 };
+            m.delta = (m.delta + s * m.axis_rate[1] * ts * dt).clamp(-90.0, 270.0);
+        }
+        let moving = m.tracking || m.axis_rate != [0.0, 0.0];
+        if moving && (m.theta > 180.0 + lim || m.theta < -lim) {
+            m.theta = m.theta.clamp(-lim, 180.0 + lim);
+            m.tracking = false;
+            m.axis_rate = [0.0; 2];
+            self.limit_stops += 1;
+        }
+    }
+
+    fn focuser_step(&mut self, dt: f64) {
+        let max = self.cfg.focuser_max_step as f64;
+        let b = self.cfg.backlash_steps as f64;
+        let v = self.cfg.focuser_speed_steps_s * self.cfg.time_scale * dt;
+        let temp = self.cfg.temperature_c;
+        let drift = self.cfg.focus_drift_per_c;
+        let f = &mut self.focuser;
+        if f.temp_comp {
+            let desired = (f.tc_ref.1 + drift * (temp - f.tc_ref.0))
+                .round()
+                .clamp(0.0, max);
+            f.target = desired;
+        }
+        let d = f.target - f.motor;
+        if d != 0.0 {
+            if d.abs() <= v {
+                f.motor = f.target;
+            } else {
+                f.motor += v.copysign(d);
+            }
+            if d > 0.0 {
+                f.real = f.real.max(f.motor - b);
+            } else {
+                f.real = f.real.min(f.motor);
+            }
+        }
+    }
+
+    fn check(&self, kind: DeviceKind, connected: bool) -> Result<()> {
+        if self.offline[kind_index(kind)] {
+            return Err(DeviceError::Io(
+                tr!("Simulator: geen verbinding (uitgezet)").to_string(),
+            ));
+        }
+        if !connected {
+            return Err(DeviceError::NotConnected(
+                tr!("Simulator: niet verbonden").to_string(),
+            ));
+        }
+        Ok(())
+    }
+}

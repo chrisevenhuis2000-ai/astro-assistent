@@ -1,7 +1,7 @@
 # De app, tabblad voor tabblad
 
 Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
-(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (NINA) en
+(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, NINA) en
 *Verwerken* (Stapelen, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
@@ -476,6 +476,87 @@ laat zien. Steunpunten zet je met `zet punten 0.1 0.1; 0.9 0.1` (of `geen`).
 `help` toont de hele lijst. Engelse namen werken ook (`process`, `set`, `apply`, `undo`).
 
 Meer over wat elke stap doet: [beeldverwerking.md](beeldverwerking.md).
+
+## Apparatuur
+
+Hier bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer, zonder
+NINA. Bovenaan staat hoeveel apparaten verbonden zijn, met *Alles verbinden*, *Alles verbreken*
+en de rode knop *Alles stoppen* (richten en bewegen stoppen, belichting afbreken, focuser
+stoppen). Die knop is er altijd zodra er iets verbonden is.
+
+**Links: de apparaten.** Per apparaat een kaart met de driver (*Geen*, *Simulator* of
+*Alpaca*), de toestand (niet verbonden, verbinden, verbonden, fout) en *Verbinden* of
+*Verbreken*. Raakt een apparaat de verbinding kwijt, dan probeert Nightgazer het zelf opnieuw;
+de kaart telt af tot de volgende poging. Onder *Details* staat wat het apparaat kan (richten,
+parkeren, binning, versterking, temperatuurcompensatie, filters …). Onder de apparaten staan de
+kaarten *Simulator* (als er een simulator gekozen is) en *Veiligheid*.
+
+**Montering.**
+
+- *Positie*: RA/Dec zoals de montering het meldt (JNow of J2000) en omgerekend naar J2000,
+  hoogte en azimut (met de grens in die richting), sterrentijd, uurhoek, tijd tot of sinds de
+  meridiaan, pierzijde en volgen (aan/uit en de volgsnelheid).
+- *Richten*: zoek een doel in de catalogus, kies een doel uit je nachtplan, of typ RA en Dec
+  (J2000; `05 35 17`, `05:35:17` of `5.588h`, en `-05 23 28` of `-5.39`). Voor je richt zie je
+  hoe hoog het doel nu staat, de grens daar en aan welke kant van de pier de telescoop
+  uitkomt; gaat hij naar de andere kant (meridian flip), dan staat dat erbij. *Sync…* vertelt
+  de montering dat hij precies op het doel staat.
+- *Handbediening*: houd een pijl (N, O, W, Z) ingedrukt om te bewegen. Loslaten, het venster
+  verlaten of een ander tabblad kiezen stopt de beweging altijd. Kies de snelheid als
+  veelvoud van siderisch (0,5×, 16×, 64×, 256× of de hoogste).
+- *Parkeren en thuisstand*: parkeren, ontparkeren, naar de thuisstand.
+- *Tijd en plaats*: het verschil tussen de klok en de plaats van de montering en die van de
+  laptop en Instellingen. Bij meer dan 2 seconden of 0,01° zie je een waarschuwing; de knop
+  *Tijd en plaats naar montering* zet het goed.
+
+**Camera.** Belichtingstijd (snelkeuzes of vrij), ISO of gain, offset, binning, light of dark
+(sluiter dicht), een deelbeeld uit het midden (100, 50, 25 of 10 %), de naam van het doel voor de
+header, en *Opname*, *Continu* (steeds opnieuw tot je stopt) of *Afbreken*. Tijdens belichten
+zie je hoeveel seconden er nog over zijn. De laatste opname staat eronder: gedebayerd en
+automatisch gestretcht (alleen voor het scherm), met zoom, en ernaast min/mediaan/max,
+gemiddelde, percentage verzadigde pixels, aantal sterren en FWHM en HFR (in pixels en
+boogseconden; gemeten in het midden van het beeld, op een aparte thread). Met *Opnames bewaren*
+komt elke opname als 16-bit FITS in de gekozen map (standaard `<gegevensmap>/opnames`), met een
+volledige header: soort, belichting, ISO/gain, temperatuur, doel en coördinaten, pierzijde,
+focuserstand, filter, telescoop en plaats. Namen zoals `M42_2026-12-19_22-15-03_30s_ISO800.fits`
+(darks `dark_…`); een bestaand bestand wordt nooit overschreven. Deze bestanden kun je zo in
+*Stapelen* en *Automatisch* gebruiken. Heeft de camera koeling, dan zet je die hier aan.
+
+**Focuser.** Stand (groot), doelstand met *Ga*, stappen naar binnen of buiten (10, 100, 1000),
+*Stop* en temperatuurcompensatie. **Filterwiel.** Een knop per filter, met de focusverschillen
+eronder.
+
+**Logboek.** Elke opdracht, elk resultaat, elke fout en elke veiligheidsactie, nieuwste
+bovenaan. Filter op waarschuwingen of fouten, kopieer, of bewaar als tekstbestand.
+
+**Veiligheid.**
+
+- Nightgazer richt nooit naar een doel onder de *minimale hoogte* (standaard 10°) of onder je
+  balkonhorizon uit Instellingen (als *Balkonhorizon gebruiken* aan staat). Zakt de montering
+  tijdens volgen of handbediening onder die grens, dan stopt Nightgazer hem.
+- Richten, sync, parkeren en de thuisstand vragen altijd eerst om bevestiging.
+- Handbediening beweegt alleen zolang je de knop ingedrukt houdt.
+- Sluit je Nightgazer terwijl de montering beweegt, dan stopt die eerst. Een update herstart
+  Nightgazer niet zolang de camera nog opneemt.
+
+**Eerst proberen met de simulator.** Zolang er niets gekozen is, staat er *Probeer met de
+simulator*. Dat zet alle vier de apparaten op de simulator en verbindt ze: een montering, een
+Canon 6D-achtige camera (5472 × 3648, RGGB) met echte sterren uit de catalogus, een focuser en
+een filterwiel met zeven filters. Op de kaart *Simulator* stel je bewolking, seeing,
+temperatuur, wijsfout en tempo in (bewegingen en belichtingen tot zoveel keer sneller).
+
+**Een Alpaca-apparaat koppelen.** Alpaca is de netwerkvariant van ASCOM. Echte apparatuur
+(of de ASCOM-simulators) bereik je zo:
+
+1. Installeer de *ASCOM Platform* met de *Alpaca-simulators* (OmniSim), of zet *ASCOM Remote*
+   aan op de laptop waar de ASCOM-drivers van je montering en camera draaien.
+2. Kies bij het apparaat *Alpaca* en klik op *Zoeken*. Nightgazer zoekt Alpaca-servers op je
+   netwerk (UDP-poort 32227) en op deze computer, en toont welke apparaten van die soort ze
+   hebben. Klik er een aan.
+3. Wordt niets gevonden (de firewall laat UDP niet door), vul dan zelf het adres en de poort in
+   (OmniSim: `localhost`, `32323`; ASCOM Remote: standaard `11111`) en het apparaatnummer
+   (meestal 0).
+4. Klik op *Verbinden*. De keuze wordt bewaard (`settings.json`, onder `apparatuur`).
 
 ## NINA
 

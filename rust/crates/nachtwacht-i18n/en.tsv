@@ -1582,3 +1582,322 @@ Werkbeeld	Working image
 Gevonden: {a} logische kernen · nu in gebruik: {b}	Detected: {a} logical cores · in use now: {b}
 Minder kernen houdt de laptop koeler en stiller naast de opname; rekenen duurt dan langer. De uitkomst is bij elk aantal kernen precies gelijk.	Fewer cores keep the laptop cooler and quieter next to the capture; processing then takes longer. The result is exactly the same for any number of cores.
 Werkbeeld: de langste zijde van het verkleinde beeld waarop Bewerken elke stap meteen laat zien. Groter toont meer detail, maar elke stap duurt langer. Geldt vanaf het volgende geopende beeld; previews en opslaan rekenen altijd op volle resolutie.	Working image: the longest side of the reduced image on which Edit shows every step right away. Larger shows more detail, but every step takes longer. Applies from the next image you open; previews and saving always compute at full resolution.
+Onleesbaar antwoord van het Alpaca-apparaat ({what})	Unreadable answer from the Alpaca device ({what})
+Alpaca-fout {code}	Alpaca error {code}
+Alpaca-apparaat op {a} antwoordt niet op tijd	Alpaca device at {a} does not answer in time
+Alpaca-apparaat op {a} niet bereikbaar ({e})	Alpaca device at {a} cannot be reached ({e})
+Alpaca weigert het verzoek: {t}	Alpaca refuses the request: {t}
+Alpaca-server gaf fout {status}: {t}	Alpaca server returned error {status}: {t}
+# Nieuwe regels voor en.tsv (sim.rs en manager.rs). Nederlands<TAB>Engels.
+Simulator: geen verbinding (uitgezet)	Simulator: no connection (switched off)
+Simulator: niet verbonden	Simulator: not connected
+Ingebouwde simulator van Nightgazer	Built-in Nightgazer simulator
+De montering is geparkeerd	The mount is parked
+Ongeldige positie (RA {ra} u, Dec {dec}°)	Invalid position (RA {ra} h, Dec {dec}°)
+Simulator-montering	Simulator mount
+Snelheid {r}°/s is te hoog (hoogstens {max})	Rate {r}°/s is too high (at most {max})
+Ongeldige plaats	Invalid site
+Simulatorcamera	Simulator camera
+De camera is al bezig met een belichting	The camera is already exposing
+Belichtingstijd {s} s kan niet (0,00025 tot 3600 s)	Exposure time {s} s is not possible (0.00025 to 3600 s)
+Binning {b} kan niet (1 tot 4)	Binning {b} is not possible (1 to 4)
+Het deelbeeld valt buiten de sensor	The subframe lies outside the sensor
+Versterking {g} bestaat niet	Gain {g} does not exist
+Er is geen beeld klaar om op te halen	There is no image ready to download
+Deze camera heeft geen koeling	This camera has no cooler
+Simulatorfocuser	Simulator focuser
+Positie {p} valt buiten 0 tot {max}	Position {p} is outside 0 to {max}
+Simulatorfilterwiel	Simulator filter wheel
+Filter {n} bestaat niet	Filter {n} does not exist
+Filterwiel	Filter wheel
+Verbinding verbroken	Disconnected
+{dev}: verbinding verbroken	{dev}: disconnected
+{dev} is niet verbonden	{dev} is not connected
+{dev}: verbinden…	{dev}: connecting…
+{dev} verbonden ({name})	{dev} connected ({name})
+{dev}: verbinden mislukt: {err}	{dev}: connecting failed: {err}
+{dev}: verbinding verloren: {err}	{dev}: connection lost: {err}
+{dev}: verbinding hersteld	{dev}: connection restored
+{dev}: opnieuw verbinden mislukt (poging {n}): {err}	{dev}: reconnecting failed (attempt {n}): {err}
+Richten kan niet: de montering is geparkeerd. Ontparkeer eerst.	Cannot slew: the mount is parked. Unpark it first.
+Richten geweigerd: het doel staat op {alt}°, onder de grens van {lim}°	Slew refused: the target is at {alt}°, below the limit of {lim}°
+Vervangen door een nieuwe opdracht	Replaced by a new command
+Richten naar RA {ra}, Dec {dec}	Slewing to RA {ra}, Dec {dec}
+Parkeren…	Parking…
+Naar de thuisstand…	Going to the home position…
+Richten…	Slewing…
+Gesynchroniseerd op RA {ra}, Dec {dec} (J2000)	Synced to RA {ra}, Dec {dec} (J2000)
+Gesynchroniseerd op RA {ra}, Dec {dec}	Synced to RA {ra}, Dec {dec}
+Gestopt	Stopped
+Montering gestopt	Mount stopped
+Volgen aan	Tracking on
+Volgen uit	Tracking off
+Volgsnelheid: {rate}	Tracking rate: {rate}
+Ontparkeerd	Unparked
+Handmatig bewegen: {axis} met {rate}°/s	Manual move: {axis} at {rate}°/s
+Handmatig bewegen gestopt	Manual move stopped
+Tijd en plaats naar de montering gestuurd	Time and site sent to the mount
+Veiligheidsstop: de montering stond op {alt}°, onder de grens van {lim}°. Volgen is uitgezet.	Safety stop: the mount was at {alt}°, below the limit of {lim}°. Tracking has been turned off.
+De montering volgt niet meer (grens bij de meridiaan?)	The mount stopped tracking (meridian limit?)
+Montering staat op het doel	Mount is on target
+Montering geparkeerd	Mount parked
+Montering in de thuisstand	Mount at home position
+De montering kwam niet op tijd aan; gestopt	The mount did not arrive in time; stopped
+{dev}: {err}	{dev}: {err}
+Afgesloten	Shut down
+Belichting gestart: {s} s	Exposure started: {s} s
+Donkerbeeld gestart: {s} s	Dark frame started: {s} s
+Belichting afgebroken	Exposure aborted
+Belichting eerder beëindigd	Exposure ended early
+Koeling aan ({t} °C)	Cooler on ({t} °C)
+Koeling aan	Cooler on
+Koeling uit	Cooler off
+Beeld binnen ({w}×{h})	Image received ({w}×{h})
+Ophalen van het beeld mislukt: {err}	Downloading the image failed: {err}
+De camera meldt een fout tijdens de belichting	The camera reported an error during the exposure
+De belichting duurt te lang; afgebroken	The exposure is taking too long; aborted
+Focuser naar {p}	Focuser to {p}
+Focuser gestopt	Focuser stopped
+Temperatuurcompensatie aan	Temperature compensation on
+Temperatuurcompensatie uit	Temperature compensation off
+Focuser staat op {p}	Focuser at {p}
+De focuser kwam niet op tijd aan; gestopt	The focuser did not arrive in time; stopped
+Filter {name} staat ervoor	Filter {name} in place
+Het filterwiel kwam niet op tijd aan	The filter wheel did not arrive in time
+Filter naar {name}	Filter to {name}
+Apparaat ontkoppeld	Device detached
+Noodstop: alles wordt gestopt	Emergency stop: stopping everything
+Geen beeld ontvangen	No image received
+Geannuleerd door een stop	Cancelled by a stop
+{n} opdracht(en) in de wachtrij geschrapt	{n} queued command(s) cancelled
+{dev}: geen apparaat gekoppeld	{dev}: no device attached
+Wachten afgebroken	Waiting cancelled
+Wachten duurde te lang	Waiting took too long
+Apparatuur	Equipment
+De camera neemt nog op.	The camera is still capturing.
+oost, kijkt west	east, looking west
+west, kijkt oost	west, looking east
+onbekend	unknown
+door de meridiaan over {a}	crosses the meridian in {a}
+{a} voorbij de meridiaan	{a} past the meridian
+MONTERING	MOUNT
+Richt	Slewing
+Geparkeerd	Parked
+Thuisstand	Home
+Volgt	Tracking
+Volgt niet	Not tracking
+Stop montering	Stop mount
+Richten en handmatig bewegen stoppen	Stop slewing and manual moves
+POSITIE	POSITION
+Wacht op de eerste meting…	Waiting for the first reading…
+RA / Dec ({a})	RA / Dec ({a})
+Hoogte / azimut	Altitude / azimuth
+Grens in deze richting: {a}°	Limit in this direction: {a}°
+RA / Dec (J2000)	RA / Dec (J2000)
+Sterrentijd	Sidereal time
+Uurhoek	Hour angle
+Meridiaan	Meridian
+Pierzijde	Pier side
+Volgen	Tracking
+RICHTEN	SLEW
+Zoek een doel: M42, NGC 7000, Rozetnevel	Search for a target: M42, NGC 7000, Rosette Nebula
+Nachtplan:	Night plan:
+Of typ coördinaten (J2000):	Or type coordinates (J2000):
+Gebruik	Use
+RA niet herkend. Bijvoorbeeld 05 35 17, 05:35:17 of 5.588h.	RA not recognised. For example 05 35 17, 05:35:17 or 5.588h.
+Dec niet herkend. Bijvoorbeeld -05 23 28 of -5.39 (graden).	Dec not recognised. For example -05 23 28 or -5.39 (degrees).
+Kies een doel om te zien hoe hoog het staat.	Choose a target to see how high it is.
+Eigen coördinaten	Own coordinates
+Ontparkeer de montering eerst	Unpark the mount first
+Het doel staat onder de veiligheidsgrens	The target is below the safety limit
+Deze montering kan niet richten	This mount cannot slew
+Sync…	Sync…
+Vertel de montering dat hij nu precies op dit doel staat	Tell the mount that it is pointing exactly at this target now
+Hoogte nu	Altitude now
+J2000	J2000
+Grens daar	Limit there
+{a}° (azimut {b}°)	{a}° (azimuth {b}°)
+Pierzijde daarna	Pier side afterwards
+De telescoop gaat naar de andere kant van de pier (meridian flip).	The telescope moves to the other side of the pier (meridian flip).
+De pierzijde is een verwachting uit de uurhoek; sommige monteringen volgen eerst nog door.	The pier side is an estimate from the hour angle; some mounts keep tracking past the meridian first.
+HANDBEDIENING	MANUAL CONTROL
+Deze montering kan niet met de hand bewogen worden.	This mount cannot be moved by hand.
+Naar het noorden (ingedrukt houden)	North (press and hold)
+Naar het oosten (ingedrukt houden)	East (press and hold)
+Stop	Stop
+Naar het westen (ingedrukt houden)	West (press and hold)
+Naar het zuiden (ingedrukt houden)	South (press and hold)
+Snelheid	Speed
+PARKEREN EN THUISSTAND	PARK AND HOME
+Ontparkeren	Unpark
+Thuisstand…	Home…
+TIJD EN PLAATS	TIME AND SITE
+Klok van de montering: {a} s t.o.v. de laptop	Mount clock: {a} s relative to this laptop
+Plaats in de montering: {a}°, {b}° (verschil {c}°)	Site in the mount: {a}°, {b}° (difference {c}°)
+Tijd of plaats wijkt af: de montering richt dan naast het doel.	Time or site differs: the mount will then point next to the target.
+Tijd en plaats naar montering	Send time and site to mount
+Stuurt de klok van deze laptop en de plaats uit Instellingen ({a}) naar de montering	Sends this laptop's clock and the site from Settings ({a}) to the mount
+Richten naar {a}?	Slew to {a}?
+deze coördinaten	these coordinates
+Ja, richten	Yes, slew
+Sync op {a}?	Sync on {a}?
+Ja, sync	Yes, sync
+Montering parkeren?	Park the mount?
+Ja, parkeren	Yes, park
+Naar de thuisstand?	Go to the home position?
+Ja, naar de thuisstand	Yes, go home
+De montering draait nu echt. Kijk of er niets in de weg zit: kabels, de dauwkap, de balkonrand of de muur.	The mount will really move now. Check that nothing is in the way: cables, the dew shield, the balcony edge or the wall.
+De montering gaat ervan uit dat hij nu precies op {a} {b} (J2000) staat. Doe dit alleen als het doel echt in het midden van het beeld staat, anders richt hij daarna overal naast.	The mount will assume it is pointing exactly at {a} {b} (J2000) now. Only do this if the target really is in the centre of the image, otherwise every later slew will be off.
+De montering draait naar zijn vaste stand. Kijk of er niets in de weg zit: kabels, de dauwkap, de balkonrand of de muur.	The mount turns to its fixed position. Check that nothing is in the way: cables, the dew shield, the balcony edge or the wall.
+Simulator	Simulator
+Nieuwe poging over {a} s (poging {b})	Retrying in {a} s (attempt {b})
+Bezig: {a}	Busy: {a}
+Verbreken	Disconnect
+Opnieuw verbinden	Reconnect
+Geen apparaat van deze soort	No device of this kind
+Verbinden	Connect
+Details	Details
+nr.	no.
+Vul een adres en een poort (1–65535) in	Enter an address and a port (1–65535)
+Zoeken	Search
+Zoek Alpaca-servers op je netwerk en op deze computer, plus het adres hierboven	Search for Alpaca servers on your network and on this computer, plus the address above
+Zoeken op het netwerk…	Searching the network…
+Geen Alpaca-servers gevonden. Staat de server aan (bv. ASCOM Remote of de Alpaca-simulators) en laat de firewall poort 32227 (UDP) door? Je kunt het adres ook hierboven invullen.	No Alpaca servers found. Is the server running (e.g. ASCOM Remote or the Alpaca simulators) and does the firewall allow port 32227 (UDP)? You can also enter the address above.
+Geen {a} op deze server	No {a} on this server
+siderisch	sidereal
+zon	solar
+King	King
+niet	not
+Interfaceversie	Interface version
+Richten	Slew
+Synchroniseren	Sync
+Parkeren	Park
+Thuisstand zoeken	Find home
+Volgen aan/uit	Tracking on/off
+Pulsgeleiden	Pulse guiding
+Meldt pierzijde	Reports pier side
+Handbediening RA	Manual control RA
+Handbediening Dec	Manual control Dec
+Volgsnelheden	Tracking rates
+Coördinatenstelsel	Coordinate system
+mono	mono
+kleur (RGGB-matrix)	colour (RGGB matrix)
+kleur	colour
+ander patroon (als mono)	other pattern (as mono)
+Binning tot	Binning up to
+niet instelbaar	not adjustable
+Versterking	Gain
+Offset	Offset
+Eerder stoppen en bewaren	Stop early and keep
+Koeling	Cooling
+Sluiter	Shutter
+Hoogste ADU	Highest ADU
+Absolute stand	Absolute position
+Hoogste stand	Highest position
+Grootste stap	Largest move
+Stapgrootte	Step size
+Temperatuurcompensatie	Temperature compensation
+Filters	Filters
+Namen	Names
+Laatst gelezen: RA {a}, Dec {b}	Last read: RA {a}, Dec {b}
+Belicht	Exposing
+Beeld ophalen	Downloading image
+Continu	Continuous
+Sensor {a} °C	Sensor {a} °C
+{a} opnames	{a} frames
+ISO / gain	ISO / gain
+Gain	Gain
+Binning	Binning
+Light	Light
+Dark	Dark
+Sluiter dicht, als de camera er een heeft	Shutter closed, if the camera has one
+Deelbeeld	Subframe
+hele beeld	full frame
+midden {a}%	centre {a}%
+naam in de header	name in the header
+Opname	Capture
+Steeds een nieuwe opname tot je stopt	Keep taking new frames until you stop
+Nog {a} s van {b} s	{a} s of {b} s left
+Beeld ophalen…	Downloading image…
+Opnames bewaren (16-bit FITS)	Save frames (16-bit FITS)
+Kies map…	Choose folder…
+Bewaard: {a}	Saved: {a}
+Bewaren mislukt: {e}	Saving failed: {e}
+vermogen {a}%	power {a}%
+De eerste opname komt eraan…	The first frame is on its way…
+Nog geen opname. Kies een belichting en klik op Opname.	No frame yet. Choose an exposure and click Capture.
+Beeld verwerken…	Processing image…
+Nog geen opname.	No frame yet.
+light	light
+dark	dark
+Verzadigd	Saturated
+Min / mediaan / max	Min / median / max
+Gemiddeld	Mean
+FWHM	FWHM
+HFR	HFR
+Geen sterren gevonden: bewolkt, te kort belicht of ver uit focus?	No stars found: cloudy, exposure too short or far out of focus?
+Sterren, FWHM en HFR gemeten in het midden van het beeld.	Stars, FWHM and HFR measured in the centre of the image.
+Niet verbonden	Not connected
+Verbinden…	Connecting…
+Verbonden	Connected
+ja	yes
+nee	no
+verbinden	connecting
+richten	slewing
+parkeren	parking
+naar de thuisstand	going home
+handmatig bewegen	moving manually
+belichten {a}%	exposing {a}%
+beeld ophalen	downloading image
+naar stand {a}	to position {a}
+filter wisselen	changing filter
+Nog geen apparaten gekozen · montering, camera, focuser en filterwiel zelf bedienen	No devices chosen yet · control your mount, camera, focuser and filter wheel yourself
+{a} van {b} verbonden · eigen aansturing via Alpaca of de simulator	{a} of {b} connected · own control via Alpaca or the simulator
+Alles stoppen	Stop everything
+Richten en bewegen stoppen, belichting afbreken, focuser stoppen	Stop slewing and moving, abort the exposure, stop the focuser
+Alles verbreken	Disconnect all
+Alles verbinden	Connect all
+NOG NIETS VERBONDEN	NOTHING CONNECTED YET
+Klik bij een apparaat op Verbinden, of bovenaan op Alles verbinden. Zodra een apparaat verbonden is, verschijnt hier de bediening.	Click Connect on a device, or Connect all at the top. As soon as a device is connected, its controls appear here.
+EIGEN AANSTURING	OWN CONTROL
+Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), of de ingebouwde simulator.	Control your mount, camera, focuser and filter wheel directly from Nightgazer, without NINA. Choose a driver for each device on the left: an Alpaca device on your network (for example through ASCOM Remote or the ASCOM simulators), or the built-in simulator.
+De simulator gedraagt zich als een echte opstelling met een Canon 6D op je telescoop: richten, opnames met sterren, focus en filters. Zo kun je alles eerst rustig uitproberen.	The simulator behaves like a real setup with a Canon 6D on your telescope: slewing, frames with stars, focus and filters. That way you can try everything out at your leisure first.
+Probeer met de simulator	Try with the simulator
+FOCUSER	FOCUSER
+Beweegt	Moving
+van {a} stappen	of {a} steps
+stappen	steps
+naar {a}	to {a}
+Ga	Go
+Deze focuser kent alleen stappen in en uit	This focuser only knows relative steps in and out
+Naar binnen	Inward
+Naar buiten	Outward
+grootste stap {a}	largest move {a}
+{a} µm per stap	{a} µm per step
+FILTERWIEL	FILTER WHEEL
+Draait	Turning
+Geen filters gemeld	No filters reported
+Onder elk filter: focusverschil in stappen	Below each filter: focus offset in steps
+VEILIGHEID	SAFETY
+Minimale hoogte	Minimum altitude
+Balkonhorizon gebruiken	Use balcony horizon
+Nightgazer richt niet naar een doel onder deze grens en stopt de montering als hij tijdens volgen of handbediening eronder zakt.	Nightgazer does not slew to a target below this limit and stops the mount if it drops below it while tracking or moving by hand.
+Horizon aanpassen in Instellingen	Adjust horizon in Settings
+SIMULATOR	SIMULATOR
+Stel het weer en de opstelling van de simulator in om functies uit te proberen.	Set the weather and setup of the simulator to try features out.
+Seeing	Seeing
+Wijsfout RA	Pointing error RA
+Wijsfout Dec	Pointing error Dec
+Tempo	Speed-up
+Bewegingen en belichtingen zoveel keer sneller dan echt	Moves and exposures this many times faster than real
+Alles	All
+Waarschuwingen en fouten	Warnings and errors
+Alleen fouten	Errors only
+LOGBOEK	LOG
+Bewaren…	Save…
+Bewaren als tekstbestand	Save as text file
+Tekst	Text
+Logboek gekopieerd	Log copied
+Nog geen meldingen	No messages yet
+Het beeld is onvolledig	The image is incomplete
+1 opname	1 frame
