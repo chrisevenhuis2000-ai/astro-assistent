@@ -2071,6 +2071,7 @@ dependencies = [
  "nachtwacht-core",
  "nachtwacht-devices",
  "nachtwacht-imaging",
+ "nachtwacht-solve",
  "serde_json",
  "tempfile",
 ]
@@ -2124,6 +2125,20 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "nachtwacht-solve"
+version = "0.26.0"
+dependencies = [
+ "chrono",
+ "nachtwacht-core",
+ "nachtwacht-devices",
+ "nachtwacht-i18n",
+ "nachtwacht-imaging",
+ "sha2",
+ "tempfile",
+ "ureq",
 ]
 
 [[package]]

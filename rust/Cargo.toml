@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/nachtwacht-i18n", "crates/nachtwacht-core", "crates/nachtwacht-imaging", "crates/nachtwacht-update", "crates/nachtwacht-devices", "crates/nachtwacht-cli", "crates/nachtwacht-app"]
+members = ["crates/nachtwacht-i18n", "crates/nachtwacht-core", "crates/nachtwacht-imaging", "crates/nachtwacht-update", "crates/nachtwacht-devices", "crates/nachtwacht-solve", "crates/nachtwacht-cli", "crates/nachtwacht-app"]
 
 [workspace.package]
 version = "0.26.0"
@@ -17,3 +17,8 @@ thiserror = "2"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# De plate solver doet veel kleine rekensommen; ongeoptimaliseerd duren de tests (honderden
+# velden) minuten in plaats van seconden.
+[profile.dev.package.nachtwacht-solve]
+opt-level = 2

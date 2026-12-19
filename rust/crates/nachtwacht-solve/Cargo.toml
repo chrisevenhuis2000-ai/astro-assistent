@@ -1,0 +1,18 @@
+[package]
+name = "nachtwacht-solve"
+description = "Nightgazer: eigen plate solver (sterrencatalogus, geometrische hashing, WCS)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nachtwacht-i18n = { path = "../nachtwacht-i18n" }
+nachtwacht-core = { path = "../nachtwacht-core" }
+nachtwacht-imaging = { path = "../nachtwacht-imaging" }
+nachtwacht-devices = { path = "../nachtwacht-devices" }
+chrono.workspace = true
+sha2 = "0.11"
+ureq = "3"
+
+[dev-dependencies]
+tempfile = "3"

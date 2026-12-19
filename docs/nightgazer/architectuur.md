@@ -1,13 +1,14 @@
 # Architectuur
 
-Nightgazer is een Cargo-werkruimte in `rust/` met zeven crates:
+Nightgazer is een Cargo-werkruimte in `rust/` met acht crates:
 
 ```
 nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, instellingen)
                  ├── nachtwacht-imaging   (FITS en alle beeldstappen)
                  ├── nachtwacht-devices   (montering, camera, focuser, filterwiel, PHD2; gebruikt core + imaging)
                  └── nachtwacht-update    (GitHub Releases, installeren, terugvallen)
-nachtwacht-cli ──┴── core + imaging + devices
+nachtwacht-solve      (plate solver en sterrencatalogus; gebruikt core + imaging + devices)
+nachtwacht-cli ──┴── core + imaging + devices + solve
 nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core, imaging en devices)
 ```
 
@@ -213,6 +214,42 @@ afsluiten van Nightgazer wordt de verbinding met PHD2 netjes verbroken (PHD2 gel
    zoals in `devices/native.rs`) en in `nachtwacht-cli/src/devices_cmd.rs`.
 4. Test tegen de simulator of een nep-server, zoals `alpaca/tests.rs` doet.
 
+## nachtwacht-solve
+
+De eigen plate solver (werkwijze en bronnen: [algoritmen.md](algoritmen.md#plate-solving)).
+De app gebruikt hem nog niet; centreren en framen komen in een volgende stap.
+
+- `solver`: `solve(&StarField, &Hints, &dyn StarCatalog, &SolveOptions) -> Result<Solution,
+  SolveError>`. `StarField` is een lijst `ImageStar { x, y, flux }` (pixels, y omlaag) met de
+  beeldmaat; `Hints` heeft een optionele `PositionHint { ra_deg, dec_deg, radius_deg }` (J2000)
+  en `ScaleHint { arcsec_per_px, tolerance }` (`ScaleHint::from_optics(mm, µm, binning)`).
+  `SolveOptions`: `max_stars`, `timeout`, `blind_fallback`, `downsample`, `epoch_year`,
+  `threads`, `cancel: CancelToken` (die van `devices::manager`) en `progress`. `Solution` geeft
+  de `Wcs`, het midden (J2000), schaal, draaiing (positiehoek van "boven", van noord via oost),
+  `mirrored`, veldgrootte, gekoppelde sterren, rms in boogseconden, tijd, `blind` en het aantal
+  vakken; plus `offset_to(ra, dec)`, `center_jnow(t)` en `fits_cards()`.
+- `prepare`: `solve_frame(&Frame, …)` en `solve_image(&Image, Option<&Header>, …)`: Bayer als
+  superpixels, verkleinen, sterren zoeken (ook verzadigde), epoche uit de opname.
+- `catalog`: de trait `StarCatalog` (`stars_in_cone(_at)`, `faintest_mag`, `name`), met
+  `SimCatalog` (de hemel van de simulator, voor tests en de demostand) en `MemoryCatalog`.
+- `catfile`: het binaire catalogusbestand (`.ngsc`, indeling in de moduledocumentatie): `CatalogFile::open`
+  leest de index en daarna per vraag alleen de cellen die hij nodig heeft (kleine cache, veilig
+  vanuit meerdere threads); `write_catalog` voor tests.
+- `download`: het bestand staat niet in git maar bij de release `sterrencatalogus-1` van deze
+  repository (`CATALOG_URL`, `CATALOG_SHA256`, `CATALOG_SIZE`). `ensure_catalog(progress,
+  cancel)` downloadt naar `<gegevensmap>/catalogus/nightgazer-sterren-1.ngsc`: eerst naar
+  `.part` (een onderbroken download gaat verder met HTTP Range), dan grootte en SHA-256
+  controleren en in één keer hernoemen. `NACHTWACHT_STERRENCATALOGUS` wijst naar een eigen
+  bestand (tests, ontwikkelen).
+- `wcs`: `Wcs` (TAN; `pixel_to_sky`, `sky_to_pixel`, `scale_arcsec`, `rotation_deg`,
+  `mirrored`, `from_header`, `write_to`), `Tangent` (gnomonisch en stereografisch) en
+  `copy_fits_with_cards` (kopie van een FITS met nieuwe WCS, beeldgegevens ongewijzigd).
+- `coords`: `j2000_to_jnow`, `jnow_to_j2000`, `precess_mean`, `separation_deg`,
+  `position_angle_deg` en `offset` (oost/noord in boogseconden).
+
+Foutmeldingen (`SolveError`) zijn Nederlands met `tr!`. De crate wordt in de dev-build met
+`opt-level = 2` gebouwd (zie `rust/Cargo.toml`), anders duren de tests minuten.
+
 ## nachtwacht-update
 
 1. `check()` vraagt de GitHub-releases op en kiest de nieuwste `rust-v*` met een asset voor dit
@@ -248,5 +285,5 @@ rode modus.
 
 ## nachtwacht-cli
 
-Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`). Geen
+Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`). Geen
 venster, dus ook bruikbaar op een server of vanuit NINA's *External Script*.

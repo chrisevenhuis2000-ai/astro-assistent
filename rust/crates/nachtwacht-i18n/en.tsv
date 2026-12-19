@@ -2428,3 +2428,14 @@ zoals in PHD2	as in PHD2
 {n} stappen	{n} steps
 {p} gekozen	{p} selected
 {w}: klaar	{w}: done
+Te weinig sterren gevonden om het beeld te herkennen ({found}, minstens {needed} nodig). Belicht langer of controleer de focus.	Too few stars found to recognise the image ({found}, at least {needed} needed). Expose longer or check the focus.
+Plate solve mislukt: het sterpatroon is niet in de catalogus gevonden. Controleer de pixelschaal en de geschatte positie, of probeer het blind.	Plate solve failed: the star pattern was not found in the catalogue. Check the pixel scale and the estimated position, or try a blind solve.
+Plate solve gestopt na {s} s zonder oplossing.	Plate solve stopped after {s} s without a solution.
+Plate solve afgebroken.	Plate solve cancelled.
+De sterrencatalogus ontbreekt ({path}). Download hem eerst (ongeveer 26 MB, één keer).	The star catalogue is missing ({path}). Download it first (about 26 MB, once).
+De sterrencatalogus {path} is beschadigd of onbekend ({detail}). Download hem opnieuw.	The star catalogue {path} is damaged or unknown ({detail}). Download it again.
+Geen verbinding om de sterrencatalogus te downloaden. Controleer de internetverbinding en probeer opnieuw. ({detail})	No connection to download the star catalogue. Check the internet connection and try again. ({detail})
+Downloaden van de sterrencatalogus mislukt: {detail}	Downloading the star catalogue failed: {detail}
+Beeld niet te gebruiken voor plate solving: {detail}	Image cannot be used for plate solving: {detail}
+het controlegetal klopt niet (bestand weggegooid, probeer opnieuw)	the checksum does not match (file discarded, try again)
+verbinding verbroken na {a} van {b} MB; de volgende keer gaat hij verder	connection lost after {a} of {b} MB; the next attempt continues where it stopped

@@ -38,6 +38,10 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 | Masked stretch, HDR, deringing | `imaging::hdr` | Werkwijze uit V. Peris' NGC 7023-tutorial; CLAHE naar K. Zuiderveld, *Graphics Gems IV* (1994). |
 | Hα + RGB | `imaging::narrowband` | Werkwijze uit V. Peris' narrowband-tutorial; CIE L\*a\*b\* (D65). |
 | Filters per nacht | `imaging::session`, `imaging::channels` | Eigen werk: `FILTER` uit de header, schrijfwijzen gelijkgetrokken (kleine letters, leestekens en bandbreedte weg, synoniemen); lights en flats per filter gegroepeerd, darks en bias gedeeld. Masters per filter op één referentie met dezelfde registratie als bij het stapelen; referentie L, anders Hα, anders de hoogste sterscore (aantal / FWHM²). Gemeenschappelijk deel: gretig de rand met het grootste aandeel ongeldige pixels weghalen. |
+| Plate solving | `solve::solver`, `solve::quad` | Eigen ontwerp, zie *Plate solving* hieronder. Vierhoek-codes naar D. Lang, D. W. Hogg, K. Mierle, M. Blanton & S. Roweis, *Astrometry.net: Blind astrometric calibration of arbitrary astronomical images* (AJ 139, 1782, 2010); geometrische hashing naar Y. Lamdan & H. J. Wolfson (ICCV 1988); toetsen van hypothesen met een Poissonkans; kleinste kwadraten. Geen code van astrometry.net, ASTAP, PlateSolve of NINA gebruikt of bekeken. |
+| WCS en projecties | `solve::wcs` | E. W. Greisen & M. R. Calabretta, *Representations of world coordinates in FITS* (A&A 395, 1061, 2002); M. R. Calabretta & E. W. Greisen, *Representations of celestial coordinates in FITS* (A&A 395, 1077, 2002): TAN-projectie, CD-matrix. Stereografische projectie (hoekgetrouw) voor de vakken: J. P. Snyder, *Map Projections — A Working Manual* (USGS 1395, 1987). |
+| J2000 ↔ JNow | `solve::coords`, `core::ephem` | Precessie IAU 1976 en nutatie (4 grootste termen) en jaarlijkse aberratie naar Meeus hfst. 21–23; getest tegen Meeus' voorbeelden 21.b en 23.a. Omgekeerd iteratief. |
+| Sterrencatalogus | `solve::catfile`, `tools/make_star_catalog.py` | Big Sky Catalog 0.4.1 (S. Berardi, MIT) uit Hipparcos/Tycho-1 (ESA 1997) en Tycho-2 (E. Høg e.a., A&A 355, L27, 2000). Eigen binair formaat met declinatiebanden en RA-cellen van ≈ 1°; eigenbeweging lineair naar de epoche van de opname. |
 | Hemelachtergrond voor combineren | `imaging::channels::sky_level` | Eigen schatter: alleen de onderste helft van de hemelverdeling (nevel en sterren tellen alleen op). Start bij het 5e percentiel en herhaal `m ← gemiddelde van [m − 3σ, m] + 0,7912·σ`, met σ de pixelruis op de fijnste schaal; 0,7912 is minus het gemiddelde van een standaardnormale verdeling afgekapt op [−3, 0] (formule voor de afgekapte normale verdeling, zie N. L. Johnson, S. Kotz & N. Balakrishnan, *Continuous Univariate Distributions*, deel 1, 2e druk 1994, hfst. 13). |
 | Kanalen combineren (RGB) | `imaging::channels` | Achtergrond gelijk: verschuiven naar de achtergrond van het referentiekanaal. Lineaire fit: Deming-regressie (W. E. Deming, *Statistical Adjustment of Data*, 1943), die ruis in beide kanalen meeneemt, met δ = σ²(ref) / σ²(kanaal) uit de fijne ruis; twee rondes 3σ-clipping van de residuen, sterkernen boven een drempel weggelaten. |
 | LRGB | `imaging::channels` | CIE L\*a\*b\* (CIE 15:2004, D65, lineaire sRGB-primairen): L\* uit Y = L, a\*/b\* uit RGB; kleurruis: Gaussisch vervagen van alleen a\* en b\* (σ = 0,5 + 4·sterkte px); chroma geschaald met L\*nieuw / L\*oud (begrensd 0,5..2). Lineaire invoer eerst automatisch gestretcht (MTF zoals bij *Automatische stretch*). |
@@ -52,3 +56,55 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 
 Heb je een bron die beter of preciezer is, of zie je een fout in een formule, open dan een
 issue.
+
+## Plate solving
+
+Module `nachtwacht-solve` (eigen ontwerp; de bronnen staan in de tabel hierboven).
+
+1. **Sterren uit het beeld.** Een Bayer-mozaïek wordt eerst samengevoegd tot superpixels van
+   2 × 2 (helderheid zonder kleurpatroon) en zo nodig verkleind tot een lange zijde van
+   ≈ 3000 pixels. Sterren zoeken zoals bij *Sterren vinden*; verzadigde kernen (aaneengesloten
+   pixels op het maximum) komen er als helderste sterren bij, omdat juist de heldere sterren
+   het patroon maken. Ontdubbelen binnen 1,5 pixel, hoogstens 300 sterren.
+2. **Gelijkmatige keuze.** Een ster telt mee als er binnen een vaste straal hoogstens één
+   helderdere ster staat (straal zo gekozen dat er ≈ 40 sterren overblijven). Die regel hangt
+   niet af van draaiing of spiegeling, dus met straal × pixelschaal kiest de catalogus
+   grotendeels dezelfde sterren, ook als er in het beeld sterren ontbreken.
+3. **Vierhoeken.** Paren A, B op een afstand tussen 12 en 80 % van de korte zijde, en daarbinnen
+   paren C, D uit de negen helderste sterren in de cirkel met middellijn AB. De posities van C
+   en D na de gelijkvormigheid A → (0, 0), B → (1, 0) zijn de code (vier getallen; volgorde
+   x_C + x_D ≤ 1 en x_C ≤ x_D). Spiegelen geeft de complex toegevoegde code; van het beeld gaan
+   beide in de index, en bij codes op de rand van de volgorde alle varianten binnen de
+   tolerantie. De index is een op cel gesorteerde lijst (cel = 2 × tolerantie), zodat opzoeken
+   één binaire zoektocht is.
+4. **Vakken.** De hemel is bedekt met vakken rond de punten van een Fibonacci-rooster (afstand
+   1,35 × de dekkingsstraal; een test controleert dat elk punt van de hemel binnen de
+   dekkingsstraal van een vak ligt). Per vak worden de catalogussterren stereografisch
+   geprojecteerd (hoekgetrouw, dus vierhoeken aan de rand van een vak houden hun vorm; de
+   tolerantie houdt rekening met het schaalverloop) en op dezelfde manier gekozen. Met een
+   geschatte positie: eerst het vak rond die positie, daarna alle vakken binnen straal +
+   dekking op volgorde van afstand. Zonder positie, of als dat niets geeft: de hele hemel
+   (≈ 3200 vakken voor de 6D op 731 mm), met voortgang en afbreken. Vakken worden over de
+   kernen verdeeld; van de gevonden oplossingen telt die van het eerste vak in de volgorde,
+   zodat de uitkomst niet van het aantal threads afhangt.
+5. **Schaal.** Een bekende schaal (± tolerantie) beperkt zowel de afstanden AB in de catalogus
+   als de schaal van elke hypothese. Zonder schaal: banden van × 1,25 voor velden van 0,6° tot
+   12° diagonaal, de gangbare (≈ 2,5°) eerst.
+6. **Toetsen.** Elke code-overeenkomst geeft een gelijkvormigheid (kleinste kwadraten op de vier
+   sterren). De helderste catalogussterren binnen het beeld worden teruggerekend naar pixels en
+   aan de 150 helderste beeldsterren gekoppeld (straal 0,4 % van de diagonaal). Het aantal
+   treffers wordt vergeleken met wat toeval geeft (Poisson met λ = sterren × sterren × oppervlak
+   van de straal / beeldoppervlak); de kans moet onder 10⁻⁶ liggen.
+7. **Verfijnen.** Met alle gekoppelde sterren een gelijkvormigheid, daarna herhaaldelijk
+   koppelen (één catalogusster per beeldster, de dichtstbijzijnde) en passen op het raakvlak
+   rond het beeldmidden: eerst gelijkvormig, affien zodra er ≥ 20 goed verspreide sterren
+   zijn; uitschieters boven 3σ eruit; de straal krimpt naar 4 × de spreiding (minstens 1,5
+   pixel). Geaccepteerd als ≥ 8 sterren, kans op toeval onder 10⁻¹⁰, sterren verspreid over het
+   beeld (σ ≥ 12 % van de zijde), schaal binnen de opgegeven grenzen en de spreiding klein ten
+   opzichte van de koppelstraal (een bijna-goede oplossing met de verkeerde schaal blijft op een
+   grote spreiding hangen). Het resultaat is een TAN-WCS (CRVAL, CRPIX, CD).
+
+Wat erin zit en wat niet: veldvervorming wordt niet gemodelleerd (geen SIP-termen); de
+lineaire oplossing klopt in het midden op een fractie van een boogseconde en in de hoeken op
+de vervorming na (tests met tot 15 pixels in de hoeken). De oplossing geldt voor J2000 (ICRS);
+een montering die JNow meldt, krijgt de positie via `coords::j2000_to_jnow`.

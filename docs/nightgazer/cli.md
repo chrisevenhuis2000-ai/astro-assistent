@@ -220,6 +220,35 @@ ook de RMS per as in boogseconden en pixels. Lukt `start` niet (geen ster, kalib
 niet tot rust binnen de tijd), dan zegt hij waarom en is de exit-code 1. Luistert PHD2 niet, dan
 noemt de fout het adres en wat je kunt nakijken; zie ook [problemen](problemen.md#geleiden-met-phd2).
 
+## Plate solving
+
+Nightgazer heeft een eigen plate solver: hij zoekt uit welk stuk hemel er op een opname staat,
+zonder ASTAP of astrometry.net. Daarvoor is eenmalig de sterrencatalogus nodig (≈ 26 MB, 2,6
+miljoen sterren tot magnitude ≈ 12, uit Hipparcos en Tycho-2; bron en licentie in
+`rust/crates/nachtwacht-core/data/LEESMIJ.md`). Hij komt in de gegevensmap van Nightgazer
+(`…\catalogus\nightgazer-sterren-1.ngsc`); met de omgevingsvariabele `NACHTWACHT_STERRENCATALOGUS`
+wijs je een ander bestand aan.
+
+```powershell
+nachtwacht-cli catalogus                    # waar hij staat, of hij compleet is
+nachtwacht-cli catalogus download           # downloaden; een onderbroken download gaat verder
+nachtwacht-cli catalogus controleer         # het controlegetal (SHA-256) nagaan
+
+nachtwacht-cli oplossen m42.fits            # positie en schaal uit de header (RA/DEC, FOCALLEN, XPIXSZ)
+nachtwacht-cli oplossen m42.fits ra=05:35:17 dec=-05:23:28 straal=5 schaal=1.85
+nachtwacht-cli oplossen IMG_0001.CR2 uit=IMG_0001-wcs.fits   # kopie als FITS met de WCS erin
+nachtwacht-cli oplossen onbekend.fits blind # geen positie: de hele hemel afzoeken
+```
+
+Zonder `schaal=` neemt hij de schaal uit de header of uit de optiek in de app; klopt die niet,
+dan probeert hij een ruime reeks schalen (trager). Lukt het binnen de geschatte positie niet,
+dan zoekt hij de hele hemel af (uit te zetten met `geen-blind`); `tijd=` begrenst het geheel.
+De uitvoer noemt het midden (J2000), de schaal, het beeldveld, de rotatie (oosten van noord),
+of het beeld gespiegeld is, het aantal gekoppelde sterren en de restfout, en hoe ver het echte
+midden van de opgegeven positie lag. `uit=` schrijft een kopie met een TAN-WCS in de header; het
+origineel blijft onaangeroerd. `sim` lost op tegen de hemel van de simulator, voor beelden van de
+gesimuleerde camera. Hoe het werkt staat in [algoritmen](algoritmen.md#plate-solving).
+
 ## Snelheid meten
 
 `snelheid` meet hoe lang elke stap duurt op een synthetisch testbeeld (standaard 20 MP,
