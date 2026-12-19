@@ -81,9 +81,40 @@ pub fn read(path: impl AsRef<Path>) -> Result<(Image, Header), FitsError> {
     if crate::cr2::is_cr2(path.as_ref()) {
         return crate::cr2::read(path).map_err(|e| FitsError::Invalid(e.to_string()));
     }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)?.read_to_end(&mut bytes)?;
-    parse(&bytes)
+    // in blokken lezen en meteen omzetten: niet eerst het hele bestand als bytes in het
+    // geheugen (dat kostte bij 20 MP 240 MB extra)
+    let mut f = std::fs::File::open(path)?;
+    let (header, _) = parse_header(|_| {
+        let mut b = vec![0u8; BLOCK];
+        f.read_exact(&mut b).ok().map(|_| b)
+    })?;
+    let layout = Layout::from_header(&header)?;
+    let n = layout.w * layout.h * layout.c;
+    let mut out = vec![0f32; n];
+    let step = 64 * crate::par::CHUNK;
+    let mut buf = vec![0u8; step.min(n) * layout.bpp];
+    let mut done = 0;
+    while done < n {
+        let k = step.min(n - done);
+        let b = &mut buf[..k * layout.bpp];
+        f.read_exact(b).map_err(|e| match e.kind() {
+            std::io::ErrorKind::UnexpectedEof => {
+                FitsError::Invalid("te weinig beeldgegevens".into())
+            }
+            _ => FitsError::from(e),
+        })?;
+        layout.decode_into(b, &mut out[done..done + k]);
+        done += k;
+    }
+    Ok((
+        Image {
+            width: layout.w,
+            height: layout.h,
+            channels: layout.c,
+            data: out,
+        },
+        header,
+    ))
 }
 
 /// Alleen de header lezen (snel, voor het sorteren van een map vol frames). Voor een CR2 een
@@ -219,25 +250,27 @@ impl Layout {
     }
 
     fn decode(&self, data: &[u8]) -> Result<Vec<f32>, FitsError> {
-        let n = data.len() / self.bpp;
+        let mut out = vec![0f32; data.len() / self.bpp];
+        self.decode_into(data, &mut out);
+        Ok(out)
+    }
+
+    /// Zet `data` (big-endian, `bpp` bytes per waarde) om naar `out` (0..1).
+    fn decode_into(&self, data: &[u8], out: &mut [f32]) {
         let bpp = self.bpp;
-        Ok(crate::par::fill(
-            n,
-            crate::par::CHUNK,
-            |i0, part: &mut [f32]| {
-                let bytes = &data[i0 * bpp..(i0 + part.len()) * bpp];
-                for (o, chunk) in part.iter_mut().zip(bytes.chunks_exact(bpp)) {
-                    let raw = match self.bitpix {
-                        8 => chunk[0] as f64,
-                        16 => i16::from_be_bytes([chunk[0], chunk[1]]) as f64,
-                        32 => i32::from_be_bytes(chunk.try_into().unwrap()) as f64,
-                        -32 => f32::from_be_bytes(chunk.try_into().unwrap()) as f64,
-                        _ => f64::from_be_bytes(chunk.try_into().unwrap()),
-                    };
-                    *o = ((self.bzero + self.bscale * raw - self.lo) / self.range) as f32;
-                }
-            },
-        ))
+        crate::par::chunks_mut(out, crate::par::CHUNK, |i0, part: &mut [f32]| {
+            let bytes = &data[i0 * bpp..(i0 + part.len()) * bpp];
+            for (o, chunk) in part.iter_mut().zip(bytes.chunks_exact(bpp)) {
+                let raw = match self.bitpix {
+                    8 => chunk[0] as f64,
+                    16 => i16::from_be_bytes([chunk[0], chunk[1]]) as f64,
+                    32 => i32::from_be_bytes(chunk.try_into().unwrap()) as f64,
+                    -32 => f32::from_be_bytes(chunk.try_into().unwrap()) as f64,
+                    _ => f64::from_be_bytes(chunk.try_into().unwrap()),
+                };
+                *o = ((self.bzero + self.bscale * raw - self.lo) / self.range) as f32;
+            }
+        });
     }
 }
 
@@ -348,19 +381,22 @@ pub fn write(
     cards.push(format!("{:<80}", "END"));
     let mut head: Vec<u8> = cards.concat().into_bytes();
     head.resize(head.len().div_ceil(BLOCK) * BLOCK, b' ');
-    let mut body = vec![0u8; (img.data.len() * 4).div_ceil(BLOCK) * BLOCK];
-    crate::par::chunks_mut(
-        &mut body[..img.data.len() * 4],
-        crate::par::CHUNK * 4,
-        |i0, part| {
-            for (o, v) in part.chunks_exact_mut(4).zip(&img.data[i0 / 4..]) {
-                o.copy_from_slice(&v.to_be_bytes());
-            }
-        },
-    );
+    // in blokken omzetten en wegschrijven (niet het hele beeld nog eens als bytes)
     let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
     f.write_all(&head)?;
-    f.write_all(&body)?;
+    let step = 64 * crate::par::CHUNK;
+    let mut buf = vec![0u8; step.min(img.data.len()) * 4];
+    for vals in img.data.chunks(step) {
+        let b = &mut buf[..vals.len() * 4];
+        crate::par::chunks_mut(b, crate::par::CHUNK * 4, |i0, part| {
+            for (o, v) in part.chunks_exact_mut(4).zip(&vals[i0 / 4..]) {
+                o.copy_from_slice(&v.to_be_bytes());
+            }
+        });
+        f.write_all(b)?;
+    }
+    let pad = (img.data.len() * 4).div_ceil(BLOCK) * BLOCK - img.data.len() * 4;
+    f.write_all(&vec![0u8; pad])?;
     f.flush()?;
     Ok(())
 }
