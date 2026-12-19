@@ -638,7 +638,7 @@ mod tests {
         let run_with = |t: usize| {
             let dir = tempfile::tempdir().unwrap();
             let o = Options {
-                mp: 0.1,
+                mp: 0.05,
                 only: vec![],
                 dir: dir.path().to_path_buf(),
                 frames: 2,
