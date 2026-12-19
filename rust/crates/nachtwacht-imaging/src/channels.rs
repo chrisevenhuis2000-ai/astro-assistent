@@ -403,28 +403,6 @@ pub fn align_images(
                 .all(|im| (0..im.channels).all(|c| im.data[c * n + i].is_finite()))
         })
         .collect();
-    if std::env::var_os("NG_DEBUG").is_some() {
-        for (k, im) in out.iter().enumerate() {
-            let bad: Vec<usize> = (0..n).filter(|i| !im.data[*i].is_finite()).collect();
-            let xs: Vec<usize> = bad.iter().map(|i| i % w).collect();
-            let ys: Vec<usize> = bad.iter().map(|i| i / w).collect();
-            let mid = bad
-                .iter()
-                .filter(|i| {
-                    let (x, y) = (*i % w, *i / w);
-                    x > 10 && x < w - 10 && y > 10 && y < h - 10
-                })
-                .count();
-            eprintln!(
-                "beeld {k}: {} ongeldig, x {:?}..{:?}, y {:?}..{:?}, binnen {mid}",
-                bad.len(),
-                xs.iter().min(),
-                xs.iter().max(),
-                ys.iter().min(),
-                ys.iter().max()
-            );
-        }
-    }
     let c = common_area(&valid, w, h)
         .ok_or_else(|| tr!("de beelden overlappen te weinig").to_string())?;
     let mut cropped: Vec<Image> = out.iter().map(|im| crop(im, &c)).collect();
@@ -525,6 +503,39 @@ impl Sources {
         }
         size.map(|s| (s.1, s.2))
             .ok_or_else(|| tr!("geen bronnen").to_string())
+    }
+
+    /// Controle bij even grote bronnen: hoe ver (px, grootste verplaatsing over de hoeken)
+    /// ligt elke bron van de eerste af? Even groot betekent niet op elkaar: twee masters die
+    /// elk op hun eigen referentieframe gestapeld zijn, zijn even groot maar verschoven.
+    /// `None` als de sterren niet te koppelen zijn.
+    pub fn misalignment(&self) -> Vec<(Slot, Option<f64>)> {
+        let present = self.present();
+        let Some(first) = present.first().and_then(|s| self.get(*s)) else {
+            return vec![];
+        };
+        let (rs, _) = star_list(first);
+        let (w, h) = (first.width as f64, first.height as f64);
+        present[1..]
+            .iter()
+            .map(|s| {
+                let img = self.get(*s).expect("aanwezig");
+                let (ts, _) = star_list(img);
+                let need = 8.max(rs.len().min(ts.len()).min(160) / 4);
+                let d = register(&rs, &ts, &RegisterOptions::default())
+                    .filter(|r| r.matched >= need)
+                    .map(|r| {
+                        [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)]
+                            .iter()
+                            .map(|&(x, y)| {
+                                let (u, v) = r.transform.apply(x, y);
+                                ((u - x).powi(2) + (v - y).powi(2)).sqrt()
+                            })
+                            .fold(0.0, f64::max)
+                    });
+                (*s, d)
+            })
+            .collect()
     }
 
     /// Alle bronnen op de referentie (L, anders Hα, anders de beste) leggen en bijsnijden.
@@ -1067,6 +1078,11 @@ pub(crate) mod tests {
         s.set(Slot::Ha, star_field(w, h, (0.0, 0.0), 0.0, 0.5, 1));
         s.set(Slot::Oiii, star_field(w, h, (3.4, -2.7), 0.0, 0.3, 2));
         s.set(Slot::Sii, star_field(w, h, (-4.2, 1.6), 0.6, 0.25, 3));
+        // even groot, maar niet op elkaar: de controle ziet het
+        let mis = s.misalignment();
+        let d_o = mis.iter().find(|m| m.0 == Slot::Oiii).unwrap().1.unwrap();
+        assert!((d_o - 4.35).abs() < 0.15, "OIII {d_o} px");
+        assert!(mis.iter().all(|m| m.1.unwrap() > 3.0), "{mis:?}");
         let (c, reps) = s.align().unwrap();
         assert!(reps.iter().any(|r| r.0 == Slot::Ha && r.1.reference));
         let o = reps.iter().find(|r| r.0 == Slot::Oiii).unwrap().1;
@@ -1094,6 +1110,12 @@ pub(crate) mod tests {
         let med = stats::median(&d);
         assert!(med < 0.15, "mediane afstand {med} px ({d:?})");
         assert!(s.size().is_ok());
+        // na het leggen: hooguit een tiende pixel
+        assert!(
+            s.misalignment().iter().all(|m| m.1.unwrap() < 0.1),
+            "{:?}",
+            s.misalignment()
+        );
     }
 
     #[test]

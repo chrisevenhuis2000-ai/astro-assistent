@@ -419,6 +419,75 @@ impl Plan {
         !self.filters.is_empty()
     }
 
+    /// Alleen deze filters (namen worden genormaliseerd, "geen" = zonder filter) houden.
+    /// Overgeslagen frames en waarschuwingen blijven staan; de weggelaten filters komen erbij
+    /// als overgeslagen. `None` als geen van de filters in het plan voorkomt.
+    pub fn keep_filters(&self, wanted: &[&str]) -> Option<Plan> {
+        let wanted: Vec<Option<String>> = wanted
+            .iter()
+            .map(|w| crate::channels::normalize_filter(w))
+            .collect();
+        let mut kept: Vec<Plan> = vec![];
+        let mut dropped: Vec<(PathBuf, String)> = vec![];
+        for p in self.all() {
+            if wanted.contains(&p.filter) {
+                let mut q = p.clone();
+                q.filters.clear();
+                kept.push(q);
+            } else {
+                for g in p.groups() {
+                    for l in &g.lights {
+                        dropped.push((
+                            l.path.clone(),
+                            tr!("filter {a} niet gekozen", a = p.filter_label()).to_string(),
+                        ));
+                    }
+                }
+            }
+        }
+        if kept.is_empty() {
+            return None;
+        }
+        let mut main = kept.remove(0);
+        main.skipped = self.skipped.clone();
+        main.skipped.extend(dropped);
+        main.warnings = self.warnings.clone();
+        main.filters = kept;
+        Some(main)
+    }
+
+    /// Overzicht per filter voor op het scherm: filter, lights (met HDR-groepen),
+    /// integratie en flat. Leeg bij één filter.
+    pub fn filter_summary(&self) -> Vec<String> {
+        if !self.multi_filter() {
+            return vec![];
+        }
+        self.all()
+            .iter()
+            .map(|p| {
+                let secs: f64 = p
+                    .groups()
+                    .iter()
+                    .flat_map(|g| g.lights.iter())
+                    .filter_map(|l| l.exposure)
+                    .sum();
+                let flat = match &p.flat {
+                    Source::None => tr!("geen flat").to_string(),
+                    Source::Frames(v) => tr!("flat uit {a} frames", a = v.len()).to_string(),
+                    Source::Library(_) => tr!("flat uit de bibliotheek").to_string(),
+                };
+                tr!(
+                    "{a}: {b} lights, {c}, {d}",
+                    a = p.filter_label(),
+                    b = p.all_lights(),
+                    c = integration_label(secs),
+                    d = flat
+                )
+                .to_string()
+            })
+            .collect()
+    }
+
     /// Naam van het filter voor op het scherm ("geen filter" als er geen is).
     pub fn filter_label(&self) -> String {
         filter_label(self.filter.as_deref())
@@ -1006,7 +1075,7 @@ impl Outcome {
     /// Korte regels over cosmetische correctie, lokale normalisatie, dithering en drizzle
     /// (voor het verslag en de mail).
     pub fn extras(&self) -> Vec<String> {
-        let mut v = vec![];
+        let mut v = self.filter_lines();
         if let Some(c) = &self.cosmetic {
             v.push(tr!(
                 "Cosmetisch: {a} hete en {b} dode pixels op de kaart; per frame gemiddeld {c} vervangen (hoogst {d})",
@@ -1044,6 +1113,66 @@ impl Outcome {
         }
         v.extend(self.notes.iter().map(|n| format!("⚠ {n}")));
         v
+    }
+
+    /// Eén regel per filter (alleen bij meerdere filters), dan de uitsnede en het kleurbeeld.
+    pub fn filter_lines(&self) -> Vec<String> {
+        let mut v = vec![];
+        for f in &self.filters {
+            let mut s = tr!(
+                "{a}: {b}/{c} subs, {d}, {e}",
+                a = f.label(),
+                b = f.used,
+                c = f.total,
+                d = crate::session::integration_label(f.integration),
+                e = if f.flat {
+                    tr!("met flat")
+                } else {
+                    tr!("zonder flat")
+                }
+            );
+            if f.reference {
+                s.push_str(tr!(", referentie"));
+            } else if let Some(a) = &f.align {
+                s.push_str(&tr!(
+                    ", uitgelijnd: {a} sterren, rest {b} px",
+                    a = a.matched,
+                    b = format!("{:.2}", a.rms)
+                ));
+            } else {
+                s.push_str(tr!(", niet uitgelijnd"));
+            }
+            v.push(s);
+        }
+        if let Some(c) = &self.crop {
+            v.push(tr!(
+                "Gemeenschappelijk deel: {w} × {h} px (vanaf {x}, {y})",
+                w = c.width,
+                h = c.height,
+                x = c.x,
+                y = c.y
+            ));
+        }
+        if let Some((p, what)) = &self.colour {
+            v.push(tr!(
+                "Kleurbeeld ({a}): {b}",
+                a = what,
+                b = p.file_name().unwrap_or_default().to_string_lossy()
+            ));
+        }
+        v
+    }
+}
+
+/// Integratietijd als "1 u 20 min" of "12 min".
+pub fn integration_label(secs: f64) -> String {
+    let m = (secs / 60.0).round() as i64;
+    if m >= 60 {
+        tr!("{a} u {b} min", a = m / 60, b = format!("{:02}", m % 60))
+    } else if secs >= 60.0 {
+        format!("{m} min")
+    } else {
+        format!("{secs:.0} s")
     }
 }
 
@@ -2583,6 +2712,18 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(sii.len(), 3, "{:?}", p.skipped);
         assert!(sii[0].1.contains("SII"), "{:?}", sii[0]);
+        // alleen een deel van de filters (--filter Ha,OIII)
+        let part = p.keep_filters(&["H-alpha", "o3"]).expect("Hα en OIII");
+        let names: Vec<String> = part.all().iter().map(|q| q.filter_label()).collect();
+        assert_eq!(names, ["Hα", "OIII"]);
+        assert_eq!(
+            part.skipped.len(),
+            p.skipped.len() + 16,
+            "16 lights van L, R, G, B overgeslagen"
+        );
+        assert!(p.keep_filters(&["SII"]).is_none());
+        let single = p.keep_filters(&["L"]).unwrap();
+        assert!(!single.multi_filter());
         // uitvoeren
         let out = run(&p, &mut lib, |_| {}).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(out.filters.len(), 6, "{:?}", out.log);
@@ -2706,5 +2847,243 @@ pub(crate) mod tests {
         assert!(lib
             .find(FrameKind::Bias, Some(1600), None, None, (128, 96))
             .is_none());
+    }
+
+    /// Demogegevens voor handmatig proberen en de schermafbeeldingen (niet in de gewone
+    /// testrun): `NACHTWACHT_DEMO_DIR=/tmp/demo cargo test -p nachtwacht-imaging --lib
+    /// demo_data -- --ignored`. Schrijft `mono/` (een mononacht L, R, G, B, Hα, OIII, SII met
+    /// een schilnevel, flats behalve voor SII, darks) en `dualband_osc.fits` (een
+    /// kleurenstapel met dualbandfilter, nog als Bayer-mozaïek RGGB).
+    #[test]
+    #[ignore]
+    fn demo_data() {
+        let Some(root) = std::env::var_os("NACHTWACHT_DEMO_DIR") else {
+            return;
+        };
+        let root = PathBuf::from(root);
+        let (w, h) = (480usize, 360usize);
+        let g = crate::stars::tests::gauss;
+        let u = |k: usize, seed: u64| 0.5 + 0.5 * g(k, seed).clamp(-1.7, 1.7) / 1.7;
+        // sterren: positie, helderheid en kleur (r, g, b)
+        let stars: Vec<(f32, f32, f32, [f32; 3])> = (0..260usize)
+            .map(|k| {
+                let t = u(k, 34); // 0 = blauw, 1 = rood
+                let a = 0.03 + 0.9 * u(k, 33).powi(4);
+                let col = [0.55 + 0.7 * t, 0.85 + 0.1 * t, 1.25 - 0.8 * t];
+                (
+                    6.0 + (w - 12) as f32 * u(k, 31),
+                    6.0 + (h - 12) as f32 * u(k, 32),
+                    a,
+                    col,
+                )
+            })
+            .collect();
+        // nevel: Hα-schil, OIII buitenrand en kern, SII in vlekken
+        let (cx, cy) = (w as f32 * 0.5, h as f32 * 0.52);
+        let neb = |x: f32, y: f32| -> [f32; 3] {
+            let (dx, dy) = (x - cx, (y - cy) * 1.25);
+            let r = (dx * dx + dy * dy).sqrt();
+            let ang = dy.atan2(dx);
+            let fil = 0.55
+                + 0.45
+                    * ((0.07 * x + 1.7 * (0.031 * y).sin()).sin() * (0.05 * y - 0.8 * ang).cos());
+            let shell = (-((r - 110.0) / 16.0).powi(2)).exp() * fil;
+            let glow = 0.25 * (-(r / 140.0).powi(2)).exp();
+            let ha = 0.30 * (shell + glow);
+            let o3 = 0.07 * (-((r - 126.0) / 7.0).powi(2)).exp() * (0.7 + 0.3 * ang.sin())
+                + 0.04 * (-(r / 60.0).powi(2)).exp();
+            let s2 = 0.09 * shell * (0.5 + 0.5 * (0.09 * x - 0.06 * y).sin()).powi(2);
+            [ha, o3, s2]
+        };
+        let maps: Vec<[f32; 3]> = (0..w * h)
+            .map(|i| neb((i % w) as f32, (i / w) as f32))
+            .collect();
+        let write =
+            |path: &Path, img: &Image, kind: &str, exp: f64, filter: Option<&str>, bayer: bool| {
+                let mut hd = Header::default();
+                hd.set("SIMPLE", "T");
+                hd.set("IMAGETYP", kind);
+                hd.set("EXPTIME", format!("{exp}"));
+                hd.set("GAIN", "100");
+                hd.set("CCD-TEMP", "-10");
+                if let Some(f) = filter {
+                    hd.set("FILTER", f);
+                }
+                if bayer {
+                    hd.set("BAYERPAT", "RGGB");
+                }
+                if kind == "LIGHT" {
+                    hd.set("OBJECT", "NGC 6888");
+                }
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fits::write(path, img, Some(&hd)).unwrap();
+            };
+        // (filter, nevel per bron, sterkleurkanaal (None = alle, voor L), sterhelderheid,
+        //  continuüm, verschuiving x, y, draaiing)
+        type Spec<'a> = (&'a str, [f32; 3], Option<usize>, f32, f32, f32, f32, f32);
+        let specs: [Spec; 7] = [
+            (
+                "Luminance",
+                [1.0, 1.0, 0.6],
+                None,
+                1.0,
+                0.012,
+                0.0,
+                0.0,
+                0.0,
+            ),
+            ("Red", [0.9, 0.0, 0.8], Some(0), 0.7, 0.004, 2.6, -1.4, 0.0),
+            (
+                "Green",
+                [0.0, 0.5, 0.0],
+                Some(1),
+                0.7,
+                0.004,
+                -1.8,
+                2.2,
+                0.0,
+            ),
+            ("Blue", [0.0, 0.9, 0.0], Some(2), 0.7, 0.004, 3.3, 1.1, 0.0),
+            (
+                "H-alpha 7nm",
+                [1.0, 0.0, 0.0],
+                None,
+                0.25,
+                0.0,
+                -2.4,
+                -3.1,
+                0.4,
+            ),
+            ("OIII", [0.0, 1.0, 0.0], None, 0.18, 0.0, 4.1, 2.7, -0.3),
+            ("SII", [0.0, 0.0, 1.0], None, 0.15, 0.0, -1.2, 3.6, 0.2),
+        ];
+        let mono = root.join("mono");
+        for (fi, (f, mix, ch, sa, cont, sx, sy, rot)) in specs.iter().enumerate() {
+            let (c, s) = (rot.to_radians().cos(), rot.to_radians().sin());
+            let vk = 0.35;
+            for k in 0..5 {
+                let (jx, jy) = (0.7 * g(k, 77 + fi as u64), 0.7 * g(k, 88 + fi as u64));
+                // ware hemel op deze pixel: omgekeerd transformeren
+                let mut p = vec![0f32; w * h];
+                for (i, v) in p.iter_mut().enumerate() {
+                    let (x, y) = (
+                        (i % w) as f32 - w as f32 / 2.0 - sx - jx,
+                        (i / w) as f32 - h as f32 / 2.0 - sy - jy,
+                    );
+                    let (xs, ys) = (
+                        c * x + s * y + w as f32 / 2.0,
+                        -s * x + c * y + h as f32 / 2.0,
+                    );
+                    let n = neb(xs, ys);
+                    *v = mix[0] * n[0] + mix[1] * n[1] + mix[2] * n[2] + cont;
+                }
+                for (x, y, a, col) in &stars {
+                    let (ux, uy) = (x - w as f32 / 2.0, y - h as f32 / 2.0);
+                    let xr = w as f32 / 2.0 + c * ux - s * uy + sx + jx;
+                    let yr = h as f32 / 2.0 + s * ux + c * uy + sy + jy;
+                    let amp = a * sa * ch.map(|i| col[i]).unwrap_or(1.0);
+                    crate::stars::add_gaussian(&mut p, w, h, xr, yr, amp, 2.6);
+                }
+                for (i, v) in p.iter_mut().enumerate() {
+                    let (dx, dy) = (
+                        (i % w) as f32 / w as f32 - 0.5,
+                        (i / w) as f32 / h as f32 - 0.5,
+                    );
+                    let vig = 1.0 - vk * (dx * dx + dy * dy);
+                    *v = *v * vig + 0.02 + 0.006 * g(i, (fi * 100 + k) as u64 + 5000);
+                }
+                let img = Image {
+                    width: w,
+                    height: h,
+                    channels: 1,
+                    data: p,
+                };
+                let name = f.split_whitespace().next().unwrap();
+                write(
+                    &mono.join("lights").join(format!("{name}_{k:03}.fits")),
+                    &img,
+                    "LIGHT",
+                    300.0,
+                    Some(f),
+                    false,
+                );
+            }
+            if *f != "SII" {
+                for k in 0..3 {
+                    let img = Image::from_fn(w, h, 1, |x, y, _| {
+                        let (dx, dy) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
+                        0.5 * (1.0 - vk * (dx * dx + dy * dy))
+                            + 0.02
+                            + 0.002 * g(y * w + x, 9000 + (fi * 10 + k) as u64)
+                    });
+                    write(
+                        &mono.join("flats").join(format!(
+                            "flat_{}_{k}.fits",
+                            f.split_whitespace().next().unwrap()
+                        )),
+                        &img,
+                        "FLAT",
+                        2.0,
+                        Some(f),
+                        false,
+                    );
+                }
+            }
+        }
+        for k in 0..3 {
+            let img = Image::from_fn(w, h, 1, |x, y, _| {
+                0.02 + 0.0008 * g(y * w + x, 7000 + k as u64)
+            });
+            write(
+                &mono.join("darks").join(format!("dark_{k}.fits")),
+                &img,
+                "DARK",
+                300.0,
+                None,
+                false,
+            );
+        }
+        // dualband op een kleurencamera: één gestapeld mozaïek (RGGB)
+        let m = crate::dualband::DEFAULT_MATRIX;
+        let mut cfa = vec![0f32; w * h];
+        let mut rgb = vec![[0f32; 3]; w * h];
+        for (i, px) in rgb.iter_mut().enumerate() {
+            let n = maps[i];
+            for c in 0..3 {
+                px[c] = m[c][0] * n[0] + m[c][1] * n[1] * 2.5 + 0.03;
+            }
+        }
+        for c in 0..3 {
+            let mut layer = vec![0f32; w * h];
+            for (x, y, a, col) in &stars {
+                crate::stars::add_gaussian(&mut layer, w, h, *x, *y, 0.5 * a * col[c], 3.2);
+            }
+            for (px, l) in rgb.iter_mut().zip(&layer) {
+                px[c] += l;
+            }
+        }
+        for (i, v) in cfa.iter_mut().enumerate() {
+            let (x, y) = (i % w, i / w);
+            let c = match (x % 2, y % 2) {
+                (0, 0) => 0,
+                (1, 1) => 2,
+                _ => 1,
+            };
+            *v = rgb[i][c] + 0.003 * g(i, 4242);
+        }
+        let img = Image {
+            width: w,
+            height: h,
+            channels: 1,
+            data: cfa,
+        };
+        write(
+            &root.join("dualband_osc.fits"),
+            &img,
+            "LIGHT",
+            300.0,
+            Some("L-eXtreme"),
+            true,
+        );
     }
 }

@@ -1499,3 +1499,15 @@ Groen → goud	Green → gold
 Magenta minder	Less magenta
 Natuurlijke sterkleuren	Natural star colours
 Vervangt het beeld door de combinatie van de bestanden. "huidig" = het beeld dat nu open is. Uitgebreid (met voorbeeld per palet): tabblad Combineren.	Replaces the image with the combination of the files. "huidig" = the image that is open now. Extended (with a preview per palette): Combine tab.
+filter {a} niet gekozen	filter {a} not selected
+geen flat	no flat
+flat uit {a} frames	flat from {a} frames
+flat uit de bibliotheek	flat from the library
+{a}: {b} lights, {c}, {d}	{a}: {b} lights, {c}, {d}
+{a}: {b}/{c} subs, {d}, {e}	{a}: {b}/{c} subs, {d}, {e}
+met flat	with flat
+zonder flat	without flat
+, referentie	, reference
+, uitgelijnd: {a} sterren, rest {b} px	, aligned: {a} stars, residual {b} px
+, niet uitgelijnd	, not aligned
+{a} u {b} min	{a} h {b} min
