@@ -15,7 +15,7 @@ use nachtwacht_solve::{
 };
 
 /// De opdrachten van deze module (eerste woord op de regel).
-pub const COMMANDS: [&str; 2] = ["oplossen", "catalogus"];
+pub const COMMANDS: [&str; 3] = ["oplossen", "catalogus", "centreer"];
 
 /// Hulptekst, ingevoegd in de algemene hulp.
 pub const HELP: &str =
@@ -33,12 +33,22 @@ pub const HELP: &str =
   nachtwacht catalogus download        downloaden (hervat een onderbroken download)
   nachtwacht catalogus controleer      het controlegetal (SHA-256) nagaan
   nachtwacht catalogus pad             alleen het pad
+  nachtwacht centreer DOEL | ra=… dec=…  richten, opname, oplossen en bijsturen tot het doel
+                                       in het midden staat (montering en camera uit de app)
+      [tolerantie=30]                  klaar binnen zoveel boogseconden
+      [pogingen=5]                     hoogstens zoveel opnames
+      [belichting=5] [bin=1]           oplosopname (seconden)
+      [methode=sync|verschuiven]       sync en opnieuw richten (standaard), of verschoven
+                                       richten zonder sync
+      [wachttijd=2]                    seconden wachten na richten
+      [--sim]                          de ingebouwde simulator (met wijsfout) en zijn hemel
 ";
 
 pub fn run(cmd: &str, args: &[String], s: &Settings) -> Result<(), String> {
     match cmd {
         "oplossen" => solve_cmd(args, s),
         "catalogus" => catalog_cmd(args),
+        "centreer" => centre_cmd(args, s),
         _ => Err(HELP.into()),
     }
 }
@@ -304,6 +314,114 @@ fn solve_cmd(args: &[String], s: &Settings) -> Result<(), String> {
         println!("WCS geschreven: {}", dst.display());
     }
     Ok(())
+}
+
+/// `centreer`: richten en centreren met montering en camera uit de app (of `--sim`).
+fn centre_cmd(args: &[String], s: &Settings) -> Result<(), String> {
+    use nachtwacht_devices::DeviceKind;
+    use nachtwacht_solve::{
+        centre_on_target_and_wait, CentreMethod, CentreOptions, OpticsHint, SolveService,
+        SolveSettings,
+    };
+    let sim = args.iter().any(|a| a == "--sim" || a == "sim");
+    let mut set = SolveSettings::from_json(&s.data["apparatuur"]["platesolve"]);
+    let (mut ra, mut dec) = (None, None);
+    let mut words: Vec<&str> = Vec::new();
+    for a in args {
+        if a == "--sim" || a == "sim" {
+            continue;
+        }
+        match a.split_once('=') {
+            Some(("ra", v)) => {
+                ra = Some(
+                    nachtwacht_core::catalog::parse_ra(v)
+                        .ok_or_else(|| format!("ra={v}: niet te lezen"))?,
+                )
+            }
+            Some(("dec", v)) => {
+                dec = Some(
+                    nachtwacht_core::catalog::parse_dec(v)
+                        .ok_or_else(|| format!("dec={v}: niet te lezen"))?,
+                )
+            }
+            Some(("tolerantie", v)) => set.centre_tolerance_arcsec = number(v, "tolerantie")?,
+            Some(("pogingen", v)) => set.centre_attempts = number(v, "pogingen")?.max(1.0) as u32,
+            Some(("belichting", v)) => set.exposure_s = number(v, "belichting")?,
+            Some(("bin", v)) => set.bin = number(v, "bin")?.clamp(1.0, 4.0) as u8,
+            Some(("wachttijd", v)) => set.settle_s = number(v, "wachttijd")?.max(0.0),
+            Some(("methode", v)) => {
+                set.centre_method = CentreMethod::from_key(v)
+                    .ok_or_else(|| format!("methode={v}: kies sync of verschuiven"))?
+            }
+            Some((k, _)) => return Err(format!("onbekende optie {k}=\n{HELP}")),
+            None => words.push(a.as_str()),
+        }
+    }
+    let (name, ra_h, dec) = match (ra, dec) {
+        (Some(r), Some(d)) => (String::new(), r, d),
+        (None, None) => crate::devices_cmd::target(&words)?,
+        _ => return Err("geef ra= en dec= allebei op".into()),
+    };
+    let cat: Arc<dyn StarCatalog> = if sim {
+        Arc::new(SimCatalog)
+    } else {
+        Arc::new(
+            download::open_default()
+                .map_err(|e| format!("{e}\nDownloaden: nachtwacht catalogus download"))?,
+        )
+    };
+    let label = if name.is_empty() {
+        "deze coördinaten".to_string()
+    } else {
+        name
+    };
+    println!(
+        "Centreren op {label}: RA {} Dec {} (J2000), tolerantie {:.0}″, hoogstens {} opnames van {} s, {}",
+        fmt_ra(ra_h),
+        fmt_dec(dec),
+        set.centre_tolerance_arcsec,
+        set.centre_attempts,
+        set.exposure_s,
+        set.centre_method.label().to_lowercase()
+    );
+    let r = crate::devices_cmd::Rig::new(s, sim);
+    r.open(DeviceKind::Mount)?;
+    r.open(DeviceKind::Camera)?;
+    if r.sim {
+        r.hub.unpark();
+        r.idle(DeviceKind::Mount, 120)?;
+        r.hub.set_tracking(true);
+        r.idle(DeviceKind::Mount, 30)?;
+    }
+    let mut opts = CentreOptions::new(set, OpticsHint::from_settings(s));
+    if r.sim {
+        // de simulator heeft zijn eigen optiek (die uit de instellingen)
+        let c = nachtwacht_devices::sim::World::shared().config();
+        opts.optics = OpticsHint {
+            focal_mm: c.focal_length_mm,
+            pixel_um: c.pixel_um,
+        };
+    }
+    opts.on_step = Some(Arc::new(|st: &nachtwacht_solve::CentreStep| {
+        if st.attempt > 0 {
+            println!("  [{}] {}", st.attempt, st.text);
+        } else {
+            println!("  {}", st.text);
+        }
+    }));
+    let service = SolveService::new(cat);
+    let report = centre_on_target_and_wait(
+        &r.hub,
+        &service,
+        (ra_h * 15.0, dec),
+        &opts,
+        &CancelToken::new(),
+    );
+    if report.ok() {
+        Ok(())
+    } else {
+        Err(report.summary())
+    }
 }
 
 #[cfg(test)]

@@ -12,7 +12,12 @@
 //! - [`prepare`]: van een [`Frame`](nachtwacht_devices::Frame) of beeld naar een sterlijst
 //!   (Bayer-superpixels, verkleinen, ook verzadigde sterren);
 //! - [`wcs`]: TAN-projectie, pixel ↔ hemel en de FITS-sleutels;
-//! - [`coords`]: J2000 ↔ "van de dag" (JNow) en afstanden en richtingen aan de hemel.
+//! - [`coords`]: J2000 ↔ "van de dag" (JNow) en afstanden en richtingen aan de hemel;
+//! - [`service`]: oplossen vanuit de apparatuur (hints uit montering en optiek,
+//!   geschiedenis, overlay) en de bewaking rond sync;
+//! - [`centre`]: centreren op een doel (richten, opname, oplossen, bijsturen) met een
+//!   rapport, voor het tabblad Apparatuur, de CLI en de sequencer;
+//! - [`framing`]: rekenwerk voor de kadreerhulp (veld, mozaïek, slepen, draaien).
 //!
 //! De werkwijze en de bronnen staan in `docs/nightgazer/algoritmen.md`.
 //!
@@ -46,18 +51,29 @@
 
 pub mod catalog;
 pub mod catfile;
+pub mod centre;
 pub mod coords;
 pub mod download;
+pub mod framing;
 pub mod prepare;
 mod quad;
+pub mod service;
 pub mod solver;
 pub mod wcs;
 
 pub use catalog::{CatalogStar, MemoryCatalog, SimCatalog, StarCatalog, J2000_YEAR};
 pub use catfile::CatalogFile;
+pub use centre::{
+    centre_on_target_and_wait, CentreAttempt, CentreOptions, CentreOutcome, CentreReport,
+    CentreStep, StepKind,
+};
 pub use coords::Offset;
 pub use nachtwacht_devices::manager::CancelToken;
 pub use prepare::{solve_frame, solve_image, PrepareOptions};
+pub use service::{
+    check_sync, sync_to, CentreMethod, HistoryEntry, OpticsHint, OverlayStar, SolveRecord,
+    SolveService, SolveSettings, SyncRefusal,
+};
 pub use solver::{
     solve, Hints, ImageStar, PositionHint, ProgressFn, ScaleHint, Solution, SolveOptions,
     SolveProgress, StarField,

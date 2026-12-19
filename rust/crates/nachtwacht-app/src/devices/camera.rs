@@ -53,6 +53,8 @@ pub struct CameraUi {
     pending_info: Option<CaptureInfo>,
     processing: bool,
     queued: Option<Arc<Frame>>,
+    /// Het laatst binnengekomen beeld (voor "Los laatste opname op").
+    pub last_frame: Option<Arc<Frame>>,
     pub processed: Option<Processed>,
     tex: Option<TextureHandle>,
     red_drawn: bool,
@@ -81,6 +83,7 @@ impl Default for CameraUi {
             pending_info: None,
             processing: false,
             queued: None,
+            last_frame: None,
             processed: None,
             tex: None,
             red_drawn: false,
@@ -231,6 +234,7 @@ impl Shared {
                 .unwrap_or(0);
             let c = &mut self.devices.cam;
             c.waiting = false;
+            c.last_frame = Some(f.clone());
             let info = c.pending_info.take().unwrap_or_else(|| {
                 let mut i =
                     CaptureInfo::from_snapshot(&self.devices.snap).with_settings(&self.settings);
@@ -245,12 +249,15 @@ impl Shared {
                 // met een origineel camerabestand (CR2): zoals gekozen; anders altijd FITS
                 let fmt = self.devices.canon.prefs.save;
                 self.dev_spawn(ctx, move || {
-                    DevMsg::Saved(capture::save_as(&f2, &info2, &dir, fmt).map(|ps| {
-                        ps.iter()
-                            .map(|p| p.display().to_string())
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    }))
+                    DevMsg::Saved(
+                        capture::save_as(&f2, &info2, &dir, fmt).map(|ps| {
+                            ps.iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        }),
+                        f2.start,
+                    )
                 });
             }
             let c = &mut self.devices.cam;
@@ -817,13 +824,18 @@ fn frame_image(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     }
     ui.painter_at(rect)
         .image(tex.id(), rect, c.zoom.uv(), Color32::WHITE);
+    let uv = c.zoom.uv();
+    let status = c.zoom.status();
+    if let Some(pr) = &sh.devices.cam.processed {
+        super::platesolve::overlay(ui, p, sh, rect, uv, pr.size, pr.start);
+    }
     ui.painter().rect_stroke(
         rect,
         2.0,
         egui::Stroke::new(1.0, p.border),
         egui::StrokeKind::Outside,
     );
-    ui.label(RichText::new(c.zoom.status()).size(11.0).color(p.faint));
+    ui.label(RichText::new(status).size(11.0).color(p.faint));
 }
 
 /// Gegevens en cijfers van het laatste beeld.

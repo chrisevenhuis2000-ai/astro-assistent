@@ -6,8 +6,9 @@ Nightgazer is een Cargo-werkruimte in `rust/` met acht crates:
 nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, instellingen)
                  ├── nachtwacht-imaging   (FITS en alle beeldstappen)
                  ├── nachtwacht-devices   (montering, camera, focuser, filterwiel, PHD2; gebruikt core + imaging)
+                 ├── nachtwacht-solve     (plate solver, sterrencatalogus, oplosdienst, centreren, kadreren;
+                 │                         gebruikt core + imaging + devices)
                  └── nachtwacht-update    (GitHub Releases, installeren, terugvallen)
-nachtwacht-solve      (plate solver en sterrencatalogus; gebruikt core + imaging + devices)
 nachtwacht-cli ──┴── core + imaging + devices + solve
 nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core, imaging en devices)
 ```
@@ -216,8 +217,14 @@ afsluiten van Nightgazer wordt de verbinding met PHD2 netjes verbroken (PHD2 gel
 
 ## nachtwacht-solve
 
-De eigen plate solver (werkwijze en bronnen: [algoritmen.md](algoritmen.md#plate-solving)).
-De app gebruikt hem nog niet; centreren en framen komen in een volgende stap.
+De eigen plate solver (werkwijze en bronnen: [algoritmen.md](algoritmen.md#plate-solving)),
+met daarbovenop de oplosdienst, het centreren en de meetkunde van het kadreren.
+
+**Waarom hier en niet in devices.** `nachtwacht-solve` gebruikt `nachtwacht-devices` al
+(`Frame`, `CancelToken`, `DeviceHub`); een dienst in devices die de solver aanroept zou een
+kring maken. De richting is dus `devices ← solve ← app/cli`: devices weet niets van oplossen,
+solve bestuurt apparaten alleen via de openbare API van `DeviceHub` (`slew_and_wait`,
+`sync_and_wait`, `expose_and_wait`, `snapshot`, `log`), net als de app en de CLI.
 
 - `solver`: `solve(&StarField, &Hints, &dyn StarCatalog, &SolveOptions) -> Result<Solution,
   SolveError>`. `StarField` is een lijst `ImageStar { x, y, flux }` (pixels, y omlaag) met de
@@ -247,6 +254,31 @@ De app gebruikt hem nog niet; centreren en framen komen in een volgende stap.
 - `coords`: `j2000_to_jnow`, `jnow_to_j2000`, `precess_mean`, `separation_deg`,
   `position_angle_deg` en `offset` (oost/noord in boogseconden).
 
+- `service`: `SolveService` (één per catalogus, `Arc<dyn StarCatalog>`) met `solve_frame` en
+  `solve_current(hub, frame, optics, settings, opts)`. Die neemt de positie van de montering
+  op het moment van de opname (`mount_j2000`: JNow → J2000) als zoekhint en de schaal uit
+  `OpticsHint` (brandpuntsafstand uit de instellingen, pixelgrootte van de camera of de
+  instellingen, binning uit het beeld). Het resultaat is een `SolveRecord` (oplossing, positie
+  van de montering, afwijking, gemeten en ingestelde brandpuntsafstand, sterren voor de overlay,
+  bewaard bestand) en komt in de geschiedenis (laatste 50). `SolveSettings` (zoekstraal,
+  tijdslimiet, blind, verkleinen, schaaltolerantie, oplosopname, tolerantie, pogingen,
+  methode, wachttijd, sync-grens) staat in `settings.json` onder `apparatuur.platesolve`.
+  `check_sync` / `sync_to` bewaken een sync: `SyncRefusal` (geen montering, geparkeerd, kan
+  niet, beweegt, PHD2 geleidt, bewogen sinds de opname, te ver; alleen *te ver* is te
+  bevestigen).
+- `centre`: `centre_on_target_and_wait(hub, service, (ra, dec), CentreOptions, cancel) ->
+  CentreReport`. Stopt PHD2 (als `CentreOptions::guider` geleidt), richt, en herhaalt wachten →
+  belichten → oplossen → bijsturen (`CentreMethod::Sync`: sync en opnieuw richten;
+  `Offset`: richten naar doel + afwijking, `offset_aim`) tot binnen de tolerantie of de
+  pogingen op zijn. Elke stap gaat als `CentreStep` naar `on_step` en naar het logboek van de
+  hub; het rapport heeft de uitkomst, alle pogingen (afstand, draaiing, rekentijd) en stappen.
+  Afbreken via de `CancelToken` stopt ook de lopende belichting en beweging.
+- `framing`: `Framing` (midden, draaiing, beeldveld, kolommen × rijen, overlap) met
+  `panel_centres`, `panel_corners`, `total_size` en `contains`; `View` (stereografische kaart,
+  noord boven, oost links) met `to_screen`/`to_sky`; `drag_frame`, `rotate_frame`,
+  `rotation_advice` (kortste draaiing, 180° is hetzelfde kader) en `known_position_angle`
+  (positiehoeken van een handvol grote stelsels; OpenNGC heeft die niet).
+
 Foutmeldingen (`SolveError`) zijn Nederlands met `tr!`. De crate wordt in de dev-build met
 `opt-level = 2` gebouwd (zie `rust/Cargo.toml`), anders duren de tests minuten.
 
@@ -275,6 +307,12 @@ De toestand staat in `<gegevensmap>/rust/state.json`.
 egui/eframe 0.38. `main.rs` bevat de zijbalk, de berichtenlus en de tabbladen; elk tabblad is
 een eigen module (`tonight`, `targets`, `edit`, ...). `edit/` is opgedeeld in `mod.rs` (toestand en werk in threads), `view.rs` (scherm en sneltoetsen), `params.rs` (instellingen, histogram, masker), `project.rs` (`.ngproj`), `console.rs` (logboek en opdrachten) en `scripts.rs` (editor en batch). Werk dat langer duurt dan een frame
 (netwerk, beeldstappen) draait in een thread en meldt zich terug via een `Msg` op een kanaal.
+
+Plate solving zit in `devices/platesolve.rs` (de kaart, de overlay op de camerakaart, de
+demostand); het werk draait via `dev_spawn` in een thread en komt terug als
+`DevMsg::Solve(SolveMsg)`. Het tabblad *Kadreren* is `framing_page.rs`: de sterren voor de kaart
+worden in een thread uit het catalogusbestand gelezen (`CatalogFile`, alleen het stuk hemel en
+de magnitude die bij de zoom passen); de kaart zelf tekent egui.
 
 Uiterlijk: `theme.rs` bevat de kleuren (uit de huisstijl van nightgazer.space), de rode modus,
 de lettertypen (Inter, JetBrains Mono) en de vormen; `widgets.rs` de gedeelde onderdelen

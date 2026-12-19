@@ -923,6 +923,16 @@ impl DeviceHub {
             .map(|_| ())
     }
 
+    /// Sync op een J2000-positie (uren, graden; de hub rekent om naar het stelsel van de
+    /// montering) en wacht tot de montering hem aangenomen of geweigerd heeft.
+    pub fn sync_and_wait(&self, ra_h: f64, dec_deg: f64, timeout: Duration) -> Result<()> {
+        let rx = self.send_wait(
+            DeviceKind::Mount,
+            Cmd::Mount(MountCmd::SyncJ2000(ra_h, dec_deg)),
+        );
+        wait_reply(rx, timeout, &CancelToken::new()).map(|_| ())
+    }
+
     /// Parkeer en wacht. Afbreken stopt de montering.
     pub fn park_and_wait(&self, timeout: Duration, cancel: &CancelToken) -> Result<()> {
         let rx = self.send_wait(DeviceKind::Mount, Cmd::Mount(MountCmd::Park));

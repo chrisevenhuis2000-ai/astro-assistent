@@ -64,14 +64,14 @@ fn key(kind: DeviceKind) -> &'static str {
     KEYS.iter().find(|k| k.0 == kind).map(|k| k.1).unwrap_or("")
 }
 
-struct Rig<'a> {
+pub(crate) struct Rig<'a> {
     s: &'a Settings,
-    sim: bool,
-    hub: DeviceHub,
+    pub(crate) sim: bool,
+    pub(crate) hub: DeviceHub,
 }
 
 impl<'a> Rig<'a> {
-    fn new(s: &'a Settings, sim: bool) -> Self {
+    pub(crate) fn new(s: &'a Settings, sim: bool) -> Self {
         let hub = DeviceHub::new();
         let a = &s.data["apparatuur"];
         let mut lim = SafetyLimits::from_settings(s);
@@ -95,7 +95,7 @@ impl<'a> Rig<'a> {
     }
 
     /// Koppelen, verbinden en wachten op de eerste status.
-    fn open(&self, kind: DeviceKind) -> Result<(), String> {
+    pub(crate) fn open(&self, kind: DeviceKind) -> Result<(), String> {
         let c = self.choice(kind);
         let name = kind_label(kind);
         let none = || {
@@ -141,7 +141,7 @@ impl<'a> Rig<'a> {
         Ok(())
     }
 
-    fn idle(&self, kind: DeviceKind, secs: u64) -> Result<(), String> {
+    pub(crate) fn idle(&self, kind: DeviceKind, secs: u64) -> Result<(), String> {
         self.hub
             .wait_idle(kind, Duration::from_secs(secs), &CancelToken::new())
             .map_err(|e| e.to_string())
@@ -471,7 +471,7 @@ fn ascom_drivers() -> Result<(), String> {
 }
 
 /// Doel uit de argumenten: een naam uit de catalogus of RA en Dec (J2000).
-fn target(pos: &[&str]) -> Result<(String, f64, f64), String> {
+pub(crate) fn target(pos: &[&str]) -> Result<(String, f64, f64), String> {
     if pos.is_empty() {
         return Err(
             "gebruik: nachtwacht richt DOEL | RA DEC (bv. M42 of 05:35:17 -05:23:28)".into(),

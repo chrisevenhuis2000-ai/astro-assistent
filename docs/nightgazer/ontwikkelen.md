@@ -36,6 +36,13 @@ methodes, events en foutcodes) en zijn tijd tot honderden keren sneller laat lop
 (`FakeState::time_scale`; `0` = alleen stappen met `run_frames`). Zo duren ook de tests met
 kalibreren, settle, herstel en opnieuw verbinden samen ruim een seconde.
 
+Plate solving en centreren worden getest tegen de simulator: `SimCatalog` is de hemel waar de
+simulatorcamera zijn sterren uit tekent, dus een gesimuleerde opname is op te lossen zonder het
+echte catalogusbestand (de tests draaien ook op CI zonder download). `nachtwacht-solve/tests/centre.rs`
+centreert met sync en met verschuiven vanaf een wijsfout, stopt een geleidende `FakePhd2` eerst,
+breekt af, weigert een te verre of onveilige sync en meldt wolken; de simulator loopt daar 60
+tot 250 keer sneller dan echt.
+
 ### Snelheid meten
 
 Meet vóór en na elke optimalisatie, in release en met niets anders dat rekent:
@@ -102,7 +109,7 @@ toestand zonder klikken:
 
 | Variabele | Effect |
 |---|---|
-| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `apparatuur`, `nina`, `stapelen`, `combineren`, `pipeline` (= *Automatisch*), `instellingen` |
+| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `apparatuur`, `nina`, `stapelen`, `combineren`, `pipeline` (= *Automatisch*), `instellingen`, `kadreren` |
 | `NACHTWACHT_RED=1` | rode modus |
 | `NACHTWACHT_OFFLINE=1` | geen netwerk gebruiken (geen updatecontrole, geen weer ophalen; het bewaarde weer uit `weer-cache.json` wordt wel getoond) |
 | `NACHTWACHT_UPDATE_DEMO=<versie>` | doe alsof die update klaarstaat (melding bovenaan); met `NACHTWACHT_UPDATE_DEMO_PHASE=downloading` of `installed` een latere stap |
@@ -132,6 +139,9 @@ toestand zonder klikken:
 | `NACHTWACHT_PORTS_DEMO` | extra seriële poorten in de iOptron-poortenlijst, als `COM3=Omschrijving;COM4=…` (alleen voor schermafbeeldingen; verbinden met zo'n poort mislukt) |
 | `NACHTWACHT_CANON_DEMO` | *Apparatuur* met de camera op de Canon-driver over de nagebootste 6D (`FakeEos`, id `nep`, echte tijd), met een zoekerbeeld vol sterren; de cameralijst in de app en `nachtwacht-cli apparaten camera's` tonen ook *Canon EOS 6D (demo)*. `1`: verbinden (paneel *Canon EOS-instellingen*); `kaart`: alleen kiezen, niet verbonden (voor de cameralijst); `knop`: de modusknop staat op Av (de waarschuwing); `live`: live view aan met een kader voor 5×; `ophalen`: een opname van 2 s die langzaam binnenkomt (voortgangsbalk) en als CR2 in `<ASTROASSIST_HOME>/opnames` komt. Niets van de keuzes wordt bewaard |
 | `NACHTWACHT_PHD2_DEMO` | *Apparatuur* met de kaart *Geleiden · PHD2* verbonden met de nagebootste PHD2 (`phd2::fake::FakePhd2`: profielen, lus, ster kiezen, kalibreren, geleiden met ruis, dither en settle, ster kwijt, meldingen; luistert op `127.0.0.1:4400`, of een vrije poort als 4400 bezet is). `1`: geleiden met een volle grafiek (de eerste 90 stappen meteen, daarna in echte tijd); `uit`: niet verbonden; `instellingen`: niet verbonden met de instellingen open; `dither`: steeds een dither met een lange settle (40 s), zodat de voortgang in beeld is; `kwijt`: na 6 s raakt de ster weg (melding van PHD2, herstel wacht en start opnieuw); `omdraaien`: de vraag *Kalibratie omdraaien?*. Gaat voor de andere demo's. Niets wordt bewaard |
+| `NACHTWACHT_SOLVE_DEMO` | *Apparatuur* met alle vier de apparaten op de simulator (20× sneller), een wijsfout van 25′ × −15′ en de camera 12° gedraaid, richten op M42 (of het beste doel). `1`: een opname van 10 s en die oplossen (resultaat, overlay, WCS); `catalogus`: daarna niets (de kaart *Plate solving* met de status van de catalogus; met een verse `ASTROASSIST_HOME` en zonder `NACHTWACHT_STERRENCATALOGUS` is dat *nog niet gedownload*); `centreren`: centreren op het doel, tien keer trager (tempo 2×, 3 s wachttijd), zodat de stappen in beeld komen; `sync`: oplossen en dan *Synchroniseer montering* met een sync-grens van 0,2°, zodat de vraag *Toch synchroniseren?* verschijnt. Gaat na `NACHTWACHT_PHD2_DEMO` en voor de andere demo's. Niets wordt bewaard |
+| `NACHTWACHT_FRAMING_DEMO` | *Kadreren* op een doel: `M31`, met `,mozaiek=2x2` (kolommen × rijen) en `,hoek=125` (camerahoek in graden), bijvoorbeeld `NACHTWACHT_FRAMING_DEMO=M31,mozaiek=2x2,hoek=125`. Combineer met `NACHTWACHT_PAGE=kadreren` |
+| `NACHTWACHT_STERRENCATALOGUS` | pad naar een eigen sterrencatalogus (`.ngsc`) in plaats van die in de gegevensmap; de app downloadt dan niets. Handig voor schermafbeeldingen van *Kadreren* met een kopie van de echte catalogus (ook `nachtwacht-cli oplossen` en `centreer`) |
 | camera-id `nep` of `sim` | verborgen id's van de Canon-driver (`canon::DEMO_IDS`): in `settings.json` (`"camera": {"driver": "canon", "id": "nep"}`, ook voor `nachtwacht-cli apparaten` en `belicht`) praat de driver met één gedeelde `FakeEos` per proces in plaats van een camera. Niet voor gebruikers gedocumenteerd |
 | `NACHTWACHT_ASCOM_DEMO` | doe alsof dit Windows met het ASCOM Platform 7.0 is en zet alle vier de kaarten op ASCOM met voorbeelddrivers (de lijst komt uit de app, niet uit het register; verbinden mislukt buiten Windows). `venster`: het instellingenvenster van de montering-driver staat 20 s "open"; `leeg`: platform zonder drivers; `geen`: platform niet geïnstalleerd. Niets wordt bewaard |
 | `NACHTWACHT_LANG` | `en` of `nl`, gaat voor de taal uit de instellingen |
@@ -174,6 +184,18 @@ DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=combin
 
 Het venster is 1320×860; zonder windowmanager kun je het groter maken met
 `xdotool search --pid <pid>` en `windowsize`.
+
+De kaart *Plate solving* staat onder de camera; scrol ernaartoe met `xdotool mousemove 400 900`
+en een paar keer `xdotool click 5` (boven de linkerkolom: boven de opname zoomt het muiswiel in
+plaats van te scrollen). Voorbeeld voor het resultaat met overlay (na een paar tellen klaar):
+
+```bash
+DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=apparatuur \
+  NACHTWACHT_SOLVE_DEMO=1 ./target/release/nachtwacht
+DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=kadreren \
+  NACHTWACHT_STERRENCATALOGUS=/tmp/sterren.ngsc NACHTWACHT_FRAMING_DEMO=M31,mozaiek=2x2,hoek=125 \
+  ./target/release/nachtwacht
+```
 
 ## Teksten en vertalen
 

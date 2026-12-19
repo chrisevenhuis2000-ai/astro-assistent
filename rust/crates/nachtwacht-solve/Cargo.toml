@@ -11,6 +11,7 @@ nachtwacht-core = { path = "../nachtwacht-core" }
 nachtwacht-imaging = { path = "../nachtwacht-imaging" }
 nachtwacht-devices = { path = "../nachtwacht-devices" }
 chrono.workspace = true
+serde_json.workspace = true
 sha2 = "0.11"
 ureq = "3"
 
