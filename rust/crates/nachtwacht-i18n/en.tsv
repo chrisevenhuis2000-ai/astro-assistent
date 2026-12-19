@@ -2041,3 +2041,104 @@ Handcontroller	Hand controller
 Motoren	Motors
 Het ASCOM Platform is niet geïnstalleerd. Installeer het van ascom-standards.org en daarna de ASCOM-driver van je apparaat, en zoek dan opnieuw.	The ASCOM Platform is not installed. Install it from ascom-standards.org, then the ASCOM driver for your device, and search again.
 ASCOM Platform {v} gevonden, maar geen driver voor een {a}. Installeer de ASCOM-driver van de fabrikant en zoek opnieuw.	ASCOM Platform {v} found, but no driver for a {a}. Install the manufacturer's ASCOM driver and search again.
+De camera is niet verbonden	The camera is not connected
+Verbinding met de camera verbroken	Connection to the camera lost
+De camera meldt geen beeldformaat	The camera does not report an image format
+Deze camera kan niet tegelijk op kaart en computer opslaan	This camera cannot save to card and computer at the same time
+{model} kent de Canon EOS-opdrachten niet (geen EOS of te oud)	{model} does not know the Canon EOS commands (not an EOS or too old)
+Beeldformaat niet gezet: {e}	Image format not set: {e}
+Deze camera kent geen bulbopdracht over USB	This camera has no bulb command over USB
+Deze camera kent geen ontspanopdracht over USB	This camera has no shutter release command over USB
+De camera ontspant niet: geen scherpstelling? Zet de lens of camera op handmatig scherpstellen (MF).	The camera does not release: no focus? Set the lens or camera to manual focus (MF).
+De camera ontspant niet: spiegel nog omhoog?	The camera does not release: mirror still up?
+De camera ontspant niet: kaart vol of beveiligd	The camera does not release: card full or write-protected
+De camera ontspant niet (code {p})	The camera does not release (code {p})
+Geen beeld van de camera ontvangen na de belichting	No image received from the camera after the exposure
+Geen live view tijdens een belichting	No live view during an exposure
+Deze camera kent geen live view over USB	This camera has no live view over USB
+Live view staat uit	Live view is off
+Geen beeld in het zoekerantwoord	No image in the viewfinder answer
+De camera is nog niet klaar	The camera is not ready yet
+ISO {v} bestaat niet	ISO {v} does not exist
+ISO {v} kan nu niet (staat de uitgebreide ISO aan in het menu?)	ISO {v} is not possible now (is expanded ISO enabled in the menu?)
+Sluitertijd {t} kan nu niet in deze stand van de modusknop	Shutter speed {t} is not possible in this mode dial position
+Spiegelvergrendeling is niet over USB te zetten; gebruik het menu van de camera	Mirror lock-up cannot be set over USB; use the camera menu
+Spiegelvergrendeling niet gezet ({e}); gebruik het menu van de camera	Mirror lock-up not set ({e}); use the camera menu
+De camera stuurde het beeld niet volledig	The camera did not send the complete image
+Een DSLR kent geen binning; kies binning 1	A DSLR has no binning; choose binning 1
+Belichtingstijd moet groter dan 0 zijn	Exposure time must be greater than 0
+ISO-keuze {i} bestaat niet	ISO choice {i} does not exist
+Geen sluitertijd beschikbaar	No shutter speed available
+Sluitertijd {t} gebruikt (dichtstbij {s} s)	Shutter speed {t} used (nearest to {s} s)
+Zet de modusknop van de camera op M of B (nu {m})	Set the camera's mode dial to M or B (now {m})
+Voor {s} s is bulb nodig: zet de modusknop van de camera op B	{s} s needs bulb: set the camera's mode dial to B
+Spiegelvergrendeling werkt niet met BulbStart; zet hem uit in het menu van de camera	Mirror lock-up does not work with BulbStart; switch it off in the camera menu
+Alleen CR2 wordt ontcijferd (kreeg {ext})	Only CR2 is decoded (got {ext})
+CR2 van de camera onleesbaar: {e}	CR2 from the camera unreadable: {e}
+Canon EOS via PTP, serienummer {serial}, firmware {fw}	Canon EOS via PTP, serial number {serial}, firmware {fw}
+Nightgazer Canon EOS-driver (PTP over USB)	Nightgazer Canon EOS driver (PTP over USB)
+Een DSLR heeft geen koeling	A DSLR has no cooling
+De camera antwoordt niet op tijd over USB	The camera does not answer in time over USB
+De camera weigerde de USB-overdracht (eindpunt geblokkeerd)	The camera refused the USB transfer (endpoint stalled)
+USB-fout: {e}	USB error: {e}
+Onverwacht USB-antwoord van de camera ({what})	Unexpected USB answer from the camera ({what})
+Dit USB-apparaat heeft geen PTP-camera-interface	This USB device has no PTP camera interface
+Geen toegang tot de camera via USB. Linux: voeg een udev-regel toe voor Canon (idVendor 04a9, bijvoorbeeld MODE="0666" of de groep plugdev) en sluit de camera opnieuw aan.	No access to the camera over USB. Linux: add a udev rule for Canon (idVendor 04a9, for example MODE="0666" or the plugdev group) and reconnect the camera.
+De camera is in gebruik door een ander programma, vaak de foto-importeur van het bureaublad (gvfs, Shotwell, Foto's). Ontkoppel de camera in de bestandsbeheerder of sluit dat programma.	The camera is in use by another program, often the desktop photo importer (gvfs, Shotwell, Photos). Unmount the camera in the file manager or close that program.
+Camera niet gevonden; staat hij aan en zit de kabel erin?	Camera not found; is it switched on and is the cable plugged in?
+Rechtstreeks USB is op Windows niet beschikbaar; gebruik de Windows-camera-aansluiting	Direct USB is not available on Windows; use the Windows camera connection
+Onvolledig antwoord van de camera ({what})	Incomplete answer from the camera ({what})
+ISO automatisch	ISO auto
+geen diafragma (telescoop)	no aperture (telescope)
+film	movie
+enkel beeld	single shot
+continu	continuous
+continu snel	continuous high
+continu langzaam	continuous low
+enkel beeld, stil	single shot, silent
+continu, stil	continuous, silent
+zelfontspanner continu	self-timer continuous
+zelfontspanner 10 s	self-timer 10 s
+zelfontspanner 2 s	self-timer 2 s
+geheugenkaart	memory card
+computer	computer
+kaart en computer	card and computer
+normaal	normal
+Onbekend beeldformaat van de camera ({n} bestanden)	Unknown image format from the camera ({n} files)
+Onbekend beeldformaat van de camera	Unknown image format from the camera
+Algemene fout in de camera	General error in the camera
+Geen sessie met de camera open	No session open with the camera
+De camera kent deze opdracht niet	The camera does not know this command
+De camera weigert deze waarde	The camera refuses this value
+Het beeld staat niet (meer) in de camera	The image is not (or no longer) in the camera
+De camera kent deze instelling niet	The camera does not know this setting
+De geheugenkaart of het geheugen van de camera is vol	The memory card or the camera's memory is full
+Geen geheugenkaart in de camera	No memory card in the camera
+De camera is bezig	The camera is busy
+De camera weigert deze instelling	The camera refuses this setting
+Opdracht afgebroken	Command cancelled
+De camera weigert dit nu (staat de modusknop goed, is er een menu open of is hij bezig?)	The camera refuses this now (is the mode dial set correctly, is a menu open or is it busy?)
+De batterij van de camera is te leeg	The camera battery is too low
+Onbekende fout {code} van de camera	Unknown error {code} from the camera
+{text} (opdracht {op})	{text} (command {op})
+Geen camera gevonden (nagebootst: kabel los)	No camera found (simulated: cable unplugged)
+De camera antwoordde niet binnen {s} s op opdracht {op}; de opdracht is afgebroken	The camera did not respond within {s} s to command {op}; the command was cancelled
+De camera is niet geopend	The camera is not open
+De verbinding met de camera via Windows is weggevallen; verbind opnieuw	The connection to the camera through Windows was lost; please reconnect
+De camera is nog bezig met een afgebroken opdracht. Blijft dit zo, verbind dan opnieuw met de camera.	The camera is still busy with a cancelled command. If this persists, reconnect to the camera.
+Camera's via Windows Portable Devices werken alleen op Windows	Cameras through Windows Portable Devices only work on Windows
+Windows geeft Nightgazer geen toegang tot de camera. Meestal houdt een ander programma hem vast: EOS Utility, het importeren in de Foto's-app of een ander opnameprogramma. Sluit dat programma en probeer het opnieuw.	Windows does not give Nightgazer access to the camera. Usually another program is holding it: EOS Utility, an import in the Photos app or another capture program. Close that program and try again.
+De camera is bezig ({what}); probeer het zo opnieuw	The camera is busy ({what}); try again in a moment
+De camera is niet meer bereikbaar ({what}): losgekoppeld, uitgeschakeld of in slaap gevallen	The camera can no longer be reached ({what}): disconnected, switched off or asleep
+Camera niet gevonden. Controleer de USB-kabel en of de camera aan staat.	Camera not found. Check the USB cable and that the camera is switched on.
+De camera antwoordt niet op tijd ({what})	The camera does not respond in time ({what})
+Afgebroken ({what})	Cancelled ({what})
+Het Windows-stuurprogramma van de camera kan dit niet ({what})	The camera's Windows driver cannot do this ({what})
+Windows Portable Devices ontbreekt op deze computer; camera's via USB werken hier niet	Windows Portable Devices is missing on this computer; USB cameras do not work here
+Ongeldige opdracht voor de camera ({what})	Invalid command for the camera ({what})
+Windows meldt fout {code} bij {what}	Windows reports error {code} during {what}
+Onvolledig antwoord van het camerastuurprogramma ({what})	Incomplete answer from the camera driver ({what})
+De camera stuurt meer data dan verwacht ({what})	The camera sends more data than expected ({what})
+De camera neemt geen data meer aan ({what})	The camera no longer accepts data ({what})
+Het openen van de camera duurt langer dan {s} s	Opening the camera takes longer than {s} s
+Interne fout in het camera-transport	Internal error in the camera transport

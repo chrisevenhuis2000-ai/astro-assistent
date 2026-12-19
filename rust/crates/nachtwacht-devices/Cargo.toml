@@ -19,5 +19,10 @@ serialport = { version = "4", default-features = false }
 [dev-dependencies]
 tempfile = "3"
 
+[target.'cfg(not(windows))'.dependencies]
+nusb = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+# Windows Portable Devices (ptp/wpd): COM-interfaces met vtables uit de officiële metadata.
+windows = { version = "0.62", features = ["Win32_Devices_PortableDevices", "Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }

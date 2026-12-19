@@ -203,6 +203,8 @@ fn status(r: &Rig) -> Result<(), String> {
             DriverChoice::Ioptron { poort, baud } => format!("iOptron op {poort}, {baud} baud"),
             DriverChoice::Ascom { progid } => format!("ASCOM {progid}"),
             DriverChoice::Sim => "simulator".to_string(),
+            DriverChoice::Canon { id } if id.is_empty() => "Canon over USB".to_string(),
+            DriverChoice::Canon { id } => format!("Canon over USB, {id}"),
             DriverChoice::Alpaca {
                 host,
                 poort,

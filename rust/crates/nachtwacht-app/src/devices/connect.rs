@@ -106,6 +106,8 @@ impl Driver {
             DriverChoice::Alpaca { .. } => Driver::Alpaca,
             DriverChoice::Ioptron { .. } => Driver::Ioptron,
             DriverChoice::Ascom { .. } => Driver::Ascom,
+            // TODO fase 3: eigen keuze "Canon (USB)" in de lijst.
+            DriverChoice::Canon { .. } => Driver::Geen,
         }
     }
 

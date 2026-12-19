@@ -239,6 +239,7 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
         temperature_c: Some(e.temperature),
         pixel_um: (cfg.pixel_um * bf, cfg.pixel_um * bf),
         camera_name: cfg.camera_name.clone(),
+        raw_file: None,
     }
 }
 

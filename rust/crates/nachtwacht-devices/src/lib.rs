@@ -1,6 +1,6 @@
 //! Apparaatlaag van Nightgazer: één set traits voor camera, montering, focuser en filterwiel,
 //! met daaronder een driver per soort verbinding (`sim`, `alpaca`, `ascom` op Windows en
-//! `ioptron` serieel; later Canon over USB).
+//! `ioptron` serieel; `canon` over PTP).
 //!
 //! De rest van de app praat alleen met deze traits (meestal via [`manager`]) en weet niet welk
 //! merk of welke driver eronder hangt. De betekenis van eigenschappen volgt de openbare
@@ -18,10 +18,12 @@
 
 pub mod alpaca;
 pub mod ascom;
+pub mod canon;
 pub mod capture;
 pub mod config;
 pub mod ioptron;
 pub mod manager;
+pub mod ptp;
 pub mod sim;
 
 use chrono::{DateTime, Utc};
@@ -284,6 +286,8 @@ pub struct CameraStatus {
     pub cooler_power_pct: Option<f64>,
     pub gain: Option<i32>,
     pub offset: Option<i32>,
+    /// Batterij in procent (DSLR), als de camera die meldt.
+    pub battery_pct: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -331,6 +335,26 @@ pub struct Frame {
     pub temperature_c: Option<f64>,
     pub pixel_um: (f64, f64),
     pub camera_name: String,
+    /// Het originele bestand zoals de camera het gaf (DSLR: het CR2), om onaangeroerd te
+    /// bewaren. Bij een deelbeeld blijft dit het volledige bestand.
+    pub raw_file: Option<RawFile>,
+}
+
+/// Een origineel camerabestand.
+#[derive(Clone, PartialEq)]
+pub struct RawFile {
+    /// Extensie zonder punt, kleine letters ("cr2").
+    pub extension: String,
+    pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
+impl std::fmt::Debug for RawFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RawFile")
+            .field("extension", &self.extension)
+            .field("bytes", &self.bytes.len())
+            .finish()
+    }
 }
 
 pub trait Camera: Device {
