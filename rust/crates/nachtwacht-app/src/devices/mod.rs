@@ -17,6 +17,7 @@
 //! - `camera.rs`: belichten, continu, voorbeeld met statistiek en bewaren als FITS.
 //! - `other.rs`: focuser, filterwiel, veiligheid, simulator en logboek.
 //! - `guiding.rs` en `guide_graph.rs`: geleiden met PHD2 (de kaart Geleiden en de grafiek).
+//! - `platesolve.rs`: plate solving, sync en centreren (kaart en overlay op het camerabeeld).
 //! - `coords.rs`: rekenwerk zonder venster (getest).
 
 mod camera;
@@ -29,6 +30,7 @@ mod ioptron_panel;
 mod mount;
 mod native;
 mod other;
+pub mod platesolve;
 
 use std::collections::VecDeque;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -65,12 +67,18 @@ pub enum DevMsg {
     Found(DeviceKind, Vec<connect::Server>),
     /// Een opname is verwerkt (voorbeeld en statistiek).
     Processed(Box<camera::Processed>),
-    /// Een opname is bewaard (of niet).
-    Saved(Result<String, String>),
+    /// Een opname is bewaard (of niet), met de begintijd van de opname.
+    Saved(Result<String, String>, chrono::DateTime<chrono::Utc>),
     /// De demo heeft een doel gekozen (naam, RA en Dec J2000).
     DemoTarget(String, f64, f64),
     /// De demo is klaar met richten: neem een opname.
     DemoExpose,
+    /// Demo plate solving: los de laatste opname op.
+    DemoSolve,
+    /// Demo plate solving: centreer op het doel van de montering.
+    DemoCentre,
+    /// Demo plate solving: vraag om een sync (met een te kleine grens: de bevestiging).
+    DemoSync,
     /// Gevonden seriële poorten.
     Ports(Vec<nachtwacht_devices::ioptron::PortInfo>),
     /// ASCOM-profiel gelezen: versie van het platform en de drivers van deze soort.
@@ -89,6 +97,8 @@ pub enum DevMsg {
     Canon(canon_panel::CanonMsg),
     /// Iets van de kaart Geleiden (PHD2).
     Guide(guiding::GuideMsg),
+    /// Iets van de kaart Plate solving.
+    Solve(platesolve::SolveMsg),
 }
 
 /// Velden voor een Alpaca-adres zoals ze getypt worden.
@@ -126,6 +136,8 @@ pub struct DevicesState {
     pub canon: canon_panel::CanonUi,
     /// Geleiden met PHD2.
     pub guide: guiding::GuidingUi,
+    /// Plate solving, sync en centreren.
+    pub solve: platesolve::SolveUi,
     tx: Sender<DevMsg>,
     rx: Receiver<DevMsg>,
     /// Snapshot van dit beeld (goedkope kopie).
@@ -175,6 +187,7 @@ impl Default for DevicesState {
             canon_list: Default::default(),
             canon: Default::default(),
             guide: Default::default(),
+            solve: Default::default(),
             tx,
             rx,
             snap: HubSnapshot::default(),
@@ -313,6 +326,7 @@ impl Shared {
         }
         d.canon.prefs = canon_panel::CanonPrefs::from_json(&a["canon"]);
         d.guide.load(&a);
+        d.solve.load(&a);
         // de laatst gebruikte iOptron-poort en ASCOM-drivers, ook als nu iets anders gekozen is
         if let Some(e) = a["ioptron_laatst"].as_object() {
             if !matches!(d.choices[0], DriverChoice::Ioptron { .. }) {
@@ -364,6 +378,7 @@ impl Shared {
         }
         sec["canon"] = d.canon.prefs.to_json();
         d.guide.store(&mut sec);
+        d.solve.store(&mut sec);
         let mut last = json!({});
         for (i, key) in KIND_KEYS.iter().enumerate() {
             if !d.ascom[i].is_empty() {
@@ -514,12 +529,33 @@ impl Shared {
                     s.servers = list;
                 }
                 DevMsg::Processed(p) => self.cam_processed(*p),
-                DevMsg::Saved(r) => self.devices.cam.last_saved = Some(r),
+                DevMsg::Saved(r, start) => {
+                    if let Ok(paths) = &r {
+                        let list = paths.lines().map(std::path::PathBuf::from).collect();
+                        self.solve_saved(ctx, start, list);
+                    }
+                    self.devices.cam.last_saved = Some(r);
+                }
+                DevMsg::Solve(m) => self.solve_msg(ctx, m),
                 DevMsg::DemoTarget(name, ra, dec) => {
                     self.devices.mount.set_target(name.clone(), ra, dec);
                     self.devices.cam.object = name;
                 }
                 DevMsg::DemoExpose => self.cam_expose(),
+                DevMsg::DemoSolve => self.solve_last_frame(ctx),
+                DevMsg::DemoSync => self.solve_sync(ctx, false),
+                DevMsg::DemoCentre => {
+                    if let Some(t) = self.devices.mount.target.clone() {
+                        self.solve_centre(
+                            ctx,
+                            platesolve::CentreTarget {
+                                name: t.name,
+                                ra_h: t.ra_h,
+                                dec: t.dec,
+                            },
+                        );
+                    }
+                }
                 DevMsg::Ioptron(m) => self.devices.iopt.handle(m),
                 DevMsg::Canon(m) => self.canon_msg(ctx, m),
                 DevMsg::Guide(m) => self.guide_msg(m),
@@ -656,10 +692,13 @@ impl Shared {
 
     /// Testhaken voor schermafbeeldingen en proeven zonder apparatuur (zie
     /// `docs/nightgazer/ontwikkelen.md`): `NACHTWACHT_DEVICES_DEMO`, `NACHTWACHT_IOPTRON_DEMO`,
-    /// `NACHTWACHT_ASCOM_DEMO`, `NACHTWACHT_CANON_DEMO` en `NACHTWACHT_PHD2_DEMO`.
+    /// `NACHTWACHT_ASCOM_DEMO`, `NACHTWACHT_CANON_DEMO`, `NACHTWACHT_PHD2_DEMO` en
+    /// `NACHTWACHT_SOLVE_DEMO`.
     pub fn dev_env_hooks(&mut self, ctx: &egui::Context) {
         if let Ok(v) = std::env::var("NACHTWACHT_PHD2_DEMO") {
             self.dev_phd2_demo(ctx, &v);
+        } else if let Ok(v) = std::env::var("NACHTWACHT_SOLVE_DEMO") {
+            self.dev_solve_demo(ctx, &v);
         } else if std::env::var_os("NACHTWACHT_DEVICES_DEMO").is_some() {
             self.dev_demo(ctx);
         } else if let Ok(v) = std::env::var("NACHTWACHT_IOPTRON_DEMO") {
@@ -1080,6 +1119,10 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.add_space(10.0);
             }
         }
+        if sh.devices.connected(DeviceKind::Camera) || sh.devices.connected(DeviceKind::Mount) {
+            platesolve::card_ui(ui, p, sh);
+            ui.add_space(10.0);
+        }
         guiding::card_ui(ui, p, sh);
         ui.add_space(10.0);
         let foc = sh.devices.connected(DeviceKind::Focuser);
@@ -1171,6 +1214,11 @@ pub fn ra_fmt(h: f64) -> String {
     } else {
         s
     }
+}
+
+/// Bevestiging "Richten en centreren op …" (voor Kadreren en Doelen).
+pub fn confirm_centre(name: String, ra_h: f64, dec: f64) -> mount::Confirm {
+    mount::Confirm::Centre(mount::Target { name, ra_h, dec })
 }
 
 /// Seconden tot een tijdstip (voor de aftelling van opnieuw verbinden).

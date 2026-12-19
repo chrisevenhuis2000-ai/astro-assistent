@@ -68,6 +68,55 @@ is of 32-bits is: Nightgazer is 64-bits en kan een 32-bits driver die alleen als
 laden. Installeer een nieuwere (64-bits) versie, of gebruik de driver via *ASCOM Remote* en kies
 in Nightgazer *Alpaca*.
 
+## Plate solving en centreren
+
+Proberen met een echte opname, binnen of aan de telescoop: [Proef met plate solving](proef-platesolve.md).
+
+**"Te weinig sterren gevonden om het beeld te herkennen".**
+De solver heeft minstens een stuk of tien duidelijke sterren nodig. Oorzaken: te kort belicht
+(bij 731 mm is 5 s meestal genoeg, met een filter of bij een heldere hemel soms 10 à 15 s),
+niet scherp (dikke donuts worden niet als ster herkend), wolken of dauw op de lens, de
+lenskap of het dak in beeld, of een dark/bias in plaats van een light. Bekijk de opname op de
+camerakaart: zie je zelf geen sterren, dan vindt de solver ze ook niet.
+
+**"het sterpatroon is niet in de catalogus gevonden".**
+Er zijn sterren, maar hun patroon past nergens. Meestal klopt de schaal niet: controleer
+brandpuntsafstand en pixelgrootte in *Instellingen › Uitrusting* (voor de 6D 6,54 µm; met een
+reducer of flattener verandert de brandpuntsafstand). Met *binning* 2 verdubbelt de schaal;
+Nightgazer rekent dat zelf mee. Mag de schaal meer afwijken, verhoog dan de *Schaaltolerantie*.
+Daarnaast: staat de montering ver naast het doel (verkeerde tijd, datum of plaats, of na een
+verkeerde sync), dan zoekt de solver op de verkeerde plek; zet *Blind zoeken* aan of vergroot
+de *Zoekstraal*. Zeer korte brandpuntsafstanden (onder ≈ 100 mm) en zeer kleine velden (onder
+≈ 0,2°) zijn lastiger: dan zijn er te veel of te weinig catalogussterren.
+
+**"Plate solve gestopt na 60 s zonder oplossing".**
+Hetzelfde als hierboven, maar dan na de *Tijdslimiet*. Blind zoeken over de hele hemel duurt
+langer dan zoeken rond de montering; geef de juiste positie (montering verbonden, tijd en plaats
+goed) en het gaat in een paar tellen.
+
+**"De sterrencatalogus ontbreekt" of "is beschadigd".**
+Download hem op de kaart *Plate solving* (≈ 26 MB, één keer) of met
+`nachtwacht-cli catalogus download`. Een onderbroken download gaat de volgende keer verder;
+*Controleren* rekent het controlegetal na. Zonder internet aan de telescoop: download hem thuis.
+
+**Sync weigert: "De opgeloste positie ligt … van waar de montering denkt te staan".**
+Meer dan de *sync-grens* (standaard 5°) wijst bijna altijd op een verkeerde tijd, datum, tijdzone
+of plaats in de montering. Zet die goed (*Apparatuur › Montering › Tijd en plaats naar
+montering*) en los opnieuw op. Weet je zeker dat het klopt (bijvoorbeeld de eerste avond na een
+verkeerde thuisstand), kies dan *Ja, toch sync*. Centreren stopt in dit geval altijd.
+
+**Sync weigert om een andere reden.**
+De knop zegt waarom: de montering is geparkeerd of beweegt nog, PHD2 is aan het geleiden (stop
+het geleiden; een sync verschuift anders de geleidester), of de montering is na de opname
+bewogen (maak een nieuwe opname).
+
+**Centreren komt niet binnen de tolerantie.**
+Na elke opname staat in het logboek hoe ver het doel nog weg is. Wordt het niet kleiner, dan
+richt de montering niet nauwkeurig genoeg (speling, onbalans, een te korte *Wachttijd* zodat
+de opname nog beweegt): verhoog de wachttijd naar 5 s, balanceer iets oost-zwaar, of verhoog de
+*Tolerantie*. Een tolerantie van 30″ is 16 pixels op de 6D bij 731 mm; voor het kadreren is
+1′ ook prima.
+
 ## Geleiden met PHD2
 
 Wil je dit met de simulators van PHD2 zelf uitproberen, volg dan [Proef met PHD2](proef-phd2.md).

@@ -113,6 +113,12 @@ fn search_rows() -> &'static [Found] {
     })
 }
 
+/// Alle objecten uit de zoekcatalogus (OpenNGC), bijvoorbeeld om ze op een kaart te tekenen.
+/// Maten in boogminuten; 99 = geen helderheid bekend.
+pub fn search_objects() -> &'static [Found] {
+    search_rows()
+}
+
 /// Vergelijkbare vorm: kleine letters zonder spaties, streepjes en voorloopnullen
 /// ("NGC 0891", "ngc891" en "NGC-891" worden allemaal "ngc891").
 pub fn norm(s: &str) -> String {

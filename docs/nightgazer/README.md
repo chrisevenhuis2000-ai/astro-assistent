@@ -13,13 +13,14 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 |---|---|
 | [Installeren en bijwerken](installeren.md) | Setup-wizard, updates, terugzetten, verwijderen, waar je gegevens staan |
 | [Eerste stappen](eerste-stappen.md) | Locatie instellen, NINA koppelen, je eerste avond |
-| [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning, Collimatie, Stapelen, Combineren, Beeld, Bewerken, Apparatuur, NINA, Automatisch, Instellingen |
+| [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning, Collimatie, Stapelen, Combineren, Beeld, Bewerken, Apparatuur (met plate solving en centreren), Kadreren, NINA, Automatisch, Instellingen |
 | [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, cosmetische correctie, stapelen (lokale normalisatie, drizzle), mono en smalband per filter, RGB/LRGB, paletten, dualband, gradiënt, kleur, deconvolutie, ruis, sterren apart, stretch |
-| [Opdrachtregel (nachtwacht-cli)](cli.md) | Alle commando's met voorbeelden |
+| [Opdrachtregel (nachtwacht-cli)](cli.md) | Alle commando's met voorbeelden, ook oplossen en centreren |
 | [Eerste proef met de CEM25P](proef-cem25p.md) | Tien minuten binnen, zonder telescoop: verbinden, kleine bewegingen, stoppen, parkeren, logboek insturen |
 | [Eerste proef met de Canon 6D](proef-6d.md) | Een kwartier binnen: verbinden over USB, bulb, opslag op de computer, beeldformaat, spiegelvergrendeling, kleuren van het CR2, live view, klok, logboek insturen |
+| [Proef met plate solving](proef-platesolve.md) | Binnen met een eigen 6D-opname (CR2 en FITS, opdrachtregel en app) en aan de telescoop: oplossen, overlay, sync, centreren, mozaïek, logboek insturen |
 | [Proef met PHD2](proef-phd2.md) | Binnen, met de simulators van PHD2 zelf: verbinden, profiel, geleiden, ditheren, ster kwijt, pauzeren, stoppen, logboek insturen |
-| [Vragen en problemen](problemen.md) | SmartScreen, virusscanner, NINA niet bereikbaar, update mislukt, PHD2 niet bereikbaar, de seriële poort van de CEM25P delen |
+| [Vragen en problemen](problemen.md) | SmartScreen, virusscanner, NINA niet bereikbaar, update mislukt, plate solving lukt niet, PHD2 niet bereikbaar, de seriële poort van de CEM25P delen |
 | [Privacybeleid](../../PRIVACY.md) | Welke diensten Nightgazer gebruikt en hoe je dat uitzet |
 | [Code signing policy](ondertekening.md) | Hoe Windows-releases worden ondertekend |
 
@@ -43,6 +44,7 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
   [algoritmen.md](algoritmen.md).
 - **Je gegevens blijven van jou.** Alles staat lokaal in je gebruikersmap. De app maakt alleen
   verbinding met het weerbericht, de hemelbeeld-diensten, de sterrencatalogus voor
-  kleurkalibratie, GitHub (updates) en NINA en PHD2 op je eigen netwerk.
+  kleurkalibratie, GitHub (updates en eenmalig de sterrencatalogus voor plate solving) en NINA
+  en PHD2 op je eigen netwerk.
 - **Licentie:** MIT (zie [LICENSE](../../LICENSE)). Lettertypen Inter en JetBrains Mono onder de
   SIL Open Font License (meegeleverd in `licenties\`).

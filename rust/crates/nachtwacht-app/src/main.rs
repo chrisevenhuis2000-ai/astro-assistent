@@ -10,6 +10,7 @@ mod devices;
 mod dome;
 mod edit;
 mod files;
+mod framing_page;
 mod image_page;
 mod nina_page;
 mod phone;
@@ -43,6 +44,7 @@ pub enum Page {
     Image,
     Edit,
     Devices,
+    Framing,
     Nina,
     Pipeline,
     Stack,
@@ -62,6 +64,7 @@ impl Page {
             Page::Image => "beeld",
             Page::Edit => "bewerken",
             Page::Devices => "apparatuur",
+            Page::Framing => "kadreren",
             Page::Nina => "nina",
             Page::Pipeline => "pipeline",
             Page::Stack => "stapelen",
@@ -85,7 +88,10 @@ const GROUPS: [(&str, &[Page]); 4] = [
         nachtwacht_i18n::n_("OPBOUWEN"),
         &[Page::Checklist, Page::Polar, Page::Collimation],
     ),
-    (nachtwacht_i18n::n_("OPNEMEN"), &[Page::Devices, Page::Nina]),
+    (
+        nachtwacht_i18n::n_("OPNEMEN"),
+        &[Page::Devices, Page::Framing, Page::Nina],
+    ),
     (
         nachtwacht_i18n::n_("VERWERKEN"),
         &[
@@ -141,7 +147,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 13] = [
+const PAGES: [(Page, &str); 14] = [
     (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
     (Page::Targets, nachtwacht_i18n::n_("Doelen")),
     (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
@@ -150,6 +156,7 @@ const PAGES: [(Page, &str); 13] = [
     (Page::Image, nachtwacht_i18n::n_("Beeld")),
     (Page::Edit, nachtwacht_i18n::n_("Bewerken")),
     (Page::Devices, nachtwacht_i18n::n_("Apparatuur")),
+    (Page::Framing, nachtwacht_i18n::n_("Kadreren")),
     (Page::Nina, "NINA"),
     (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
     (Page::Combine, nachtwacht_i18n::n_("Combineren")),
@@ -342,6 +349,8 @@ pub struct Shared {
     pub stack: stack_page::StackState,
     /// Eigen aansturing van de apparatuur (tabblad Apparatuur).
     pub devices: devices::DevicesState,
+    /// Kadreerhulp (tabblad Kadreren).
+    pub framing: framing_page::FramingState,
     pub combine: combine_page::CombineState,
     /// Een scherm vraagt om naar een ander tabblad te gaan.
     pub goto: Option<Page>,
@@ -762,6 +771,7 @@ impl App {
             edit: Default::default(),
             stack: Default::default(),
             devices: Default::default(),
+            framing: Default::default(),
             combine: Default::default(),
             goto: None,
             tx,
@@ -812,6 +822,7 @@ impl App {
             sh.stack_scan(&cc.egui_ctx);
         }
         sh.dev_env_hooks(&cc.egui_ctx);
+        sh.framing_env_hook();
         combine_page::env_hooks(&mut sh);
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
@@ -1327,6 +1338,7 @@ impl eframe::App for App {
                             Page::Targets => targets::show(ui, &p, &mut self.sh),
                             Page::Settings => settings_page::show(ui, &p, &mut self.sh),
                             Page::Devices => devices::show(ui, &p, &mut self.sh),
+                            Page::Framing => framing_page::show(ui, &p, &mut self.sh),
                             Page::Nina => nina_page::show(ui, &p, &mut self.sh),
                             Page::Polar => polar_page::show(ui, &p, &mut self.sh),
                             Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),

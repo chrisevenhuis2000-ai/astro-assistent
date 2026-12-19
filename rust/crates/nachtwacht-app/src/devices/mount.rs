@@ -21,6 +21,8 @@ pub struct Target {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Confirm {
     Slew(Target),
+    /// Richten en centreren met plate solving.
+    Centre(Target),
     Sync(Target),
     Park,
     Home,
@@ -453,6 +455,23 @@ fn slew_panel(
         if r.clicked() {
             sh.devices.mount.confirm = Some(Confirm::Slew(t.clone()));
         }
+        let cam = sh.devices.connected(DeviceKind::Camera);
+        let r = ui
+            .add_enabled(
+                reason.is_none() && cam && !sh.devices.solve.busy(),
+                egui::Button::new(tr!("Richten en centreren…")),
+            )
+            .on_hover_text(tr!(
+                "Richten, een opname oplossen en bijsturen tot het doel in het midden staat"
+            ));
+        let r = if !cam {
+            r.on_disabled_hover_text(tr!("Verbind eerst een camera"))
+        } else {
+            r
+        };
+        if r.clicked() {
+            sh.devices.mount.confirm = Some(Confirm::Centre(t.clone()));
+        }
         if caps.can_sync
             && ui
                 .add_enabled(!parked, egui::Button::new(tr!("Sync…")))
@@ -800,6 +819,17 @@ pub fn dialogs(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ),
                 tr!("Ja, richten"),
             ),
+            Confirm::Centre(t) => (
+                tr!(
+                    "Richten en centreren op {a}?",
+                    a = if t.name.is_empty() {
+                        tr!("deze coördinaten")
+                    } else {
+                        t.name.as_str()
+                    }
+                ),
+                tr!("Ja, richten en centreren"),
+            ),
             Confirm::Sync(t) => (
                 tr!(
                     "Sync op {a}?",
@@ -825,10 +855,32 @@ pub fn dialogs(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         );
         ui.add_space(6.0);
         match &c {
-            Confirm::Slew(t) => {
+            Confirm::Slew(t) | Confirm::Centre(t) => {
                 let pv = preview(sh, t);
                 target_lines(ui, p, t, &pv, st.as_ref());
                 ui.add_space(4.0);
+                if matches!(c, Confirm::Centre(_)) {
+                    let s = &sh.devices.solve.settings;
+                    ui.label(
+                        RichText::new(tr!(
+                            "Daarna opnames van {a} s, oplossen en bijsturen ({b}) tot het doel binnen {c}″ staat, hoogstens {d} keer.",
+                            a = format!("{}", s.exposure_s),
+                            b = s.centre_method.label().to_lowercase(),
+                            c = format!("{:.0}", s.centre_tolerance_arcsec),
+                            d = s.centre_attempts
+                        ))
+                        .color(p.ink),
+                    );
+                    if sh.devices.guide.connected() {
+                        ui.label(
+                            RichText::new(tr!(
+                                "Geleidt PHD2, dan wordt het geleiden eerst gestopt."
+                            ))
+                            .color(p.muted),
+                        );
+                    }
+                    ui.add_space(4.0);
+                }
                 ui.label(
                     RichText::new(tr!(
                         "De montering draait nu echt. Kijk of er niets in de weg zit: \
@@ -882,6 +934,17 @@ pub fn dialogs(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         };
         match c {
             Confirm::Slew(t) => hub.slew_to_j2000(t.ra_h, t.dec),
+            Confirm::Centre(t) => {
+                let ctx = ui.ctx().clone();
+                sh.solve_centre(
+                    &ctx,
+                    super::platesolve::CentreTarget {
+                        name: t.name,
+                        ra_h: t.ra_h,
+                        dec: t.dec,
+                    },
+                );
+            }
             Confirm::Sync(t) => hub.sync_j2000(t.ra_h, t.dec),
             Confirm::Park => hub.park(),
             Confirm::Home => hub.find_home(),

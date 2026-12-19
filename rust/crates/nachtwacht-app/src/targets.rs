@@ -144,6 +144,31 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let b = egui::Button::new(RichText::new(tr!("Zet in NINA-sequence")).strong().color(egui::Color32::from_rgb(11, 11, 20))).fill(p.accent);
             send = ui.add(b).on_hover_text(tr!("Zet het gekozen doel (met je uitsnede) in de eerste target-container van de geladen sequence")).clicked();
+            let sel = sh.selected.clone();
+            let ready = sh.devices.connected(nachtwacht_devices::DeviceKind::Mount)
+                && sh.devices.connected(nachtwacht_devices::DeviceKind::Camera);
+            if ui
+                .add_enabled(sel.is_some() && ready, egui::Button::new(tr!("Richten en centreren…")))
+                .on_hover_text(tr!("Met je eigen montering en camera: richten, oplossen en bijsturen tot het doel in het midden staat"))
+                .on_disabled_hover_text(tr!("Kies een doel en verbind montering en camera op het tabblad Apparatuur"))
+                .clicked()
+            {
+                if let Some(pl) = sel.and_then(|n| sh.plans.iter().find(|p| p.target.name == n)) {
+                    let t = &pl.target;
+                    sh.devices.mount.set_target(t.name.clone(), t.ra_h, t.dec_d);
+                    sh.devices.mount.confirm = Some(crate::devices::confirm_centre(t.name.clone(), t.ra_h, t.dec_d));
+                    sh.goto = Some(crate::Page::Devices);
+                }
+            }
+            if ui
+                .add_enabled(sh.selected.is_some(), egui::Button::new(tr!("Kadreren")))
+                .on_hover_text(tr!("Het beeldveld van je camera op de sterrenkaart: verslepen, draaien, mozaïek"))
+                .clicked()
+            {
+                if let Some(n) = sh.selected.clone() {
+                    sh.framing_open(&n);
+                }
+            }
         });
     });
     if send {

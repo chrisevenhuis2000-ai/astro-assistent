@@ -1,7 +1,7 @@
 # De app, tabblad voor tabblad
 
 Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
-(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, NINA) en
+(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, Kadreren, NINA) en
 *Verwerken* (Stapelen, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
@@ -60,6 +60,11 @@ Sh2-155) of een bijnaam (Rozetnevel, Crescent). De tabel toont je eigen doelen d
 daaronder staan treffers uit een catalogus van ruim 4000 objecten (OpenNGC), met *Toevoegen*.
 Staat het er niet bij, dan zoekt *Online opzoeken…* de naam op bij CDS (Simbad, NED, VizieR);
 daarvoor is internet nodig.
+
+Rechtsboven staan, naast *Zet in NINA-sequence*, twee knoppen voor het gekozen doel:
+*Richten en centreren…* (als montering en camera verbonden zijn; zie
+[Plate solving](#plate-solving)) en *Kadreren* (het beeldveld op de sterrenkaart, zie
+[Kadreren](#kadreren)).
 
 **Eigen doel…**: voer zelf een naam, RA en Dec (J2000, bijvoorbeeld `21:11:48` en
 `+59:59:00`, of in graden) en de grootte in. Een eigen doel krijgt het label *eigen* en kun je
@@ -699,6 +704,91 @@ Nightgazer is een 64-bits programma. Een oude 32-bits driver die alleen als DLL 
 niet laden (de foutmelding zegt dat). Gebruik zo'n driver via *ASCOM Remote* en kies dan
 *Alpaca*.
 
+### Plate solving
+
+De kaart *Plate solving* staat onder de camera zodra er een camera of montering verbonden is.
+Nightgazer lost zelf op, zonder ASTAP of astrometry.net en zonder internet: hij zoekt de sterren
+in de opname, vergelijkt hun onderlinge patronen met de eigen sterrencatalogus en berekent
+waar het beeld precies staat. Bovenaan staat de toestand (*Klaar*, *Lost op*, *Centreert*,
+*Opgelost*, *Niet opgelost*) en tegen welke hemel hij oplost: de eigen catalogus, of
+*Simulatorhemel* bij de simulatorcamera.
+
+**Sterrencatalogus.** Eén keer ≈ 26 MB van GitHub (2,6 miljoen sterren uit Hipparcos en
+Tycho-2). De regel toont of hij er is (*nog niet gedownload*, *onderbroken download*, het aantal
+sterren), het pad en het magnitudebereik. *Downloaden* (of *Verder downloaden* na een
+onderbreking) toont een voortgangsbalk en kan gestopt worden; *Controleren* rekent het
+controlegetal (SHA-256) na. Met `NACHTWACHT_STERRENCATALOGUS` wijs je een ander bestand aan;
+dan downloadt de app niets. Zonder catalogus kun je met de simulatorcamera toch oplossen.
+
+**Oplossen.**
+
+- *Opname maken en oplossen* belicht met de tijd en binning uit de instellingen (standaard 5 s,
+  bin 1) en lost de opname daarna op.
+- *Los laatste opname op* neemt de laatste opname van de camerakaart.
+
+De positie van de montering (omgerekend van JNow naar J2000) is het startpunt van het zoeken;
+de schaal komt uit de optiek in *Instellingen › Uitrusting* (brandpuntsafstand en
+pixelgrootte). Vindt hij niets in de buurt, dan zoekt hij de hele hemel af (*Blind zoeken*,
+trager). Zonder montering zoekt hij meteen de hele hemel af. Alles gebeurt buiten het scherm
+om en *Afbreken* stopt het meteen.
+
+**Resultaat.** Het midden in J2000 en van de dag, de *draaiing* (de positiehoek van boven in
+het beeld, van noord via oost; *gespiegeld* als het beeld gespiegeld is), het beeldveld, de
+schaal met de brandpuntsafstand die daarbij hoort, het aantal gekoppelde sterren met de
+restfout (rms), de rekentijd en *Montering ernaast*: hoe ver het echte midden van de positie
+van de montering ligt (in totaal en per as). Wijkt de gemeten brandpuntsafstand meer dan 2% af
+van de instelling, dan staat er een waarschuwing: pas hem aan in de instellingen, dan kloppen
+ook de beeldvelden in *Doelen* en *Kadreren*. *Geschiedenis* toont de laatste opgeloste
+opnames.
+
+**Overlay.** Op de opname van de camerakaart tekent Nightgazer de catalogussterren die hij
+terugvond (rondjes), de deep-sky-objecten in beeld (cirkels met naam) en pijlen naar noord en
+oost. Elk van de drie is aan en uit te zetten met de vinkjes onder het resultaat.
+
+**WCS in het bestand.** Lost hij een bewaarde FITS-opname op, dan zet Nightgazer de oplossing
+(een TAN-WCS) in de header van dat bestand. Hij schrijft eerst een kopie en vervangt het
+origineel pas als dat gelukt is. Bij een CR2 doet hij niets: het origineel blijft onaangeroerd.
+
+**Synchroniseer montering…** vertelt de montering dat hij op het opgeloste midden staat. Dat
+mag alleen als het veilig is; anders zegt de knop waarom niet:
+
+- de montering is geparkeerd, kan niet synchroniseren of beweegt nog;
+- PHD2 is aan het geleiden (een sync verschuift dan de geleidester; stop het geleiden eerst);
+- de montering is na de opname meer dan 2′ bewogen (de oplossing geldt niet meer);
+- het opgeloste midden ligt verder dan de *sync-grens* (standaard 5°) van de montering. Dan
+  vraagt Nightgazer *Toch synchroniseren?*, omdat dat meestal op een verkeerde tijd, datum of
+  plaats in de montering wijst, of op een verkeerde oplossing.
+
+**Centreren.** *Centreer op …* (of *Richten en centreren…* bij Montering › Richten, in
+*Doelen* en in *Kadreren*) richt naar het doel, wacht tot de montering stil staat, maakt een
+opname, lost die op en stuurt bij, tot het doel binnen de tolerantie in het midden staat of het
+aantal pogingen op is. Geleidt PHD2, dan stopt Nightgazer het geleiden eerst (start het daarna
+zelf opnieuw op de kaart *Geleiden*). Tijdens het centreren zie je per opname een balk met de
+afstand tot het doel (met een streepje bij de tolerantie) en een logboek van elke stap: richten,
+wachten, belichten, opgelost (afstand, oost/noord, draaiing), sync, opnieuw richten. Dezelfde
+regels staan in het *Logboek* onderaan.
+
+**Instellingen voor oplossen en centreren** (uitklappen):
+
+| Instelling | Standaard | Wat |
+|---|---|---|
+| Zoekstraal | 5° | zo ver van de positie van de montering wordt gezocht |
+| Tijdslimiet | 60 s | daarna stoppen zonder oplossing |
+| Schaaltolerantie | 10% | zoveel mag de pixelschaal afwijken van de optiek in de instellingen |
+| Verkleinen | automatisch | beeld verkleinen voor het zoeken van sterren (lange zijde ≈ 3000 pixels) |
+| Blind zoeken | als terugval | niets gevonden rond de montering: de hele hemel afzoeken |
+| Oplosopname | 5 s, bin 1 | voor *Opname maken en oplossen* en voor centreren |
+| Tolerantie | 30″ | centreren is klaar binnen deze afstand (16 pixels op de 6D bij 731 mm) |
+| Pogingen | 5 | hoogstens zoveel opnames |
+| Methode | sync | *Sync en opnieuw richten*, of *Verschoven richten, zonder sync* |
+| Wachttijd | 2 s | na elke beweging wachten tot de montering stil staat |
+| Sync-grens | 5° | verder dan dit van de montering: bevestiging vragen (centreren stopt) |
+
+*Sync* is de standaard, zoals in NINA: de montering leert zijn fout, zodat ook de volgende
+richtbewegingen beter uitkomen. *Verschuiven* laat het model van de montering onaangeroerd en
+richt naar het doel plus de gemeten afwijking; handig als je een opgebouwd uitlijnmodel niet
+wilt verstoren. Kan de montering niet synchroniseren, dan verschuift Nightgazer vanzelf.
+
 ### Geleiden met PHD2
 
 PHD2 blijft het geleiden doen. Nightgazer bestuurt het via de server van PHD2 (in PHD2:
@@ -764,6 +854,45 @@ zijn RA en Dec fel en zacht rood.
 De standaardwaarden passen bij 731 mm met een DSLR: met een kleine zoeker-geleider (zo'n 4″/px)
 is 5 px ongeveer 20″, ruim 10 pixels op de 6D, genoeg om kleurruis en warme pixels van een
 ongekoelde camera uit te middelen.
+
+## Kadreren
+
+Het beeldveld van je camera op de sterrenkaart, om een opname te plannen: waar komt het doel in
+beeld, hoe draai je de camera, en hoeveel panelen heeft een mozaïek nodig. Alles komt uit de
+catalogi op je computer (sterren uit de eigen sterrencatalogus, objecten uit OpenNGC); er
+worden geen hemelbeelden gedownload.
+
+**De kaart.** Noord boven, oost links, zoals aan de hemel. Sterren zo helder als bij de zoom
+past (de regel linksboven zegt hoeveel en tot welke magnitude), deep-sky-objecten als ellips
+(met de echte positiehoek voor bekende grote stelsels zoals M31, M33, M81, M101, NGC 891,
+anders als cirkel van de gemiddelde maat), een RA/Dec-net met labels, een kompas en een
+schaalstreep. Het kader is het beeldveld van de camera en brandpuntsafstand uit
+*Instellingen › Uitrusting*.
+
+- **Slepen in het kader** verschuift het kader; **slepen aan het bolletje** draait het;
+  **slepen erbuiten** verschuift de kaart. Het muiswiel zoomt, dubbelklikken zet het kader in
+  het midden.
+- **Laatste opname**: het veld van de laatst opgeloste opname (Apparatuur › Plate solving) als
+  stippellijn.
+
+**Rechts:**
+
+- *Doel*: zoek een doel (catalogus of je eigen doelen). *Kaart passend* zoomt zo dat kader of
+  mozaïek past. *Neem over van laatste opname* zet het kader op het midden, de draaiing en het
+  beeldveld van de laatst opgeloste opname.
+- *Camerahoek*: de hoek als positiehoek van boven in het beeld (van noord via oost, zoals de
+  solver hem meet), met −90°, +90° en 0°. Is er een opgeloste opname, dan zegt Nightgazer hoe
+  ver je de camera moet draaien om de gekozen hoek te krijgen, en welke kant op. Een kader dat
+  180° gedraaid is, is hetzelfde kader; het advies is dus nooit meer dan 90°.
+- *Mozaïek*: kolommen × rijen (tot 8 × 8) en overlap (standaard 20%). De totale grootte en een
+  lijst van panelen met hun midden (J2000) staan eronder; klik op een paneel om het te kiezen.
+  Panelen zijn genummerd zoals je het beeld ziet: rij voor rij van boven naar beneden, elke rij
+  van links naar rechts.
+- *Weergave*: sterren, objecten, namen, RA/Dec-net en laatste opname aan of uit.
+- *Acties*: *Richt hierheen en centreer* (bij een mozaïek: *Richt op paneel n en centreer*)
+  opent de bevestiging voor richten en centreren op het tabblad *Apparatuur*. *Bewaar als
+  doel…* bewaart het kader (midden, camerahoek en mozaïek) als eigen doel; het staat daarna bij
+  *Doelen* en opent in *Kadreren* weer met dezelfde hoek en panelen.
 
 ## NINA
 

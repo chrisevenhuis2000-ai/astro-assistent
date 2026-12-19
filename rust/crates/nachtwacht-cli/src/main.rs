@@ -13,6 +13,7 @@ use std::process::ExitCode;
 
 mod devices_cmd;
 mod guiding_cmd;
+mod solve_cmd;
 
 const HELP: &str = "Nightgazer
 
@@ -477,11 +478,13 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         Some("guiding") => guiding_cmd::run(&args[1..], &s)?,
         Some(c) if devices_cmd::COMMANDS.contains(&c) => devices_cmd::run(c, &args[1..], &s)?,
+        Some(c) if solve_cmd::COMMANDS.contains(&c) => solve_cmd::run(c, &args[1..], &s)?,
         _ => {
             return Err(format!(
-                "{HELP}\n{}{}",
+                "{HELP}\n{}{}{}",
                 devices_cmd::HELP,
-                guiding_cmd::HELP
+                guiding_cmd::HELP,
+                solve_cmd::HELP
             ))
         }
     }

@@ -2428,3 +2428,197 @@ zoals in PHD2	as in PHD2
 {n} stappen	{n} steps
 {p} gekozen	{p} selected
 {w}: klaar	{w}: done
+Te weinig sterren gevonden om het beeld te herkennen ({found}, minstens {needed} nodig). Belicht langer of controleer de focus.	Too few stars found to recognise the image ({found}, at least {needed} needed). Expose longer or check the focus.
+Plate solve mislukt: het sterpatroon is niet in de catalogus gevonden. Controleer de pixelschaal en de geschatte positie, of probeer het blind.	Plate solve failed: the star pattern was not found in the catalogue. Check the pixel scale and the estimated position, or try a blind solve.
+Plate solve gestopt na {s} s zonder oplossing.	Plate solve stopped after {s} s without a solution.
+Plate solve afgebroken.	Plate solve cancelled.
+De sterrencatalogus ontbreekt ({path}). Download hem eerst (ongeveer 26 MB, één keer).	The star catalogue is missing ({path}). Download it first (about 26 MB, once).
+De sterrencatalogus {path} is beschadigd of onbekend ({detail}). Download hem opnieuw.	The star catalogue {path} is damaged or unknown ({detail}). Download it again.
+Geen verbinding om de sterrencatalogus te downloaden. Controleer de internetverbinding en probeer opnieuw. ({detail})	No connection to download the star catalogue. Check the internet connection and try again. ({detail})
+Downloaden van de sterrencatalogus mislukt: {detail}	Downloading the star catalogue failed: {detail}
+Beeld niet te gebruiken voor plate solving: {detail}	Image cannot be used for plate solving: {detail}
+het controlegetal klopt niet (bestand weggegooid, probeer opnieuw)	the checksum does not match (file discarded, try again)
+verbinding verbroken na {a} van {b} MB; de volgende keer gaat hij verder	connection lost after {a} of {b} MB; the next attempt continues where it stopped
+Bewaard als doel {n} (camerahoek {r}°); staat bij Doelen onder je eigen doelen.	Saved as target {n} (camera angle {r}°); you will find it under Targets among your own targets.
+Beeldveld {a}° × {b}° bij {c} mm · sleep het kader, draai aan het bolletje, muiswiel = zoomen · alleen uit de catalogi, geen internet	Field {a}° × {b}° at {c} mm · drag the frame, turn the handle, mouse wheel = zoom · catalogues only, no internet
+Kadreren	Framing
+laatste opname	last frame
+Eigen positie	Own position
+Sterrencatalogus niet gedownload: alleen deep-sky-objecten	Star catalogue not downloaded: deep-sky objects only
+Sterrencatalogus openen…	Opening star catalogue…
+Sterren laden…	Loading stars…
+{n} sterren tot magnitude {m}	{n} stars down to magnitude {m}
+Slepen buiten het kader = kaart verschuiven · dubbelklik = kader in het midden	Drag outside the frame = pan the map · double-click = centre the frame
+N	N
+Zoek een doel: M31, NGC 7000, Rozetnevel	Find a target: M31, NGC 7000, Rosette Nebula
+Midden (J2000)	Centre (J2000)
+Camerahoek	Camera angle
+Kaart passend	Fit map
+Neem over van laatste opname	Take over from last frame
+Midden, draaiing en veld van de laatst opgeloste opname	Centre, rotation and field of the last solved frame
+Nog geen opgeloste opname (Apparatuur › Plate solving)	No solved frame yet (Equipment › Plate solving)
+CAMERAHOEK	CAMERA ANGLE
+Hoek	Angle
+Positiehoek van boven in het beeld, van noord via oost (zoals de solver hem meet).	Position angle of the top of the image, from north through east (as the solver measures it).
+Laatste opname {a}°: de camera staat goed.	Last frame {a}°: the camera is set correctly.
+Laatste opname {a}°: draai de camera {b}° ({c}).	Last frame {a}°: rotate the camera {b}° ({c}).
+positiehoek groter: op de kaart tegen de klok in	larger position angle: anticlockwise on the map
+positiehoek kleiner: op de kaart met de klok mee	smaller position angle: clockwise on the map
+Geen rotator: draai de camera met de hand en controleer met een nieuwe opname. Een kader 180° gedraaid is hetzelfde kader.	No rotator: turn the camera by hand and check with a new frame. A frame turned 180° is the same frame.
+Los een opname op (Apparatuur) om te zien hoe ver de camera moet draaien.	Solve a frame (Equipment) to see how far the camera has to turn.
+MOZAÏEK	MOSAIC
+ kolommen	 columns
+ rijen	 rows
+Overlap	Overlap
+Samen {a}° × {b}°	Together {a}° × {b}°
+Meerdere opnames naast elkaar voor een groot doel, met overlap om ze aan elkaar te zetten.	Several frames side by side for a large target, with overlap to stitch them together.
+WEERGAVE	DISPLAY
+Objecten	Objects
+RA/Dec-net	RA/Dec grid
+Sterrencatalogus: {e}	Star catalogue: {e}
+Naar Apparatuur › Plate solving om te downloaden	Go to Equipment › Plate solving to download
+ACTIES	ACTIONS
+Richt op paneel {n} en centreer	Slew to panel {n} and centre
+Richt hierheen en centreer	Slew here and centre
+Verbind montering en camera op het tabblad Apparatuur	Connect mount and camera on the Equipment tab
+Bewaar als doel…	Save as target…
+Mijn kader	My frame
+{n} kader	{n} frame
+Bewaar	Save
+Sterren: Big Sky (Hipparcos, Tycho). Objecten: OpenNGC; ellipsen met positiehoek alleen voor bekende grote stelsels, anders een cirkel van de gemiddelde maat.	Stars: Big Sky (Hipparcos, Tycho). Objects: OpenNGC; ellipses with position angle only for well-known large galaxies, otherwise a circle of the mean size.
+Richten en centreren…	Slew and centre…
+Met je eigen montering en camera: richten, oplossen en bijsturen tot het doel in het midden staat	With your own mount and camera: slew, solve and correct until the target is in the centre
+Kies een doel en verbind montering en camera op het tabblad Apparatuur	Choose a target and connect mount and camera on the Equipment tab
+Het beeldveld van je camera op de sterrenkaart: verslepen, draaien, mozaïek	Your camera's field on the star map: drag, rotate, mosaic
+Richten, een opname oplossen en bijsturen tot het doel in het midden staat	Slew, solve a frame and correct until the target is in the centre
+Verbind eerst een camera	Connect a camera first
+Richten en centreren op {a}?	Slew and centre on {a}?
+Ja, richten en centreren	Yes, slew and centre
+Daarna opnames van {a} s, oplossen en bijsturen ({b}) tot het doel binnen {c}″ staat, hoogstens {d} keer.	Then frames of {a} s, solve and correct ({b}) until the target is within {c}″, at most {d} times.
+Geleidt PHD2, dan wordt het geleiden eerst gestopt.	If PHD2 is guiding, guiding is stopped first.
+Montering gesynchroniseerd ({a}′ verschoven).	Mount synced (moved {a}′).
+Sterrencatalogus gedownload en gecontroleerd.	Star catalogue downloaded and verified.
+WCS in de header gezet: {n}	WCS written to the header: {n}
+WCS niet in het bestand gezet: {e}	WCS not written to the file: {e}
+PLATE SOLVING	PLATE SOLVING
+Centreert	Centring
+Sync	Sync
+Lost op	Solving
+Niet opgelost	Not solved
+Opgelost	Solved
+Simulatorhemel	Simulator sky
+eigen solver · geen internet nodig	own solver · no internet needed
+Sterrencatalogus bekijken…	Checking star catalogue…
+Sterrencatalogus	Star catalogue
+{n} sterren, klaar	{n} stars, ready
+eigen catalogus, {n} sterren	own catalogue, {n} stars
+onderbroken download ({a} van {b} MB)	interrupted download ({a} of {b} MB)
+nog niet gedownload ({a} MB)	not downloaded yet ({a} MB)
+onleesbaar	unreadable
+Verder downloaden	Resume download
+Downloaden	Download
+Eén keer ≈ 26 MB van GitHub; daarna lost Nightgazer zonder internet op.	Once ≈ 26 MB from GitHub; after that Nightgazer solves without internet.
+Controleren	Verify
+Het controlegetal (SHA-256) van het bestand nagaan	Check the file's checksum (SHA-256)
+Downloaden: {a} van {b} MB ({c}%)	Downloading: {a} of {b} MB ({c}%)
+magnitude {a} tot {b}	magnitude {a} to {b}
+Pad uit NACHTWACHT_STERRENCATALOGUS.	Path from NACHTWACHT_STERRENCATALOGUS.
+Controlegetal klopt: het bestand is compleet.	Checksum matches: the file is complete.
+Het controlegetal klopt niet. Verwijder het bestand en download opnieuw.	The checksum does not match. Delete the file and download again.
+Controleren…	Verifying…
+De simulatorcamera lost op tegen de hemel van de simulator; de catalogus is nodig voor echte opnames.	The simulator camera solves against the simulator's sky; the catalogue is needed for real frames.
+Download eerst de sterrencatalogus	Download the star catalogue first
+Opname maken en oplossen	Capture and solve
+Belicht {s} s met de camera, zoekt de sterren en bepaalt waar de telescoop werkelijk staat	Exposes {s} s with the camera, finds the stars and determines where the telescope really points
+Los laatste opname op	Solve last frame
+Zonder montering wordt de hele hemel afgezocht (langzamer); sync en centreren hebben een montering nodig.	Without a mount the whole sky is searched (slower); sync and centring need a mount.
+Belichten: nog {a} s	Exposing: {a} s left
+Centreren loopt… ({a} s)	Centring… ({a} s)
+Synchroniseren…	Syncing…
+Hele hemel afzoeken: {a}% ({b} s)	Searching the whole sky: {a}% ({b} s)
+Sterren zoeken en oplossen… ({a} s)	Finding stars and solving… ({a} s)
+catalogus: {c}	catalogue: {c}
+Draaiing	Rotation
+ · gespiegeld	 · mirrored
+Positiehoek van boven in het beeld, van noord via oost	Position angle of the top of the image, from north through east
+Midden (van de dag)	Centre (of date)
+Veld	Field
+Schaal	Scale
+Brandpuntsafstand die bij deze schaal hoort; ingesteld: {a} mm	Focal length matching this scale; configured: {a} mm
+{n} gekoppeld · rms {r}″	{n} matched · rms {r}″
+ · blind gevonden	 · found blind
+Montering ernaast	Mount offset
+Opgelost midden min positie van de montering: {e} oost, {n} noord	Solved centre minus mount position: {e} east, {n} north
+geen montering	no mount
+De gemeten brandpuntsafstand ({a} mm) wijkt {b}% af van de instelling ({c} mm). Pas hem aan in Instellingen › Uitrusting, dan klopt ook het beeldveld bij Doelen en Kadreren.	The measured focal length ({a} mm) differs {b}% from the setting ({c} mm). Adjust it in Settings › Equipment so the field in Targets and Framing is right too.
+Synchroniseer montering…	Sync mount…
+Vertel de montering dat hij op het opgeloste midden staat (J2000, omgerekend naar het stelsel van de montering)	Tell the mount it points at the solved centre (J2000, converted to the mount's epoch)
+Centreer op {a}…	Centre on {a}…
+Centreer op het doel…	Centre on the target…
+Centreer…	Centre…
+Kies eerst een doel bij Montering › Richten	Choose a target under Mount › Slew first
+Noord/oost	North/east
+CENTREREN	CENTRING
+eigen coördinaten	own coordinates
+tolerantie {a}″ · hoogstens {b} opnames · {c}	tolerance {a}″ · at most {b} frames · {c}
+Het geleiden is voor het centreren gestopt; start het opnieuw op de kaart Geleiden.	Guiding was stopped for centring; restart it on the Guiding card.
+opname {n}	frame {n}
+Wacht op de eerste stap…	Waiting for the first step…
+Geschiedenis ({n})	History ({n})
+Duur	Duration
+Instellingen voor oplossen en centreren	Settings for solving and centring
+OPLOSSEN	SOLVING
+Zoekstraal	Search radius
+Zo ver van de positie van de montering wordt gezocht	How far from the mount's position to search
+Tijdslimiet	Time limit
+Daarna stoppen zonder oplossing	Then stop without a solution
+Schaaltolerantie	Scale tolerance
+Zoveel mag de pixelschaal van de optiek in de instellingen afwijken	How much the pixel scale may differ from the optics in the settings
+Beeld verkleinen voor het zoeken van sterren; automatisch: lange zijde ≈ 3000 pixels	Downsample the image for star detection; automatic: long side ≈ 3000 pixels
+Blind zoeken	Blind search
+Niets gevonden rond de montering: de hele hemel afzoeken	Nothing found around the mount: search the whole sky
+als terugval	as fallback
+Oplosopname	Solve frame
+Belichting en binning voor Opname maken en oplossen en voor centreren	Exposure and binning for Capture and solve and for centring
+SYNC EN CENTREREN	SYNC AND CENTRING
+Tolerantie	Tolerance
+Centreren is klaar binnen deze afstand. 30″ is 16 pixels bij 1,85″/px.	Centring is done within this distance. 30″ is 16 pixels at 1.85″/px.
+Hoogstens zoveel opnames	At most this many frames
+Methode	Method
+Sync: de montering leert zijn fout (zoals NINA). Verschuiven: het model van de montering blijft onaangeroerd.	Sync: the mount learns its error (like NINA). Offset: the mount's model stays untouched.
+Wachttijd	Settle time
+Na richten wachten tot de montering stil staat	After a slew, wait until the mount is still
+Sync-grens	Sync limit
+Verder dan dit van de montering: om bevestiging vragen (en centreren stopt)	Further than this from the mount: ask for confirmation (and centring stops)
+Standaardwaarden	Defaults
+Toch synchroniseren?	Sync anyway?
+Een sync zo ver weg wijst meestal op een verkeerde tijd, datum of plaats in de montering, of een verkeerde oplossing. Na een verkeerde sync richt de montering overal naast.	A sync this far away usually points to a wrong time, date or location in the mount, or a wrong solution. After a wrong sync the mount misses everywhere.
+Ja, toch sync	Yes, sync anyway
+{n} catalogussterren in beeld teruggevonden · draaiing {r}°	{n} catalogue stars found in the image · rotation {r}°
+Gecentreerd na {n} opname(s): {e}″ van het doel.	Centred after {n} frame(s): {e}″ from the target.
+Niet binnen de tolerantie na {n} opname(s): nog {e}″ van het doel.	Not within tolerance after {n} frame(s): still {e}″ from the target.
+Centreren afgebroken.	Centring cancelled.
+Centreren mislukt: {t}	Centring failed: {t}
+Centreren: {t}	Centring: {t}
+geen montering verbonden.	no mount connected.
+geen camera verbonden.	no camera connected.
+de montering is geparkeerd. Ontparkeer eerst.	the mount is parked. Unpark first.
+PHD2 geleidde; het geleiden is gestopt (start het daarna zelf opnieuw).	PHD2 was guiding; guiding has been stopped (restart it yourself afterwards).
+richten naar RA {ra}, Dec {dec} (J2000).	slewing to RA {ra}, Dec {dec} (J2000).
+{s} s wachten tot de montering stil staat.	waiting {s} s for the mount to settle.
+opname {n} van {max}: {s} s belichten.	frame {n} of {max}: exposing {s} s.
+opgelost in {t} s: {d} van het doel ({e} oost, {no} noord), draaiing {r}°.	solved in {t} s: {d} from the target ({e} east, {no} north), rotation {r}°.
+positie van de montering onbekend.	mount position unknown.
+het beeld staat {a}° van waar de montering denkt te staan (grens {b}°). Controleer tijd en plaats in de montering.	the image is {a}° from where the mount thinks it points (limit {b}°). Check time and location in the mount.
+sync op de opgeloste positie ({a}′ van de montering).	sync on the solved position ({a}′ from the mount).
+opnieuw richten naar RA {ra}, Dec {dec}.	slewing again to RA {ra}, Dec {dec}.
+Sync en opnieuw richten	Sync and slew again
+Verschoven richten, zonder sync	Offset slew, without sync
+Geen montering verbonden.	No mount connected.
+De montering is geparkeerd; sync heeft dan geen zin.	The mount is parked; a sync makes no sense then.
+Deze montering kan niet synchroniseren.	This mount cannot sync.
+De montering beweegt nog; sync pas als hij stilstaat.	The mount is still moving; sync only once it is still.
+PHD2 is aan het geleiden. Stop het geleiden eerst: een sync tijdens het geleiden verschuift de geleidester.	PHD2 is guiding. Stop guiding first: a sync while guiding shifts the guide star.
+De montering is sinds de opname {a}′ bewogen; de oplossing geldt niet meer. Maak een nieuwe opname.	The mount has moved {a}′ since the frame; the solution no longer applies. Take a new frame.
+De opgeloste positie ligt {a}° van waar de montering denkt te staan (grens {b}°). Klopt de tijd en plaats in de montering?	The solved position is {a}° from where the mount thinks it points (limit {b}°). Are the time and location in the mount right?
+Nodig om echte opnames op te lossen: één keer ≈ 26 MB van GitHub (2,6 miljoen sterren uit Hipparcos en Tycho-2). Daarna lost Nightgazer op zonder internet.	Needed to solve real frames: once ≈ 26 MB from GitHub (2.6 million stars from Hipparcos and Tycho-2). After that Nightgazer solves without internet.

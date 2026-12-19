@@ -220,6 +220,78 @@ ook de RMS per as in boogseconden en pixels. Lukt `start` niet (geen ster, kalib
 niet tot rust binnen de tijd), dan zegt hij waarom en is de exit-code 1. Luistert PHD2 niet, dan
 noemt de fout het adres en wat je kunt nakijken; zie ook [problemen](problemen.md#geleiden-met-phd2).
 
+## Plate solving
+
+Nightgazer heeft een eigen plate solver: hij zoekt uit welk stuk hemel er op een opname staat,
+zonder ASTAP of astrometry.net. Daarvoor is eenmalig de sterrencatalogus nodig (≈ 26 MB, 2,6
+miljoen sterren tot magnitude ≈ 12, uit Hipparcos en Tycho-2; bron en licentie in
+`rust/crates/nachtwacht-core/data/LEESMIJ.md`). Hij komt in de gegevensmap van Nightgazer
+(`…\catalogus\nightgazer-sterren-1.ngsc`); met de omgevingsvariabele `NACHTWACHT_STERRENCATALOGUS`
+wijs je een ander bestand aan.
+
+```powershell
+nachtwacht-cli catalogus                    # waar hij staat, of hij compleet is
+nachtwacht-cli catalogus download           # downloaden; een onderbroken download gaat verder
+nachtwacht-cli catalogus controleer         # het controlegetal (SHA-256) nagaan
+
+nachtwacht-cli oplossen m42.fits            # positie en schaal uit de header (RA/DEC, FOCALLEN, XPIXSZ)
+nachtwacht-cli oplossen m42.fits ra=05:35:17 dec=-05:23:28 straal=5 schaal=1.85
+nachtwacht-cli oplossen IMG_0001.CR2 uit=IMG_0001-wcs.fits   # kopie als FITS met de WCS erin
+nachtwacht-cli oplossen onbekend.fits blind # geen positie: de hele hemel afzoeken
+```
+
+Zonder `schaal=` neemt hij de schaal uit de header of uit de optiek in de app; klopt die niet,
+dan probeert hij een ruime reeks schalen (trager). Lukt het binnen de geschatte positie niet,
+dan zoekt hij de hele hemel af (uit te zetten met `geen-blind`); `tijd=` begrenst het geheel.
+De uitvoer noemt het midden (J2000), de schaal, het beeldveld, de rotatie (oosten van noord),
+of het beeld gespiegeld is, het aantal gekoppelde sterren en de restfout, en hoe ver het echte
+midden van de opgegeven positie lag. `uit=` schrijft een kopie met een TAN-WCS in de header; het
+origineel blijft onaangeroerd. `sim` lost op tegen de hemel van de simulator, voor beelden van de
+gesimuleerde camera. Hoe het werkt staat in [algoritmen](algoritmen.md#plate-solving).
+
+### Centreren
+
+`centreer` doet wat *Richten en centreren…* in de app doet: richten, een opname maken, die
+oplossen en bijsturen tot het doel binnen de tolerantie in het midden staat. Montering en camera
+komen uit de app (of de simulator met `--sim`); de instellingen uit *Apparatuur › Plate solving ›
+Instellingen voor oplossen en centreren*, met de opties hieronder als uitzondering voor dit ene
+commando.
+
+```powershell
+nachtwacht-cli centreer M42                         # doel uit de catalogus of je eigen doelen
+nachtwacht-cli centreer ra=05:35:17 dec=-05:23:28   # of een positie (J2000)
+nachtwacht-cli centreer M31 tolerantie=20 pogingen=6 belichting=8 bin=2
+nachtwacht-cli centreer M42 methode=verschuiven     # zonder sync: verschoven richten
+nachtwacht-cli centreer M42 wachttijd=5             # 5 s wachten na elke beweging
+nachtwacht-cli centreer M42 --sim                   # alles met de simulator
+```
+
+Elke stap komt op een eigen regel, met het nummer van de poging ervoor:
+
+```
+Centreren op M42: RA 05u35m17s Dec -05°23′28″ (J2000), tolerantie 30″, hoogstens 5 opnames van 5 s, sync en opnieuw richten
+  [1] richten naar RA 05u35m17s, Dec -05°23′28″ (J2000).
+  [1] 2 s wachten tot de montering stil staat.
+  [1] opname 1 van 5: 5 s belichten.
+  [1] opgelost in 0.1 s: 26.3′ van het doel (+25.1′ oost, -7.9′ noord), draaiing 179.9°.
+  [1] sync op de opgeloste positie (26.3′ van de montering).
+  [2] opnieuw richten naar RA 05u35m17s, Dec -05°23′28″.
+  [2] 2 s wachten tot de montering stil staat.
+  [2] opname 2 van 5: 5 s belichten.
+  [2] opgelost in 0.1 s: 0.1″ van het doel (+0.1″ oost, +0.0″ noord), draaiing 179.8°.
+  [2] Gecentreerd na 2 opname(s): 0.1″ van het doel.
+```
+
+`methode=sync` (standaard) vertelt de montering na elke opname waar hij werkelijk staat en richt
+opnieuw; `methode=verschuiven` laat het model van de montering met rust en richt naar het doel
+plus de gemeten afwijking. Kan de montering niet synchroniseren, dan kiest hij vanzelf
+verschuiven. Ligt de opgeloste positie verder dan de *sync-grens* (standaard 5°) van waar de
+montering denkt te staan, dan stopt hij: dat wijst op een verkeerde tijd, datum of plaats in de
+montering, of een verkeerde oplossing. Geleidt PHD2, dan stopt `centreer` het geleiden eerst
+(start het daarna zelf opnieuw). Lukt het niet binnen de pogingen, of lost een opname niet op,
+dan is de exit-code 1 en zegt de laatste regel waarom; zie ook
+[problemen](problemen.md#plate-solving-en-centreren).
+
 ## Snelheid meten
 
 `snelheid` meet hoe lang elke stap duurt op een synthetisch testbeeld (standaard 20 MP,

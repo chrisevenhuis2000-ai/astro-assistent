@@ -877,6 +877,7 @@ fn detect_tiled(d: &[f32], w: usize, h: usize, threshold: f32) -> Vec<Star> {
     let opts = DetectOptions {
         threshold,
         max_stars: usize::MAX,
+        ..Default::default()
     };
     // per vak, in vaste volgorde (onafhankelijk van het aantal threads)
     let per_tile: Vec<Vec<Star>> = crate::par::map(tiles.len(), usize::MAX, |k| {

@@ -912,3 +912,22 @@ fn full_frame_render_time() {
         );
     }
 }
+
+#[test]
+fn running_clock_starts_at_a_fixed_time_and_keeps_going() {
+    let c = SimClock::running_from(start_time());
+    let t0 = c.now();
+    assert!(t0 >= start_time() && t0 - start_time() < Duration::seconds(1));
+    // niet te verzetten, wel doorlopend
+    c.advance(3600.0);
+    c.set(start_time() + Duration::days(3));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let t1 = c.now();
+    assert!(t1 > t0 && t1 - start_time() < Duration::seconds(1), "{t1}");
+    // een wereld op deze klok begint op dat tijdstip
+    let w = World::new(SimConfig {
+        clock: c,
+        ..test_cfg()
+    });
+    assert!(w.now() - start_time() < Duration::seconds(1));
+}

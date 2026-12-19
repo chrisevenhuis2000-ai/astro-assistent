@@ -303,6 +303,7 @@ pub fn calibrate(
         &DetectOptions {
             threshold: 5.0,
             max_stars: 1500,
+            ..Default::default()
         },
     );
     if det.len() < 10 {

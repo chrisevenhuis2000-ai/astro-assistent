@@ -55,12 +55,19 @@ const MAX_TRACK_SAMPLES: usize = 400;
 
 // ───────────────────────────── Klok ─────────────────────────────
 
-/// Klok van de simulator: de systeemklok, of een handmatige klok die tests zelf verzetten.
+/// Klok van de simulator: de systeemklok, een handmatige klok die tests zelf verzetten, of een
+/// klok die gewoon doorloopt maar op een vast tijdstip begon (voor tests met de hub, die echte
+/// tijd nodig hebben, maar elke keer hetzelfde stuk hemel willen zien).
 #[derive(Clone, Default)]
 pub enum SimClock {
     #[default]
     System,
     Manual(Arc<Mutex<DateTime<Utc>>>),
+    /// Loopt met de systeemklok mee vanaf `start` (op het moment `since`).
+    Running {
+        start: DateTime<Utc>,
+        since: std::time::Instant,
+    },
 }
 
 impl std::fmt::Debug for SimClock {
@@ -68,6 +75,7 @@ impl std::fmt::Debug for SimClock {
         match self {
             SimClock::System => write!(f, "SimClock::System"),
             SimClock::Manual(t) => write!(f, "SimClock::Manual({})", *lock(t)),
+            SimClock::Running { start, .. } => write!(f, "SimClock::Running(vanaf {start})"),
         }
     }
 }
@@ -78,14 +86,25 @@ impl SimClock {
         SimClock::Manual(Arc::new(Mutex::new(start)))
     }
 
+    /// Klok die nu op `start` staat en daarna in het gewone tempo verder loopt.
+    pub fn running_from(start: DateTime<Utc>) -> Self {
+        SimClock::Running {
+            start,
+            since: std::time::Instant::now(),
+        }
+    }
+
     pub fn now(&self) -> DateTime<Utc> {
         match self {
             SimClock::System => Utc::now(),
             SimClock::Manual(t) => *lock(t),
+            SimClock::Running { start, since } => {
+                *start + Duration::from_std(since.elapsed()).unwrap_or_else(|_| Duration::zero())
+            }
         }
     }
 
-    /// Zet een handmatige klok `secs` seconden vooruit (de systeemklok negeert dit).
+    /// Zet een handmatige klok `secs` seconden vooruit (de andere klokken negeren dit).
     pub fn advance(&self, secs: f64) {
         if let SimClock::Manual(t) = self {
             let mut g = lock(t);
@@ -93,7 +112,7 @@ impl SimClock {
         }
     }
 
-    /// Zet een handmatige klok op een tijdstip (de systeemklok negeert dit).
+    /// Zet een handmatige klok op een tijdstip (de andere klokken negeren dit).
     pub fn set(&self, when: DateTime<Utc>) {
         if let SimClock::Manual(t) = self {
             *lock(t) = when;
