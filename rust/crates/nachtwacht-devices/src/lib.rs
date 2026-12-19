@@ -1,6 +1,6 @@
 //! Apparaatlaag van Nightgazer: één set traits voor camera, montering, focuser en filterwiel,
-//! met daaronder een driver per soort verbinding (`sim`, `alpaca`; later ASCOM op Windows,
-//! iOptron serieel en Canon over USB).
+//! met daaronder een driver per soort verbinding (`sim`, `alpaca`, `ascom` op Windows en
+//! `ioptron` serieel; later Canon over USB).
 //!
 //! De rest van de app praat alleen met deze traits (meestal via [`manager`]) en weet niet welk
 //! merk of welke driver eronder hangt. De betekenis van eigenschappen volgt de openbare
@@ -17,8 +17,10 @@
 //!   noemt. [`manager`] rekent J2000 om waar dat nodig is.
 
 pub mod alpaca;
+pub mod ascom;
 pub mod capture;
 pub mod config;
+pub mod ioptron;
 pub mod manager;
 pub mod sim;
 
@@ -177,6 +179,11 @@ pub struct MountStatus {
     pub parked: bool,
     pub at_home: bool,
     pub pier_side: PierSide,
+    /// `pier_side` is een schatting van de driver (het protocol meldt hem niet, zoals bij
+    /// iOptron), geen melding van de montering.
+    pub pier_side_estimated: bool,
+    /// Loopt er nu een geleidepuls (ASCOM `IsPulseGuiding`, iOptron systeemstatus 3).
+    pub pulse_guiding: bool,
     /// Klok en plaats in de montering (voor de controle tegen de laptop).
     pub utc: Option<DateTime<Utc>>,
     pub site_lat_deg: Option<f64>,

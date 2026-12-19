@@ -43,6 +43,31 @@ app-wachtwoord nodig (en tweestapsverificatie aan). "Geen antwoord": controleer 
 (587 met STARTTLS of 465 met SSL/TLS) en of een firewall of virusscanner uitgaande mail
 blokkeert. Kijk ook in je spammap.
 
+**Apparatuur: bij iOptron staan geen COM-poorten in de lijst.**
+Zit de kabel erin en staat de montering aan? Klik op het pijltje naast *Poort* om opnieuw te
+zoeken. Een USB-kabel of USB-serieelverloopje heeft een driver voor zijn chip nodig (Prolific,
+FTDI, CH340, CP210x …); kijk in *Apparaatbeheer* onder *Poorten (COM & LPT)*. Staat de poort
+daar met een geel uitroepteken, installeer dan de driver van de fabrikant van de kabel. Een poort
+die niet in de lijst staat, kun je met *Zelf invullen…* intikken. `nachtwacht-cli apparaten
+poorten` toont dezelfde lijst.
+
+**Apparatuur: de iOptron-montering antwoordt niet.**
+"Geen antwoord van een iOptron-montering op COM…": controleer of het de goede poort is (trek de
+kabel eruit en kijk welke poort verdwijnt), of de montering aan staat en of geen ander programma
+(iOptron Commander, ASCOM-driver, NINA) de poort al open heeft; een poort kan maar door één
+programma tegelijk gebruikt worden. Zet de baudrate op *Automatisch*, of op 115200 bij een
+CEM40. Bij sommige USB-verloopjes mislukt de allereerste poging na het openen: klik dan nog eens
+op *Verbinden*. Meldt de kaart een alt-az-stand, zet de montering dan in de equatoriale stand.
+
+**Apparatuur: mijn ASCOM-driver staat niet in de lijst of laadt niet.**
+ASCOM bestaat alleen op Windows. Staat er dat het ASCOM Platform ontbreekt, installeer het dan
+van ascom-standards.org; installeer daarna de ASCOM-driver van de fabrikant en klik op het
+pijltje naast *Driver*. Een driver staat alleen in de lijst van zijn eigen soort (een
+camera-driver niet bij de montering). Zegt Nightgazer bij *Verbinden* dat de driver niet te laden
+is of 32-bits is: Nightgazer is 64-bits en kan een 32-bits driver die alleen als DLL bestaat niet
+laden. Installeer een nieuwere (64-bits) versie, of gebruik de driver via *ASCOM Remote* en kies
+in Nightgazer *Alpaca*.
+
 **Waar meld ik een fout?**
 Op [GitHub Issues](https://github.com/chrisevenhuis2000-ai/astro-assistent/issues). Vermeld de
 versie (*Instellingen* > *Updates*), je Windows-versie en wat je deed.

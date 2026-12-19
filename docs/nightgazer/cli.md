@@ -160,6 +160,8 @@ zelf), dus de stand van focuser of montering blijft niet bewaard tussen twee com
 ```powershell
 nachtwacht-cli apparaten                    # wat is er, wat kan het, waar staat het
 nachtwacht-cli apparaten zoek               # Alpaca-servers op het netwerk
+nachtwacht-cli apparaten poorten            # seriële poorten (voor een iOptron-montering)
+nachtwacht-cli apparaten ascom              # geïnstalleerde ASCOM-drivers per soort (Windows)
 nachtwacht-cli unpark
 nachtwacht-cli richt M42                    # of: richt 05:35:17 -05:23:28 (J2000)
 nachtwacht-cli focus +100                   # of een vaste stand: focus 25000
@@ -169,6 +171,13 @@ nachtwacht-cli belicht 30 iso=800 dark uit=D:\darks
 nachtwacht-cli parkeer
 nachtwacht-cli richt M42 --sim              # alles ook met de simulator
 ```
+
+`apparaten` toont per apparaat de driver, naam en mogelijkheden en de status; bij een
+iOptron-montering ook de poort en baudrate, de firmwaredatums (hoofdbord, handcontroller,
+motoren) en een waarschuwing bij te oude firmware, en de pierzijde met *(geschat)*. De driver en
+poort kies je in de app; `apparaten poorten` helpt de goede COM-poort te vinden en
+`apparaten ascom` laat zien welke ASCOM-drivers het ASCOM Platform kent (buiten Windows zegt hij
+dat ASCOM daar niet bestaat).
 
 `richt` weigert een doel onder de minimale hoogte of de balkonhorizon (zoals ingesteld in
 *Apparatuur* → *Veiligheid*). `belicht` bewaart een 16-bit FITS met volledige header (nooit over
@@ -388,6 +397,8 @@ Gebruik:
   Apparaten (eigen aansturing zoals het tabblad Apparatuur; drivers uit de app):
   nachtwacht apparaten                 verbinden en per apparaat info, mogelijkheden en status
   nachtwacht apparaten zoek            Alpaca-servers en hun apparaten op het netwerk zoeken
+  nachtwacht apparaten poorten         seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
+  nachtwacht apparaten ascom           geïnstalleerde ASCOM-drivers per soort (alleen Windows)
   nachtwacht richt DOEL | RA DEC       richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens
   nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND.fits|MAP]

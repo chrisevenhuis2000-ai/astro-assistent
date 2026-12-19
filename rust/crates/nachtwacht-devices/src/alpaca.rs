@@ -517,6 +517,8 @@ impl Mount for AlpacaMount {
             pier_side: opt(c.get::<i64>("sideofpier"))?
                 .map(pier_from)
                 .unwrap_or_default(),
+            pier_side_estimated: false,
+            pulse_guiding: opt(c.get("ispulseguiding"))?.unwrap_or(false),
             utc: opt(c.get::<String>("utcdate"))?.and_then(|s| parse_time(&s)),
             site_lat_deg: site.0,
             site_lon_deg: site.1,

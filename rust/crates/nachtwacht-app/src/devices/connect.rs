@@ -1,5 +1,6 @@
-//! De vier apparaatkaarten links: driver kiezen, Alpaca-apparaat zoeken, verbinden, status
-//! en een uitklapbare lijst van wat het apparaat kan.
+//! De vier apparaatkaarten links: driver kiezen, Alpaca-apparaat zoeken (de velden voor
+//! iOptron en ASCOM staan in `native.rs`), verbinden, status en een uitklapbare lijst van wat
+//! het apparaat kan.
 
 use std::time::Duration;
 
@@ -87,17 +88,63 @@ fn is_local(h: &str) -> bool {
     matches!(h, "localhost" | "127.0.0.1" | "::1")
 }
 
-const DRIVERS: [&str; 3] = [
-    nachtwacht_i18n::n_("Geen"),
-    nachtwacht_i18n::n_("Simulator"),
-    "Alpaca",
-];
+/// Soort driver, zoals in de keuzelijst van een kaart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Driver {
+    Geen,
+    Sim,
+    Alpaca,
+    Ioptron,
+    Ascom,
+}
 
-fn driver_index(c: &DriverChoice) -> usize {
-    match c {
-        DriverChoice::Geen => 0,
-        DriverChoice::Sim => 1,
-        DriverChoice::Alpaca { .. } => 2,
+impl Driver {
+    fn of(c: &DriverChoice) -> Self {
+        match c {
+            DriverChoice::Geen => Driver::Geen,
+            DriverChoice::Sim => Driver::Sim,
+            DriverChoice::Alpaca { .. } => Driver::Alpaca,
+            DriverChoice::Ioptron { .. } => Driver::Ioptron,
+            DriverChoice::Ascom { .. } => Driver::Ascom,
+        }
+    }
+
+    /// Welke drivers bij deze soort apparaat horen (iOptron alleen voor de montering).
+    fn for_kind(kind: DeviceKind) -> &'static [Driver] {
+        match kind {
+            DeviceKind::Mount => &[
+                Driver::Geen,
+                Driver::Sim,
+                Driver::Alpaca,
+                Driver::Ioptron,
+                Driver::Ascom,
+            ],
+            _ => &[Driver::Geen, Driver::Sim, Driver::Alpaca, Driver::Ascom],
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Driver::Geen => tr!("Geen"),
+            Driver::Sim => tr!("Simulator"),
+            Driver::Alpaca => tr!("Alpaca (netwerk)"),
+            Driver::Ioptron => tr!("iOptron (seriële poort)"),
+            Driver::Ascom => tr!("ASCOM (Windows)"),
+        }
+    }
+
+    fn hint(self) -> &'static str {
+        match self {
+            Driver::Geen => tr!("Geen apparaat van deze soort"),
+            Driver::Sim => tr!("Ingebouwde simulator om alles uit te proberen"),
+            Driver::Alpaca => {
+                tr!("Alpaca-apparaat of ASCOM Remote op het netwerk of deze computer")
+            }
+            Driver::Ioptron => {
+                tr!("iOptron-montering rechtstreeks via USB of RS-232, zonder ASCOM")
+            }
+            Driver::Ascom => tr!("Een ASCOM-driver die op deze Windows-computer geïnstalleerd is"),
+        }
     }
 }
 
@@ -139,33 +186,71 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
         });
         ui.add_space(2.0);
         // driver
-        let cur = driver_index(&sh.devices.choices[i]);
+        let conn_now = state.as_ref().map(|s| s.conn.clone()).unwrap_or_default();
+        let locked = matches!(conn_now, ConnState::Connected | ConnState::Connecting);
+        let cur = Driver::of(&sh.devices.choices[i]);
         let mut pick = cur;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            for (j, name) in DRIVERS.iter().enumerate() {
-                if ui
-                    .selectable_label(pick == j, nachtwacht_i18n::t(name))
-                    .clicked()
-                {
-                    pick = j;
-                }
-            }
+        ui.add_enabled_ui(!locked, |ui| {
+            super::native::field_row(ui, p, tr!("Verbinding"), |ui| {
+                egui::ComboBox::from_id_salt(("driver", i))
+                    .selected_text(cur.name())
+                    .width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for d in Driver::for_kind(kind) {
+                            if *d == Driver::Ascom && !super::native::ascom_available() {
+                                ui.add_enabled(
+                                    false,
+                                    egui::Button::selectable(false, tr!("ASCOM (alleen Windows)")),
+                                )
+                                .on_disabled_hover_text(tr!(
+                                    "ASCOM-drivers bestaan alleen op Windows. Gebruik hier Alpaca, \
+                                     bijvoorbeeld via ASCOM Remote op de Windows-laptop."
+                                ));
+                                continue;
+                            }
+                            if ui
+                                .add(egui::Button::selectable(pick == *d, d.name()))
+                                .on_hover_text(d.hint())
+                                .clicked()
+                            {
+                                pick = *d;
+                            }
+                        }
+                    })
+                    .response
+                    .on_disabled_hover_text(tr!(
+                        "Verbreek eerst de verbinding om een andere driver te kiezen"
+                    ));
+            });
         });
         if pick != cur {
             sh.devices.choices[i] = match pick {
-                0 => DriverChoice::Geen,
-                1 => DriverChoice::Sim,
-                _ => alpaca_choice(&sh.devices.alpaca[i]).unwrap_or(DriverChoice::Alpaca {
-                    host: "localhost".into(),
-                    poort: 11111,
-                    nummer: 0,
-                }),
+                Driver::Geen => DriverChoice::Geen,
+                Driver::Sim => DriverChoice::Sim,
+                Driver::Alpaca => {
+                    alpaca_choice(&sh.devices.alpaca[i]).unwrap_or(DriverChoice::Alpaca {
+                        host: "localhost".into(),
+                        poort: 11111,
+                        nummer: 0,
+                    })
+                }
+                Driver::Ioptron => DriverChoice::Ioptron {
+                    poort: sh.devices.ioptron.port.trim().to_string(),
+                    baud: sh.devices.ioptron.baud,
+                },
+                Driver::Ascom => DriverChoice::Ascom {
+                    progid: sh.devices.ascom[i].clone(),
+                },
             };
             sh.dev_choice_changed(kind);
         }
-        if matches!(sh.devices.choices[i], DriverChoice::Alpaca { .. }) {
-            alpaca_fields(ui, p, sh, kind, &ctx);
+        match sh.devices.choices[i] {
+            DriverChoice::Alpaca { .. } => alpaca_fields(ui, p, sh, kind, &ctx),
+            DriverChoice::Ioptron { .. } => super::native::ioptron_fields(ui, p, sh, &ctx, locked),
+            DriverChoice::Ascom { .. } => {
+                super::native::ascom_fields(ui, p, sh, kind, &ctx, locked)
+            }
+            _ => {}
         }
         // naam en driver
         if let Some(info) = state.as_ref().and_then(|s| s.info.as_ref()) {
@@ -177,6 +262,12 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
             }
             if !drv.trim().is_empty() {
                 ui.add(egui::Label::new(RichText::new(drv).size(11.5).color(p.muted)).truncate());
+            }
+            if kind == DeviceKind::Mount
+                && sh.devices.iopt.control.is_some()
+                && sh.devices.connected(kind)
+            {
+                super::native::ioptron_connected_info(ui, p, sh);
             }
         }
         if let Some(s) = &state {
@@ -228,7 +319,24 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
                     );
                 }
                 ConnState::Disconnected => {
-                    if ui.add(primary(p, tr!("Verbinden"))).clicked() {
+                    let missing = match &sh.devices.choices[i] {
+                        DriverChoice::Ioptron { poort, .. } if poort.trim().is_empty() => {
+                            Some(tr!("Kies eerst een poort"))
+                        }
+                        DriverChoice::Ascom { progid } if progid.is_empty() => {
+                            Some(tr!("Kies eerst een driver"))
+                        }
+                        DriverChoice::Ascom { .. } if !super::native::ascom_available() => {
+                            Some(tr!("ASCOM werkt alleen op Windows"))
+                        }
+                        _ => None,
+                    };
+                    let r = ui.add_enabled(missing.is_none(), primary(p, tr!("Verbinden")));
+                    let r = match missing {
+                        Some(why) => r.on_disabled_hover_text(why),
+                        None => r,
+                    };
+                    if r.clicked() {
                         sh.dev_save();
                         sh.dev_connect(kind);
                     }
@@ -246,29 +354,24 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
 fn alpaca_fields(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind, ctx: &egui::Context) {
     let i = idx(kind);
     let mut commit = false;
-    egui::Grid::new(("alpaca-velden", i))
-        .num_columns(2)
-        .spacing([8.0, 6.0])
-        .show(ui, |ui| {
-            let a = &mut sh.devices.alpaca[i];
-            ui.label(RichText::new(tr!("Adres")).color(p.muted));
+    {
+        let a = &mut sh.devices.alpaca[i];
+        super::native::field_row(ui, p, tr!("Adres"), |ui| {
             let r = ui.add(
                 egui::TextEdit::singleline(&mut a.host)
-                    .desired_width(150.0)
+                    .desired_width(ui.available_width())
                     .hint_text("localhost"),
             );
             commit |= r.changed();
-            ui.end_row();
-            ui.label(RichText::new(tr!("Poort")).color(p.muted));
-            ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut a.port).desired_width(64.0));
-                commit |= r.changed();
-                ui.label(RichText::new(tr!("nr.")).color(p.muted));
-                let r = ui.add(egui::TextEdit::singleline(&mut a.number).desired_width(40.0));
-                commit |= r.changed();
-            });
-            ui.end_row();
         });
+        super::native::field_row(ui, p, tr!("Poort"), |ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut a.port).desired_width(64.0));
+            commit |= r.changed();
+            ui.label(RichText::new(tr!("nr.")).color(p.muted));
+            let r = ui.add(egui::TextEdit::singleline(&mut a.number).desired_width(40.0));
+            commit |= r.changed();
+        });
+    }
     let valid = alpaca_choice(&sh.devices.alpaca[i]);
     if commit {
         if let Some(c) = valid.clone() {

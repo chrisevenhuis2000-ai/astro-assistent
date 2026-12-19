@@ -811,9 +811,7 @@ impl App {
             sh.stack.dir = d;
             sh.stack_scan(&cc.egui_ctx);
         }
-        if std::env::var_os("NACHTWACHT_DEVICES_DEMO").is_some() {
-            sh.dev_demo(&cc.egui_ctx);
-        }
+        sh.dev_env_hooks(&cc.egui_ctx);
         combine_page::env_hooks(&mut sh);
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
