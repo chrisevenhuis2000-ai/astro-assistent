@@ -1944,3 +1944,100 @@ COM kon op deze thread niet starten (fout {code})	COM could not start on this th
 Te weinig geheugen	Out of memory
 Deze waarde kan niet naar een ASCOM-driver	This value cannot be sent to an ASCOM driver
 De ASCOM-driver geeft een waarde van een onbekend type ({vt})	The ASCOM driver returns a value of an unknown type ({vt})
+Geleidt	Guiding
+{a} (geschat)	{a} (estimated)
+Deze montering meldt zijn pierzijde niet. Nightgazer schat hem uit de uurhoek na elke richtbeweging en meridiaanwissel; direct na verbinden is het een gok.	This mount does not report its pier side. Nightgazer estimates it from the hour angle after every slew and meridian flip; right after connecting it is a guess.
+Zelf invullen	Enter manually
+Kies een poort	Choose a port
+Geen poorten gevonden	No ports found
+Zelf invullen…	Enter manually…
+Poorten opnieuw zoeken	Search for ports again
+Automatisch probeert eerst 9600 baud (CEM25, iEQ30/45, CEM60) en daarna 115200 (CEM40-reeks)	Automatic tries 9600 baud first (CEM25, iEQ30/45, CEM60), then 115200 (CEM40 series)
+Poorten zoeken…	Searching for ports…
+Geen seriële poorten gevonden. Zit de kabel erin en staat de montering aan? Een USB-serieelkabel of de USB-poort van de montering heeft een driver voor de chip nodig (bijvoorbeeld Prolific, FTDI, CH340 of CP210x); in Apparaatbeheer staat de poort dan onder Poorten (COM & LPT). Je kunt de naam ook zelf invullen.	No serial ports found. Is the cable plugged in and the mount switched on? A USB-serial cable or the mount's USB port needs a driver for its chip (for example Prolific, FTDI, CH340 or CP210x); Device Manager then lists the port under Ports (COM & LPT). You can also enter the name yourself.
+Kies de poort waaraan de montering hangt	Choose the port the mount is connected to
+Rechtstreeks via het iOptron-protocol, zonder ASCOM: CEM25(/P), CEM25-EC, CEM40(-EC), CEM60(-EC), iEQ30 Pro, iEQ45 Pro, SmartEQ Pro+ en Cube II, in equatoriale stand.	Directly over the iOptron protocol, without ASCOM: CEM25(/P), CEM25-EC, CEM40(-EC), CEM60(-EC), iEQ30 Pro, iEQ45 Pro, SmartEQ Pro+ and Cube II, in equatorial mode.
+{port} · {baud} baud	{port} · {baud} baud
+Firmware: hoofdbord {main}, handcontroller {hc}	Firmware: main board {main}, hand controller {hc}
+Motoren: RA {ra}, Dec {dec}	Motors: RA {ra}, Dec {dec}
+ASCOM-drivers werken alleen op Windows. Gebruik op deze computer Alpaca (bv. via ASCOM Remote op de Windows-laptop) of de iOptron-driver.	ASCOM drivers only work on Windows. On this computer use Alpaca (e.g. through ASCOM Remote on the Windows laptop) or the iOptron driver.
+Kies een driver	Choose a driver
+Geen drivers gevonden	No drivers found
+Drivers opnieuw zoeken	Search for drivers again
+ASCOM-drivers zoeken…	Searching for ASCOM drivers…
+ASCOM Platform {v}	ASCOM Platform {v}
+Instellingen van de driver…	Driver settings…
+Opent het instellingenvenster van de ASCOM-driver zelf (poort, model, locatie …). Nightgazer wacht tot je het sluit.	Opens the ASCOM driver's own settings window (port, model, location …). Nightgazer waits until you close it.
+Verbreek eerst de verbinding: veel drivers staan hun instellingen niet toe terwijl ze verbonden zijn	Disconnect first: many drivers do not allow their settings while connected
+Nightgazer is een 64-bits programma en kan 32-bits drivers die alleen als DLL bestaan niet laden. Gebruik zo'n driver via ASCOM Remote (kies dan Alpaca).	Nightgazer is a 64-bit program and cannot load 32-bit drivers that only exist as a DLL. Use such a driver through ASCOM Remote (then choose Alpaca).
+Het venster van de driver is open; sluit het om verder te gaan.	The driver's window is open; close it to continue.
+Instellingen van de driver gesloten	Driver settings closed
+Alpaca (netwerk)	Alpaca (network)
+iOptron (seriële poort)	iOptron (serial port)
+ASCOM (Windows)	ASCOM (Windows)
+Ingebouwde simulator om alles uit te proberen	Built-in simulator to try everything out
+Alpaca-apparaat of ASCOM Remote op het netwerk of deze computer	Alpaca device or ASCOM Remote on the network or this computer
+iOptron-montering rechtstreeks via USB of RS-232, zonder ASCOM	iOptron mount directly over USB or RS-232, without ASCOM
+Een ASCOM-driver die op deze Windows-computer geïnstalleerd is	An ASCOM driver installed on this Windows computer
+Driver	Driver
+ASCOM (alleen Windows)	ASCOM (Windows only)
+ASCOM-drivers bestaan alleen op Windows. Gebruik hier Alpaca, bijvoorbeeld via ASCOM Remote op de Windows-laptop.	ASCOM drivers only exist on Windows. Use Alpaca here, for example through ASCOM Remote on the Windows laptop.
+Verbreek eerst de verbinding om een andere driver te kiezen	Disconnect first to choose another driver
+Kies eerst een poort	Choose a port first
+Kies eerst een driver	Choose a driver first
+ASCOM werkt alleen op Windows	ASCOM only works on Windows
+RA {ra}×, Dec {dec}×	RA {ra}×, Dec {dec}×
+Nulpositie ingesteld	Zero position set
+Toegepast · de montering meldt nu {v}	Applied · the mount now reports {v}
+omslaan {d}° voorbij de meridiaan	flip {d}° past the meridian
+stoppen {d}° voorbij de meridiaan	stop {d}° past the meridian
+geen GPS (of defect)	no GPS (or faulty)
+aanwezig, nog geen ontvangst	present, no fix yet
+geldige tijd en plaats	valid time and position
+via de computer (poort)	from the computer (port)
+ingetikt op de handcontroller	entered on the hand controller
+GPS	GPS
+onbekend ({n})	unknown ({n})
+iOptron: {what} toepassen	iOptron: applying {what}
+iOptron: {what} mislukt: {e}	iOptron: {what} failed: {e}
+Geleidesnelheid	Guide rate
+Hoogtegrens van de montering	Mount altitude limit
+Gedrag bij de meridiaan	Meridian behaviour
+Hoogste richtsnelheid	Maximum slew speed
+Nulpositie	Zero position
+Bezig…	Working…
+iOptron-instellingen	iOptron settings
+Opnieuw lezen	Read again
+Lees alle instellingen opnieuw uit de montering	Read all settings from the mount again
+Lezen mislukt: {e}	Reading failed: {e}
+Instellingen lezen…	Reading settings…
+Firmware	Firmware
+hoofdbord {main} · handcontroller {hc}	main board {main} · hand controller {hc}
+Tijdbron	Time source
+Halfrond	Hemisphere
+noord	north
+zuid	south
+Tijdbron "via de computer" na Tijd en plaats naar montering. Nightgazer zet de klok in UTC (verschil 0, geen zomertijd): de handcontroller toont dan UTC als plaatselijke tijd. Dat is zo bedoeld.	Time source "from the computer" after Send time and site to mount. Nightgazer sets the clock in UTC (offset 0, no daylight saving time): the hand controller then shows UTC as local time. That is intended.
+Snelheid van de correcties bij pulsgeleiden (PHD2), als deel van de siderische snelheid. 0,50× is een goede start; lager bij korte brandpuntsafstand en rustige seeing.	Speed of the corrections when pulse guiding (PHD2), as a fraction of the sidereal rate. 0.50× is a good start; lower with a short focal length and calm seeing.
+Onder deze hoogte weigert de montering zelf te richten en stopt hij met volgen. Nightgazer houdt daarnaast zijn eigen grens aan ({a}° en je balkonhorizon, zie Veiligheid) en controleert die al vóór het richten; zet de grens van de montering daarom gelijk aan of iets lager dan die van Nightgazer.	Below this altitude the mount itself refuses to slew and stops tracking. Nightgazer also keeps its own limit ({a}° and your balcony horizon, see Safety) and checks it before slewing; so set the mount's limit equal to or slightly below Nightgazer's.
+hoger dan de grens van Nightgazer	higher than Nightgazer's limit
+Wat de montering doet als hij tijdens het volgen zoveel graden voorbij de meridiaan komt: stoppen met volgen, of zelf naar de andere kant van de pier omslaan en verder volgen.	What the mount does when tracking takes it this many degrees past the meridian: stop tracking, or flip to the other side of the pier by itself and keep tracking.
+Omslaan	Flip
+voorbij	past
+Lager is rustiger voor een zware opstelling en de kabels; richten duurt dan langer. Geldt voor richten, parkeren en de thuisstand.	Lower is gentler on a heavy setup and the cables; slews take longer. Applies to slewing, parking and homing.
+Alleen als de nulstand verlopen is: zet de montering eerst met de pijlen precies in de nulstand (contragewicht recht omlaag, telescoop recht naar de pool) en leg die stand dan hier vast. Bij het aanzetten moet de montering altijd in de nulstand staan.	Only if the zero position has drifted: first move the mount exactly into the zero position with the arrows (counterweight straight down, telescope pointing straight at the pole), then record that position here. The mount must always be at its zero position when you switch it on.
+Huidige stand als nulpositie instellen…	Set current position as zero position…
+Niet terwijl de montering beweegt	Not while the mount is moving
+Huidige stand als nulpositie instellen?	Set current position as zero position?
+De montering onthoudt de stand waarin hij nu staat als nulstand: het contragewicht recht omlaag en de telescoop recht naar de hemelpool. De thuisstand, het parkeren en de grenzen van de montering rekenen daarna vanaf deze stand.	The mount remembers its current position as the zero position: counterweight straight down and the telescope pointing straight at the celestial pole. Homing, parking and the mount's limits are then counted from this position.
+Gebruik dit alleen als de nulstand verlopen is (de montering staat na Thuisstand niet meer recht) en je hem met de pijlen precies hebt rechtgezet. Een verkeerde nulstand laat de montering naast elk doel richten en kan hem tegen zijn grenzen laten lopen.	Only use this if the zero position has drifted (the mount is no longer straight after Home) and you have set it exactly right with the arrows. A wrong zero position makes the mount miss every target and can run it into its limits.
+Ja, dit is de nulpositie	Yes, this is the zero position
+{a} van {b} verbonden · eigen aansturing via Alpaca, ASCOM, iOptron of de simulator	{a} of {b} connected · own control through Alpaca, ASCOM, iOptron or the simulator
+Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een ASCOM-driver op deze Windows-computer, een iOptron-montering rechtstreeks via de seriële poort, of de ingebouwde simulator.	Control your mount, camera, focuser and filter wheel directly from Nightgazer, without NINA. On the left, choose a driver for each device: an Alpaca device on your network (for example through ASCOM Remote or the ASCOM simulators), an ASCOM driver on this Windows computer, an iOptron mount directly over the serial port, or the built-in simulator.
+Verbinding	Connection
+Baudrate	Baud rate
+Hoofdbord	Main board
+Handcontroller	Hand controller
+Motoren	Motors
+Het ASCOM Platform is niet geïnstalleerd. Installeer het van ascom-standards.org en daarna de ASCOM-driver van je apparaat, en zoek dan opnieuw.	The ASCOM Platform is not installed. Install it from ascom-standards.org, then the ASCOM driver for your device, and search again.
+ASCOM Platform {v} gevonden, maar geen driver voor een {a}. Installeer de ASCOM-driver van de fabrikant en zoek opnieuw.	ASCOM Platform {v} found, but no driver for a {a}. Install the manufacturer's ASCOM driver and search again.

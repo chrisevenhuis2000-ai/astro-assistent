@@ -49,9 +49,27 @@ pub fn open_mount(c: &DriverChoice) -> Option<Box<dyn crate::Mount>> {
         } => Box::new(crate::alpaca::AlpacaMount::new(host, *poort, *nummer)),
         DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomMount::new(progid)),
         DriverChoice::Ioptron { poort, baud } => {
-            Box::new(crate::ioptron::IoptronMount::new(poort, *baud))
+            Box::new(crate::ioptron::IoptronMount::open(poort, *baud))
         }
     })
+}
+
+/// Als [`open_mount`], plus de bediening van de iOptron-instellingen als het een
+/// iOptron-montering is. De hub krijgt de montering; de bediening deelt dezelfde poort.
+pub fn open_mount_with_control(
+    c: &DriverChoice,
+) -> Option<(
+    Box<dyn crate::Mount>,
+    Option<crate::ioptron::IoptronControl>,
+)> {
+    match c {
+        DriverChoice::Ioptron { poort, baud } => {
+            let m = crate::ioptron::IoptronMount::open(poort, *baud);
+            let ctl = m.control();
+            Some((Box::new(m), Some(ctl)))
+        }
+        other => open_mount(other).map(|m| (m, None)),
+    }
 }
 
 pub fn open_camera(c: &DriverChoice) -> Option<Box<dyn crate::Camera>> {
@@ -114,5 +132,69 @@ mod tests {
         assert_eq!(s, DriverChoice::Sim);
         assert!(open_mount(&s).is_some());
         assert!(open_camera(&DriverChoice::Geen).is_none());
+    }
+
+    #[test]
+    fn new_drivers_round_trip_and_old_files_still_load() {
+        for c in [
+            DriverChoice::Ioptron {
+                poort: "COM3".into(),
+                baud: 9600,
+            },
+            DriverChoice::Ascom {
+                progid: "ASCOM.iOptron2017.Telescope".into(),
+            },
+        ] {
+            let j = serde_json::to_value(&c).unwrap();
+            assert_eq!(serde_json::from_value::<DriverChoice>(j).unwrap(), c);
+        }
+        // zonder baud: automatisch
+        let c: DriverChoice =
+            serde_json::from_str(r#"{"driver":"ioptron","poort":"COM4"}"#).unwrap();
+        assert_eq!(
+            c,
+            DriverChoice::Ioptron {
+                poort: "COM4".into(),
+                baud: 0
+            }
+        );
+        // bestanden van voor deze drivers
+        let old: DriverChoice =
+            serde_json::from_str(r#"{"driver":"alpaca","host":"h","poort":1}"#).unwrap();
+        assert!(matches!(old, DriverChoice::Alpaca { nummer: 0, .. }));
+        // de iOptron-keuze geeft montering en bediening, alleen voor een montering
+        let (_, ctl) = open_mount_with_control(&DriverChoice::Ioptron {
+            poort: "nep".into(),
+            baud: 0,
+        })
+        .unwrap();
+        assert!(ctl.is_some());
+        let (_, ctl) = open_mount_with_control(&DriverChoice::Sim).unwrap();
+        assert!(ctl.is_none());
+        assert!(open_camera(&DriverChoice::Ioptron {
+            poort: "COM3".into(),
+            baud: 0
+        })
+        .is_none());
+    }
+
+    #[test]
+    fn demo_port_drives_the_fake_mount() {
+        assert!(crate::ioptron::is_demo_port(" NEP "));
+        assert!(!crate::ioptron::is_demo_port("COM3"));
+        let (mut m, ctl) = open_mount_with_control(&DriverChoice::Ioptron {
+            poort: "nep".into(),
+            baud: 0,
+        })
+        .unwrap();
+        m.connect().unwrap();
+        let info = m.info().unwrap();
+        assert!(info.name.contains("CEM25"), "{}", info.name);
+        let st = m.status().unwrap();
+        assert!(st.pier_side_estimated);
+        let x = ctl.unwrap().read_extras().unwrap();
+        assert_eq!(x.port, "nep");
+        assert_eq!(x.baud, 9600);
+        m.disconnect().unwrap();
     }
 }

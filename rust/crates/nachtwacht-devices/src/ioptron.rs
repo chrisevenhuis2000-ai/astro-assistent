@@ -67,7 +67,7 @@ pub mod testing {
     pub use super::fake::{FakeClock, FakeIoptron, FakeState, Fault};
 }
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -85,6 +85,30 @@ use crate::{
     Axis, Device, DeviceError, DeviceInfo, DeviceKind, Equinox, GuideDirection, Mount, MountCaps,
     MountStatus, PierSide, Result, TrackingRate,
 };
+
+/// Verborgen poortnamen voor de demostand (een testhaak, zie `docs/nightgazer/ontwikkelen.md`):
+/// op zo'n "poort" praat de driver met de ingebouwde [`FakeIoptron`] in plaats van een echte
+/// seriële poort, zodat de hele iOptron-weg zonder montering te proberen is.
+pub const DEMO_PORTS: [&str; 2] = ["nep", "sim"];
+
+/// Is dit een van de [`DEMO_PORTS`] (hoofdletters maken niet uit)?
+pub fn is_demo_port(port: &str) -> bool {
+    DEMO_PORTS
+        .iter()
+        .any(|p| port.trim().eq_ignore_ascii_case(p))
+}
+
+/// De nagebootste montering van de demostand, één per proces (opnieuw verbinden vindt hem
+/// terug zoals hij stond). Zijn klok loopt met de echte tijd mee.
+pub fn demo_fake() -> FakeIoptron {
+    static FAKE: OnceLock<FakeIoptron> = OnceLock::new();
+    FAKE.get_or_init(|| {
+        let f = FakeIoptron::new();
+        f.set_clock(testing::FakeClock::Scaled(1.0));
+        f
+    })
+    .clone()
+}
 
 /// Hoe vaak we de klok van de montering opnieuw lezen.
 const CLOCK_REFRESH: Duration = Duration::from_secs(30);
@@ -116,6 +140,11 @@ pub struct IoptronExtras {
     /// Huidige pijlsnelheid 1..9.
     pub arrow_speed: u8,
     pub north: bool,
+    /// Poort en baudrate waarop de montering antwoordt.
+    pub port: String,
+    pub baud: u32,
+    /// Waarschuwing van het verbinden (oude firmware, onbekend model), als die er is.
+    pub warning: Option<String>,
 }
 
 struct Shared {
@@ -124,6 +153,7 @@ struct Shared {
     model_code: Option<String>,
     firmware: Firmware,
     baud: u32,
+    warning: Option<String>,
 }
 
 /// Gedeelde toegang tot de poort van één iOptron-montering, voor de instellingen die niet in
@@ -181,7 +211,15 @@ impl IoptronControl {
                 l.query(":GSR#", parse_gsr)?,
             ))
         })?;
-        let code = self.model_code().unwrap_or_default();
+        let (code, port, baud, warning) = {
+            let sh = self.lock();
+            (
+                sh.model_code.clone().unwrap_or_default(),
+                sh.link.port_name.clone(),
+                sh.baud,
+                sh.warning.clone(),
+            )
+        };
         Ok(IoptronExtras {
             model_name: model_name(&code),
             model_code: code,
@@ -194,6 +232,9 @@ impl IoptronControl {
             time_source: gls.time_source,
             arrow_speed: gls.arrow_speed,
             north: gls.north,
+            port,
+            baud,
+            warning,
         })
     }
 
@@ -328,6 +369,16 @@ impl IoptronMount {
         Self::with_transport(Box::new(SerialTransport::new(port)), port, baud)
     }
 
+    /// Als [`IoptronMount::new`], maar op een van de [`DEMO_PORTS`] met de nagebootste
+    /// montering van [`demo_fake`]. Dit gebruiken de app en de opdrachtregel.
+    pub fn open(port: &str, baud: u32) -> Self {
+        if is_demo_port(port) {
+            Self::with_transport(Box::new(demo_fake()), port.trim(), baud)
+        } else {
+            Self::new(port.trim(), baud)
+        }
+    }
+
     /// Montering op een eigen [`Transport`] (tests, demostand).
     pub fn with_transport(transport: Box<dyn Transport>, port_name: &str, baud: u32) -> Self {
         Self {
@@ -338,6 +389,7 @@ impl IoptronMount {
                     model_code: None,
                     firmware: Firmware::default(),
                     baud: 0,
+                    warning: None,
                 })),
             },
             requested_baud: baud,
@@ -474,6 +526,7 @@ impl IoptronMount {
             sh.model_code = Some(code);
             sh.firmware = firmware;
             sh.baud = baud;
+            sh.warning = self.warning.clone();
         }
         self.pier = PierEstimator::default();
         self.clock = None;
@@ -639,6 +692,9 @@ impl Mount for IoptronMount {
             parked: sys == SystemStatus::Parked,
             at_home: sys == SystemStatus::Home,
             pier_side: self.pier.side,
+            // het protocol meldt de pierzijde niet: altijd een schatting
+            pier_side_estimated: true,
+            pulse_guiding: sys == SystemStatus::Guiding,
             utc: self.mount_utc(),
             site_lat_deg: Some(gls.lat_deg),
             site_lon_deg: Some(gls.lon_deg),

@@ -514,21 +514,30 @@ impl DeviceHub {
     }
 
     /// Ontkoppel het apparaat van deze soort. Wacht niet: de thread stopt op de achtergrond
-    /// (zonder iets te bewegen) en wordt bij het opruimen van de hub afgewacht.
+    /// (zonder iets te bewegen) en wordt bij het opruimen van de hub afgewacht. Stops die nog
+    /// in de wachtrij stonden ([`DeviceHub::stop`], `nudge_stop`, afbreken, focuser stoppen)
+    /// gaan eerst nog naar het apparaat; al het andere vervalt.
     pub fn detach(&self, kind: DeviceKind) {
         let h = lock(&self.slots)[kind_idx(kind)].take();
         if let Some(h) = h {
             {
                 let mut q = lock(&h.queue.inner);
                 q.shutdown = true;
+                // een stop die net verstuurd is, moet het apparaat nog bereiken; de rest vervalt
+                let mut keep = VecDeque::new();
                 for e in q.cmds.drain(..) {
-                    answer(
-                        e.reply,
-                        Err(DeviceError::Cancelled(
-                            tr!("Apparaat ontkoppeld").to_string(),
-                        )),
-                    );
+                    if e.cmd.is_stop() {
+                        keep.push_back(e);
+                    } else {
+                        answer(
+                            e.reply,
+                            Err(DeviceError::Cancelled(
+                                tr!("Apparaat ontkoppeld").to_string(),
+                            )),
+                        );
+                    }
                 }
+                q.cmds = keep;
             }
             h.queue.cv.notify_all();
             lock(&self.retired).push(h.thread);
@@ -1079,7 +1088,7 @@ fn wait_reply(
 
 impl Drop for DeviceHub {
     /// Threads stoppen zonder iets te bewegen of te parkeren; een lopende belichting wordt
-    /// afgebroken. Wacht hoogstens ~3 s op threads die in een trage driveraanroep zitten.
+    /// afgebroken. Een stop die vlak hiervoor verstuurd is, komt nog bij het apparaat aan. Wacht hoogstens ~3 s op threads die in een trage driveraanroep zitten.
     fn drop(&mut self) {
         for k in DeviceKind::ALL {
             self.detach(k);

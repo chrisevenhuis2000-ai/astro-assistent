@@ -136,6 +136,9 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 if st.at_home {
                     chip(ui, p, tr!("Thuisstand"), p.muted);
                 }
+                if st.pulse_guiding {
+                    chip(ui, p, tr!("Geleidt"), p.accent);
+                }
                 if st.tracking {
                     chip(ui, p, tr!("Volgt"), p.good_text);
                 } else if !st.parked {
@@ -230,7 +233,23 @@ fn position(
     ));
     items.push(Pair::new(tr!("Meridiaan"), meridian_text(ha)));
     if caps.can_report_pier_side || st.pier_side != PierSide::Unknown {
-        items.push(Pair::new(tr!("Pierzijde"), pier_text(st.pier_side)));
+        if st.pier_side_estimated {
+            let mut it = Pair::new(
+                tr!("Pierzijde"),
+                tr!("{a} (geschat)", a = pier_text(st.pier_side)),
+            );
+            it.hover = Some(
+                tr!(
+                    "Deze montering meldt zijn pierzijde niet. Nightgazer schat hem uit de uurhoek \
+                     na elke richtbeweging en meridiaanwissel; direct na verbinden is het een gok."
+                )
+                .to_string(),
+            );
+            it.color = Some(p.muted);
+            items.push(it);
+        } else {
+            items.push(Pair::new(tr!("Pierzijde"), pier_text(st.pier_side)));
+        }
     }
     pairs_grid(ui, p, "mount-pos", &items);
     ui.add_space(4.0);

@@ -315,6 +315,30 @@ fn stop_jumps_the_queue_and_cancels_queued_motion() {
     assert!(!snap.mount.unwrap().status.unwrap().slewing);
 }
 
+#[test]
+fn stop_sent_just_before_drop_still_reaches_the_mount() {
+    let w = world(1.0);
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let hub = DeviceHub::with_options(fast_opts());
+    hub.attach_mount(Box::new(SlowMount {
+        inner: SimMount::new(w.clone()),
+        calls: calls.clone(),
+    }));
+    hub.connect_and_wait(DeviceKind::Mount, T).unwrap();
+    hub.unpark();
+    hub.wait_idle(DeviceKind::Mount, T, &CancelToken::new())
+        .unwrap();
+    let (ra, dec) = j2000_at(1.0, 60.0);
+    // de thread zit 150 ms in slew_to; daarachter een volgopdracht, dan de stop
+    hub.slew_to_j2000(ra, dec);
+    std::thread::sleep(Duration::from_millis(30));
+    hub.set_tracking(false);
+    hub.stop();
+    drop(hub);
+    // de stop kwam nog aan, de volgopdracht verviel, en niets bewoog daarna
+    assert_eq!(*lock(&calls), vec!["slew", "abort"]);
+}
+
 /// Focuser die op bevel onbereikbaar wordt.
 struct FlakyFocuser {
     inner: SimFocuser,

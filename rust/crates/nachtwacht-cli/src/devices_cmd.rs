@@ -15,7 +15,7 @@ use nachtwacht_devices::config::{self, DriverChoice};
 use nachtwacht_devices::manager::{
     fmt_dec, fmt_ra, j2000_to_jnow, kind_label, CancelToken, DeviceHub, SafetyLimits,
 };
-use nachtwacht_devices::{alpaca, DeviceKind, Exposure, GainMode, SensorType};
+use nachtwacht_devices::{alpaca, ascom, ioptron, DeviceKind, Exposure, GainMode, SensorType};
 
 /// De opdrachten van deze module (eerste woord op de regel).
 pub const COMMANDS: [&str; 8] = [
@@ -34,6 +34,8 @@ pub const HELP: &str =
     "  Apparaten (eigen aansturing zoals het tabblad Apparatuur; drivers uit de app):
   nachtwacht apparaten                 verbinden en per apparaat info, mogelijkheden en status
   nachtwacht apparaten zoek            Alpaca-servers en hun apparaten op het netwerk zoeken
+  nachtwacht apparaten poorten         seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
+  nachtwacht apparaten ascom           geïnstalleerde ASCOM-drivers per soort (alleen Windows)
   nachtwacht richt DOEL | RA DEC       richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens
   nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND.fits|MAP]
@@ -149,6 +151,8 @@ pub fn run(cmd: &str, args: &[String], s: &Settings) -> Result<(), String> {
         .collect();
     match cmd {
         "apparaten" if pos.first() == Some(&"zoek") => search(),
+        "apparaten" if pos.first() == Some(&"poorten") => ports(),
+        "apparaten" if pos.first() == Some(&"ascom") => ascom_drivers(),
         "apparaten" => status(&Rig::new(s, sim)),
         "richt" => slew(&Rig::new(s, sim), &pos),
         "belicht" => expose(&Rig::new(s, sim), &pos),
@@ -193,7 +197,10 @@ fn status(r: &Rig) -> Result<(), String> {
                 println!("{name}: geen apparaat ingesteld");
                 continue;
             }
-            DriverChoice::Ioptron { poort, baud } => format!("iOptron op {poort} ({baud} baud)"),
+            DriverChoice::Ioptron { poort, baud: 0 } => {
+                format!("iOptron op {poort}, baudrate automatisch")
+            }
+            DriverChoice::Ioptron { poort, baud } => format!("iOptron op {poort}, {baud} baud"),
             DriverChoice::Ascom { progid } => format!("ASCOM {progid}"),
             DriverChoice::Sim => "simulator".to_string(),
             DriverChoice::Alpaca {
@@ -210,6 +217,13 @@ fn status(r: &Rig) -> Result<(), String> {
         let snap = r.hub.snapshot();
         if let Some(i) = snap.state(kind).and_then(|s| s.info.as_ref()) {
             println!("  {} · {} {}", i.name, i.driver_info, i.driver_version);
+            // iOptron: poort, firmware en een eventuele waarschuwing; ASCOM: de beschrijving
+            // van de driver
+            if matches!(c, DriverChoice::Ioptron { .. } | DriverChoice::Ascom { .. }) {
+                for part in i.description.split(" · ").filter(|p| !p.trim().is_empty()) {
+                    println!("  {part}");
+                }
+            }
         }
         match kind {
             DeviceKind::Mount => {
@@ -234,11 +248,16 @@ fn status(r: &Rig) -> Result<(), String> {
                         st.az_deg.map(|a| format!("{a:.1}°")).unwrap_or("-".into())
                     );
                     println!(
-                        "  volgt {}, geparkeerd {}, thuis {}, pierzijde {:?}",
+                        "  volgt {}, geparkeerd {}, thuis {}, pierzijde {:?}{}",
                         yes(st.tracking),
                         yes(st.parked),
                         yes(st.at_home),
-                        st.pier_side
+                        st.pier_side,
+                        if st.pier_side_estimated {
+                            " (geschat)"
+                        } else {
+                            ""
+                        }
                     );
                 }
             }
@@ -341,6 +360,60 @@ fn search() -> Result<(), String> {
             Err(e) => println!("  apparaten opvragen mislukt: {e}"),
         }
     }
+    Ok(())
+}
+
+fn ports() -> Result<(), String> {
+    let list = ioptron::list_ports();
+    if list.is_empty() {
+        println!(
+            "Geen seriële poorten gevonden. Zit de kabel erin en staat de montering aan? Een \
+             USB-serieelkabel of de USB-poort van de montering heeft een driver voor de chip nodig \
+             (Prolific, FTDI, CH340 of CP210x); in Apparaatbeheer staat de poort dan onder \
+             Poorten (COM & LPT)."
+        );
+        return Ok(());
+    }
+    for p in list {
+        println!("{:<14} {}", p.name, p.description);
+    }
+    println!(
+        "\nKies de poort in het tabblad Apparatuur (montering → iOptron), of zet hem in \
+         settings.json onder apparatuur.montering."
+    );
+    Ok(())
+}
+
+fn ascom_drivers() -> Result<(), String> {
+    if !ascom::available() {
+        println!(
+            "ASCOM-drivers bestaan alleen op Windows. Gebruik op dit systeem Alpaca \
+             (`nachtwacht apparaten zoek`), bijvoorbeeld via ASCOM Remote op de Windows-laptop."
+        );
+        return Ok(());
+    }
+    let Some(v) = ascom::platform_version() else {
+        println!(
+            "Het ASCOM Platform is niet geïnstalleerd. Installeer het van ascom-standards.org en \
+             daarna de ASCOM-driver van je apparaat."
+        );
+        return Ok(());
+    };
+    println!("ASCOM Platform {v}");
+    for (kind, _) in KEYS {
+        println!("\n{}", kind_label(kind));
+        let list = ascom::list_drivers(kind);
+        if list.is_empty() {
+            println!("  geen drivers geïnstalleerd");
+        }
+        for d in list {
+            println!("  {:<40} {}", d.progid, d.name);
+        }
+    }
+    println!(
+        "\nLet op: 32-bits drivers die alleen als DLL bestaan kan Nightgazer (64-bits) niet laden; \
+         gebruik die via ASCOM Remote als Alpaca-apparaat."
+    );
     Ok(())
 }
 
@@ -648,6 +721,30 @@ mod tests {
         assert!(n.is_empty());
         assert!((ra - 5.588).abs() < 0.001 && (dec + 5.391).abs() < 0.001);
         assert!(target(&[]).is_err());
+    }
+
+    #[test]
+    fn ioptron_demo_port_works_from_the_command_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Settings::load(dir.path().join("settings.json"));
+        s.data["apparatuur"] = serde_json::json!({
+            "montering": {"driver": "ioptron", "poort": "nep"},
+            "min_hoogte": -90.0,
+            "horizon_gebruiken": false
+        });
+        let r = Rig::new(&s, false);
+        r.open(DeviceKind::Mount).unwrap();
+        let snap = r.hub.snapshot();
+        let info = snap.state(DeviceKind::Mount).unwrap().info.clone().unwrap();
+        assert!(info.name.contains("CEM25"), "{}", info.name);
+        assert!(
+            info.description.contains("firmware"),
+            "{}",
+            info.description
+        );
+        assert!(snap.mount.unwrap().status.unwrap().pier_side_estimated);
+        assert!(ascom_drivers().is_ok());
+        assert!(ports().is_ok());
     }
 
     #[test]

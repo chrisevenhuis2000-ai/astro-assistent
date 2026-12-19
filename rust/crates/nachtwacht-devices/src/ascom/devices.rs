@@ -181,6 +181,8 @@ pub(crate) fn mount_status(s: &Session, site: Option<Site>) -> Result<(MountStat
         parked: opt(s.bool("AtPark"))?.unwrap_or(false),
         at_home: opt(s.bool("AtHome"))?.unwrap_or(false),
         pier_side: opt(s.int("SideOfPier"))?.map(pier_from).unwrap_or_default(),
+        pier_side_estimated: false,
+        pulse_guiding: opt(s.bool("IsPulseGuiding"))?.unwrap_or(false),
         utc: opt(s.get("UTCDate").and_then(|v| v.date("UTCDate")))?,
         site_lat_deg: site.0,
         site_lon_deg: site.1,
