@@ -23,10 +23,10 @@ use eframe::egui::{self, ColorImage};
 use nachtwacht_i18n::tr;
 use nachtwacht_imaging::debayer::{self, Bayer};
 use nachtwacht_imaging::mask::{Mask, MaskType};
-use nachtwacht_imaging::region::{self, Region};
-use nachtwacht_imaging::stretch::{auto_stf, linked, mtf, StfParams};
+use nachtwacht_imaging::region::{self, Region, Window};
+use nachtwacht_imaging::stretch::{auto_stf, linked, StfParams};
 use nachtwacht_imaging::workflow::{FlowState, Kind, Step, StepInfo, Task, Workflow};
-use nachtwacht_imaging::{fits, Image};
+use nachtwacht_imaging::{display, fits, Image};
 use params::Histo;
 use project::{Icon, PreviewSpec, Project, ViewSpec};
 use serde_json::{json, Value};
@@ -35,7 +35,24 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Langste zijde van het werkbeeld.
-const WORK: usize = 1200;
+/// Standaard langste zijde van het werkbeeld (pixels).
+pub const WORK: usize = 1200;
+
+/// Langste zijde van het werkbeeld (instelling Prestaties › Werkbeeld; 0 = standaard).
+static WORK_SIZE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Zet de langste zijde van het werkbeeld voor de volgende beelden (0 = standaard).
+pub fn set_work_size(px: usize) {
+    WORK_SIZE.store(px, Ordering::Relaxed);
+}
+
+/// Langste zijde van het werkbeeld.
+pub fn work_size() -> usize {
+    match WORK_SIZE.load(Ordering::Relaxed) {
+        0 => WORK,
+        n => n.clamp(400, 4000),
+    }
+}
 /// Wachttijd na de laatste schuifbeweging voordat het voorbeeld rekent.
 const DEBOUNCE: Duration = Duration::from_millis(250);
 
@@ -121,6 +138,9 @@ pub struct Preview {
     pub id: u32,
     pub name: String,
     pub region: Region,
+    /// Het venster dat gerekend wordt (regio plus marge voor de stappen); `states` en
+    /// `trial` hebben de grootte van `win.outer`, te zien is `win.view`.
+    pub win: Window,
     /// Toestand na 0..=hist.len() stappen (voor `version`).
     pub states: Vec<(Image, FlowState)>,
     pub version: u64,
@@ -174,6 +194,8 @@ pub struct EditState {
     pub tex_mask: Option<egui::TextureHandle>,
     pub dirty: bool,
     pub drawn_key: (bool, Stf, ViewSel, bool, Overlay),
+    /// Waarvan `tex_before` gemaakt is (rood, stretch, weergave, cursor, historieversie).
+    pub before_key: Option<(bool, Stf, ViewSel, usize, u64)>,
     /// Model of sterrenlaag tonen in plaats van het resultaat.
     pub overlay: Overlay,
     /// Fotometrische kleurkalibratie: invoer en laatste meting.
@@ -239,6 +261,7 @@ impl Default for EditState {
             tex_mask: None,
             dirty: false,
             drawn_key: (false, Stf::Auto, ViewSel::Main, false, Overlay::None),
+            before_key: None,
             overlay: Overlay::None,
             pcc: tools::PccPanel::default(),
             psf_running: false,
@@ -280,7 +303,7 @@ pub enum EditMsg {
     Progress(String),
     Saved(Result<String, String>),
     Full(Result<Arc<Image>, String>),
-    PreviewStates(u32, u64, Result<(Vec<(Image, FlowState)>, bool), String>),
+    PreviewStates(u32, u64, Result<PreviewRun, String>),
     /// Uitkomst van "Meten" bij de fotometrische kleurkalibratie.
     PccMeasured(Result<tools::PccMeasurement, String>),
     /// FWHM, β en aantal sterren van de PSF op het hele beeld.
@@ -498,7 +521,7 @@ fn load(path: &str) -> Result<Source, String> {
         ),
         None => (img, 1.0),
     };
-    let f = img.width.max(img.height).div_ceil(WORK).max(1);
+    let f = img.width.max(img.height).div_ceil(work_size()).max(1);
     let work = crate::image_page::shrink(&img, f);
     scale *= f as f32;
     Ok(Source {
@@ -618,51 +641,17 @@ pub fn render(img: &Image, linear: bool, stf: Stf, red: bool) -> ColorImage {
 /// Als [`render`], maar met de schermstretch van `like` (voor model en sterrenlaag, zodat ze
 /// even helder lijken als het beeld zelf).
 pub fn render_like(img: &Image, like: &Image, linear: bool, stf: Stf, red: bool) -> ColorImage {
-    let n = img.plane_len();
-    let mut params: Vec<_> = (0..img.channels)
-        .map(|c| auto_stf(like.plane(c.min(like.channels - 1)), -2.8, 0.2))
-        .collect();
-    if stf == Stf::Linked {
-        let l = linked(&params);
-        params = vec![l; params.len()];
-    }
-    let stretch = linear && stf != Stf::Off;
-    let mut rgba = Vec::with_capacity(n * 4);
-    let show = |c: usize, v: f32| {
-        if stretch {
-            let p = params[c];
-            mtf(
-                p.midtones,
-                ((v - p.shadows) / (1.0 - p.shadows).max(1e-6)).clamp(0.0, 1.0),
-            )
-        } else {
-            v.clamp(0.0, 1.0)
-        }
-    };
-    for i in 0..n {
-        let v: [f32; 3] = [0, 1, 2].map(|c| {
-            let ch = c.min(img.channels - 1);
-            show(ch, img.plane(ch)[i])
-        });
-        let to8 = |x: f32| (x * 255.0 + 0.5) as u8;
-        if red {
-            rgba.extend([to8((v[0] + v[1] + v[2]) / 3.0), 0, 0, 255]);
-        } else {
-            rgba.extend([to8(v[0]), to8(v[1]), to8(v[2]), 255]);
-        }
-    }
+    // parallel en via een tabel per kanaal; bit voor bit gelijk aan de oude lus
+    // (nachtwacht_imaging::display, getest)
+    let params = (linear && stf != Stf::Off)
+        .then(|| display::screen_params_for(img.channels, like, stf == Stf::Linked));
+    let rgba = display::render_rgba(img, params.as_deref(), red);
     ColorImage::from_rgba_unmultiplied([img.width, img.height], &rgba)
 }
 
 /// Masker als doorzichtige rode laag (rood = waar de stap werkt).
 pub fn render_mask(mask: &[f32], w: usize, h: usize) -> ColorImage {
-    let mut rgba = Vec::with_capacity(w * h * 4);
-    for v in mask {
-        let a = ((1.0 - v.clamp(0.0, 1.0)) * 95.0) as u8;
-        // beschermde delen (masker zwart) krijgen de rode waas, zoals gebruikelijk
-        rgba.extend([200, 30, 30, a]);
-    }
-    ColorImage::from_rgba_unmultiplied([w, h], &rgba)
+    ColorImage::from_rgba_unmultiplied([w, h], &display::render_mask_rgba(mask))
 }
 
 fn run_tasks(
@@ -781,8 +770,9 @@ impl Shared {
                     if version == cur_version {
                         pv.computing = false;
                         match res {
-                            Ok((states, approx)) => {
+                            Ok((states, approx, win)) => {
                                 pv.states = states;
+                                pv.win = win;
                                 pv.version = version;
                                 pv.approx = approx;
                                 pv.error = None;
@@ -1004,7 +994,7 @@ impl Shared {
             (pv.version == s.hist_version)
                 .then(|| pv.states.get(s.cursor).cloned())
                 .flatten()
-                .map(|st| (pv.id, pv.region, st))
+                .map(|st| (pv.id, pv.win.outer, st))
         });
         s.pending = None;
         s.trial_id += 1;
@@ -1708,42 +1698,36 @@ fn new_preview(id: u32, name: String, region: Region) -> Preview {
         approx: false,
         error: None,
         trial: None,
+        win: Window::plain(1, 1, region),
     }
 }
 
-/// Alle toestanden van een preview: de uitsnede van het volle beeld door elke stap.
+/// Toestanden van een preview (ter grootte van het venster), of er een stap bij zat die
+/// kan afwijken, en het venster zelf.
+pub type PreviewRun = (Vec<(Image, FlowState)>, bool, Window);
+
+/// Ruimte (pixels op volle resolutie) rond het venster voor de stap die je nog instelt.
+const PREVIEW_EXTRA: usize = 64;
+
+/// Alle toestanden van een preview: het venster van het volle beeld (de regio plus de marge
+/// die de stappen nodig hebben) door elke stap.
 fn preview_states(
     full: &Image,
     linear: bool,
     r: Region,
     work: &[Image],
     tasks: &[Task],
-) -> Result<(Vec<(Image, FlowState)>, bool), String> {
-    let mut cur = region::crop(full, r);
-    let mut st = FlowState::new(linear);
-    let mut approx = false;
-    let mut out = vec![(cur.clone(), st.clone())];
-    for (i, t) in tasks.iter().enumerate() {
-        if matches!(t.step, Step::Bijsnijden { .. }) {
-            // bijsnijden geldt voor het hele beeld; de preview (en zijn sterren) blijft
-            approx = true;
-        } else {
-            let res = region::apply_in_region(t, &cur, &mut st, r, &work[i], work.get(i + 1))
-                .map_err(|e| {
-                    tr!(
-                        "Stap {a} ({a2}): {e}",
-                        a = i + 1,
-                        a2 = t.step.kind().label(),
-                        e = e
-                    )
-                })?;
-            approx |= res.approx;
-            cur = res.image;
-        }
-        st.info = None;
-        out.push((cur.clone(), st.clone()));
-    }
-    Ok((out, approx))
+) -> Result<PreviewRun, String> {
+    let win = region::window(full.width, full.height, r, tasks, PREVIEW_EXTRA);
+    let (states, approx) = region::run(full, linear, &win, work, tasks).map_err(|(i, e)| {
+        tr!(
+            "Stap {a} ({a2}): {e}",
+            a = i + 1,
+            a2 = tasks[i].step.kind().label(),
+            e = e
+        )
+    })?;
+    Ok((states, approx, win))
 }
 
 /// Proces bij een naam of sleutel (ook Engelse namen).
@@ -1802,7 +1786,7 @@ mod tests {
         let after = tasks[0]
             .apply(&work, &mut FlowState::new(true), 2.0)
             .unwrap();
-        let (states, _) = preview_states(
+        let (states, _, win) = preview_states(
             &full,
             true,
             [0.25, 0.25, 0.75, 0.75],
@@ -1812,6 +1796,7 @@ mod tests {
         .unwrap();
         assert_eq!(states.len(), 2);
         assert!(states[0].1.linear && !states[1].1.linear);
-        assert_eq!((states[1].0.width, states[1].0.height), (32, 32));
+        let shown = win.view(&states[1].0);
+        assert_eq!((shown.width, shown.height), (32, 32));
     }
 }

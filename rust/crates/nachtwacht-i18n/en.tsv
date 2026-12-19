@@ -1059,7 +1059,7 @@ project bewaren of openen	save or open a project
 project: {e}	project: {e}
 schermstretch	screen stretch
 stf: auto, gekoppeld of uit	stf: auto, gekoppeld (linked) or uit (off)
-stretch van de uitsnede zelf: kan iets afwijken	stretch of the crop itself: may differ slightly
+een stap meet in de uitsnede zelf: kan iets afwijken	a step measures within the crop itself: may differ slightly
 volle resolutie	full resolution
 wat er open staat	what is open
 werkbeeld 1:{a}	working image 1:{a}
@@ -1574,3 +1574,11 @@ Op volle resolutie maken, als FITS naast de bronnen bewaren en openen in Bewerke
 Bewaard als {a}	Saved as {a}
 Verwacht een matrix: rijen R; G; B met getallen, bv. 1 0 0; 0 1 0; 0 0 1	Expected a matrix: rows R; G; B of numbers, e.g. 1 0 0; 0 1 0; 0 0 1
 Verwacht {a} rijen van {b} getallen, gescheiden door ;	Expected {a} rows of {b} numbers, separated by ;
+PRESTATIES	PERFORMANCE
+Aantal kernen	Number of cores
+Automatisch ({a})	Automatic ({a})
+{a} px (standaard)	{a} px (default)
+Werkbeeld	Working image
+Gevonden: {a} logische kernen · nu in gebruik: {b}	Detected: {a} logical cores · in use now: {b}
+Minder kernen houdt de laptop koeler en stiller naast de opname; rekenen duurt dan langer. De uitkomst is bij elk aantal kernen precies gelijk.	Fewer cores keep the laptop cooler and quieter next to the capture; processing then takes longer. The result is exactly the same for any number of cores.
+Werkbeeld: de langste zijde van het verkleinde beeld waarop Bewerken elke stap meteen laat zien. Groter toont meer detail, maar elke stap duurt langer. Geldt vanaf het volgende geopende beeld; previews en opslaan rekenen altijd op volle resolutie.	Working image: the longest side of the reduced image on which Edit shows every step right away. Larger shows more detail, but every step takes longer. Applies from the next image you open; previews and saving always compute at full resolution.

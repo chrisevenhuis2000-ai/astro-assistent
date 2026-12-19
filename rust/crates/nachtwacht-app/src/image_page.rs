@@ -8,6 +8,7 @@ use crate::{Msg, Shared};
 use eframe::egui::{self, pos2, vec2, Align2, ColorImage, FontId, Rect, RichText, Stroke, Ui};
 use nachtwacht_i18n::tr;
 use nachtwacht_imaging::debayer::{self, Bayer};
+use nachtwacht_imaging::par;
 use nachtwacht_imaging::stars::{self, DetectOptions};
 use nachtwacht_imaging::stretch::{auto_stf, linked, mtf, StfLut, StfParams};
 use nachtwacht_imaging::{fits, Image};
@@ -174,21 +175,25 @@ fn render(l: &Loaded, params: &[StfParams], red: bool) -> ColorImage {
         .map(|c| StfLut::new(params[c.min(params.len() - 1)]))
         .collect();
     let n = img.plane_len();
-    let mut rgba = Vec::with_capacity(n * 4);
-    for i in 0..n {
-        let v: [f32; 3] = if img.channels >= 3 {
-            [0, 1, 2].map(|c| luts[c].get(img.plane(c)[i]))
-        } else {
-            [luts[0].get(img.data[i]); 3]
-        };
-        let to8 = |x: f32| (x * 255.0 + 0.5) as u8;
-        if red {
-            let y = (v[0] + v[1] + v[2]) / 3.0;
-            rgba.extend([to8(y), 0, 0, 255]);
-        } else {
-            rgba.extend([to8(v[0]), to8(v[1]), to8(v[2]), 255]);
+    // parallel in vaste blokken; per pixel dezelfde berekening als voorheen
+    let mut rgba = vec![0u8; n * 4];
+    par::chunks_mut(&mut rgba, par::CHUNK * 4, |i0, part| {
+        for (k, px) in part.chunks_exact_mut(4).enumerate() {
+            let i = i0 / 4 + k;
+            let v: [f32; 3] = if img.channels >= 3 {
+                [0, 1, 2].map(|c| luts[c].get(img.plane(c)[i]))
+            } else {
+                [luts[0].get(img.data[i]); 3]
+            };
+            let to8 = |x: f32| (x * 255.0 + 0.5) as u8;
+            if red {
+                let y = (v[0] + v[1] + v[2]) / 3.0;
+                px.copy_from_slice(&[to8(y), 0, 0, 255]);
+            } else {
+                px.copy_from_slice(&[to8(v[0]), to8(v[1]), to8(v[2]), 255]);
+            }
         }
-    }
+    });
     ColorImage::from_rgba_unmultiplied([img.width, img.height], &rgba)
 }
 
@@ -206,13 +211,16 @@ fn export_png(path: &str, params: Vec<StfParams>) -> Result<String, String> {
         .map(|c| StfLut::new(params[c.min(params.len() - 1)]))
         .collect();
     let n = img.plane_len();
-    let mut buf: Vec<u16> = Vec::with_capacity(n * 3);
-    for i in 0..n {
-        for c in 0..3 {
-            let ch = c.min(img.channels - 1);
-            buf.push((luts[ch].get(img.plane(ch)[i]) * 65535.0 + 0.5) as u16);
+    let mut buf = vec![0u16; n * 3];
+    par::chunks_mut(&mut buf, par::CHUNK * 3, |i0, part| {
+        for (k, px) in part.chunks_exact_mut(3).enumerate() {
+            let i = i0 / 3 + k;
+            for (c, o) in px.iter_mut().enumerate() {
+                let ch = c.min(img.channels - 1);
+                *o = (luts[ch].get(img.plane(ch)[i]) * 65535.0 + 0.5) as u16;
+            }
         }
-    }
+    });
     let out = std::path::Path::new(path).with_extension("stretch.png");
     let ib = image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(
         img.width as u32,

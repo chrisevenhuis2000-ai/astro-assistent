@@ -716,6 +716,7 @@ impl App {
             .or_else(|| settings.data["ui"]["lang"].as_str().map(str::to_string))
             .unwrap_or_default();
         nachtwacht_i18n::set_lang(nachtwacht_i18n::Lang::from_code(&lang));
+        settings_page::apply_performance(&settings.data);
         let welcome = std::env::var_os("NACHTWACHT_WELCOME").is_some()
             || (!settings.path.exists() && std::env::var_os("NACHTWACHT_PAGE").is_none());
         let loc = settings.location();
