@@ -108,10 +108,41 @@ Eigen aansturing van de apparatuur, zonder NINA (tabblad *Apparatuur* en de CLI-
   `list_drivers` en `platform_version` lezen het ASCOM-profiel in het register, `setup_dialog`
   opent het venster van de driver op een eigen thread en blokkeert tot het sluit (dus nooit op
   de UI-thread). Buiten Windows compileert alles en meldt `available()` `false`.
+- `ptp` (met `usb` en `wpd`): PTP (Picture Transfer Protocol, ISO 15740), de taal waarin
+  camera's over USB praten. `ptp.rs` legt alleen de laag tussen protocol en kabel vast: de trait
+  `PtpTransport` (openen, sluiten, één opdracht met optionele datafase en antwoord, met
+  time-out) en `PtpDeviceEntry` voor een gevonden camera. Twee transporten:
+  - `ptp::wpd` (Windows): via *Windows Portable Devices*, met de camera-driver die Windows zelf
+    meelevert; eigen PTP-opdrachten gaan met `IPortableDevice::SendCommand` en de
+    MTP-uitbreidingen voor leveranciersopdrachten. Geen Canon-driver, geen libusb, geen
+    vervangen driver. WPD opent de PTP-sessie zelf. Alleen `wpd/com.rs` (COM, PROPVARIANT,
+    CoTaskMem) bevat `unsafe`; foutvertaling, blokrekenwerk en de eigen MTA-thread per verbinding
+    (met time-out en `Cancel`) zijn platformonafhankelijk en worden op Linux getest.
+  - `ptp::usb` (Linux en macOS): rechtstreeks over USB met de pure-Rust crate `nusb` (bulk-in en
+    bulk-out, containers met transactienummers). Het inpakken staat los van USB (`BulkPipe`), zodat
+    het zonder camera getest wordt. Op Windows is dit een stub.
+- `canon` (met `pack`, `session`, `events`, `props`, `liveview`, `clock`, `codes`, `fake`):
+  Canon EOS-camera's over PTP, geschreven vanaf de PTP-norm en openbaar bekende feiten over
+  Canons EOS-uitbreiding (zonder SDK en zonder code van anderen). `pack` leest en schrijft
+  little-endian, PTP-teksten en DeviceInfo; `session` de sessie met opnieuw proberen bij
+  "bezig"; `events` de GetEvent-stroom en de eigenschappentabel; `props` ISO, sluitertijd,
+  modusknop, beeldformaat, opslagbestemming en modellen; `liveview` het zoekerbeeld. Verbinden:
+  sessie, `SetRemoteMode`, `SetEventMode`, alle eigenschappen ophalen, dan beeldformaat (RAW) en
+  opslag (computer) zetten. Belichten met de sluitertijd van de camera (M, tot 30 s) of als bulb
+  met eigen timing (RemoteReleaseOn/Off of BulbStart/BulbEnd, gekozen op wat DeviceInfo meldt;
+  een eigen thread sluit op tijd), met spiegelvergrendeling als die aan staat. Daarna wachten op
+  "object toegevoegd" of "verzoek tot overdracht", het CR2 in blokken ophalen (met voortgang) en
+  ontcijferen met `nachtwacht_imaging::cr2`; het originele bestand gaat mee in
+  `Frame::raw_file`. `CanonCamera` implementeert `Camera`; instellingen en live view buiten de
+  trait staan op `CanonControl`, een kloon die dezelfde sessie deelt (elke opdracht onder één
+  slot). `FakeEos` is een nagebootste 6D die het protocol volgt (eigenschappen, gebeurtenissen,
+  bulb, overdracht, live view, kabel eruit); tests en de demostand gebruiken hem via de
+  verborgen camera-id's `nep` en `sim` (`canon::DEMO_IDS`).
 - `config`: `DriverChoice` (`geen`, `sim`, `alpaca {host, poort, nummer}`, `ioptron {poort,
-  baud}`, `ascom {progid}`) zoals bewaard in `settings.json` onder `apparatuur`, en
+  baud}`, `ascom {progid}`, `canon {id}`) zoals bewaard in `settings.json` onder `apparatuur`, en
   `open_mount`/`open_camera`/... die er een apparaat van maken. `open_mount_with_control` geeft
-  bij iOptron ook de `IoptronControl` terug.
+  bij iOptron ook de `IoptronControl` terug, `open_camera_with_control` bij een Canon de
+  `CanonControl`. Een lege Canon-`id` betekent: de eerste Canon die gevonden wordt.
 - `manager`: de `DeviceHub`. Elk gekoppeld apparaat draait op een eigen werkthread (`worker`):
   een trage camera-download houdt een stopopdracht voor de montering niet op. Opdrachten van de
   hub zetten alleen iets in een wachtrij en keren meteen terug; `stop` en `stop_all` gaan voor.
@@ -125,18 +156,24 @@ Eigen aansturing van de apparatuur, zonder NINA (tabblad *Apparatuur* en de CLI-
 - `capture`: een `Frame` als 16-bit FITS (`fits::write_u16` uit imaging) met een volledige
   header die *Stapelen* en de kleurkalibratie lezen, bestandsnamen die nooit overschrijven, een
   kleine voorvertoning en snelle statistiek (min/mediaan/max, verzadiging, sterren, FWHM, HFR).
+  Heeft het frame een origineel camerabestand (`raw_file`, het CR2 van een Canon), dan bewaart
+  `save_as` naar keuze (`SaveFormat`: `cr2`, `fits`, `beide`) het origineel ongewijzigd, de FITS,
+  of allebei onder dezelfde naam (`raw_file_name`, `unique_stem`).
 
 In de app (`nachtwacht-app/src/devices/`) is er één `Arc<DeviceHub>` in `Shared`, pas gemaakt
 als hij nodig is. Elk beeld leest de interface alleen de snapshot; zoeken op het netwerk,
 verwerken en bewaren van opnames gebeurt op een eigen thread en meldt zich via een kanaal
 terug. De interface tekent alleen opnieuw als er iets verbonden is (vaker tijdens bewegen of
 belichten). `mod.rs` heeft de toestand en de kop, `connect.rs` de apparaatkaarten en het
-zoeken, `native.rs` de velden voor iOptron (poorten zoeken) en ASCOM (drivers zoeken, het venster
-van de driver), `mount.rs`, `ioptron_panel.rs`, `camera.rs` en `other.rs` (focuser, filterwiel,
-veiligheid, simulator, logboek) de bediening. Poorten opsommen, het register lezen, het venster
-van een ASCOM-driver en elke `IoptronControl`-aanroep lopen in een werkthread.
+zoeken, `native.rs` de velden voor iOptron (poorten zoeken), ASCOM (drivers zoeken, het venster
+van de driver) en Canon (camera's zoeken), `mount.rs`, `ioptron_panel.rs`, `camera.rs`,
+`canon_panel.rs` (instellingen en live view van een Canon; keuzes in `CanonPrefs`, bewaard onder
+`apparatuur.canon`) en `other.rs` (focuser, filterwiel, veiligheid, simulator, logboek) de
+bediening. Poorten en camera's opsommen, het register lezen, het venster van een ASCOM-driver
+en elke `IoptronControl`- en `CanonControl`-aanroep (ook het lezen van de toestand en elk
+zoekerbeeld, dat in de werkthread ook als JPEG ontcijferd wordt) lopen in een werkthread.
 
-**Een driver toevoegen** (bijvoorbeeld een Canon over USB):
+**Een driver toevoegen** (zoals de Canon-driver gedaan is):
 
 1. Maak een module met een type per apparaat dat `Device` en de trait van die soort
    implementeert. Houd je aan de afspraken bovenaan `lib.rs`: elke aanroep blokkeert kort,

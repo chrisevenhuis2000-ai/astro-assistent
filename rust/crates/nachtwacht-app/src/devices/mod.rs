@@ -1,6 +1,6 @@
 //! Tabblad "Apparatuur": eigen aansturing van montering, camera, focuser en filterwiel via
-//! [`nachtwacht_devices`] (Alpaca, ASCOM op Windows, iOptron over de seriële poort of de
-//! ingebouwde simulator), naast de koppeling met NINA.
+//! [`nachtwacht_devices`] (Alpaca, ASCOM op Windows, iOptron over de seriële poort, een Canon
+//! EOS rechtstreeks over USB of de ingebouwde simulator), naast de koppeling met NINA.
 //!
 //! Het scherm praat alleen met de [`DeviceHub`]: elke knop zet een opdracht in de wachtrij en
 //! keert direct terug; wat er getoond wordt komt uit `hub.snapshot()`. Zoeken naar
@@ -9,14 +9,17 @@
 //! apparaat of het netwerk.
 //!
 //! - `connect.rs`: de vier apparaatkaarten links (driver kiezen, Alpaca zoeken, verbinden).
-//! - `native.rs`: de velden voor iOptron (seriële poort) en ASCOM (driver, instellingenvenster).
+//! - `native.rs`: de velden voor iOptron (seriële poort), ASCOM (driver, instellingenvenster) en
+//!   Canon (cameralijst).
 //! - `ioptron_panel.rs`: instellingen die alleen een iOptron-montering heeft.
+//! - `canon_panel.rs`: instellingen en live view van een Canon EOS over USB.
 //! - `mount.rs`: positie, richten met bevestiging, handbediening, parkeren, tijd en plaats.
 //! - `camera.rs`: belichten, continu, voorbeeld met statistiek en bewaren als FITS.
 //! - `other.rs`: focuser, filterwiel, veiligheid, simulator en logboek.
 //! - `coords.rs`: rekenwerk zonder venster (getest).
 
 mod camera;
+mod canon_panel;
 mod connect;
 pub mod coords;
 mod ioptron_panel;
@@ -77,6 +80,10 @@ pub enum DevMsg {
     AscomSetup(DeviceKind, Result<(), String>),
     /// Iets van het iOptron-paneel.
     Ioptron(ioptron_panel::IoptMsg),
+    /// Gevonden Canon-camera's.
+    CanonCameras(Vec<nachtwacht_devices::ptp::PtpDeviceEntry>),
+    /// Iets van het Canon-paneel.
+    Canon(canon_panel::CanonMsg),
 }
 
 /// Velden voor een Alpaca-adres zoals ze getypt worden.
@@ -106,6 +113,12 @@ pub struct DevicesState {
     pub ascom_setup: [native::AscomSetup; 4],
     /// Instellingen van een gekoppelde iOptron-montering.
     pub iopt: ioptron_panel::IoptronUi,
+    /// Canon: laatst gekozen camera (id leeg = de eerste Canon) met zijn naam, de gevonden
+    /// camera's, en de instellingen en live view van een gekoppelde Canon.
+    pub canon_id: String,
+    pub canon_name: String,
+    pub canon_list: native::CanonList,
+    pub canon: canon_panel::CanonUi,
     tx: Sender<DevMsg>,
     rx: Receiver<DevMsg>,
     /// Snapshot van dit beeld (goedkope kopie).
@@ -150,6 +163,10 @@ impl Default for DevicesState {
             ascom_list: Default::default(),
             ascom_setup: Default::default(),
             iopt: Default::default(),
+            canon_id: String::new(),
+            canon_name: String::new(),
+            canon_list: Default::default(),
+            canon: Default::default(),
             tx,
             rx,
             snap: HubSnapshot::default(),
@@ -220,6 +237,7 @@ impl DevicesState {
             hub.stop();
         }
         self.iopt.reset(None);
+        self.canon.reset(None);
         drop(hub);
     }
 }
@@ -261,9 +279,26 @@ impl Shared {
                     };
                 }
                 DriverChoice::Ascom { progid } => d.ascom[i] = progid.clone(),
+                DriverChoice::Canon { id } if i == 1 => d.canon_id = id.clone(),
                 _ => {}
             }
         }
+        // de laatst gebruikte Canon (ook als nu iets anders gekozen is) en de Canon-keuzes
+        if let Some(e) = a["canon_laatst"].as_object() {
+            if !matches!(d.choices[1], DriverChoice::Canon { .. }) {
+                d.canon_id = e
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .into();
+            }
+            d.canon_name = e
+                .get("naam")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .into();
+        }
+        d.canon.prefs = canon_panel::CanonPrefs::from_json(&a["canon"]);
         // de laatst gebruikte iOptron-poort en ASCOM-drivers, ook als nu iets anders gekozen is
         if let Some(e) = a["ioptron_laatst"].as_object() {
             if !matches!(d.choices[0], DriverChoice::Ioptron { .. }) {
@@ -310,6 +345,10 @@ impl Shared {
         if !d.ioptron.port.trim().is_empty() {
             sec["ioptron_laatst"] = json!({"poort": d.ioptron.port.trim(), "baud": d.ioptron.baud});
         }
+        if matches!(d.choices[1], DriverChoice::Canon { .. }) || !d.canon_id.is_empty() {
+            sec["canon_laatst"] = json!({"id": d.canon_id.trim(), "naam": d.canon_name});
+        }
+        sec["canon"] = d.canon.prefs.to_json();
         let mut last = json!({});
         for (i, key) in KIND_KEYS.iter().enumerate() {
             if !d.ascom[i].is_empty() {
@@ -358,7 +397,15 @@ impl Shared {
                     hub.attach_mount(d);
                     self.devices.iopt.reset(ctl);
                 }),
-                DeviceKind::Camera => config::open_camera(&choice).map(|d| hub.attach_camera(d)),
+                DeviceKind::Camera => config::open_camera_with_control(&choice).map(|(d, ctl)| {
+                    // keuzes van de gebruiker meegeven; de camera is nog niet verbonden, dus
+                    // dit bewaart ze alleen (geen USB-verkeer)
+                    if let Some(c) = &ctl {
+                        let _ = c.set_options(self.devices.canon.prefs.options());
+                    }
+                    hub.attach_camera(d);
+                    self.devices.canon.reset(ctl);
+                }),
                 DeviceKind::Focuser => config::open_focuser(&choice).map(|d| hub.attach_focuser(d)),
                 DeviceKind::FilterWheel => {
                     config::open_filter_wheel(&choice).map(|d| hub.attach_filter_wheel(d))
@@ -406,6 +453,9 @@ impl Shared {
         }
         if kind == DeviceKind::Mount {
             self.devices.iopt.reset(None);
+        }
+        if kind == DeviceKind::Camera {
+            self.devices.canon.reset(None);
         }
         self.devices.attached[i] = None;
         self.devices.search[i] = Default::default();
@@ -456,10 +506,12 @@ impl Shared {
                 }
                 DevMsg::DemoExpose => self.cam_expose(),
                 DevMsg::Ioptron(m) => self.devices.iopt.handle(m),
+                DevMsg::Canon(m) => self.canon_msg(ctx, m),
                 other => self.dev_native_msg(other),
             }
         }
         self.iopt_tick(ctx);
+        self.canon_tick(ctx);
         let Some(hub) = self.devices.hub.clone() else {
             return;
         };
@@ -586,8 +638,8 @@ impl Shared {
     }
 
     /// Testhaken voor schermafbeeldingen en proeven zonder apparatuur (zie
-    /// `docs/nightgazer/ontwikkelen.md`): `NACHTWACHT_DEVICES_DEMO`, `NACHTWACHT_IOPTRON_DEMO`
-    /// en `NACHTWACHT_ASCOM_DEMO`.
+    /// `docs/nightgazer/ontwikkelen.md`): `NACHTWACHT_DEVICES_DEMO`, `NACHTWACHT_IOPTRON_DEMO`,
+    /// `NACHTWACHT_ASCOM_DEMO` en `NACHTWACHT_CANON_DEMO`.
     pub fn dev_env_hooks(&mut self, ctx: &egui::Context) {
         if std::env::var_os("NACHTWACHT_DEVICES_DEMO").is_some() {
             self.dev_demo(ctx);
@@ -595,7 +647,68 @@ impl Shared {
             self.dev_ioptron_demo(ctx, &v);
         } else if let Ok(v) = std::env::var("NACHTWACHT_ASCOM_DEMO") {
             self.dev_ascom_demo(ctx, &v);
+        } else if let Ok(v) = std::env::var("NACHTWACHT_CANON_DEMO") {
+            self.dev_canon_demo(ctx, &v);
         }
+    }
+
+    /// `NACHTWACHT_CANON_DEMO`: de camera op de Canon-driver met de nagebootste 6D (id `nep`;
+    /// de cameralijst toont hem ook). `kaart`: alleen kiezen, niet verbinden; `knop`: de
+    /// modusknop staat op Av; `live`: live view aan, met een kader voor 5×; `ophalen`: een
+    /// opname van 2 s die langzaam binnenkomt (voortgang zichtbaar) en als CR2 bewaard wordt;
+    /// elke andere waarde: verbinden. Niets van de keuzes wordt bewaard.
+    fn dev_canon_demo(&mut self, ctx: &egui::Context, how: &str) {
+        self.dev_load();
+        self.devices.demo = true;
+        let fake = nachtwacht_devices::canon::demo_fake();
+        let slow = how == "ophalen";
+        fake.with(|s| {
+            // wat groter dan het piepkleine testbeeld, en een zoekerbeeld met sterren
+            s.raw_size = if slow { (2736, 1824) } else { (912, 608) };
+            s.active = if slow {
+                [42, 26, 2736, 1824]
+            } else {
+                [14, 8, 912, 608]
+            };
+            s.lv_jpeg = canon_panel::demo_liveview_jpeg();
+            if slow {
+                s.chunk_delay = Duration::from_millis(1500);
+            }
+        });
+        if how == "knop" {
+            fake.set_dial(2);
+        }
+        let entry = nachtwacht_devices::canon::demo_entry();
+        let c = idx(DeviceKind::Camera);
+        self.devices.canon_id = entry.id.clone();
+        self.devices.canon_name = entry.name.clone();
+        self.devices.choices[c] = DriverChoice::Canon { id: entry.id };
+        self.dev_choice_changed(DeviceKind::Camera);
+        if how == "kaart" {
+            return;
+        }
+        self.devices.cam.seconds = 2.0;
+        self.devices.cam.object = "M42".into();
+        if slow {
+            self.devices.cam.save = true;
+            self.devices.cam.seconds = 2.0;
+        }
+        self.dev_connect(DeviceKind::Camera);
+        let hub = self.dev_hub();
+        let tx = self.devices.tx.clone();
+        let ctx2 = ctx.clone();
+        let live = how == "live";
+        std::thread::spawn(move || {
+            let cancel = Default::default();
+            let _ = hub.wait_idle(DeviceKind::Camera, Duration::from_secs(20), &cancel);
+            std::thread::sleep(Duration::from_millis(800));
+            if live {
+                let _ = tx.send(DevMsg::Canon(canon_panel::CanonMsg::DemoLive));
+            } else if slow {
+                let _ = tx.send(DevMsg::DemoExpose);
+            }
+            ctx2.request_repaint();
+        });
     }
 
     /// `NACHTWACHT_IOPTRON_DEMO`: de montering op de nagebootste iOptron (poort `nep`).
@@ -857,7 +970,7 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .to_string()
     } else {
         tr!(
-            "{a} van {b} verbonden · eigen aansturing via Alpaca, ASCOM, iOptron of de simulator",
+            "{a} van {b} verbonden · eigen aansturing via Alpaca, ASCOM, iOptron, Canon of de simulator",
             a = connected,
             b = chosen
         )
@@ -929,6 +1042,10 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if sh.devices.connected(DeviceKind::Camera) {
             camera::panel(ui, p, sh);
             ui.add_space(10.0);
+            if sh.devices.canon.control.is_some() {
+                canon_panel::panel(ui, p, sh);
+                ui.add_space(10.0);
+            }
         }
         let foc = sh.devices.connected(DeviceKind::Focuser);
         let fw = sh.devices.connected(DeviceKind::FilterWheel);
@@ -986,7 +1103,8 @@ fn empty_state(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                  Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat \
                  op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een \
                  ASCOM-driver op deze Windows-computer, een iOptron-montering rechtstreeks via \
-                 de seriële poort, of de ingebouwde simulator."
+                 de seriële poort, een Canon EOS rechtstreeks via USB, of de ingebouwde \
+                 simulator."
             ))
             .color(p.ink),
         );

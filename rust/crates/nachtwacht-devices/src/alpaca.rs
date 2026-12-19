@@ -882,6 +882,7 @@ impl Camera for AlpacaCamera {
             cooler_power_pct: opt(c.get("coolerpower"))?,
             gain: opt(c.get("gain"))?,
             offset: opt(c.get("offset"))?,
+            battery_pct: None,
         })
     }
 
@@ -1002,6 +1003,7 @@ impl Camera for AlpacaCamera {
                 caps.pixel_um.1 * exp.bin as f64,
             ),
             camera_name: self.name.clone(),
+            raw_file: None,
         })
     }
 

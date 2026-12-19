@@ -10,12 +10,15 @@ use std::time::{Duration, Instant};
 use chrono::Utc;
 use nachtwacht_core::catalog;
 use nachtwacht_core::settings::Settings;
-use nachtwacht_devices::capture::{self, CaptureInfo};
+use nachtwacht_devices::capture::{self, CaptureInfo, SaveFormat};
 use nachtwacht_devices::config::{self, DriverChoice};
 use nachtwacht_devices::manager::{
     fmt_dec, fmt_ra, j2000_to_jnow, kind_label, CancelToken, DeviceHub, SafetyLimits,
 };
-use nachtwacht_devices::{alpaca, ascom, ioptron, DeviceKind, Exposure, GainMode, SensorType};
+use nachtwacht_devices::ptp::PtpDeviceEntry;
+use nachtwacht_devices::{
+    alpaca, ascom, canon, ioptron, DeviceKind, Exposure, Frame, GainMode, SensorType,
+};
 
 /// De opdrachten van deze module (eerste woord op de regel).
 pub const COMMANDS: [&str; 8] = [
@@ -36,11 +39,14 @@ pub const HELP: &str =
   nachtwacht apparaten zoek            Alpaca-servers en hun apparaten op het netwerk zoeken
   nachtwacht apparaten poorten         seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
   nachtwacht apparaten ascom           geïnstalleerde ASCOM-drivers per soort (alleen Windows)
+  nachtwacht apparaten camera's        aangesloten Canon-camera's (USB) voor de driver Canon
   nachtwacht richt DOEL | RA DEC       richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens
-  nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND.fits|MAP]
-                                       opname maken, bewaren als 16-bit FITS, cijfers tonen
-                                       (zonder uit=: in de opnamemap uit de app)
+  nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND|MAP]
+                    [bewaar=cr2|fits|beide]
+                                       opname maken, bewaren als 16-bit FITS (Canon: het CR2,
+                                       als FITS of allebei; standaard zoals in de app, anders
+                                       cr2), cijfers tonen (zonder uit=: in de opnamemap)
   nachtwacht parkeer | unpark          montering parkeren of ontparkeren
   nachtwacht focus STAND | +N | -N     focuser naar een stand, of N stappen naar buiten/binnen
   nachtwacht filter NAAM | NUMMER      filter kiezen (nummer vanaf 1)
@@ -153,6 +159,10 @@ pub fn run(cmd: &str, args: &[String], s: &Settings) -> Result<(), String> {
         "apparaten" if pos.first() == Some(&"zoek") => search(),
         "apparaten" if pos.first() == Some(&"poorten") => ports(),
         "apparaten" if pos.first() == Some(&"ascom") => ascom_drivers(),
+        "apparaten" if matches!(pos.first(), Some(&"camera's" | &"cameras" | &"canon")) => {
+            print!("{}", cameras_text(&canon_cameras()));
+            Ok(())
+        }
         "apparaten" => status(&Rig::new(s, sim)),
         "richt" => slew(&Rig::new(s, sim), &pos),
         "belicht" => expose(&Rig::new(s, sim), &pos),
@@ -203,6 +213,8 @@ fn status(r: &Rig) -> Result<(), String> {
             DriverChoice::Ioptron { poort, baud } => format!("iOptron op {poort}, {baud} baud"),
             DriverChoice::Ascom { progid } => format!("ASCOM {progid}"),
             DriverChoice::Sim => "simulator".to_string(),
+            DriverChoice::Canon { id } if id.is_empty() => "Canon over USB".to_string(),
+            DriverChoice::Canon { id } => format!("Canon over USB, {id}"),
             DriverChoice::Alpaca {
                 host,
                 poort,
@@ -288,11 +300,14 @@ fn status(r: &Rig) -> Result<(), String> {
                 }
                 if let Some(st) = v.and_then(|v| v.status.as_ref()) {
                     println!(
-                        "  toestand {:?}, sensor {}",
+                        "  toestand {:?}, sensor {}{}",
                         st.state,
                         st.temperature_c
                             .map(|t| format!("{t:.1} °C"))
-                            .unwrap_or("-".into())
+                            .unwrap_or("-".into()),
+                        st.battery_pct
+                            .map(|b| format!(", batterij {b}%"))
+                            .unwrap_or_default()
                     );
                 }
             }
@@ -382,6 +397,44 @@ fn ports() -> Result<(), String> {
          settings.json onder apparatuur.montering."
     );
     Ok(())
+}
+
+/// Aangesloten Canon-camera's, plus de nagebootste 6D met `NACHTWACHT_CANON_DEMO`.
+fn canon_cameras() -> Vec<PtpDeviceEntry> {
+    let mut list = canon::list_cameras();
+    if std::env::var_os("NACHTWACHT_CANON_DEMO").is_some() {
+        list.push(canon::demo_entry());
+    }
+    list
+}
+
+/// De uitvoer van `apparaten camera's`.
+fn cameras_text(list: &[PtpDeviceEntry]) -> String {
+    let mut out = String::new();
+    if list.is_empty() {
+        out.push_str(
+            "Geen Canon-camera gevonden. Controleer: de camera staat aan en niet in slaapstand \
+             (druk de ontspanknop half in), de USB-kabel zit erin (liefst rechtstreeks, niet via \
+             een hub), EOS Utility is gesloten en Windows Foto's (importeren) of Verkenner heeft \
+             de camera niet geopend. Onder Linux: koppel de camera los in bestandsbeheer (gvfs) \
+             en zorg dat je het USB-apparaat mag openen (udev-regel).\n",
+        );
+        return out;
+    }
+    for c in list {
+        let usb = match (c.vendor_id, c.product_id) {
+            (Some(v), Some(p)) => format!("{v:04x}:{p:04x}"),
+            (Some(v), None) => format!("{v:04x}"),
+            _ => String::new(),
+        };
+        out.push_str(&format!("{:<16} {:<28} {usb}\n", c.id, c.name));
+    }
+    out.push_str(
+        "\nKies de camera in het tabblad Apparatuur (camera → Canon (USB)), of zet in \
+         settings.json apparatuur.camera = {\"driver\": \"canon\", \"id\": \"…\"}; zonder id \
+         neemt Nightgazer de eerste Canon die hij vindt.\n",
+    );
+    out
 }
 
 fn ascom_drivers() -> Result<(), String> {
@@ -503,19 +556,30 @@ fn slew(r: &Rig, pos: &[&str]) -> Result<(), String> {
 }
 
 fn expose(r: &Rig, pos: &[&str]) -> Result<(), String> {
-    let usage = "gebruik: nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND.fits|MAP]";
+    let usage = "gebruik: nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND|MAP] [bewaar=cr2|fits|beide]";
     let seconds: f64 = pos
         .first()
         .and_then(|v| v.replace(',', ".").parse().ok())
         .filter(|v: &f64| *v >= 0.0)
         .ok_or(usage)?;
     let (mut iso, mut gain, mut bin, mut dark, mut out) = (None, None, 1u8, false, None);
+    // CR2 (Canon), FITS of allebei: zoals gekozen, anders zoals in de app, anders CR2
+    let mut fmt = SaveFormat::from_key(
+        r.s.data["apparatuur"]["canon"]["bewaren"]
+            .as_str()
+            .unwrap_or_default(),
+    )
+    .unwrap_or_default();
     for a in &pos[1..] {
         match a.split_once('=') {
             Some(("iso", v)) => iso = Some(v.parse::<i64>().map_err(|_| usage)?),
             Some(("gain", v)) => gain = Some(v.parse::<i32>().map_err(|_| usage)?),
             Some(("bin", v)) => bin = v.parse().map_err(|_| usage)?,
             Some(("uit", v)) => out = Some(PathBuf::from(v)),
+            Some(("bewaar", v)) => {
+                fmt = SaveFormat::from_key(v)
+                    .ok_or_else(|| format!("bewaar={v} kan niet; kies cr2, fits of beide"))?
+            }
             None if *a == "dark" => dark = true,
             _ => return Err(format!("onbekende optie {a}\n{usage}")),
         }
@@ -587,28 +651,21 @@ fn expose(r: &Rig, pos: &[&str]) -> Result<(), String> {
         .hub
         .expose_and_wait(e, &CancelToken::new())
         .map_err(|e| e.to_string())?;
-    let path = match out {
-        Some(p) if p.is_dir() => capture::save(&f, &info, &p)?,
-        Some(p) => {
-            if p.exists() {
-                return Err(format!(
-                    "{} bestaat al; Nightgazer overschrijft geen opnames",
-                    p.display()
-                ));
-            }
-            capture::write(&p, &f, &info)?;
-            p
-        }
+    let paths = match out {
+        Some(p) if p.is_dir() => capture::save_as(&f, &info, &p, fmt)?,
+        Some(p) => write_to(&p, &f, &info, fmt)?,
         None => {
             let dir = r.s.data["apparatuur"]["opslaan_map"]
                 .as_str()
                 .filter(|d| !d.trim().is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| nachtwacht_core::settings::data_dir().join("opnames"));
-            capture::save(&f, &info, &dir)?
+            capture::save_as(&f, &info, &dir, fmt)?
         }
     };
-    println!("Bewaard: {}", path.display());
+    for p in &paths {
+        println!("Bewaard: {}", p.display());
+    }
     let st = capture::stats(&f, caps.max_adu);
     println!(
         "{} × {} px · min {} · mediaan {} · max {} · gemiddeld {:.1} ADU · verzadigd {:.3}%",
@@ -630,6 +687,44 @@ fn expose(r: &Rig, pos: &[&str]) -> Result<(), String> {
         _ => println!("{} sterren", st.stars),
     }
     Ok(())
+}
+
+/// Bewaar onder precies deze naam. Met een origineel camerabestand (CR2) bepaalt `fmt` wat er
+/// komt; de extensie van `p` wordt dan vervangen (`opname.fits` → `opname.cr2` en/of
+/// `opname.fits`). Overschrijft nooit.
+fn write_to(
+    p: &std::path::Path,
+    f: &Frame,
+    info: &CaptureInfo,
+    fmt: SaveFormat,
+) -> Result<Vec<PathBuf>, String> {
+    let mut targets: Vec<(PathBuf, bool)> = Vec::new();
+    match f.raw_file.as_ref() {
+        None => targets.push((p.to_path_buf(), false)),
+        Some(raw) => {
+            let ext = raw.extension.to_ascii_lowercase();
+            if fmt != SaveFormat::Fits {
+                targets.push((p.with_extension(&ext), true));
+            }
+            if fmt != SaveFormat::Raw {
+                targets.push((p.with_extension("fits"), false));
+            }
+        }
+    }
+    if let Some((q, _)) = targets.iter().find(|(q, _)| q.exists()) {
+        return Err(format!(
+            "{} bestaat al; Nightgazer overschrijft geen opnames",
+            q.display()
+        ));
+    }
+    for (q, raw) in &targets {
+        if *raw {
+            capture::write_raw(q, f)?;
+        } else {
+            capture::write(q, f, info)?;
+        }
+    }
+    Ok(targets.into_iter().map(|(q, _)| q).collect())
 }
 
 fn info_gain(mode: &GainMode, g: Option<i32>) -> String {
@@ -745,6 +840,52 @@ mod tests {
         assert!(snap.mount.unwrap().status.unwrap().pier_side_estimated);
         assert!(ascom_drivers().is_ok());
         assert!(ports().is_ok());
+    }
+
+    #[test]
+    fn camera_list_text_names_the_demo_camera_or_explains_why_none() {
+        let empty = cameras_text(&[]);
+        assert!(empty.contains("EOS Utility"), "{empty}");
+        let t = cameras_text(&[canon::demo_entry()]);
+        assert!(t.starts_with("nep "), "{t}");
+        assert!(t.contains("Canon EOS 6D (demo)"), "{t}");
+        assert!(t.contains("04a9"), "{t}");
+        assert!(t.contains("\"driver\": \"canon\""), "{t}");
+    }
+
+    #[test]
+    fn demo_canon_exposure_saves_the_cr2_and_on_request_the_fits() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Settings::load(dir.path().join("settings.json"));
+        s.data["apparatuur"] = serde_json::json!({
+            "camera": {"driver": "canon", "id": "nep"},
+        });
+        let r = Rig::new(&s, false);
+        let out = dir.path().join("opnames");
+        std::fs::create_dir_all(&out).unwrap();
+        let arg = format!("uit={}", out.display());
+        expose(&r, &["0.5", "iso=800", arg.as_str()]).unwrap();
+        let files: Vec<PathBuf> = std::fs::read_dir(&out)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        let name = files[0].file_name().unwrap().to_string_lossy().to_string();
+        assert!(
+            name.starts_with("test_") && name.ends_with("_0.5s_ISO800.cr2"),
+            "{name}"
+        );
+        assert_eq!(&std::fs::read(&files[0]).unwrap()[..4], b"II*\0");
+        // beide, onder een eigen naam
+        let one = dir.path().join("een.fits");
+        let arg = format!("uit={}", one.display());
+        expose(&r, &["0.5", "bewaar=beide", arg.as_str()]).unwrap();
+        assert!(dir.path().join("een.cr2").exists());
+        let m = nachtwacht_imaging::session::read_meta(&one).unwrap();
+        assert_eq!(m.exposure, Some(0.5));
+        // nooit overschrijven, ook niet als alleen het CR2 al bestaat
+        assert!(expose(&r, &["0.5", arg.as_str()]).is_err());
+        assert!(expose(&r, &["0.5", "bewaar=jpg"]).is_err());
     }
 
     #[test]

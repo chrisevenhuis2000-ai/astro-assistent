@@ -1,11 +1,12 @@
 //! Camera: belichten (één keer of continu), voortgang, het laatste beeld met statistiek, en
-//! elke opname bewaren als 16-bit FITS. Verwerken en bewaren gebeurt in een werkthread.
+//! elke opname bewaren als 16-bit FITS (of, bij een Canon, als het originele CR2, als FITS of
+//! allebei). Verwerken en bewaren gebeurt in een werkthread.
 
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 use eframe::egui::{ColorImage, TextureHandle};
-use nachtwacht_devices::capture::{self, CaptureInfo, FrameStats};
+use nachtwacht_devices::capture::{self, CaptureInfo, FrameStats, SaveFormat};
 use nachtwacht_devices::{CameraState, Exposure, Frame, GainMode};
 use nachtwacht_imaging::stretch::{auto_stf, StfLut, StfParams};
 use nachtwacht_imaging::Image;
@@ -241,8 +242,15 @@ impl Shared {
             if c.save {
                 let dir = PathBuf::from(crate::files::clean(&c.save_dir));
                 let (f2, info2) = (f.clone(), info.clone());
+                // met een origineel camerabestand (CR2): zoals gekozen; anders altijd FITS
+                let fmt = self.devices.canon.prefs.save;
                 self.dev_spawn(ctx, move || {
-                    DevMsg::Saved(capture::save(&f2, &info2, &dir).map(|p| p.display().to_string()))
+                    DevMsg::Saved(capture::save_as(&f2, &info2, &dir, fmt).map(|ps| {
+                        ps.iter()
+                            .map(|p| p.display().to_string())
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    }))
                 });
             }
             let c = &mut self.devices.cam;
@@ -350,6 +358,14 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     RichText::new(tr!("Sensor {a} °C", a = format!("{t:.1}")))
                         .size(12.0)
                         .color(p.muted),
+                );
+            }
+            if let Some(b) = status.battery_pct {
+                let col = if b <= 25 { p.warning } else { p.muted };
+                ui.label(
+                    RichText::new(tr!("Batterij {b}%", b = b))
+                        .size(12.0)
+                        .color(col),
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -523,6 +539,23 @@ fn controls(
             changed = true;
         }
     });
+    let canon = matches!(
+        sh.devices.choices[idx(DeviceKind::Camera)],
+        DriverChoice::Canon { .. }
+    );
+    let c = &mut sh.devices.cam;
+    if canon && !c.light {
+        ui.add(
+            egui::Label::new(
+                RichText::new(tr!(
+                    "Dek de telescoop en de zoeker af: licht komt anders via de tubus binnen."
+                ))
+                .size(11.5)
+                .color(p.warning),
+            )
+            .wrap(),
+        );
+    }
     ui.horizontal(|ui| {
         label_w(ui, p, tr!("Deelbeeld"));
         let before = c.crop_pct;
@@ -610,23 +643,51 @@ fn controls(
                 .color(p.muted),
             );
         }
-        Activity::Downloading => {
-            ui.add(
-                egui::ProgressBar::new(1.0)
-                    .desired_height(8.0)
-                    .fill(p.accent),
-            );
-            ui.label(
-                RichText::new(tr!("Beeld ophalen…"))
-                    .size(12.0)
-                    .color(p.muted),
-            );
-        }
+        Activity::Downloading => match sh.devices.canon.download() {
+            Some((done, total)) => super::canon_panel::download_bar(ui, p, done, total),
+            None => {
+                ui.add(
+                    egui::ProgressBar::new(1.0)
+                        .desired_height(8.0)
+                        .fill(p.accent),
+                );
+                ui.label(
+                    RichText::new(tr!("Beeld ophalen…"))
+                        .size(12.0)
+                        .color(p.muted),
+                );
+            }
+        },
         _ => {}
     }
     // bewaren
     ui.add_space(6.0);
-    changed |= check(ui, p, &mut c.save, tr!("Opnames bewaren (16-bit FITS)")).changed();
+    if canon {
+        ui.horizontal(|ui| {
+            changed |= check(ui, p, &mut c.save, tr!("Opnames bewaren als")).changed();
+            let prefs = &mut sh.devices.canon.prefs;
+            let before = prefs.save;
+            ui.add_enabled_ui(c.save, |ui| {
+                egui::ComboBox::from_id_salt("cam-bewaren")
+                    .selected_text(prefs.save.label())
+                    .width(150.0)
+                    .show_ui(ui, |ui| {
+                        for f in SaveFormat::ALL {
+                            ui.selectable_value(&mut prefs.save, f, f.label());
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr!(
+                        "CR2: het originele bestand van de camera, byte voor byte; de stapelaar \
+                         leest het rechtstreeks. FITS: 16-bit met de volledige header (doel, \
+                         RA/Dec, focus, filter, temperatuur). Beide: allebei met dezelfde naam."
+                    ));
+            });
+            changed |= prefs.save != before;
+        });
+    } else {
+        changed |= check(ui, p, &mut c.save, tr!("Opnames bewaren (16-bit FITS)")).changed();
+    }
     if c.save {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut c.save_dir).desired_width(170.0));
@@ -640,10 +701,16 @@ fn controls(
     }
     match &c.last_saved {
         Some(Ok(path)) => {
-            let name = std::path::Path::new(path)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
+            let name = path
+                .lines()
+                .map(|l| {
+                    std::path::Path::new(l)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                })
+                .collect::<Vec<_>>()
+                .join(" + ");
             ui.add(
                 egui::Label::new(
                     RichText::new(tr!("Bewaard: {a}", a = name))

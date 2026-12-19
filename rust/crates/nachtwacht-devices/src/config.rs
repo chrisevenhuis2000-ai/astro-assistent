@@ -28,6 +28,11 @@ pub enum DriverChoice {
     },
     /// Een ASCOM-driver op deze Windows-computer (bv. `ASCOM.iOptron2017.Telescope`).
     Ascom { progid: String },
+    /// Een Canon EOS-camera rechtstreeks over USB. `id` leeg = de eerste Canon die gevonden wordt.
+    Canon {
+        #[serde(default)]
+        id: String,
+    },
 }
 
 impl DriverChoice {
@@ -51,6 +56,7 @@ pub fn open_mount(c: &DriverChoice) -> Option<Box<dyn crate::Mount>> {
         DriverChoice::Ioptron { poort, baud } => {
             Box::new(crate::ioptron::IoptronMount::open(poort, *baud))
         }
+        DriverChoice::Canon { .. } => return None,
     })
 }
 
@@ -72,6 +78,20 @@ pub fn open_mount_with_control(
     }
 }
 
+/// Als [`open_camera`], plus de bediening van de Canon-instellingen als het een Canon is.
+pub fn open_camera_with_control(
+    c: &DriverChoice,
+) -> Option<(Box<dyn crate::Camera>, Option<crate::canon::CanonControl>)> {
+    match c {
+        DriverChoice::Canon { id } => {
+            let cam = crate::canon::CanonCamera::open(id);
+            let ctl = cam.control();
+            Some((Box::new(cam), Some(ctl)))
+        }
+        other => open_camera(other).map(|m| (m, None)),
+    }
+}
+
 pub fn open_camera(c: &DriverChoice) -> Option<Box<dyn crate::Camera>> {
     Some(match c {
         DriverChoice::Geen => return None,
@@ -83,6 +103,7 @@ pub fn open_camera(c: &DriverChoice) -> Option<Box<dyn crate::Camera>> {
         } => Box::new(crate::alpaca::AlpacaCamera::new(host, *poort, *nummer)),
         DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomCamera::new(progid)),
         DriverChoice::Ioptron { .. } => return None,
+        DriverChoice::Canon { id } => Box::new(crate::canon::CanonCamera::open(id)),
     })
 }
 
@@ -96,7 +117,7 @@ pub fn open_focuser(c: &DriverChoice) -> Option<Box<dyn crate::Focuser>> {
             nummer,
         } => Box::new(crate::alpaca::AlpacaFocuser::new(host, *poort, *nummer)),
         DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomFocuser::new(progid)),
-        DriverChoice::Ioptron { .. } => return None,
+        DriverChoice::Ioptron { .. } | DriverChoice::Canon { .. } => return None,
     })
 }
 
@@ -110,7 +131,7 @@ pub fn open_filter_wheel(c: &DriverChoice) -> Option<Box<dyn crate::FilterWheel>
             nummer,
         } => Box::new(crate::alpaca::AlpacaFilterWheel::new(host, *poort, *nummer)),
         DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomFilterWheel::new(progid)),
-        DriverChoice::Ioptron { .. } => return None,
+        DriverChoice::Ioptron { .. } | DriverChoice::Canon { .. } => return None,
     })
 }
 

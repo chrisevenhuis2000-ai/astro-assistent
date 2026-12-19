@@ -1,13 +1,16 @@
-//! iOptron- en ASCOM-velden op de apparaatkaarten: seriële poort en baudrate voor een
-//! iOptron-montering, of een geïnstalleerde ASCOM-driver met zijn eigen instellingenvenster.
+//! iOptron-, ASCOM- en Canon-velden op de apparaatkaarten: seriële poort en baudrate voor een
+//! iOptron-montering, een geïnstalleerde ASCOM-driver met zijn eigen instellingenvenster, of
+//! een Canon EOS die over USB aangesloten is.
 //!
-//! Poorten opsommen, het ASCOM-profiel lezen en het venster van de driver openen kan even
-//! duren (of blijft hangen tot de gebruiker het venster sluit); dat loopt altijd in een
+//! Poorten en camera's opsommen, het ASCOM-profiel lezen en het venster van de driver openen
+//! kan even duren (of blijft hangen tot de gebruiker het venster sluit); dat loopt altijd in een
 //! werkthread en meldt zich terug via [`DevMsg`].
 
 use super::*;
 use nachtwacht_devices::ascom::{self, AscomDriverEntry};
+use nachtwacht_devices::canon;
 use nachtwacht_devices::ioptron::{self, PortInfo};
+use nachtwacht_devices::ptp::PtpDeviceEntry;
 
 /// De iOptron-velden zoals gekozen of getypt.
 #[derive(Debug, Clone, Default)]
@@ -35,6 +38,14 @@ pub struct AscomList {
     /// Versie van het ASCOM Platform; `None` als het niet geïnstalleerd is.
     pub platform: Option<String>,
     pub drivers: Vec<AscomDriverEntry>,
+}
+
+/// Gevonden Canon-camera's.
+#[derive(Debug, Clone, Default)]
+pub struct CanonList {
+    pub busy: bool,
+    pub done: bool,
+    pub cameras: Vec<PtpDeviceEntry>,
 }
 
 /// Het instellingenvenster van een ASCOM-driver.
@@ -117,6 +128,26 @@ fn scan_ports() -> Vec<PortInfo> {
     list
 }
 
+/// Aangesloten Canon-camera's, plus de nagebootste 6D als `NACHTWACHT_CANON_DEMO` gezet is
+/// (een testhaak voor schermafbeeldingen en proeven zonder camera).
+pub fn scan_canon() -> Vec<PtpDeviceEntry> {
+    let mut list = canon::list_cameras();
+    if std::env::var_os("NACHTWACHT_CANON_DEMO").is_some() {
+        std::thread::sleep(Duration::from_millis(300));
+        list.push(canon::demo_entry());
+    }
+    list
+}
+
+/// Hoe een camera in de lijst staat: "Canon EOS 6D · usb:1:7".
+pub fn camera_label(c: &PtpDeviceEntry) -> String {
+    if c.id.is_empty() {
+        c.name.clone()
+    } else {
+        format!("{} · {}", c.name, c.id)
+    }
+}
+
 // ───────────────────────────── werkthreads ─────────────────────────────
 
 impl Shared {
@@ -127,6 +158,15 @@ impl Shared {
         }
         self.devices.ports.busy = true;
         self.dev_spawn(ctx, || DevMsg::Ports(scan_ports()));
+    }
+
+    /// Zoek aangesloten Canon-camera's (werkthread).
+    pub fn dev_scan_canon(&mut self, ctx: &egui::Context) {
+        if self.devices.canon_list.busy {
+            return;
+        }
+        self.devices.canon_list.busy = true;
+        self.dev_spawn(ctx, || DevMsg::CanonCameras(scan_canon()));
     }
 
     /// Lees het ASCOM-profiel voor deze soort (werkthread).
@@ -183,6 +223,17 @@ impl Shared {
                 l.platform = platform;
                 l.drivers = drivers;
             }
+            DevMsg::CanonCameras(list) => {
+                let l = &mut self.devices.canon_list;
+                l.busy = false;
+                l.done = true;
+                l.cameras = list;
+                // naam bij het gekozen id bijwerken
+                let id = self.devices.canon_id.clone();
+                if let Some(c) = l.cameras.iter().find(|c| c.id == id && !id.is_empty()) {
+                    self.devices.canon_name = c.name.clone();
+                }
+            }
             DevMsg::AscomSetup(kind, r) => {
                 let s = &mut self.devices.ascom_setup[idx(kind)];
                 s.open = false;
@@ -202,6 +253,20 @@ impl Shared {
         let i = idx(DeviceKind::Mount);
         if self.devices.choices[i] != c {
             self.devices.choices[i] = c;
+            self.dev_save();
+        }
+    }
+
+    /// Zet de Canon-keuze (id leeg = de eerste Canon) en bewaar hem.
+    fn canon_commit(&mut self, id: String, name: String) {
+        self.devices.canon_id = id.clone();
+        self.devices.canon_name = name;
+        let c = DriverChoice::Canon { id };
+        let i = idx(DeviceKind::Camera);
+        if self.devices.choices[i] != c {
+            self.devices.choices[i] = c;
+            self.dev_choice_changed(DeviceKind::Camera);
+        } else {
             self.dev_save();
         }
     }
@@ -241,6 +306,7 @@ fn label_w(ui: &Ui) -> f32 {
         tr!("Poort"),
         tr!("Baudrate"),
         tr!("Adres"),
+        tr!("Camera"),
     ]
     .iter()
     .map(|t| {
@@ -673,5 +739,137 @@ pub fn ascom_fields(
             Ok(()) => small(ui, tr!("Instellingen van de driver gesloten"), p.muted),
             Err(e) => small(ui, e.clone(), p.critical),
         }
+    }
+}
+
+// ───────────────────────────── Canon ─────────────────────────────
+
+pub fn canon_fields(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context, locked: bool) {
+    if !sh.devices.canon_list.done && !sh.devices.canon_list.busy {
+        sh.dev_scan_canon(ctx);
+    }
+    let list = sh.devices.canon_list.clone();
+    let cur = match &sh.devices.choices[idx(DeviceKind::Camera)] {
+        DriverChoice::Canon { id } => id.clone(),
+        _ => String::new(),
+    };
+    let first = tr!("Eerste Canon die gevonden wordt");
+    let mut pick: Option<(String, String)> = None;
+    let mut rescan = false;
+    ui.add_enabled_ui(!locked, |ui| {
+        field_row(ui, p, tr!("Camera"), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let listed = list.cameras.iter().find(|c| c.id == cur);
+            let shown = match (cur.is_empty(), listed) {
+                (true, _) => tr!("Eerste Canon").to_string(),
+                (false, Some(c)) => c.name.clone(),
+                (false, None) if !sh.devices.canon_name.is_empty() => sh.devices.canon_name.clone(),
+                (false, None) => cur.clone(),
+            };
+            let w = (ui.available_width() - 30.0).max(100.0);
+            ui.scope(|ui| {
+                ui.set_max_width(w);
+                egui::ComboBox::from_id_salt("canon-camera")
+                    .selected_text(shown.clone())
+                    .width(w - 2.0)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .add(egui::Button::selectable(cur.is_empty(), first))
+                            .on_hover_text(tr!(
+                                "Verbindt met de eerste Canon die aangesloten is; handig als je \
+                                 maar één camera hebt"
+                            ))
+                            .clicked()
+                        {
+                            pick = Some((String::new(), String::new()));
+                        }
+                        if !list.cameras.is_empty() {
+                            ui.separator();
+                        }
+                        for c in &list.cameras {
+                            if ui
+                                .add(egui::Button::selectable(c.id == cur, camera_label(c)))
+                                .clicked()
+                            {
+                                pick = Some((c.id.clone(), c.name.clone()));
+                            }
+                        }
+                        if list.done && list.cameras.is_empty() {
+                            ui.label(
+                                RichText::new(tr!("Geen Canon gevonden"))
+                                    .size(12.0)
+                                    .color(p.muted),
+                            );
+                        }
+                    })
+                    .response
+                    .on_hover_text(listed.map(camera_label).unwrap_or(shown));
+            });
+            rescan = refresh_button(ui, p, !list.busy, tr!("Camera's opnieuw zoeken"));
+        });
+    });
+    if let Some((id, name)) = pick {
+        sh.canon_commit(id, name);
+    }
+    if rescan {
+        sh.devices.canon_list.done = false;
+        sh.dev_scan_canon(ctx);
+    }
+    let list = &sh.devices.canon_list;
+    let none = list.done && list.cameras.is_empty();
+    if list.busy {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(
+                RichText::new(tr!("Camera's zoeken…"))
+                    .size(12.0)
+                    .color(p.muted),
+            );
+        });
+    } else if list.done && list.cameras.is_empty() && !locked {
+        small(
+            ui,
+            tr!(
+                "Geen Canon-camera gevonden. Controleer: de camera staat aan en niet in \
+                 slaapstand (druk de ontspanknop half in), de USB-kabel zit erin (liefst \
+                 rechtstreeks, niet via een hub), EOS Utility is gesloten en Windows Foto's \
+                 (importeren) of Verkenner heeft de camera niet geopend. Klik daarna op het \
+                 pijltje."
+            ),
+            p.warning,
+        );
+        if !cfg!(windows) {
+            small(
+                ui,
+                tr!(
+                    "Onder Linux: koppel de camera los in bestandsbeheer (gvfs neemt hem anders \
+                     in beslag) en zorg dat je het USB-apparaat mag openen (udev-regel, zie \
+                     Problemen oplossen)."
+                ),
+                p.warning,
+            );
+        }
+    } else if list.done && !cur.is_empty() && !list.cameras.iter().any(|c| c.id == cur) && !locked {
+        small(
+            ui,
+            tr!(
+                "De gekozen camera is nu niet aangesloten. Zet hem aan, of kies Eerste Canon die \
+                 gevonden wordt (een USB-adres verandert soms na het opnieuw insteken)."
+            ),
+            p.warning,
+        );
+    }
+    if !locked && !none {
+        small(
+            ui,
+            tr!(
+                "Rechtstreeks over USB (PTP), zonder EOS Utility of de Canon-SDK; onder Windows \
+                 met de standaarddriver van Windows. Gemaakt voor de EOS 6D; andere EOS-camera's \
+                 uit dezelfde tijd werken naar verwachting ook. Zet de modusknop op M of B en de \
+                 lens of camera op handmatig scherpstellen."
+            ),
+            p.faint,
+        );
     }
 }

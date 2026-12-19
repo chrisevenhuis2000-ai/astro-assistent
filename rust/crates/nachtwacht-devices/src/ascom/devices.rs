@@ -422,6 +422,7 @@ pub(crate) fn camera_status(s: &Session) -> Result<CameraStatus> {
         cooler_power_pct: opt(s.float("CoolerPower"))?,
         gain: opt(s.i32("Gain"))?,
         offset: opt(s.i32("Offset"))?,
+        battery_pct: None,
     })
 }
 
@@ -535,6 +536,7 @@ pub(crate) fn build_frame(
             caps.pixel_um.1 * exp.bin as f64,
         ),
         camera_name,
+        raw_file: None,
     })
 }
 

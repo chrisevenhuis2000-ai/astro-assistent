@@ -314,6 +314,151 @@ pub fn save(f: &Frame, info: &CaptureInfo, dir: &Path) -> Result<PathBuf, String
     Ok(path)
 }
 
+// ───────────────────────────── Originele camerabestanden ─────────────────────────────
+
+/// Wat er bewaard wordt van een opname die ook het originele camerabestand heeft
+/// ([`Frame::raw_file`], bij een Canon het CR2). Een opname zonder origineel wordt altijd als
+/// FITS bewaard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SaveFormat {
+    /// Alleen het originele bestand (de stapelaar leest CR2 rechtstreeks).
+    #[default]
+    Raw,
+    /// Alleen een 16-bit FITS met de volledige header (doel, RA/Dec, focus, filter …).
+    Fits,
+    /// Allebei, met dezelfde naam.
+    Both,
+}
+
+impl SaveFormat {
+    pub const ALL: [SaveFormat; 3] = [SaveFormat::Raw, SaveFormat::Fits, SaveFormat::Both];
+
+    /// Sleutel in `settings.json` en op de opdrachtregel: `cr2`, `fits` of `beide`.
+    pub fn key(self) -> &'static str {
+        match self {
+            SaveFormat::Raw => "cr2",
+            SaveFormat::Fits => "fits",
+            SaveFormat::Both => "beide",
+        }
+    }
+
+    /// Terug uit [`SaveFormat::key`] (ook `raw` en `both`).
+    pub fn from_key(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "cr2" | "raw" | "origineel" => Some(SaveFormat::Raw),
+            "fits" | "fit" => Some(SaveFormat::Fits),
+            "beide" | "both" | "cr2+fits" => Some(SaveFormat::Both),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SaveFormat::Raw => tr!("Alleen CR2 (origineel)"),
+            SaveFormat::Fits => tr!("Alleen FITS (16-bit)"),
+            SaveFormat::Both => tr!("CR2 en FITS"),
+        }
+    }
+
+    fn raw(self) -> bool {
+        self != SaveFormat::Fits
+    }
+
+    fn fits(self) -> bool {
+        self != SaveFormat::Raw
+    }
+}
+
+/// Extensie van het originele bestand, klein en zonder punt ("cr2").
+fn raw_extension(f: &Frame) -> Option<String> {
+    let raw = f.raw_file.as_ref()?;
+    let e: String = raw
+        .extension
+        .trim()
+        .trim_start_matches('.')
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    Some(if e.is_empty() { "raw".into() } else { e })
+}
+
+/// Naam voor het originele camerabestand: dezelfde als [`file_name`], met de extensie van het
+/// origineel (`M42_2026-01-15_23-00-00_120s_ISO800.cr2`). `None` als er geen origineel is.
+pub fn raw_file_name(f: &Frame, info: &CaptureInfo) -> Option<String> {
+    let ext = raw_extension(f)?;
+    let base = file_name(f, info);
+    let stem = base.strip_suffix(".fits").unwrap_or(&base);
+    Some(format!("{stem}.{ext}"))
+}
+
+/// Schrijf het originele camerabestand ongewijzigd naar precies dit pad (nooit overschrijven).
+pub fn write_raw(path: &Path, f: &Frame) -> Result<(), String> {
+    let raw = f
+        .raw_file
+        .as_ref()
+        .ok_or_else(|| tr!("Deze opname heeft geen origineel camerabestand").to_string())?;
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    file.write_all(&raw.bytes)
+        .and_then(|_| file.sync_all())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Een naam (zonder extensie) in `dir` waarvoor geen van de bestanden `naam.ext` bestaat:
+/// `stam`, anders `stam_2`, `stam_3` …
+pub fn unique_stem(dir: &Path, stem: &str, exts: &[&str]) -> String {
+    let free = |s: &str| exts.iter().all(|e| !dir.join(format!("{s}.{e}")).exists());
+    if free(stem) {
+        return stem.to_string();
+    }
+    (2..)
+        .map(|n| format!("{stem}_{n}"))
+        .find(|s| free(s))
+        .expect("vrije naam")
+}
+
+/// Bewaar het beeld in `dir` zoals gekozen, onder een nieuwe naam (nooit overschrijven).
+/// Zonder origineel camerabestand altijd als FITS. Bij [`SaveFormat::Both`] krijgen origineel
+/// en FITS dezelfde naam. Geeft de paden, het origineel eerst.
+pub fn save_as(
+    f: &Frame,
+    info: &CaptureInfo,
+    dir: &Path,
+    fmt: SaveFormat,
+) -> Result<Vec<PathBuf>, String> {
+    let Some(ext) = raw_extension(f) else {
+        return save(f, info, dir).map(|p| vec![p]);
+    };
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let base = file_name(f, info);
+    let stem = base.strip_suffix(".fits").unwrap_or(&base);
+    let mut exts = Vec::new();
+    if fmt.raw() {
+        exts.push(ext.as_str());
+    }
+    if fmt.fits() {
+        exts.push("fits");
+    }
+    let stem = unique_stem(dir, stem, &exts);
+    let mut out = Vec::new();
+    if fmt.raw() {
+        let p = dir.join(format!("{stem}.{ext}"));
+        write_raw(&p, f)?;
+        out.push(p);
+    }
+    if fmt.fits() {
+        let p = dir.join(format!("{stem}.fits"));
+        write(&p, f, info)?;
+        out.push(p);
+    }
+    Ok(out)
+}
+
 // ───────────────────────────── Beeld en statistiek ─────────────────────────────
 
 /// Het beeld als [`Image`] (waarden / 65535, zoals [`fits::read`] een 16-bit FITS geeft).
@@ -623,6 +768,59 @@ mod tests {
         assert_eq!(s2.saturated_pct, 100.0);
         assert_eq!((s2.min, s2.median, s2.max), (16383, 16383, 16383));
         assert_eq!(s2.stars, 0);
+    }
+
+    #[test]
+    fn original_camera_file_is_saved_next_to_or_instead_of_the_fits() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut f = shoot(true, 120.0, true);
+        // zonder origineel: altijd FITS, wat er ook gekozen is
+        let p = save_as(&f, &info(), dir.path(), SaveFormat::Raw).unwrap();
+        assert_eq!(p.len(), 1);
+        assert!(p[0].to_string_lossy().ends_with("_120s_ISO800.fits"));
+        assert_eq!(raw_file_name(&f, &info()), None);
+        let bytes = b"II*\0CR2-test".to_vec();
+        f.raw_file = Some(crate::RawFile {
+            extension: "CR2".into(),
+            bytes: std::sync::Arc::new(bytes.clone()),
+        });
+        let name = raw_file_name(&f, &info()).unwrap();
+        assert!(
+            name.starts_with("M42_") && name.ends_with("_120s_ISO800.cr2"),
+            "{name}"
+        );
+        assert_eq!(
+            name.strip_suffix(".cr2"),
+            file_name(&f, &info()).strip_suffix(".fits")
+        );
+        // alleen het origineel, byte voor byte
+        let sub = dir.path().join("cr2");
+        let p = save_as(&f, &info(), &sub, SaveFormat::Raw).unwrap();
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].file_name().unwrap().to_string_lossy(), name);
+        assert_eq!(std::fs::read(&p[0]).unwrap(), bytes);
+        // nog een keer: nieuwe naam
+        let p2 = save_as(&f, &info(), &sub, SaveFormat::Raw).unwrap();
+        assert!(p2[0].to_string_lossy().ends_with("_ISO800_2.cr2"));
+        // beide: dezelfde naam, en vrij voor allebei (de _2 van de cr2 is al bezet)
+        let p3 = save_as(&f, &info(), &sub, SaveFormat::Both).unwrap();
+        assert_eq!(p3.len(), 2);
+        assert!(p3[0].to_string_lossy().ends_with("_ISO800_3.cr2"));
+        assert!(p3[1].to_string_lossy().ends_with("_ISO800_3.fits"));
+        assert_eq!(session::read_meta(&p3[1]).unwrap().iso, Some(800));
+        // alleen FITS
+        let p4 = save_as(&f, &info(), &sub, SaveFormat::Fits).unwrap();
+        assert_eq!(p4.len(), 1);
+        assert!(p4[0].to_string_lossy().ends_with(".fits"));
+        // nooit overschrijven
+        assert!(write_raw(&p[0], &f).is_err());
+        assert_eq!(std::fs::read(&p[0]).unwrap(), bytes);
+        for k in SaveFormat::ALL {
+            assert_eq!(SaveFormat::from_key(k.key()), Some(k));
+        }
+        assert_eq!(SaveFormat::from_key("both"), Some(SaveFormat::Both));
+        assert_eq!(SaveFormat::from_key("jpg"), None);
+        assert_eq!(SaveFormat::default(), SaveFormat::Raw);
     }
 
     #[test]
