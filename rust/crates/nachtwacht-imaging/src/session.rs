@@ -2888,7 +2888,7 @@ pub(crate) mod tests {
                 + 0.45
                     * ((0.07 * x + 1.7 * (0.031 * y).sin()).sin() * (0.05 * y - 0.8 * ang).cos());
             let shell = (-((r - 110.0) / 16.0).powi(2)).exp() * fil;
-            let glow = 0.25 * (-(r / 140.0).powi(2)).exp();
+            let glow = 0.25 * (-(r / 95.0).powi(2)).exp();
             let ha = 0.30 * (shell + glow);
             let o3 = 0.07 * (-((r - 126.0) / 7.0).powi(2)).exp() * (0.7 + 0.3 * ang.sin())
                 + 0.04 * (-(r / 60.0).powi(2)).exp();

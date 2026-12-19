@@ -1511,3 +1511,64 @@ zonder flat	without flat
 , uitgelijnd: {a} sterren, rest {b} px	, aligned: {a} stars, residual {b} px
 , niet uitgelijnd	, not aligned
 {a} u {b} min	{a} h {b} min
+Per filter een eigen master, daarna alle masters op één referentie (L, anders Hα) gelegd en bijgesneden. Darks en bias gelden voor alle filters.	One master per filter, then all masters aligned to one reference (L, otherwise Hα) and cropped. Darks and bias are shared by all filters.
+Filter	Filter
+Flat	Flat
+{a} frames	{a} frames
+bibliotheek	library
+PER FILTER	PER FILTER
+Subs	Subs
+Integratie	Integration
+Uitlijning	Alignment
+referentie	reference
+{a} sterren · {b} px · {c}°	{a} stars · {b} px · {c}°
+niet gelukt	failed
+Combineren…	Combine…
+De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)	Put the per-filter masters in the Combine tab (RGB, LRGB or a narrowband palette)
+Smalband (palet)	Narrowband (palette)
+Dualband (één kleurenopname)	Dual-band (one colour image)
+Kies een kleurenopname (dualband).	Choose a colour image (dual-band).
+Dit is geen kleurenopname: een RGB-stapel of een Bayer-mozaïek nodig.	This is not a colour image: an RGB stack or a Bayer mosaic is needed.
+Bayer-mozaïek: voor het voorbeeld superpixel, voor het resultaat gedebayerd (of uit het mozaïek)	Bayer mosaic: superpixel for the preview, debayered for the result (or from the mosaic)
+Kies minstens één bronbestand.	Choose at least one source file.
+{a}: {b} sterren, rest {c} px, verschuiving {d} px, draaiing {e}°	{a}: {b} stars, residual {c} px, shift {d} px, rotation {e}°
+Zet "Eerst op elkaar leggen" aan.	Turn on "Align first".
+⚠ {a} ligt {b} px naast {c}: zet "Eerst op elkaar leggen" aan	⚠ {a} is {b} px off {c}: turn on "Align first"
+⚠ {a} is niet met {c} te vergelijken (te weinig gemeenschappelijke sterren)	⚠ {a} cannot be compared with {c} (too few common stars)
+{a} ontbreekt: kies een bestand	{a} is missing: choose a file
+onbekend formaat .{a}: kies fits, tif, png of jpg	unknown format .{a}: choose fits, tif, png or jpg
+laatste stapel	last stack
+BRONNEN	SOURCES
+Eén lineaire stapel van een kleurencamera met dualbandfilter (Hα + OIII), gedebayerd of nog als Bayer-mozaïek.	One linear stack from a colour camera with a dual-band filter (Hα + OIII), debayered or still a Bayer mosaic.
+Ook geladen: {a}	Also loaded: {a}
+Nodig als de masters niet al op één referentie liggen (Stapelen doet dat zelf bij meerdere filters)	Needed if the masters are not already on one reference (Stack does this itself for several filters)
+Uit map…	From folder…
+Masters per filter uit een map (…_uitgelijnd.fits of …_stapel.fits, filter uit de header)	Per-filter masters from a folder (…_uitgelijnd.fits or …_stapel.fits, filter from the header)
+Geen masters per filter in deze map.	No per-filter masters in this folder.
+Laatste stapel	Last stack
+De masters per filter van de laatste keer stapelen	The per-filter masters of the last stacking run
+Laden	Load
+Uit: {a}	From: {a}
+Geladen: {w} × {h} px	Loaded: {w} × {h} px
+Palet	Palette
+Bronnen zoals ze zijn: een zwakke OIII of SII verdwijnt naast Hα.	Sources as they are: a weak OIII or SII disappears next to Hα.
+Elke bron geschaald op zijn eigen nevelsignaal (95e percentiel boven 3σ, zonder sterren): zwakke OIII/SII worden even zichtbaar als Hα. Blijft lineair.	Each source scaled to its own nebula signal (95th percentile above 3σ, without stars): weak OIII/SII become as visible as Hα. Stays linear.
+Elke bron apart automatisch gestretcht en dan gemengd: krachtig, maar het resultaat is niet meer lineair.	Each source auto-stretched separately and then mixed: strong, but the result is no longer linear.
+INSTELLINGEN	SETTINGS
+Naar kanaal	To channel
+LRGB in CIE L*a*b*: helderheid uit L, kleur (a*, b*) uit RGB. Lineaire bronnen worden eerst automatisch gestretcht; het resultaat is niet lineair.	LRGB in CIE L*a*b*: lightness from L, colour (a*, b*) from RGB. Linear sources are auto-stretched first; the result is not linear.
+Kleurtoon-selectief in CIE LCh: alleen tinten rond groen (≈136°) of magenta (≈328°) worden minder verzadigd of naar goud gedraaid.	Hue-selective in CIE LCh: only hues around green (≈136°) or magenta (≈328°) are desaturated or rotated to gold.
+Sterren gaan uit elke smalbandbron en komen terug met de kleur uit R, G en B (vul die vakken in); zonder RGB worden ze wit. Werkt voor sterren die in RGB niet verzadigd zijn.	Stars are removed from each narrowband source and come back with the colour from R, G and B (fill in those slots); without RGB they become white. Works for stars that are not saturated in RGB.
+Respons van de sensor	Sensor response
+Zonder correctie: Hα = R, OIII = (G + B) / 2.	Without correction: Hα = R, OIII = (G + B) / 2.
+Resultaat uit het mozaïek (halve resolutie)	Result from the mosaic (half resolution)
+Alleen bij een Bayer-mozaïek: elk 2×2-blok is één pixel, zonder debayer-interpolatie die Hα en OIII mengt	Only for a Bayer mosaic: each 2×2 block is one pixel, without debayer interpolation that mixes Hα and OIII
+Combineren	Combine
+Masters per filter of één dualbandopname tot een kleurbeeld: RGB, LRGB en smalbandpaletten	Per-filter masters or one dual-band image into a colour image: RGB, LRGB and narrowband palettes
+VOORBEELD	PREVIEW
+Lineair resultaat, hier automatisch gestretcht (gekoppeld) om te bekijken.	Linear result, auto-stretched (linked) here for viewing.
+Niet-lineair resultaat (gestretcht).	Non-linear result (stretched).
+Kies de bronnen links, of stapel eerst een nacht met meerdere filters: de masters per filter komen hier dan vanzelf.	Choose the sources on the left, or first stack a night with several filters: the per-filter masters then appear here automatically.
+Openen in Bewerken	Open in Edit
+Op volle resolutie maken, als FITS naast de bronnen bewaren en openen in Bewerken	Make at full resolution, save as FITS next to the sources and open in Edit
+Bewaard als {a}	Saved as {a}

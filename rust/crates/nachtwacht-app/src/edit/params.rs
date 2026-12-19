@@ -659,7 +659,7 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
 }
 
 /// Pad met bladerknop; `huidig` = het beeld in Bewerken.
-fn path_row(ui: &mut Ui, p: &Palette, label: &str, path: &mut String) -> bool {
+pub(crate) fn path_row(ui: &mut Ui, p: &Palette, label: &str, path: &mut String) -> bool {
     let mut ch = false;
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(
@@ -673,7 +673,7 @@ fn path_row(ui: &mut Ui, p: &Palette, label: &str, path: &mut String) -> bool {
         let r = ui.add(
             egui::TextEdit::singleline(path)
                 .hint_text(tr!("bestand of \"huidig\""))
-                .desired_width(ui.available_width() - 34.0),
+                .desired_width((ui.available_width() - 56.0).max(60.0)),
         );
         ch |= r.lost_focus();
         if ui
@@ -690,7 +690,7 @@ fn path_row(ui: &mut Ui, p: &Palette, label: &str, path: &mut String) -> bool {
     ch
 }
 
-fn balance_ui(ui: &mut Ui, p: &Palette, balans: &mut Balance) -> bool {
+pub(crate) fn balance_ui(ui: &mut Ui, p: &Palette, balans: &mut Balance) -> bool {
     let mut ch = false;
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr!("Balans")).color(p.ink));
@@ -709,7 +709,7 @@ fn balance_ui(ui: &mut Ui, p: &Palette, balans: &mut Balance) -> bool {
 }
 
 /// Formule per uitvoerkanaal: `a·Hα + b·OIII (+ c·SII)`; `sources` = 2 of 3.
-fn formula_ui(ui: &mut Ui, p: &Palette, f: &mut [[f32; 3]; 3], sources: usize) -> bool {
+pub(crate) fn formula_ui(ui: &mut Ui, p: &Palette, f: &mut [[f32; 3]; 3], sources: usize) -> bool {
     let mut ch = false;
     for (c, out) in ["R", "G", "B"].iter().enumerate() {
         for (k, src) in ["Hα", "OIII", "SII"].iter().take(sources).enumerate() {

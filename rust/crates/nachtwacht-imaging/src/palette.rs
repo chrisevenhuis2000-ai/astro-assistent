@@ -54,7 +54,7 @@
 use crate::image::Image;
 use crate::starless::{self, BlendMode, StarlessOptions};
 use crate::stars::{self, DetectOptions};
-use crate::{narrowband, stats, stretch};
+use crate::{narrowband, stretch};
 use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 
@@ -291,7 +291,7 @@ fn star_mask(p: &[f32], w: usize, h: usize) -> Vec<bool> {
 
 /// Achtergrond, ruis en signaalniveau van één bron.
 pub fn measure(p: &[f32], w: usize, h: usize) -> SourceLevel {
-    let bg = stats::median(p);
+    let bg = crate::channels::sky_level(p, w, h);
     let noise = crate::stack::fine_noise(p, w, h).max(1e-7);
     let mask = star_mask(p, w, h);
     let mut sig: Vec<f32> = p
@@ -608,6 +608,8 @@ pub fn combine(
 pub(crate) mod tests {
     use super::*;
     use crate::stars::{add_gaussian, tests::gauss};
+    #[allow(unused_imports)]
+    use crate::stats;
 
     /// Drie emissiegebieden: links alleen Hα, midden Hα + SII, rechts OIII (zwak: 5 % van
     /// Hα), met sterren in alle bronnen. Geeft Hα, OIII, SII en de middens van de gebieden.

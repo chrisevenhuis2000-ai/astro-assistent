@@ -178,7 +178,7 @@ Gebruik:
       [--uitlijnen]
   nachtwacht lrgb L.fits RGB.fits UIT.fits
       [--gewicht 1]                    aandeel van L in de helderheid (0..1)
-      [--verzadiging 1] [--kleurruis 0..1] [--kleur-vast] [--uitlijnen]
+      [--verzadiging 1] [--kleurruis 0.3] (0..1) [--kleur-vast] [--uitlijnen]
       [--niet-strekken]                weigeren in plaats van lineaire invoer te strekken
   nachtwacht dualband IN.fits UIT      Hα en OIII uit een kleurenopname met dualbandfilter;
                                        schrijft UIT-ha.fits, UIT-oiii.fits en UIT-hoo.fits

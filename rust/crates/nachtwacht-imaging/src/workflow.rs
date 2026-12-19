@@ -137,6 +137,18 @@ impl DualbandOut {
 /// Bestand voor "Combineren"/"LRGB": dit woord betekent het beeld in Bewerken zelf.
 pub const CURRENT: &str = "huidig";
 
+/// FITS-sleutel die zegt of een beeld nog lineair is (`T`/`F`). Nightgazer zet hem bij
+/// gecombineerde resultaten (LRGB en gestretchte paletten zijn niet lineair); zonder sleutel
+/// geldt lineair, zoals bij elke stapel.
+pub const LINEAR_KEY: &str = "NGLINEAR";
+
+/// Is het beeld met deze header lineair? (zonder [`LINEAR_KEY`]: ja)
+pub fn header_linear(h: &crate::fits::Header) -> bool {
+    h.get(LINEAR_KEY)
+        .map(|v| !v.trim().trim_matches('\'').eq_ignore_ascii_case("F"))
+        .unwrap_or(true)
+}
+
 fn default_formula() -> [[f32; 3]; 3] {
     Palette::Sho.matrix().expect("vast")
 }
@@ -977,9 +989,9 @@ impl Kind {
                     chroma_volgt: true,
                 };
                 vec![
-                    (tr!("Standaard"), l(0.0, 1.0)),
-                    (tr!("Kleurruis weg"), l(0.5, 1.0)),
-                    (tr!("Kleurrijker"), l(0.3, 1.3)),
+                    (tr!("Standaard"), l(0.3, 1.0)),
+                    (tr!("Kleurruis weg"), l(0.7, 1.0)),
+                    (tr!("Kleurrijker"), l(0.4, 1.3)),
                 ]
             }
         }

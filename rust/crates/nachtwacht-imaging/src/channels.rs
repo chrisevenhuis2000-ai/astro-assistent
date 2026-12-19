@@ -159,9 +159,54 @@ pub fn normalize_filter(raw: &str) -> Option<String> {
 
 // ---------------------------------------------------------------- statistiek
 
-/// Achtergrond (mediaan) en ruis (σ op de fijnste schaal) van een vlak.
+/// Hemelachtergrond, ook als een nevel het grootste deel van het beeld vult. De gewone
+/// mediaan ligt dan in de nevel, in elk kanaal anders, en geeft bij het gelijktrekken een
+/// kleurzweem. Hier: alleen de onderste helft van de hemelverdeling gebruiken, want nevel en
+/// sterren tellen alleen iets óp. Begin bij het 5e percentiel en zet herhaald
+/// `m ← gemiddelde van [m − 3σ, m] + 0,7912·σ` (0,7912 = minus het gemiddelde van een
+/// standaardnormale verdeling afgekapt op [−3, 0]), met σ de pixelruis op de fijnste schaal
+/// ([`crate::stack::fine_noise`]). Voor zuivere hemel is de echte achtergrond het vaste punt.
+/// Eigen keuze, geen standaardmethode; vraagt dat ruwweg 5 % van het beeld hemel is.
+pub fn sky_level(p: &[f32], w: usize, h: usize) -> f32 {
+    let all = stats::sample(p);
+    if all.is_empty() {
+        return 0.0;
+    }
+    let s = crate::stack::fine_noise(p, w, h);
+    if s.is_nan() || s <= 0.0 {
+        return stats::median(&all);
+    }
+    let mut sorted = all.clone();
+    let k = sorted.len() / 20;
+    let (_, q, _) = sorted.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
+    let mut m = *q as f64;
+    let s64 = s as f64;
+    for _ in 0..200 {
+        let (lo, hi) = (m - 3.0 * s64, m);
+        let (mut sum, mut n) = (0f64, 0usize);
+        for v in &all {
+            let v = *v as f64;
+            if v >= lo && v <= hi {
+                sum += v;
+                n += 1;
+            }
+        }
+        if n < 16 {
+            break;
+        }
+        let m2 = sum / n as f64 + 0.7912 * s64;
+        let done = (m2 - m).abs() <= 1e-3 * s64;
+        m = m2;
+        if done {
+            break;
+        }
+    }
+    m as f32
+}
+
+/// Achtergrond ([`sky_level`]) en ruis (σ op de fijnste schaal) van een vlak.
 pub fn background_noise(p: &[f32], w: usize, h: usize) -> (f32, f32) {
-    let bg = stats::median(p);
+    let bg = sky_level(p, w, h);
     let noise = crate::stack::fine_noise(p, w, h);
     (bg, noise.max(1e-7))
 }
@@ -717,7 +762,7 @@ impl Default for LrgbOptions {
         Self {
             lum_weight: 1.0,
             saturation: 1.0,
-            chroma_noise: 0.0,
+            chroma_noise: 0.3,
             chroma_follows_l: true,
             stretch_linear: true,
         }
@@ -1116,6 +1161,39 @@ pub(crate) mod tests {
             "{:?}",
             s.misalignment()
         );
+    }
+
+    #[test]
+    fn sky_level_ignores_a_large_nebula() {
+        // hemel 0.05 met ruis 0.002; (a) een vlakke nevel over ruim de helft van het beeld,
+        // (b) een brede nevel (σ 35 px) die het grootste deel van het beeld vult
+        let (w, h) = (200usize, 150usize);
+        let make = |f: &dyn Fn(f32, f32) -> f32| -> Vec<f32> {
+            (0..w * h)
+                .map(|i| {
+                    let (x, y) = ((i % w) as f32 - 100.0, (i / w) as f32 - 75.0);
+                    0.05 + f(x, y) + 0.002 * gauss(i, 5)
+                })
+                .collect()
+        };
+        let step = make(&|x, y| {
+            if x * x + y * y < 70.0 * 70.0 {
+                0.03
+            } else {
+                0.0
+            }
+        });
+        let broad = make(&|x, y| 0.03 * (-(x * x + y * y) / (2.0 * 35.0 * 35.0)).exp());
+        for (name, p) in [("vlak", step), ("breed", broad)] {
+            let med = stats::median(&p) - 0.05;
+            let sky = sky_level(&p, w, h) - 0.05;
+            assert!(med > 0.004, "{name}: gewone mediaan +{med} zit in de nevel");
+            // (b) heeft ook in de hoeken nog wat nevel; de mediaan zit er 4× verder naast
+            assert!(
+                sky.abs() < 0.0015 && sky.abs() < 0.3 * med,
+                "{name}: hemel +{sky}, mediaan +{med}"
+            );
+        }
     }
 
     #[test]

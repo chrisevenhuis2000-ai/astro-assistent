@@ -50,6 +50,8 @@ pub struct Source {
     pub center: Option<(f64, f64)>,
     /// Brandpuntsafstand (mm) en pixelgrootte (µm) uit de header.
     pub optics: (Option<f64>, Option<f64>),
+    /// Lineair bij het openen (`NGLINEAR` in de header; zonder: ja).
+    pub linear: bool,
 }
 
 #[derive(Clone)]
@@ -295,7 +297,7 @@ impl EditState {
     /// Het huidige beeld en of het nog lineair is.
     pub fn current(&self) -> Option<(&Image, bool)> {
         match self.cursor {
-            0 => self.src.as_ref().map(|s| (&s.work, true)),
+            0 => self.src.as_ref().map(|s| (&s.work, s.linear)),
             n => self.hist.get(n - 1).map(|e| (&e.img, e.st.linear)),
         }
     }
@@ -303,7 +305,7 @@ impl EditState {
     /// Toestand op de huidige plek in de historie (lineair, apart gezette sterren).
     pub fn current_state(&self) -> FlowState {
         match self.cursor {
-            0 => FlowState::new(true),
+            0 => FlowState::new(self.src.as_ref().is_none_or(|s| s.linear)),
             n => self
                 .hist
                 .get(n - 1)
@@ -481,6 +483,7 @@ fn load(path: &str) -> Result<Source, String> {
     let (img, bayer, hdr) = read_full(path)?;
     let center = nachtwacht_imaging::pcc::header_center(&hdr);
     let optics = nachtwacht_imaging::pcc::header_optics(&hdr);
+    let linear = nachtwacht_imaging::workflow::header_linear(&hdr);
     let full = (img.width, img.height, img.channels);
     let (img, mut scale) = match bayer {
         Some(b) => (
@@ -506,6 +509,7 @@ fn load(path: &str) -> Result<Source, String> {
         scale,
         center,
         optics,
+        linear,
     })
 }
 
@@ -539,7 +543,8 @@ pub fn save_full(
         }
         None => img,
     };
-    let (res, end) = wf.run_with(&img, FlowState::new(true), 1.0, cancel, |i, n, s| {
+    let start = FlowState::new(nachtwacht_imaging::workflow::header_linear(&hdr));
+    let (res, end) = wf.run_with(&img, start, 1.0, cancel, |i, n, s| {
         progress(tr!(
             "Volle resolutie: stap {a} van {n}, {a2}…",
             a = i + 1,
@@ -662,12 +667,13 @@ pub fn render_mask(mask: &[f32], w: usize, h: usize) -> ColorImage {
 
 fn run_tasks(
     start: &Image,
+    linear: bool,
     tasks: &[Task],
     scale: f32,
     cancel: &AtomicBool,
 ) -> Result<Vec<Entry>, String> {
     let mut cur = start.clone();
-    let mut st = FlowState::new(true);
+    let mut st = FlowState::new(linear);
     let mut out = vec![];
     for (i, t) in tasks.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -1117,7 +1123,7 @@ impl Shared {
 
     pub fn edit_replay(&mut self, ctx: &egui::Context, wf: Workflow) {
         let Some(src) = &self.edit.src else { return };
-        let (img, scale) = (src.work.clone(), src.scale);
+        let (img, scale, linear) = (src.work.clone(), src.scale, src.linear);
         self.edit.busy = true;
         self.edit.cancel.store(false, Ordering::Relaxed);
         self.edit.message = Some((tr!("Werkstroom toepassen…").into(), false));
@@ -1127,7 +1133,7 @@ impl Shared {
         );
         let cancel = self.edit.cancel.clone();
         self.edit_spawn(ctx, move || {
-            EditMsg::Replayed(run_tasks(&img, &wf.stappen, scale, &cancel))
+            EditMsg::Replayed(run_tasks(&img, linear, &wf.stappen, scale, &cancel))
         });
     }
 
@@ -1192,6 +1198,7 @@ impl Shared {
             return;
         };
         let version = self.edit.hist_version;
+        let linear = src.linear;
         let work: Vec<Image> = (0..=self.edit.hist.len())
             .filter_map(|i| self.edit.state(i).cloned())
             .collect();
@@ -1209,7 +1216,11 @@ impl Shared {
         for (pid, region) in jobs {
             let (full, work, tasks) = (full.clone(), work.clone(), tasks.clone());
             self.edit_spawn(ctx, move || {
-                EditMsg::PreviewStates(pid, version, preview_states(&full, region, &work, &tasks))
+                EditMsg::PreviewStates(
+                    pid,
+                    version,
+                    preview_states(&full, linear, region, &work, &tasks),
+                )
             });
         }
     }
@@ -1703,12 +1714,13 @@ fn new_preview(id: u32, name: String, region: Region) -> Preview {
 /// Alle toestanden van een preview: de uitsnede van het volle beeld door elke stap.
 fn preview_states(
     full: &Image,
+    linear: bool,
     r: Region,
     work: &[Image],
     tasks: &[Task],
 ) -> Result<(Vec<(Image, FlowState)>, bool), String> {
     let mut cur = region::crop(full, r);
-    let mut st = FlowState::new(true);
+    let mut st = FlowState::new(linear);
     let mut approx = false;
     let mut out = vec![(cur.clone(), st.clone())];
     for (i, t) in tasks.iter().enumerate() {
@@ -1790,8 +1802,14 @@ mod tests {
         let after = tasks[0]
             .apply(&work, &mut FlowState::new(true), 2.0)
             .unwrap();
-        let (states, _) =
-            preview_states(&full, [0.25, 0.25, 0.75, 0.75], &[work, after], &tasks).unwrap();
+        let (states, _) = preview_states(
+            &full,
+            true,
+            [0.25, 0.25, 0.75, 0.75],
+            &[work, after],
+            &tasks,
+        )
+        .unwrap();
         assert_eq!(states.len(), 2);
         assert!(states[0].1.linear && !states[1].1.linear);
         assert_eq!((states[1].0.width, states[1].0.height), (32, 32));

@@ -37,7 +37,7 @@
 
 use crate::debayer::Bayer;
 use crate::image::Image;
-use crate::{stack, stats};
+use crate::stack;
 use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 
@@ -84,7 +84,7 @@ fn solve(planes: [&[f32]; 3], w: usize, h: usize, o: &DualbandOptions) -> Result
     let mut bg = [0f32; 3];
     let mut noise = [0f32; 3];
     for c in 0..3 {
-        bg[c] = stats::median(planes[c]);
+        bg[c] = crate::channels::sky_level(planes[c], w, h);
         noise[c] = stack::fine_noise(planes[c], w, h).max(1e-7);
     }
     let n = w * h;
@@ -208,6 +208,7 @@ pub fn extract_cfa(cfa: &Image, bayer: Bayer, o: &DualbandOptions) -> Result<Ext
 mod tests {
     use super::*;
     use crate::stars::{add_gaussian, tests::gauss};
+    use crate::stats;
 
     /// Ware Hα- en OIII-kaarten (nevel, filament, sterren) en een OSC-opname met een bekende
     /// mengmatrix, achtergrond per kanaal en ruis.

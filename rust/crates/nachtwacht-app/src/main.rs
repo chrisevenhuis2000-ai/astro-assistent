@@ -5,6 +5,7 @@ use nachtwacht_i18n::tr;
 mod auto_page;
 mod checklist_page;
 mod collimation_page;
+mod combine_page;
 mod dome;
 mod edit;
 mod files;
@@ -43,6 +44,7 @@ pub enum Page {
     Nina,
     Pipeline,
     Stack,
+    Combine,
     Settings,
 }
 
@@ -60,6 +62,7 @@ impl Page {
             Page::Nina => "nina",
             Page::Pipeline => "pipeline",
             Page::Stack => "stapelen",
+            Page::Combine => "combineren",
             Page::Settings => "instellingen",
         }
     }
@@ -82,7 +85,13 @@ const GROUPS: [(&str, &[Page]); 4] = [
     (nachtwacht_i18n::n_("OPNEMEN"), &[Page::Nina]),
     (
         nachtwacht_i18n::n_("VERWERKEN"),
-        &[Page::Stack, Page::Image, Page::Edit, Page::Pipeline],
+        &[
+            Page::Stack,
+            Page::Combine,
+            Page::Image,
+            Page::Edit,
+            Page::Pipeline,
+        ],
     ),
 ];
 
@@ -129,7 +138,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 11] = [
+const PAGES: [(Page, &str); 12] = [
     (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
     (Page::Targets, nachtwacht_i18n::n_("Doelen")),
     (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
@@ -139,6 +148,7 @@ const PAGES: [(Page, &str); 11] = [
     (Page::Edit, nachtwacht_i18n::n_("Bewerken")),
     (Page::Nina, "NINA"),
     (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
+    (Page::Combine, nachtwacht_i18n::n_("Combineren")),
     (Page::Pipeline, nachtwacht_i18n::n_("Automatisch")),
     (Page::Settings, nachtwacht_i18n::n_("Instellingen")),
 ];
@@ -263,6 +273,7 @@ pub enum Msg {
     ImageLoaded(Result<image_page::Loaded, String>),
     ImageSaved(Result<String, String>),
     Edit(edit::EditMsg),
+    Combine(Box<combine_page::CombineMsg>),
     StackScanned(Result<Box<StackScan>, String>),
     StackLine(String),
     StackDone(Result<Box<nachtwacht_imaging::session::Outcome>, String>),
@@ -325,6 +336,7 @@ pub struct Shared {
     pub image: image_page::ImageState,
     pub edit: edit::EditState,
     pub stack: stack_page::StackState,
+    pub combine: combine_page::CombineState,
     /// Een scherm vraagt om naar een ander tabblad te gaan.
     pub goto: Option<Page>,
     pub tx: Sender<Msg>,
@@ -740,6 +752,7 @@ impl App {
             image: Default::default(),
             edit: Default::default(),
             stack: Default::default(),
+            combine: Default::default(),
             goto: None,
             tx,
         };
@@ -788,6 +801,7 @@ impl App {
             sh.stack.dir = d;
             sh.stack_scan(&cc.egui_ctx);
         }
+        combine_page::env_hooks(&mut sh);
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
         }
@@ -1038,6 +1052,7 @@ impl eframe::App for App {
                     });
                 }
                 Msg::Edit(m) => self.sh.edit_msg(ctx, m),
+                Msg::Combine(m) => self.sh.combine_msg(ctx, *m),
                 Msg::StackScanned(res) => {
                     let st = &mut self.sh.stack;
                     st.scanning = false;
@@ -1066,6 +1081,8 @@ impl eframe::App for App {
                         Ok(o) => {
                             st.result = Some(o.stack.clone());
                             crate::stack_page::remember_dither(&mut self.sh.settings, &o);
+                            let (found, _) = combine_page::from_outcome(&o);
+                            combine_page::remember(&mut self.sh.settings, &found);
                             self.sh.stack.outcome = Some(*o);
                         }
                         Err(e) if e == nachtwacht_imaging::stack::CANCELLED => {
@@ -1305,6 +1322,7 @@ impl eframe::App for App {
                             Page::Image => image_page::show(ui, &p, &mut self.sh),
                             Page::Edit => edit::show(ui, &p, &mut self.sh),
                             Page::Stack => stack_page::show(ui, &p, &mut self.sh),
+                            Page::Combine => combine_page::show(ui, &p, &mut self.sh),
                         }
                     });
             });

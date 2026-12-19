@@ -168,7 +168,16 @@ impl Shared {
                         st.preview = Some((jpg, t));
                     }
                 }
-                st.report = Some(*r);
+                if let Some(o) = r
+                    .targets
+                    .iter()
+                    .map(|t| &t.1)
+                    .find(|o| !o.filters.is_empty())
+                {
+                    let (found, _) = crate::combine_page::from_outcome(o);
+                    crate::combine_page::remember(&mut self.settings, &found);
+                }
+                self.auto.report = Some(*r);
             }
             Err(e) => {
                 st.log.push(format!("✗ {e}"));
@@ -866,6 +875,15 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .color(p.muted),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !o.filters.is_empty()
+                        && ui
+                            .small_button(tr!("Combineren"))
+                            .on_hover_text(tr!("De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)"))
+                            .clicked()
+                    {
+                        sh.combine_from_outcome(&ctx, o);
+                        sh.goto = Some(crate::Page::Combine);
+                    }
                     if ui.small_button(tr!("Bewerken")).clicked() {
                         sh.edit.path = o.stack.display().to_string();
                         sh.edit_open(&ctx);
@@ -880,6 +898,21 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     }
                 });
             });
+        }
+        for (obj, o, _) in &r.targets {
+            if o.filters.is_empty() {
+                continue;
+            }
+            if r.targets.len() > 1 {
+                ui.label(
+                    RichText::new(obj.clone().unwrap_or_else(|| tr!("zonder naam").into()))
+                        .size(12.0)
+                        .strong(),
+                );
+            }
+            for l in o.filter_lines() {
+                ui.label(RichText::new(l).size(12.0).color(p.muted));
+            }
         }
         for (name, why) in &r.failed {
             ui.label(
