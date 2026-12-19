@@ -13,5 +13,9 @@ path = "src/main.rs"
 chrono.workspace = true
 nachtwacht-core = { path = "../nachtwacht-core" }
 nachtwacht-imaging = { path = "../nachtwacht-imaging" }
+nachtwacht-devices = { path = "../nachtwacht-devices" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

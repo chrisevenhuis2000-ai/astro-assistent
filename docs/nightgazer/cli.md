@@ -90,6 +90,33 @@ moet je beide bestanden zelf op dezelfde manier stretchen en `--gestretcht` meeg
 
 Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
 
+## Apparatuur bedienen
+
+Dezelfde apparaten als in het tabblad *Apparatuur* (de driverkeuze uit de app, of met `--sim`
+de ingebouwde simulator). Elk commando verbindt alleen wat het nodig heeft, wacht tot het
+klaar is en verbreekt dan weer. Breek je `richt` af met Ctrl+C, dan richt de montering gewoon
+door naar het doel; stilzetten doe je in de app (*Alles stoppen*) of met de handcontroller.
+Met `--sim` begint elk commando met een verse simulator (geparkeerd; `richt --sim` ontparkeert
+zelf), dus de stand van focuser of montering blijft niet bewaard tussen twee commando's.
+
+```powershell
+nachtwacht-cli apparaten                    # wat is er, wat kan het, waar staat het
+nachtwacht-cli apparaten zoek               # Alpaca-servers op het netwerk
+nachtwacht-cli unpark
+nachtwacht-cli richt M42                    # of: richt 05:35:17 -05:23:28 (J2000)
+nachtwacht-cli focus +100                   # of een vaste stand: focus 25000
+nachtwacht-cli filter Ha                    # of een nummer vanaf 1
+nachtwacht-cli belicht 30 iso=800           # bewaard in de opnamemap uit de app
+nachtwacht-cli belicht 30 iso=800 dark uit=D:\darks
+nachtwacht-cli parkeer
+nachtwacht-cli richt M42 --sim              # alles ook met de simulator
+```
+
+`richt` weigert een doel onder de minimale hoogte of de balkonhorizon (zoals ingesteld in
+*Apparatuur* → *Veiligheid*). `belicht` bewaart een 16-bit FITS met volledige header (nooit over
+een bestaand bestand heen; `uit=` mag een bestand of een map zijn) en toont min/mediaan/max,
+verzadiging, het aantal sterren en FWHM/HFR.
+
 ## Alle commando's
 
 Dit is de hulptekst van versie 0.19.0 (`nachtwacht-cli --help`):
@@ -226,4 +253,17 @@ Gebruik:
                                        dezelfde stappen op het volle beeld; ook een PNG.
                                        Haalt hij sterren weg zonder ze terug te zetten, dan
                                        komt de sterrenlaag in UIT.sterren.fits.
+
+  Apparaten (eigen aansturing zoals het tabblad Apparatuur; drivers uit de app):
+  nachtwacht apparaten                 verbinden en per apparaat info, mogelijkheden en status
+  nachtwacht apparaten zoek            Alpaca-servers en hun apparaten op het netwerk zoeken
+  nachtwacht richt DOEL | RA DEC       richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
+                                       wachten tot hij er staat; weigert onder de veiligheidsgrens
+  nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND.fits|MAP]
+                                       opname maken, bewaren als 16-bit FITS, cijfers tonen
+                                       (zonder uit=: in de opnamemap uit de app)
+  nachtwacht parkeer | unpark          montering parkeren of ontparkeren
+  nachtwacht focus STAND | +N | -N     focuser naar een stand, of N stappen naar buiten/binnen
+  nachtwacht filter NAAM | NUMMER      filter kiezen (nummer vanaf 1)
+  Gemeenschappelijk: [--sim] de ingebouwde simulator in plaats van de drivers uit de app
 ```

@@ -40,7 +40,10 @@ fn next_transaction() -> u32 {
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
+    // Alpaca-apparaten staan op het eigen netwerk: nooit via een proxy uit de omgeving
+    // (HTTPS_PROXY/ALL_PROXY), die zou ze niet bereiken.
     ureq::Agent::config_builder()
+        .proxy(None)
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
         .build()
@@ -294,7 +297,25 @@ pub fn discover(timeout: Duration) -> Vec<(String, u16)> {
             Err(_) => break,
         }
     }
+    // Een server op deze computer antwoordt twee keer: via het netwerkadres (broadcast) en via
+    // 127.0.0.1. Houd alleen 127.0.0.1.
+    let local_ports: Vec<u16> = found
+        .iter()
+        .filter(|(h, _)| h == "127.0.0.1")
+        .map(|(_, p)| *p)
+        .collect();
+    found.retain(|(h, p)| h == "127.0.0.1" || !(local_ports.contains(p) && is_own_address(h)));
     found
+}
+
+/// Is dit een adres van deze computer zelf.
+fn is_own_address(host: &str) -> bool {
+    let Ok(ip) = host.parse::<std::net::IpAddr>() else {
+        return false;
+    };
+    UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| s.connect((ip, 9)).and_then(|_| s.local_addr()))
+        .is_ok_and(|a| a.ip() == ip)
 }
 
 fn management(host: &str, port: u16) -> Client {

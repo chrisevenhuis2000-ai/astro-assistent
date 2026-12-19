@@ -1,0 +1,880 @@
+//! Tabblad "Apparatuur": eigen aansturing van montering, camera, focuser en filterwiel via
+//! [`nachtwacht_devices`] (Alpaca of de ingebouwde simulator), naast de koppeling met NINA.
+//!
+//! Het scherm praat alleen met de [`DeviceHub`]: elke knop zet een opdracht in de wachtrij en
+//! keert direct terug; wat er getoond wordt komt uit `hub.snapshot()`. Zoeken naar
+//! Alpaca-apparaten en het verwerken van opnames (voorbeeld, statistiek, FITS bewaren) gebeurt
+//! in een eigen thread en meldt zich terug via [`DevMsg`]. Zo wacht het scherm nooit op een
+//! apparaat of het netwerk.
+//!
+//! - `connect.rs`: de vier apparaatkaarten links (driver kiezen, Alpaca zoeken, verbinden).
+//! - `mount.rs`: positie, richten met bevestiging, handbediening, parkeren, tijd en plaats.
+//! - `camera.rs`: belichten, continu, voorbeeld met statistiek en bewaren als FITS.
+//! - `other.rs`: focuser, filterwiel, veiligheid, simulator en logboek.
+//! - `coords.rs`: rekenwerk zonder venster (getest).
+
+mod camera;
+mod connect;
+pub mod coords;
+mod mount;
+mod other;
+
+use std::collections::VecDeque;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::theme::Palette;
+use crate::widgets::*;
+use crate::Shared;
+use eframe::egui::{self, Color32, RichText, Ui};
+use nachtwacht_devices::config::{self, DriverChoice};
+use nachtwacht_devices::manager::{
+    kind_label, Activity, ConnState, DeviceHub, EventLevel, HubEvent, HubSnapshot, SafetyLimits,
+};
+use nachtwacht_devices::DeviceKind;
+use nachtwacht_i18n::tr;
+use serde_json::json;
+
+/// Sleutels in `settings.json` → `apparatuur`, in de volgorde van [`DeviceKind::ALL`].
+const KIND_KEYS: [&str; 4] = ["montering", "camera", "focuser", "filterwiel"];
+
+pub fn idx(kind: DeviceKind) -> usize {
+    match kind {
+        DeviceKind::Mount => 0,
+        DeviceKind::Camera => 1,
+        DeviceKind::Focuser => 2,
+        DeviceKind::FilterWheel => 3,
+    }
+}
+
+/// Bericht van een werkthread naar het scherm.
+pub enum DevMsg {
+    /// Uitkomst van "Zoeken" voor een apparaatsoort.
+    Found(DeviceKind, Vec<connect::Server>),
+    /// Een opname is verwerkt (voorbeeld en statistiek).
+    Processed(Box<camera::Processed>),
+    /// Een opname is bewaard (of niet).
+    Saved(Result<String, String>),
+    /// De demo heeft een doel gekozen (naam, RA en Dec J2000).
+    DemoTarget(String, f64, f64),
+    /// De demo is klaar met richten: neem een opname.
+    DemoExpose,
+}
+
+/// Velden voor een Alpaca-adres zoals ze getypt worden.
+#[derive(Debug, Clone, Default)]
+pub struct AlpacaEdit {
+    pub host: String,
+    pub port: String,
+    pub number: String,
+}
+
+/// Alles van het tabblad Apparatuur.
+pub struct DevicesState {
+    hub: Option<Arc<DeviceHub>>,
+    loaded: bool,
+    /// Gekozen driver per soort (volgorde [`DeviceKind::ALL`]).
+    pub choices: [DriverChoice; 4],
+    /// Met welke keuze het apparaat nu aan de hub hangt.
+    attached: [Option<DriverChoice>; 4],
+    pub alpaca: [AlpacaEdit; 4],
+    pub search: [connect::SearchState; 4],
+    tx: Sender<DevMsg>,
+    rx: Receiver<DevMsg>,
+    /// Snapshot van dit beeld (goedkope kopie).
+    pub snap: HubSnapshot,
+    // veiligheid
+    pub min_alt: f64,
+    pub use_horizon: bool,
+    // montering
+    pub mount: mount::MountUi,
+    // camera
+    pub cam: camera::CameraUi,
+    // focuser
+    pub focus_target: i32,
+    /// Doelstand volgt de focuser tot je hem zelf aanpast.
+    pub focus_follow: bool,
+    // logboek
+    pub log: VecDeque<HubEvent>,
+    log_seq: u64,
+    pub log_filter: u8,
+    pub log_msg: Option<String>,
+    /// Simulator: de schuifregelaars
+    pub sim: other::SimUi,
+    /// Een melding bovenaan het tabblad (tekst, is fout).
+    pub notice: Option<(String, bool)>,
+    /// Demo voor schermafbeeldingen loopt.
+    demo: bool,
+}
+
+impl Default for DevicesState {
+    fn default() -> Self {
+        let (tx, rx) = channel();
+        Self {
+            hub: None,
+            loaded: false,
+            choices: Default::default(),
+            attached: Default::default(),
+            alpaca: Default::default(),
+            search: Default::default(),
+            tx,
+            rx,
+            snap: HubSnapshot::default(),
+            min_alt: 10.0,
+            use_horizon: true,
+            mount: Default::default(),
+            cam: Default::default(),
+            focus_target: 0,
+            focus_follow: true,
+            log: VecDeque::new(),
+            log_seq: 0,
+            log_filter: 0,
+            log_msg: None,
+            sim: Default::default(),
+            notice: None,
+            demo: false,
+        }
+    }
+}
+
+impl DevicesState {
+    /// De hub, als hij al bestaat.
+    pub fn hub(&self) -> Option<&Arc<DeviceHub>> {
+        self.hub.as_ref()
+    }
+
+    /// Is er een apparaat van deze soort gekoppeld en verbonden?
+    pub fn connected(&self, kind: DeviceKind) -> bool {
+        self.snap
+            .state(kind)
+            .is_some_and(|s| s.conn == ConnState::Connected)
+    }
+
+    fn any_attached(&self) -> bool {
+        DeviceKind::ALL
+            .iter()
+            .any(|k| self.snap.state(*k).is_some())
+    }
+
+    fn any_busy(&self) -> bool {
+        DeviceKind::ALL.iter().any(|k| {
+            self.snap.state(*k).is_some_and(|s| {
+                s.activity != Activity::Idle
+                    || s.queued > 0
+                    || matches!(s.conn, ConnState::Connecting | ConnState::Error(_))
+            })
+        })
+    }
+
+    /// Veiligheidsgrenzen uit de instellingen plus de keuzes van dit tabblad.
+    pub fn limits(&self, settings: &nachtwacht_core::settings::Settings) -> SafetyLimits {
+        let mut l = SafetyLimits::from_settings(settings);
+        l.min_altitude_deg = self.min_alt;
+        if !self.use_horizon {
+            l.horizon.clear();
+        }
+        l
+    }
+
+    /// Bij het afsluiten: beweegt de montering met de hand of richt hij, stop hem dan eerst
+    /// (de hub zelf beweegt niets meer als hij opgeruimd wordt).
+    pub fn shutdown(&mut self) {
+        let Some(hub) = self.hub.take() else { return };
+        let moving = self.snap.mount.as_ref().is_some_and(|m| {
+            !matches!(m.state.activity, Activity::Idle) || self.mount.nudging.is_some()
+        });
+        if moving {
+            hub.stop();
+            let _ = hub.wait_idle(
+                DeviceKind::Mount,
+                Duration::from_secs(2),
+                &Default::default(),
+            );
+        }
+    }
+}
+
+// ───────────────────────────── instellingen ─────────────────────────────
+
+impl Shared {
+    fn dev_load(&mut self) {
+        if self.devices.loaded {
+            return;
+        }
+        let d = &mut self.devices;
+        d.loaded = true;
+        let a = self.settings.data["apparatuur"].clone();
+        for (i, key) in KIND_KEYS.iter().enumerate() {
+            d.choices[i] = serde_json::from_value(a[*key].clone()).unwrap_or_default();
+            d.alpaca[i] = match &d.choices[i] {
+                DriverChoice::Alpaca {
+                    host,
+                    poort,
+                    nummer,
+                } => AlpacaEdit {
+                    host: host.clone(),
+                    port: poort.to_string(),
+                    number: nummer.to_string(),
+                },
+                _ => AlpacaEdit {
+                    host: "localhost".into(),
+                    port: "11111".into(),
+                    number: "0".into(),
+                },
+            };
+        }
+        d.min_alt = a["min_hoogte"].as_f64().unwrap_or(10.0);
+        d.use_horizon = a["horizon_gebruiken"].as_bool().unwrap_or(true);
+        d.cam.load(&a);
+        d.mount.nudge_mult = a["nudge_snelheid"].as_f64().unwrap_or(16.0);
+        if d.cam.save_dir.is_empty() {
+            d.cam.save_dir = nachtwacht_core::settings::data_dir()
+                .join("opnames")
+                .display()
+                .to_string();
+        }
+    }
+
+    /// Bewaar de keuzes van dit tabblad; andere sleutels in `apparatuur` blijven staan.
+    pub fn dev_save(&mut self) {
+        if self.devices.demo {
+            return;
+        }
+        let d = &self.devices;
+        let mut sec = self.settings.section_mut("apparatuur").clone();
+        if !sec.is_object() {
+            sec = json!({});
+        }
+        for (i, key) in KIND_KEYS.iter().enumerate() {
+            sec[*key] = serde_json::to_value(&d.choices[i]).unwrap_or_default();
+        }
+        sec["min_hoogte"] = json!(d.min_alt);
+        sec["horizon_gebruiken"] = json!(d.use_horizon);
+        sec["nudge_snelheid"] = json!(d.mount.nudge_mult);
+        d.cam.store(&mut sec);
+        *self.settings.section_mut("apparatuur") = sec;
+        let _ = self.settings.save();
+    }
+
+    /// De hub (aangemaakt bij het eerste gebruik), met de veiligheidsgrenzen erop.
+    pub fn dev_hub(&mut self) -> Arc<DeviceHub> {
+        if self.devices.hub.is_none() {
+            let hub = Arc::new(DeviceHub::new());
+            hub.set_safety_limits(self.devices.limits(&self.settings));
+            self.devices.hub = Some(hub);
+        }
+        self.devices.hub.clone().expect("hub")
+    }
+
+    pub fn dev_apply_safety(&mut self) {
+        let l = self.devices.limits(&self.settings);
+        if let Some(h) = &self.devices.hub {
+            h.set_safety_limits(l);
+        }
+    }
+
+    /// Koppel (zo nodig opnieuw) en verbind het apparaat van deze soort.
+    pub fn dev_connect(&mut self, kind: DeviceKind) {
+        let i = idx(kind);
+        let choice = self.devices.choices[i].clone();
+        if !choice.is_set() {
+            return;
+        }
+        let hub = self.dev_hub();
+        if self.devices.attached[i].as_ref() != Some(&choice) || !hub.is_attached(kind) {
+            let ok = match kind {
+                DeviceKind::Mount => config::open_mount(&choice).map(|d| hub.attach_mount(d)),
+                DeviceKind::Camera => config::open_camera(&choice).map(|d| hub.attach_camera(d)),
+                DeviceKind::Focuser => config::open_focuser(&choice).map(|d| hub.attach_focuser(d)),
+                DeviceKind::FilterWheel => {
+                    config::open_filter_wheel(&choice).map(|d| hub.attach_filter_wheel(d))
+                }
+            };
+            if ok.is_none() {
+                return;
+            }
+            self.devices.attached[i] = Some(choice);
+        }
+        hub.connect(kind);
+        // de simulator staat op de plek en de klok van de laptop, net als een goed ingestelde
+        // echte montering
+        if kind == DeviceKind::Mount && self.devices.choices[i] == DriverChoice::Sim {
+            let loc = self.settings.location();
+            hub.sync_time_and_site(chrono::Utc::now(), loc.lat, loc.lon, loc.elevation);
+        }
+        self.devices.snap = hub.snapshot();
+    }
+
+    pub fn dev_disconnect(&mut self, kind: DeviceKind) {
+        if kind == DeviceKind::Mount {
+            self.dev_nudge_release();
+        }
+        if let Some(h) = &self.devices.hub {
+            if h.is_attached(kind) {
+                h.disconnect(kind);
+            }
+        }
+    }
+
+    /// Andere driver gekozen: het oude apparaat loskoppelen.
+    pub fn dev_choice_changed(&mut self, kind: DeviceKind) {
+        let i = idx(kind);
+        if let Some(h) = &self.devices.hub {
+            if h.is_attached(kind) {
+                if kind == DeviceKind::Mount && self.devices.mount.nudging.is_some() {
+                    h.nudge_stop();
+                    self.devices.mount.nudging = None;
+                }
+                h.detach(kind);
+            }
+        }
+        self.devices.attached[i] = None;
+        self.devices.search[i] = Default::default();
+        self.dev_save();
+    }
+
+    /// Alle vier op de simulator en verbinden ("Probeer met de simulator").
+    pub fn dev_try_simulator(&mut self) {
+        for k in DeviceKind::ALL {
+            if self.devices.choices[idx(k)] != DriverChoice::Sim {
+                self.devices.choices[idx(k)] = DriverChoice::Sim;
+                self.dev_choice_changed(k);
+            }
+        }
+        for k in DeviceKind::ALL {
+            self.dev_connect(k);
+        }
+    }
+
+    fn dev_spawn(&self, ctx: &egui::Context, job: impl FnOnce() -> DevMsg + Send + 'static) {
+        let tx = self.devices.tx.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(job());
+            ctx.request_repaint();
+        });
+    }
+
+    /// Elk beeld, ook op een ander tabblad: berichten, nieuwe opnames, het logboek,
+    /// veiligheid van de handbediening en het verversen van het scherm.
+    pub fn dev_tick(&mut self, ctx: &egui::Context, on_page: bool) {
+        if on_page {
+            self.dev_load();
+        }
+        while let Ok(m) = self.devices.rx.try_recv() {
+            match m {
+                DevMsg::Found(kind, list) => {
+                    let s = &mut self.devices.search[idx(kind)];
+                    s.busy = false;
+                    s.done = true;
+                    s.servers = list;
+                }
+                DevMsg::Processed(p) => self.cam_processed(*p),
+                DevMsg::Saved(r) => self.devices.cam.last_saved = Some(r),
+                DevMsg::DemoTarget(name, ra, dec) => {
+                    self.devices.mount.set_target(name.clone(), ra, dec);
+                    self.devices.cam.object = name;
+                }
+                DevMsg::DemoExpose => self.cam_expose(),
+            }
+        }
+        let Some(hub) = self.devices.hub.clone() else {
+            return;
+        };
+        self.devices.snap = hub.snapshot();
+        // logboek bijhouden
+        let new = hub.events_since(self.devices.log_seq);
+        if let Some(last) = new.last() {
+            self.devices.log_seq = last.seq;
+        }
+        for e in new {
+            self.devices.log.push_back(e);
+        }
+        while self.devices.log.len() > nachtwacht_devices::manager::EVENT_LOG_SIZE {
+            self.devices.log.pop_front();
+        }
+        // handbediening: loslaten van het tabblad of het venster stopt altijd
+        let focused = ctx.input(|i| i.focused);
+        if self.devices.mount.nudging.is_some() && (!on_page || !focused) {
+            self.dev_nudge_release();
+        }
+        self.cam_tick(ctx, &hub);
+        // verversen: alleen als er iets gekoppeld is
+        if self.devices.any_attached() {
+            let busy = self.devices.any_busy() || self.devices.cam.looping;
+            let every = match (on_page, busy) {
+                (true, true) => 100,
+                (true, false) => 500,
+                (false, true) => 500,
+                (false, false) => 2000,
+            };
+            ctx.request_repaint_after(Duration::from_millis(every));
+        }
+    }
+
+    /// Demo voor schermafbeeldingen (`NACHTWACHT_DEVICES_DEMO=1`): alles op de simulator,
+    /// verbinden, ontparkeren, naar M42 (of het hoogste doel) richten en een opname maken.
+    pub fn dev_demo(&mut self, ctx: &egui::Context) {
+        self.dev_load();
+        self.devices.demo = true;
+        self.devices.cam.seconds = 30.0;
+        self.devices.cam.save = false;
+        let world = nachtwacht_devices::sim::World::shared();
+        world.set_time_scale(20.0);
+        world.set_pointing_error_arcmin(0.0, 0.0);
+        self.dev_try_simulator();
+        let hub = self.dev_hub();
+        let limits = self.devices.limits(&self.settings);
+        let night_plan = self.settings.night_plan();
+        let plans: Vec<(String, f64, f64)> = self
+            .plans
+            .iter()
+            .map(|p| (p.target.name.clone(), p.target.ra_h, p.target.dec_d))
+            .collect();
+        let tx = self.devices.tx.clone();
+        let ctx2 = ctx.clone();
+        std::thread::spawn(move || {
+            let cancel = Default::default();
+            for k in DeviceKind::ALL {
+                let _ = hub.wait_idle(k, Duration::from_secs(20), &cancel);
+            }
+            // doel: M42, anders het eerste uit het nachtplan, anders het hoogste
+            let now = chrono::Utc::now();
+            let above = |ra: f64, dec: f64| {
+                let (r, d) = nachtwacht_devices::manager::j2000_to_jnow(ra, dec, now);
+                let (alt, az) = limits.alt_az(r, d, now);
+                (alt - limits.limit_at(az), alt)
+            };
+            let find = |n: &str| plans.iter().find(|p| p.0 == n).cloned();
+            let mut pick = std::iter::once("M42".to_string())
+                .chain(night_plan)
+                .filter_map(|n| find(&n))
+                .find(|p| above(p.1, p.2).0 > 3.0);
+            if pick.is_none() {
+                pick = plans
+                    .iter()
+                    .max_by(|a, b| above(a.1, a.2).1.total_cmp(&above(b.1, b.2).1))
+                    .cloned();
+            }
+            let Some((name, ra, dec)) = pick else { return };
+            let _ = tx.send(DevMsg::DemoTarget(name, ra, dec));
+            ctx2.request_repaint();
+            hub.unpark();
+            let _ = hub.wait_idle(DeviceKind::Mount, Duration::from_secs(30), &cancel);
+            hub.set_filter(0);
+            // scherpstellen: de simulator kent zijn beste stand (plus speling bij naar buiten)
+            let w = nachtwacht_devices::sim::World::shared();
+            let best = w.best_focus().round() as i32 + w.config().backlash_steps;
+            hub.focus_move_to(best);
+            let _ = hub.slew_and_wait(ra, dec, Duration::from_secs(120), &cancel);
+            let _ = hub.wait_idle(DeviceKind::Focuser, Duration::from_secs(20), &cancel);
+            let _ = hub.wait_idle(DeviceKind::FilterWheel, Duration::from_secs(10), &cancel);
+            let _ = tx.send(DevMsg::DemoExpose);
+            ctx2.request_repaint();
+        });
+        if let Ok(d) = std::env::var("NACHTWACHT_DEVICES_DIALOG") {
+            match d.as_str() {
+                "richten" => self.devices.mount.demo_confirm = true,
+                "zoeken" => {
+                    self.devices.choices[idx(DeviceKind::Camera)] = DriverChoice::Alpaca {
+                        host: "127.0.0.1".into(),
+                        poort: 11111,
+                        nummer: 0,
+                    };
+                    self.devices.alpaca[idx(DeviceKind::Camera)] = AlpacaEdit {
+                        host: "127.0.0.1".into(),
+                        port: "11111".into(),
+                        number: "0".into(),
+                    };
+                    self.dev_choice_changed(DeviceKind::Camera);
+                    self.dev_search(ctx, DeviceKind::Camera);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Handbediening loslaten: assen stoppen.
+    pub fn dev_nudge_release(&mut self) {
+        if self.devices.mount.nudging.take().is_some() {
+            if let Some(h) = &self.devices.hub {
+                h.nudge_stop();
+            }
+        }
+    }
+}
+
+// ───────────────────────────── kleine onderdelen ─────────────────────────────
+
+/// Kleur en tekst van een verbindingsstaat.
+pub fn conn_look(p: &Palette, c: &ConnState) -> (Color32, String) {
+    match c {
+        ConnState::Disconnected => (p.faint, tr!("Niet verbonden").into()),
+        ConnState::Connecting => (p.accent, tr!("Verbinden…").into()),
+        ConnState::Connected => (p.good_text, tr!("Verbonden").into()),
+        ConnState::Error(_) => (p.critical, tr!("Fout").into()),
+    }
+}
+
+/// Klein label met een gekleurde stip, zoals een statuschip.
+pub fn chip(ui: &mut Ui, p: &Palette, text: &str, col: Color32) -> egui::Response {
+    egui::Frame::new()
+        .fill(p.surface2)
+        .stroke(egui::Stroke::new(1.0, p.border))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 14.0), egui::Sense::hover());
+                ui.painter().circle_filled(r.center(), 3.5, col);
+                ui.label(RichText::new(text).size(11.5).color(p.ink));
+            });
+        })
+        .response
+}
+
+/// Een regel "label  waarde" in een `Grid` (label gedempt, waarde in monospace).
+pub fn kv(ui: &mut Ui, p: &Palette, label: &str, value: impl Into<String>) {
+    ui.label(RichText::new(label).color(p.muted));
+    ui.label(
+        RichText::new(value.into())
+            .family(egui::FontFamily::Monospace)
+            .color(p.ink),
+    );
+    ui.end_row();
+}
+
+/// Eén waarde in een [`pairs_grid`].
+pub struct Pair {
+    pub label: String,
+    pub value: String,
+    pub color: Option<Color32>,
+    pub hover: Option<String>,
+}
+
+impl Pair {
+    pub fn new(label: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+            color: None,
+            hover: None,
+        }
+    }
+}
+
+/// Label-waardeparen, twee paren per rij als er ruimte is, anders onder elkaar.
+pub fn pairs_grid(ui: &mut Ui, p: &Palette, id: &str, items: &[Pair]) {
+    let per_row = if ui.available_width() > 600.0 { 2 } else { 1 };
+    egui::Grid::new(id)
+        .num_columns(per_row * 2)
+        .spacing([14.0, 5.0])
+        .show(ui, |ui| {
+            for (i, it) in items.iter().enumerate() {
+                ui.label(RichText::new(&it.label).color(p.muted));
+                let r = ui.label(
+                    RichText::new(&it.value)
+                        .family(egui::FontFamily::Monospace)
+                        .color(it.color.unwrap_or(p.ink)),
+                );
+                if let Some(h) = &it.hover {
+                    r.on_hover_text(h.as_str());
+                }
+                if (i + 1) % per_row == 0 {
+                    ui.end_row();
+                }
+            }
+        });
+}
+
+/// Knop met accentkleur (de hoofdactie van een kaart).
+pub fn primary(p: &Palette, text: &str) -> egui::Button<'static> {
+    egui::Button::new(
+        RichText::new(text.to_string())
+            .strong()
+            .color(Color32::from_rgb(11, 11, 20)),
+    )
+    .fill(p.accent)
+}
+
+/// Knop voor een stop: altijd rood omrand, gevuld als `strong`.
+pub fn stop_button(p: &Palette, text: &str, strong: bool) -> egui::Button<'static> {
+    let t = RichText::new(text.to_string()).strong();
+    if strong {
+        egui::Button::new(t.color(Color32::from_rgb(11, 11, 20))).fill(p.critical)
+    } else {
+        egui::Button::new(t.color(p.critical))
+            .stroke(egui::Stroke::new(1.0, p.critical.gamma_multiply(0.8)))
+    }
+}
+
+/// "Ja"/"nee" voor de mogelijkhedenlijst.
+pub fn yes_no(b: bool) -> &'static str {
+    if b {
+        tr!("ja")
+    } else {
+        tr!("nee")
+    }
+}
+
+/// Wat een apparaat volgens de hub aan het doen is, voor in een regel.
+pub fn activity_text(a: &Activity) -> Option<String> {
+    Some(match a {
+        Activity::Idle => return None,
+        Activity::Connecting => tr!("verbinden").into(),
+        Activity::Slewing { .. } => tr!("richten").into(),
+        Activity::Parking => tr!("parkeren").into(),
+        Activity::Homing => tr!("naar de thuisstand").into(),
+        Activity::MovingAxis => tr!("handmatig bewegen").into(),
+        Activity::Exposing { progress, .. } => {
+            tr!("belichten {a}%", a = format!("{:.0}", progress * 100.0))
+        }
+        Activity::Downloading => tr!("beeld ophalen").into(),
+        Activity::MovingFocuser { target } => tr!("naar stand {a}", a = target),
+        Activity::MovingFilter { .. } => tr!("filter wisselen").into(),
+    })
+}
+
+/// Breedte van de linkerkolom met de apparaatkaarten.
+const LEFT_W: f32 = 310.0;
+
+pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    sh.dev_load();
+    header(ui, p, sh);
+    if let Some((t, err)) = sh.devices.notice.clone() {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t).color(if err { p.critical } else { p.muted }));
+            if ui.small_button(tr!("Sluiten")).clicked() {
+                sh.devices.notice = None;
+            }
+        });
+        ui.add_space(4.0);
+    }
+    let full = ui.available_width();
+    let left_w = LEFT_W.min(full * 0.36);
+    ui.horizontal_top(|ui| {
+        let left = ui.vertical(|ui| {
+            ui.set_width(left_w);
+            for k in DeviceKind::ALL {
+                connect::device_card(ui, p, sh, k);
+                ui.add_space(10.0);
+            }
+            if sh.devices.choices.contains(&DriverChoice::Sim) {
+                other::simulator_card(ui, p, sh);
+                ui.add_space(10.0);
+            }
+            other::safety_card(ui, p, sh);
+        });
+        ui.add_space(16.0);
+        // werkelijke breedte links (lange teksten kunnen hem iets breder maken); rechts blijft
+        // ruimte voor de schuifbalk van de pagina
+        let main_w = (full - left.response.rect.width() - 16.0 - 12.0).max(320.0);
+        ui.vertical(|ui| {
+            ui.set_width(main_w);
+            main_area(ui, p, sh);
+        });
+    });
+    mount::dialogs(ui, p, sh);
+}
+
+fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let chosen = sh.devices.choices.iter().filter(|c| c.is_set()).count();
+    let connected = DeviceKind::ALL
+        .iter()
+        .filter(|k| sh.devices.connected(**k))
+        .count();
+    let sub = if chosen == 0 {
+        tr!("Nog geen apparaten gekozen · montering, camera, focuser en filterwiel zelf bedienen")
+            .to_string()
+    } else {
+        tr!(
+            "{a} van {b} verbonden · eigen aansturing via Alpaca of de simulator",
+            a = connected,
+            b = chosen
+        )
+    };
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| page_header(ui, p, tr!("Apparatuur"), &sub));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let attached = sh.devices.any_attached();
+            let stop = ui
+                .add_enabled(
+                    attached,
+                    stop_button(p, tr!("Alles stoppen"), true).min_size(egui::vec2(140.0, 34.0)),
+                )
+                .on_hover_text(tr!(
+                    "Richten en bewegen stoppen, belichting afbreken, focuser stoppen"
+                ));
+            if stop.clicked() {
+                sh.devices.cam.looping = false;
+                sh.devices.mount.nudging = None;
+                if let Some(h) = &sh.devices.hub {
+                    h.stop_all();
+                }
+            }
+            let any_conn = DeviceKind::ALL.iter().any(|k| {
+                sh.devices
+                    .snap
+                    .state(*k)
+                    .is_some_and(|s| s.conn != ConnState::Disconnected)
+            });
+            if ui
+                .add_enabled(any_conn, egui::Button::new(tr!("Alles verbreken")))
+                .clicked()
+            {
+                for k in DeviceKind::ALL {
+                    sh.dev_disconnect(k);
+                }
+            }
+            if ui
+                .add_enabled(
+                    chosen > connected,
+                    egui::Button::new(tr!("Alles verbinden")),
+                )
+                .clicked()
+            {
+                for k in DeviceKind::ALL {
+                    if !sh.devices.connected(k) {
+                        sh.dev_connect(k);
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let d = &sh.devices;
+    let any_conn = DeviceKind::ALL.iter().any(|k| d.connected(*k));
+    if !any_conn {
+        empty_state(ui, p, sh);
+    } else {
+        if d.connected(DeviceKind::Mount) {
+            mount::panel(ui, p, sh);
+            ui.add_space(10.0);
+        }
+        if sh.devices.connected(DeviceKind::Camera) {
+            camera::panel(ui, p, sh);
+            ui.add_space(10.0);
+        }
+        let foc = sh.devices.connected(DeviceKind::Focuser);
+        let fw = sh.devices.connected(DeviceKind::FilterWheel);
+        if foc || fw {
+            let w = ui.available_width();
+            if foc && fw && w > 640.0 {
+                let half = (w - 10.0 - ui.spacing().item_spacing.x) / 2.0;
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(half);
+                        other::focuser_card(ui, p, sh);
+                    });
+                    ui.add_space(10.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(half);
+                        other::wheel_card(ui, p, sh);
+                    });
+                });
+            } else {
+                if foc {
+                    other::focuser_card(ui, p, sh);
+                    ui.add_space(10.0);
+                }
+                if fw {
+                    other::wheel_card(ui, p, sh);
+                }
+            }
+            ui.add_space(10.0);
+        }
+    }
+    if sh.devices.any_attached() || !sh.devices.log.is_empty() {
+        other::log_card(ui, p, sh);
+    }
+}
+
+fn empty_state(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let chosen = sh.devices.choices.iter().any(|c| c.is_set());
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if chosen {
+            section(ui, p, tr!("NOG NIETS VERBONDEN"));
+            ui.label(
+                RichText::new(tr!(
+                    "Klik bij een apparaat op Verbinden, of bovenaan op Alles verbinden. \
+                     Zodra een apparaat verbonden is, verschijnt hier de bediening."
+                ))
+                .color(p.ink),
+            );
+            return;
+        }
+        section(ui, p, tr!("EIGEN AANSTURING"));
+        ui.label(
+            RichText::new(tr!(
+                "Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit \
+                 Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat \
+                 op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), of de \
+                 ingebouwde simulator."
+            ))
+            .color(p.ink),
+        );
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(tr!(
+                "De simulator gedraagt zich als een echte opstelling met een Canon 6D op je \
+                 telescoop: richten, opnames met sterren, focus en filters. Zo kun je alles \
+                 eerst rustig uitproberen."
+            ))
+            .color(p.muted),
+        );
+        ui.add_space(10.0);
+        if ui
+            .add(primary(p, tr!("Probeer met de simulator")).min_size(egui::vec2(220.0, 34.0)))
+            .clicked()
+        {
+            sh.dev_try_simulator();
+        }
+    });
+    ui.add_space(10.0);
+}
+
+/// Rechte klimming als "05u35m17s" (Engels: "05h35m17s").
+pub fn ra_fmt(h: f64) -> String {
+    let s = nachtwacht_devices::manager::fmt_ra(h);
+    if matches!(nachtwacht_i18n::lang(), nachtwacht_i18n::Lang::En) {
+        s.replacen('u', "h", 1)
+    } else {
+        s
+    }
+}
+
+/// Seconden tot een tijdstip (voor de aftelling van opnieuw verbinden).
+pub fn secs_until(t: chrono::DateTime<chrono::Utc>) -> i64 {
+    (t - chrono::Utc::now()).num_seconds().max(0)
+}
+
+/// Kort lokaal tijdstip met seconden.
+pub fn hms(t: chrono::DateTime<chrono::Utc>) -> String {
+    t.with_timezone(&chrono::Local)
+        .format("%H:%M:%S")
+        .to_string()
+}
+
+/// Wanneer een werkthread voor het laatst iets deed (voor "bezig…").
+pub fn elapsed_s(t: Option<Instant>) -> f32 {
+    t.map(|t| t.elapsed().as_secs_f32()).unwrap_or(f32::MAX)
+}
+
+/// Naam van een soort, vertaald.
+pub fn kind_name(kind: DeviceKind) -> &'static str {
+    kind_label(kind)
+}
+
+/// Kleur van een logregel.
+pub fn level_color(p: &Palette, l: EventLevel) -> Color32 {
+    match l {
+        EventLevel::Info => p.muted,
+        EventLevel::Warn => p.warning,
+        EventLevel::Error => p.critical,
+    }
+}

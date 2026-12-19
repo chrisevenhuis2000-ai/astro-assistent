@@ -1,13 +1,14 @@
 # Architectuur
 
-Nightgazer is een Cargo-werkruimte in `rust/` met zes crates:
+Nightgazer is een Cargo-werkruimte in `rust/` met zeven crates:
 
 ```
 nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, instellingen)
                  ├── nachtwacht-imaging   (FITS en alle beeldstappen)
+                 ├── nachtwacht-devices   (montering, camera, focuser, filterwiel; gebruikt core + imaging)
                  └── nachtwacht-update    (GitHub Releases, installeren, terugvallen)
-nachtwacht-cli ──┴── core + imaging
-nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core en imaging)
+nachtwacht-cli ──┴── core + imaging + devices
+nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core, imaging en devices)
 ```
 
 ## nachtwacht-core
@@ -51,6 +52,55 @@ van dat moment en mengt voor en na (`blend`). `region` rekent een stap op een ui
 resolutie (de previews); stappen die statistiek van het hele beeld nodig hebben (automatische
 stretch, achtergrond, neutrale kleurbalans) krijgen die van het werkbeeld mee.
 
+## nachtwacht-devices
+
+Eigen aansturing van de apparatuur, zonder NINA (tabblad *Apparatuur* en de CLI-commando's
+`apparaten`, `richt`, `belicht`, `parkeer`, `unpark`, `focus`, `filter`).
+
+- `lib.rs`: de traits `Device`, `Mount`, `Camera`, `Focuser` en `FilterWheel`, met de betekenis
+  van de openbare ASCOM-interfaces, plus de gedeelde typen (`DeviceError`, `MountStatus`,
+  `Exposure`, `Frame`, `CameraCaps`, ...). Hoeken: RA in uren, de rest in graden.
+- `sim` (met `sky`, `render`, `frame`, `devices`): de simulator. Eén gedeelde `World` waarin
+  montering, camera, focuser en filterwiel op elkaar reageren; de camera tekent echte sterren
+  uit de catalogus op de plek waar de montering werkelijk heen wijst.
+- `alpaca`: de Alpaca-driver (HTTP/JSON via `ureq`, beelden als *ImageBytes*) en het zoeken
+  naar servers (UDP-broadcast op poort 32227, `/management/v1/...`).
+- `config`: `DriverChoice` (`geen`, `sim`, `alpaca {host, poort, nummer}`) zoals bewaard in
+  `settings.json` onder `apparatuur`, en `open_mount`/`open_camera`/... die er een apparaat van
+  maken.
+- `manager`: de `DeviceHub`. Elk gekoppeld apparaat draait op een eigen werkthread (`worker`):
+  een trage camera-download houdt een stopopdracht voor de montering niet op. Opdrachten van de
+  hub zetten alleen iets in een wachtrij en keren meteen terug; `stop` en `stop_all` gaan voor.
+  De toestand lees je als goedkope kopie met `snapshot()`, het logboek met `events_since()` en
+  de laatste opname met `take_frame()`. De werkthread vraagt ongeveer elke seconde de status
+  (sneller tijdens bewegen en belichten), bewaakt de veiligheidsgrens (`SafetyLimits`: richten
+  onder de grens geweigerd, stoppen als de montering eronder zakt) en verbindt zelf opnieuw na
+  een fout, met steeds langere pauzes. Voor de CLI en later de sequencer zijn er wachtende
+  varianten (`connect_and_wait`, `slew_and_wait`, `expose_and_wait`, ...) met een `CancelToken`.
+- `capture`: een `Frame` als 16-bit FITS (`fits::write_u16` uit imaging) met een volledige
+  header die *Stapelen* en de kleurkalibratie lezen, bestandsnamen die nooit overschrijven, een
+  kleine voorvertoning en snelle statistiek (min/mediaan/max, verzadiging, sterren, FWHM, HFR).
+
+In de app (`nachtwacht-app/src/devices/`) is er één `Arc<DeviceHub>` in `Shared`, pas gemaakt
+als hij nodig is. Elk beeld leest de interface alleen de snapshot; zoeken op het netwerk,
+verwerken en bewaren van opnames gebeurt op een eigen thread en meldt zich via een kanaal
+terug. De interface tekent alleen opnieuw als er iets verbonden is (vaker tijdens bewegen of
+belichten). `mod.rs` heeft de toestand en de kop, `connect.rs` de apparaatkaarten en het
+zoeken, `mount.rs`, `camera.rs` en `other.rs` (focuser, filterwiel, veiligheid, simulator,
+logboek) de bediening.
+
+**Een driver toevoegen** (bijvoorbeeld ASCOM op Windows of een seriële montering):
+
+1. Maak een module met een type per apparaat dat `Device` en de trait van die soort
+   implementeert. Houd je aan de afspraken bovenaan `lib.rs`: elke aanroep blokkeert kort,
+   `slew_to`, `start_exposure` en dergelijke starten alleen, voortgang komt uit `status()`, en
+   fouten worden een `DeviceError` met een tekst voor de gebruiker.
+2. Voeg een variant toe aan `DriverChoice` en een tak aan `open_*` in `config.rs`. De hub, de
+   veiligheid, het logboek en het opnieuw verbinden werken dan vanzelf.
+3. Zet de keuze in de interface (`DRIVERS` en de velden in `devices/connect.rs`) en in
+   `nachtwacht-cli/src/devices_cmd.rs`.
+4. Test tegen de simulator of een nep-server, zoals `alpaca/tests.rs` doet.
+
 ## nachtwacht-update
 
 1. `check()` vraagt de GitHub-releases op en kiest de nieuwste `rust-v*` met een asset voor dit
@@ -86,5 +136,5 @@ rode modus.
 
 ## nachtwacht-cli
 
-Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept. Geen
+Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`). Geen
 venster, dus ook bruikbaar op een server of vanuit NINA's *External Script*.

@@ -340,9 +340,84 @@ pub fn write(
     Ok(())
 }
 
+/// Schrijf ruwe 16-bit camerawaarden zoals een camera (NINA) dat doet: BITPIX 16 met
+/// BZERO 32768, rij voor rij in de volgorde van `data` (bij meer kanalen vlak na vlak).
+/// [`read`] geeft ze terug als `waarde / 65535`. Extra kaarten uit `header` gaan mee.
+pub fn write_u16(
+    path: impl AsRef<Path>,
+    (width, height, channels): (usize, usize, usize),
+    data: &[u16],
+    header: Option<&Header>,
+) -> Result<(), FitsError> {
+    if data.len() != width * height * channels {
+        return Err(FitsError::Invalid("aantal pixels klopt niet".into()));
+    }
+    let mut cards = vec![
+        card("SIMPLE", "T"),
+        card("BITPIX", "16"),
+        card("NAXIS", if channels > 1 { "3" } else { "2" }),
+        card("NAXIS1", &width.to_string()),
+        card("NAXIS2", &height.to_string()),
+    ];
+    if channels > 1 {
+        cards.push(card("NAXIS3", &channels.to_string()));
+    }
+    cards.push(card("BZERO", "32768"));
+    cards.push(card("BSCALE", "1"));
+    const SKIP: [&str; 9] = [
+        "SIMPLE", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "NAXIS3", "BZERO", "BSCALE", "EXTEND",
+    ];
+    for (k, v, _) in header.map(|h| h.cards.as_slice()).unwrap_or_default() {
+        if SKIP.contains(&k.as_str()) || k.len() > 8 {
+            continue;
+        }
+        let is_num = v.parse::<f64>().is_ok() || v == "T" || v == "F";
+        let val = if is_num {
+            v.clone()
+        } else {
+            format!("'{}'", v.replace('\'', "''"))
+        };
+        cards.push(card(k, &val));
+    }
+    cards.push(format!("{:<80}", "END"));
+    let mut head: Vec<u8> = cards.concat().into_bytes();
+    head.resize(head.len().div_ceil(BLOCK) * BLOCK, b' ');
+    let mut body: Vec<u8> = data
+        .iter()
+        .flat_map(|v| ((*v as i32 - 32768) as i16).to_be_bytes())
+        .collect();
+    body.resize(body.len().div_ceil(BLOCK) * BLOCK, 0);
+    let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
+    f.write_all(&head)?;
+    f.write_all(&body)?;
+    f.flush()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn write_u16_round_trips_camera_values() {
+        let data: Vec<u16> = vec![0, 1, 2047, 32768, 65534, 65535];
+        let mut h = Header::default();
+        h.set("IMAGETYP", "LIGHT");
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("u16.fits");
+        write_u16(&p, (3, 2, 1), &data, Some(&h)).unwrap();
+        let (img, hb) = read(&p).unwrap();
+        assert_eq!((img.width, img.height, img.channels), (3, 2, 1));
+        let back: Vec<u16> = img
+            .data
+            .iter()
+            .map(|v| (v * 65535.0).round() as u16)
+            .collect();
+        assert_eq!(back, data);
+        assert_eq!(hb.get("BITPIX"), Some("16"));
+        assert_eq!(hb.get("IMAGETYP"), Some("LIGHT"));
+        assert!(write_u16(&p, (2, 2, 1), &data, None).is_err());
+    }
 
     #[test]
     fn roundtrip_rgb_with_keywords() {

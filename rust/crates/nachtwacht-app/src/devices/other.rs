@@ -1,0 +1,521 @@
+//! Focuser, filterwiel, veiligheid, simulator en logboek.
+
+use super::*;
+use nachtwacht_devices::sim::World;
+
+// ───────────────────────────── Focuser ─────────────────────────────
+
+pub fn focuser_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let Some(view) = sh.devices.snap.focuser.clone() else {
+        return;
+    };
+    let caps = view.caps.clone().unwrap_or_default();
+    let st = view.status.clone().unwrap_or_default();
+    let moving = st.moving || matches!(view.state.activity, Activity::MovingFocuser { .. });
+    if sh.devices.focus_follow && !moving {
+        sh.devices.focus_target = st.position;
+    }
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("FOCUSER"));
+            if moving {
+                chip(ui, p, tr!("Beweegt"), p.accent);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(t) = st.temperature_c {
+                    ui.label(
+                        RichText::new(format!("{t:.1} °C"))
+                            .family(egui::FontFamily::Monospace)
+                            .color(p.muted),
+                    );
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(st.position.to_string())
+                    .size(26.0)
+                    .family(egui::FontFamily::Monospace)
+                    .color(p.ink),
+            );
+            ui.vertical(|ui| {
+                ui.add_space(6.0);
+                let mut t = if caps.max_step > 0 {
+                    tr!("van {a} stappen", a = caps.max_step)
+                } else {
+                    tr!("stappen").to_string()
+                };
+                if let Activity::MovingFocuser { target } = view.state.activity {
+                    t = tr!("naar {a}", a = target);
+                }
+                ui.label(RichText::new(t).size(12.0).color(p.muted));
+            });
+        });
+        let hub = sh.devices.hub().cloned();
+        ui.horizontal(|ui| {
+            let max = if caps.max_step > 0 {
+                caps.max_step
+            } else {
+                i32::MAX
+            };
+            if ui
+                .add(
+                    egui::DragValue::new(&mut sh.devices.focus_target)
+                        .range(0..=max)
+                        .speed(10.0),
+                )
+                .changed()
+            {
+                sh.devices.focus_follow = false;
+            }
+            if ui
+                .add_enabled(caps.absolute, primary(p, tr!("Ga")))
+                .on_disabled_hover_text(tr!("Deze focuser kent alleen stappen in en uit"))
+                .clicked()
+            {
+                if let Some(h) = &hub {
+                    h.focus_move_to(sh.devices.focus_target);
+                }
+                sh.devices.focus_follow = true;
+            }
+            if ui
+                .add_enabled(moving, stop_button(p, tr!("Stop"), false))
+                .clicked()
+            {
+                if let Some(h) = &hub {
+                    h.focus_halt();
+                }
+            }
+        });
+        let step_row = |ui: &mut Ui, label: &str, steps: [i32; 3]| {
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(84.0, 20.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width(84.0);
+                        ui.label(RichText::new(label).color(p.muted));
+                    },
+                );
+                for s in steps {
+                    let text = format!("{}{}", if s > 0 { "+" } else { "−" }, s.abs());
+                    if ui
+                        .add(egui::Button::new(text).min_size(egui::vec2(58.0, 26.0)))
+                        .clicked()
+                    {
+                        if let Some(h) = &hub {
+                            h.focus_move_by(s);
+                        }
+                    }
+                }
+            });
+        };
+        step_row(ui, tr!("Naar binnen"), [-1000, -100, -10]);
+        step_row(ui, tr!("Naar buiten"), [10, 100, 1000]);
+        if caps.temp_comp_available {
+            let mut on = st.temp_comp;
+            if check(ui, p, &mut on, tr!("Temperatuurcompensatie")).changed() {
+                if let Some(h) = &hub {
+                    h.set_temp_comp(on);
+                }
+            }
+        }
+        let mut extra = Vec::new();
+        if caps.max_increment > 0 {
+            extra.push(tr!("grootste stap {a}", a = caps.max_increment));
+        }
+        if let Some(s) = caps.step_size_um {
+            extra.push(tr!("{a} µm per stap", a = s));
+        }
+        if !extra.is_empty() {
+            ui.label(RichText::new(extra.join(" · ")).size(11.5).color(p.faint));
+        }
+    });
+}
+
+// ───────────────────────────── Filterwiel ─────────────────────────────
+
+pub fn wheel_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let Some(view) = sh.devices.snap.filter_wheel.clone() else {
+        return;
+    };
+    let st = view.status.clone().unwrap_or_default();
+    let target = match view.state.activity {
+        Activity::MovingFilter { target } => Some(target),
+        _ => None,
+    };
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("FILTERWIEL"));
+            if target.is_some() || st.position.is_none() {
+                chip(ui, p, tr!("Draait"), p.accent);
+            } else if let Some(n) = st.position.and_then(|i| st.names.get(i)) {
+                chip(ui, p, n, p.good_text);
+            }
+        });
+        if st.names.is_empty() {
+            ui.label(RichText::new(tr!("Geen filters gemeld")).color(p.muted));
+            return;
+        }
+        let n = st.names.len();
+        let w = ((ui.available_width() - 4.0 * (n as f32 - 1.0)) / n as f32).clamp(36.0, 64.0);
+        let mut pick = None;
+        ui.spacing_mut().button_padding = egui::vec2(4.0, 4.0);
+        egui::Grid::new("filters")
+            .num_columns(n)
+            .spacing([4.0, 2.0])
+            .show(ui, |ui| {
+                for (i, name) in st.names.iter().enumerate() {
+                    let active = st.position == Some(i);
+                    let going = target == Some(i);
+                    let mut b = egui::Button::new(RichText::new(name).strong().color(if active {
+                        p.ink
+                    } else {
+                        p.muted
+                    }))
+                    .min_size(egui::vec2(w, 32.0));
+                    if active {
+                        b = b
+                            .fill(p.accent_soft)
+                            .stroke(egui::Stroke::new(1.5, p.accent));
+                    } else if going {
+                        b = b.stroke(egui::Stroke::new(1.0, p.accent.gamma_multiply(0.6)));
+                    }
+                    if ui.add(b).clicked() && !active {
+                        pick = Some(i);
+                    }
+                }
+                ui.end_row();
+                for i in 0..n {
+                    let off = st.focus_offsets.get(i).copied().unwrap_or(0);
+                    ui.vertical_centered(|ui| {
+                        ui.label(
+                            RichText::new(format!("{off:+}"))
+                                .size(11.0)
+                                .family(egui::FontFamily::Monospace)
+                                .color(p.faint),
+                        );
+                    });
+                }
+                ui.end_row();
+            });
+        ui.label(
+            RichText::new(tr!("Onder elk filter: focusverschil in stappen"))
+                .size(11.0)
+                .color(p.faint),
+        );
+        if let (Some(i), Some(h)) = (pick, sh.devices.hub()) {
+            h.set_filter(i);
+        }
+    });
+}
+
+// ───────────────────────────── Veiligheid ─────────────────────────────
+
+pub fn safety_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("VEILIGHEID"));
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr!("Minimale hoogte")).color(p.ink));
+            changed |= ui
+                .add(
+                    egui::DragValue::new(&mut sh.devices.min_alt)
+                        .range(0.0..=60.0)
+                        .speed(0.5)
+                        .max_decimals(1)
+                        .suffix("°"),
+                )
+                .changed();
+        });
+        changed |= check(
+            ui,
+            p,
+            &mut sh.devices.use_horizon,
+            tr!("Balkonhorizon gebruiken"),
+        )
+        .changed();
+        ui.label(
+            RichText::new(tr!(
+                "Nightgazer richt niet naar een doel onder deze grens en stopt de montering \
+                 als hij tijdens volgen of handbediening eronder zakt."
+            ))
+            .size(12.0)
+            .color(p.muted),
+        );
+        if sh.devices.use_horizon
+            && ui
+                .add(
+                    egui::Button::new(
+                        RichText::new(tr!("Horizon aanpassen in Instellingen"))
+                            .size(12.0)
+                            .color(p.accent),
+                    )
+                    .frame(false),
+                )
+                .clicked()
+        {
+            sh.goto = Some(crate::Page::Settings);
+        }
+        if changed {
+            sh.dev_apply_safety();
+            sh.dev_save();
+        }
+    });
+}
+
+// ───────────────────────────── Simulator ─────────────────────────────
+
+#[derive(Debug, Clone, Default)]
+pub struct SimUi {
+    loaded: bool,
+    clouds: f64,
+    seeing: f64,
+    temp: f64,
+    err_ra: f64,
+    err_dec: f64,
+    speed: f64,
+}
+
+pub fn simulator_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let world = World::shared();
+    let s = &mut sh.devices.sim;
+    if !s.loaded {
+        let c = world.config();
+        *s = SimUi {
+            loaded: true,
+            clouds: c.clouds,
+            seeing: c.seeing_arcsec,
+            temp: c.temperature_c,
+            err_ra: c.pointing_error_arcmin.0,
+            err_dec: c.pointing_error_arcmin.1,
+            speed: c.time_scale,
+        };
+    }
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("SIMULATOR"));
+        ui.label(
+            RichText::new(tr!(
+                "Stel het weer en de opstelling van de simulator in om functies uit te proberen."
+            ))
+            .size(12.0)
+            .color(p.muted),
+        );
+        ui.spacing_mut().slider_width = (ui.available_width() - 200.0).max(60.0);
+        egui::Grid::new("sim")
+            .num_columns(2)
+            .spacing([8.0, 6.0])
+            .show(ui, |ui| {
+                ui.label(RichText::new(tr!("Bewolking")).color(p.ink));
+                let mut pct = s.clouds * 100.0;
+                if ui
+                    .add(
+                        egui::Slider::new(&mut pct, 0.0..=100.0)
+                            .suffix("%")
+                            .max_decimals(0),
+                    )
+                    .changed()
+                {
+                    s.clouds = pct / 100.0;
+                    world.set_clouds(s.clouds);
+                }
+                ui.end_row();
+                ui.label(RichText::new(tr!("Seeing")).color(p.ink));
+                if ui
+                    .add(
+                        egui::Slider::new(&mut s.seeing, 0.8..=6.0)
+                            .suffix("″")
+                            .max_decimals(1),
+                    )
+                    .changed()
+                {
+                    world.set_seeing(s.seeing);
+                }
+                ui.end_row();
+                ui.label(RichText::new(tr!("Temperatuur")).color(p.ink));
+                if ui
+                    .add(
+                        egui::Slider::new(&mut s.temp, -20.0..=30.0)
+                            .suffix(" °C")
+                            .max_decimals(0),
+                    )
+                    .changed()
+                {
+                    world.set_temperature(s.temp);
+                }
+                ui.end_row();
+                ui.label(RichText::new(tr!("Wijsfout RA")).color(p.ink));
+                let a = ui
+                    .add(
+                        egui::Slider::new(&mut s.err_ra, -60.0..=60.0)
+                            .suffix("′")
+                            .max_decimals(0),
+                    )
+                    .changed();
+                ui.end_row();
+                ui.label(RichText::new(tr!("Wijsfout Dec")).color(p.ink));
+                let b = ui
+                    .add(
+                        egui::Slider::new(&mut s.err_dec, -60.0..=60.0)
+                            .suffix("′")
+                            .max_decimals(0),
+                    )
+                    .changed();
+                ui.end_row();
+                if a || b {
+                    world.set_pointing_error_arcmin(s.err_ra, s.err_dec);
+                }
+                ui.label(RichText::new(tr!("Tempo")).color(p.ink))
+                    .on_hover_text(tr!(
+                        "Bewegingen en belichtingen zoveel keer sneller dan echt"
+                    ));
+                if ui
+                    .add(
+                        egui::Slider::new(&mut s.speed, 1.0..=50.0)
+                            .logarithmic(true)
+                            .suffix("×")
+                            .max_decimals(0),
+                    )
+                    .changed()
+                {
+                    world.set_time_scale(s.speed);
+                }
+                ui.end_row();
+            });
+    });
+}
+
+// ───────────────────────────── Logboek ─────────────────────────────
+
+const FILTERS: [&str; 3] = [
+    nachtwacht_i18n::n_("Alles"),
+    nachtwacht_i18n::n_("Waarschuwingen en fouten"),
+    nachtwacht_i18n::n_("Alleen fouten"),
+];
+
+fn shown(filter: u8, l: EventLevel) -> bool {
+    match filter {
+        1 => l != EventLevel::Info,
+        2 => l == EventLevel::Error,
+        _ => true,
+    }
+}
+
+fn line(e: &HubEvent) -> String {
+    let dev = e.kind.map(kind_name).unwrap_or(tr!("Alles"));
+    let lvl = match e.level {
+        EventLevel::Info => "",
+        EventLevel::Warn => " [!]",
+        EventLevel::Error => " [FOUT]",
+    };
+    format!("{}  {:<12}{}  {}", hms(e.time), dev, lvl, e.text)
+}
+
+pub fn log_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let filter = sh.devices.log_filter;
+        let rows: Vec<&HubEvent> = sh
+            .devices
+            .log
+            .iter()
+            .rev()
+            .filter(|e| shown(filter, e.level))
+            .collect();
+        let text = || {
+            rows.iter()
+                .rev()
+                .map(|e| line(e))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let mut new_filter = filter;
+        let mut msg = None;
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("LOGBOEK"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add_enabled(!rows.is_empty(), egui::Button::new(tr!("Bewaren…")))
+                    .on_hover_text(tr!("Bewaren als tekstbestand"))
+                    .clicked()
+                {
+                    let name = format!(
+                        "nightgazer-apparatuur-{}.txt",
+                        chrono::Local::now().format("%Y-%m-%d_%H-%M")
+                    );
+                    if let Some(path) = rfd::FileDialog::new()
+                        .set_file_name(name)
+                        .add_filter(tr!("Tekst"), &["txt"])
+                        .save_file()
+                    {
+                        msg = Some(match std::fs::write(&path, text() + "\n") {
+                            Ok(()) => tr!("Bewaard: {a}", a = path.display()),
+                            Err(e) => tr!("Bewaren mislukt: {e}", e = e),
+                        });
+                    }
+                }
+                if ui
+                    .add_enabled(!rows.is_empty(), egui::Button::new(tr!("Kopiëren")))
+                    .clicked()
+                {
+                    ui.ctx().copy_text(text());
+                    msg = Some(tr!("Logboek gekopieerd").to_string());
+                }
+                egui::ComboBox::from_id_salt("log-filter")
+                    .selected_text(nachtwacht_i18n::t(FILTERS[filter as usize]))
+                    .width(170.0)
+                    .show_ui(ui, |ui| {
+                        for (i, f) in FILTERS.iter().enumerate() {
+                            ui.selectable_value(&mut new_filter, i as u8, nachtwacht_i18n::t(f));
+                        }
+                    });
+            });
+        });
+        if let Some(m) = &sh.devices.log_msg {
+            ui.label(RichText::new(m).size(11.5).color(p.muted));
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("apparatuur-log")
+            .max_height(220.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                if rows.is_empty() {
+                    ui.label(RichText::new(tr!("Nog geen meldingen")).color(p.faint));
+                }
+                egui::Grid::new("log-rijen")
+                    .num_columns(3)
+                    .spacing([12.0, 3.0])
+                    .show(ui, |ui| {
+                        for e in rows.iter().take(300) {
+                            ui.label(
+                                RichText::new(hms(e.time))
+                                    .size(11.5)
+                                    .family(egui::FontFamily::Monospace)
+                                    .color(p.faint),
+                            );
+                            ui.label(
+                                RichText::new(e.kind.map(kind_name).unwrap_or(tr!("Alles")))
+                                    .size(12.0)
+                                    .color(p.muted),
+                            );
+                            let col = match e.level {
+                                EventLevel::Info => p.ink,
+                                l => level_color(p, l),
+                            };
+                            ui.label(RichText::new(&e.text).size(12.5).color(col));
+                            ui.end_row();
+                        }
+                    });
+            });
+        if new_filter != filter {
+            sh.devices.log_filter = new_filter;
+        }
+        if msg.is_some() {
+            sh.devices.log_msg = msg;
+        }
+    });
+}

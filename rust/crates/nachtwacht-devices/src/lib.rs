@@ -17,6 +17,7 @@
 //!   noemt. [`manager`] rekent J2000 om waar dat nodig is.
 
 pub mod alpaca;
+pub mod capture;
 pub mod config;
 pub mod manager;
 pub mod sim;

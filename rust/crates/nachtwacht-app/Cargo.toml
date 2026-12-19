@@ -14,6 +14,7 @@ nachtwacht-core = { path = "../nachtwacht-core" }
 nachtwacht-i18n = { path = "../nachtwacht-i18n" }
 nachtwacht-update = { path = "../nachtwacht-update" }
 nachtwacht-imaging = { path = "../nachtwacht-imaging" }
+nachtwacht-devices = { path = "../nachtwacht-devices" }
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

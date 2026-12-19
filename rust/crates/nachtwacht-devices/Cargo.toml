@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 nachtwacht-i18n = { path = "../nachtwacht-i18n" }
 nachtwacht-core = { path = "../nachtwacht-core" }
+nachtwacht-imaging = { path = "../nachtwacht-imaging" }
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

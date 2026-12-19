@@ -5,6 +5,7 @@ use nachtwacht_i18n::tr;
 mod auto_page;
 mod checklist_page;
 mod collimation_page;
+mod devices;
 mod dome;
 mod edit;
 mod files;
@@ -40,6 +41,7 @@ pub enum Page {
     Collimation,
     Image,
     Edit,
+    Devices,
     Nina,
     Pipeline,
     Stack,
@@ -57,6 +59,7 @@ impl Page {
             Page::Collimation => "collimatie",
             Page::Image => "beeld",
             Page::Edit => "bewerken",
+            Page::Devices => "apparatuur",
             Page::Nina => "nina",
             Page::Pipeline => "pipeline",
             Page::Stack => "stapelen",
@@ -79,7 +82,7 @@ const GROUPS: [(&str, &[Page]); 4] = [
         nachtwacht_i18n::n_("OPBOUWEN"),
         &[Page::Checklist, Page::Polar, Page::Collimation],
     ),
-    (nachtwacht_i18n::n_("OPNEMEN"), &[Page::Nina]),
+    (nachtwacht_i18n::n_("OPNEMEN"), &[Page::Devices, Page::Nina]),
     (
         nachtwacht_i18n::n_("VERWERKEN"),
         &[Page::Stack, Page::Image, Page::Edit, Page::Pipeline],
@@ -129,7 +132,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 11] = [
+const PAGES: [(Page, &str); 12] = [
     (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
     (Page::Targets, nachtwacht_i18n::n_("Doelen")),
     (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
@@ -137,6 +140,7 @@ const PAGES: [(Page, &str); 11] = [
     (Page::Collimation, nachtwacht_i18n::n_("Collimatie")),
     (Page::Image, nachtwacht_i18n::n_("Beeld")),
     (Page::Edit, nachtwacht_i18n::n_("Bewerken")),
+    (Page::Devices, nachtwacht_i18n::n_("Apparatuur")),
     (Page::Nina, "NINA"),
     (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
     (Page::Pipeline, nachtwacht_i18n::n_("Automatisch")),
@@ -325,6 +329,8 @@ pub struct Shared {
     pub image: image_page::ImageState,
     pub edit: edit::EditState,
     pub stack: stack_page::StackState,
+    /// Eigen aansturing van de apparatuur (tabblad Apparatuur).
+    pub devices: devices::DevicesState,
     /// Een scherm vraagt om naar een ander tabblad te gaan.
     pub goto: Option<Page>,
     pub tx: Sender<Msg>,
@@ -621,6 +627,8 @@ impl Shared {
             Some(tr!("De automatische nacht wordt verwerkt.").into())
         } else if self.pipeline.child.is_some() {
             Some(tr!("De pijplijn draait nog.").into())
+        } else if self.devices.cam.busy() {
+            Some(tr!("De camera neemt nog op.").into())
         } else if self.edit.busy || self.edit.scripts.batch_running {
             Some(tr!("Een bewerking is nog bezig.").into())
         } else {
@@ -740,6 +748,7 @@ impl App {
             image: Default::default(),
             edit: Default::default(),
             stack: Default::default(),
+            devices: Default::default(),
             goto: None,
             tx,
         };
@@ -787,6 +796,9 @@ impl App {
         if let Ok(d) = std::env::var("NACHTWACHT_STACK_DIR") {
             sh.stack.dir = d;
             sh.stack_scan(&cc.egui_ctx);
+        }
+        if std::env::var_os("NACHTWACHT_DEVICES_DEMO").is_some() {
+            sh.dev_demo(&cc.egui_ctx);
         }
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
@@ -1104,6 +1116,7 @@ impl eframe::App for App {
         }
         self.sh.watch_tick(ctx);
         self.sh.auto_tick(ctx);
+        self.sh.dev_tick(ctx, self.page == Page::Devices);
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::R)) {
             self.red = !self.red;
         }
@@ -1285,6 +1298,7 @@ impl eframe::App for App {
                             Page::Tonight => tonight::show(ui, &p, &mut self.sh),
                             Page::Targets => targets::show(ui, &p, &mut self.sh),
                             Page::Settings => settings_page::show(ui, &p, &mut self.sh),
+                            Page::Devices => devices::show(ui, &p, &mut self.sh),
                             Page::Nina => nina_page::show(ui, &p, &mut self.sh),
                             Page::Polar => polar_page::show(ui, &p, &mut self.sh),
                             Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
@@ -1303,6 +1317,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.sh.devices.shutdown();
         if self.sh.update.restart_pending {
             if let Err(e) = nachtwacht_update::restart() {
                 eprintln!("Herstarten na update mislukt: {e}");
