@@ -5,6 +5,7 @@ use crate::widgets::*;
 use crate::{Shared, UpdatePhase};
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_i18n::tr;
+use nachtwacht_imaging::par;
 use serde_json::json;
 
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
@@ -142,6 +143,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 sh.recompute();
             }
             ui.label(RichText::new(tr!("Geldt voor de hele app, direct. De opdrachtregel (nachtwacht-cli) blijft Nederlands.")).size(11.5).color(p.muted));
+        });
+        cols[1].add_space(8.0);
+        card(p).show(&mut cols[1], |ui| {
+            ui.set_width(ui.available_width());
+            performance_card(ui, p, sh);
         });
     });
     if changed {
@@ -453,4 +459,74 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         });
     }
     ui.label(RichText::new(tr!("Alleen lezen, zonder knoppen. Telefoon en laptop moeten op hetzelfde wifi zitten. Windows vraagt de eerste keer of Nightgazer het netwerk op mag: kies \"Particuliere netwerken\".")).size(11.5).color(p.muted));
+}
+
+/// Instellingen uit "prestaties" toepassen (bij het starten en na een wijziging).
+pub fn apply_performance(data: &serde_json::Value) {
+    let v = &data["prestaties"];
+    par::set_threads(v["kernen"].as_u64().unwrap_or(0) as usize);
+    crate::edit::set_work_size(v["werkbeeld"].as_u64().unwrap_or(0) as usize);
+}
+
+/// Aantal kernen en grootte van het werkbeeld.
+fn performance_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    section(ui, p, tr!("PRESTATIES"));
+    let found = par::detected();
+    let mut cores = sh.settings.data["prestaties"]["kernen"]
+        .as_u64()
+        .unwrap_or(0) as usize;
+    let mut work = sh.settings.data["prestaties"]["werkbeeld"]
+        .as_u64()
+        .unwrap_or(0) as usize;
+    let (old_cores, old_work) = (cores, work);
+    let core_text = |n: usize| -> String {
+        if n == 0 {
+            tr!("Automatisch ({a})", a = found)
+        } else {
+            n.to_string()
+        }
+    };
+    let work_text = |n: usize| -> String {
+        if n == 0 {
+            tr!("{a} px (standaard)", a = crate::edit::WORK)
+        } else {
+            format!("{n} px")
+        }
+    };
+    egui::Grid::new("prestaties")
+        .num_columns(2)
+        .spacing([14.0, 8.0])
+        .show(ui, |ui| {
+            ui.label(tr!("Aantal kernen"));
+            egui::ComboBox::from_id_salt("kernen")
+                .selected_text(core_text(cores))
+                .show_ui(ui, |ui| {
+                    for n in std::iter::once(0).chain(1..=found.max(cores)) {
+                        ui.selectable_value(&mut cores, n, core_text(n));
+                    }
+                });
+            ui.end_row();
+            ui.label(tr!("Werkbeeld"));
+            egui::ComboBox::from_id_salt("werkbeeld")
+                .selected_text(work_text(work))
+                .show_ui(ui, |ui| {
+                    for n in [800, 0, 1600, 2400] {
+                        ui.selectable_value(&mut work, n, work_text(n));
+                    }
+                });
+            ui.end_row();
+        });
+    if cores != old_cores || work != old_work {
+        sh.settings.section_mut("prestaties")["kernen"] = json!(cores);
+        sh.settings.section_mut("prestaties")["werkbeeld"] = json!(work);
+        let _ = sh.settings.save();
+        apply_performance(&sh.settings.data);
+    }
+    ui.label(tr!(
+        "Gevonden: {a} logische kernen · nu in gebruik: {b}",
+        a = found,
+        b = par::threads()
+    ));
+    ui.label(RichText::new(tr!("Minder kernen houdt de laptop koeler en stiller naast de opname; rekenen duurt dan langer. De uitkomst is bij elk aantal kernen precies gelijk.")).size(11.5).color(p.muted));
+    ui.label(RichText::new(tr!("Werkbeeld: de langste zijde van het verkleinde beeld waarop Bewerken elke stap meteen laat zien. Groter toont meer detail, maar elke stap duurt langer. Geldt vanaf het volgende geopende beeld; previews en opslaan rekenen altijd op volle resolutie.")).size(11.5).color(p.muted));
 }

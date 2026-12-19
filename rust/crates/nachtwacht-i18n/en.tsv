@@ -1059,7 +1059,7 @@ project bewaren of openen	save or open a project
 project: {e}	project: {e}
 schermstretch	screen stretch
 stf: auto, gekoppeld of uit	stf: auto, gekoppeld (linked) or uit (off)
-stretch van de uitsnede zelf: kan iets afwijken	stretch of the crop itself: may differ slightly
+een stap meet in de uitsnede zelf: kan iets afwijken	a step measures within the crop itself: may differ slightly
 volle resolutie	full resolution
 wat er open staat	what is open
 werkbeeld 1:{a}	working image 1:{a}
@@ -1357,6 +1357,231 @@ PSF gemeten aan {n} sterren: FWHM {a} px{a2}; ingevuld als handmatige PSF	PSF me
 PSF meten op het hele beeld	Measure PSF on the whole image
 Meet de sterren op volle resolutie en zet FWHM en β vast in de stap; dan gebruiken previews en opslaan dezelfde PSF	Measures the stars at full resolution and fixes FWHM and β in the step, so previews and saving use the same PSF
 In een preview meet de automatische PSF alleen de sterren in dat stukje. Te weinig? Gebruik PSF meten op het hele beeld.	In a preview the automatic PSF only measures the stars in that piece. Too few? Use Measure PSF on the whole image.
+2× Bayer	2× Bayer
+Aanpassen	Change
+Afgebroken.	Aborted.
+Bayer 1×	Bayer 1×
+Bayer-drizzle kan alleen met een kleurencamera (mozaïek)	Bayer drizzle needs a colour camera (mosaic)
+Bijna geen dithering gemeten (spreiding {a} px): drizzle geeft dan gaten en ruispatronen.	Hardly any dithering measured (spread {a} px): drizzle then gives holes and noise patterns.
+Cosmetisch aan (met een dark), lokale normalisatie en drizzle uit	Cosmetic on (with a dark), local normalization and drizzle off
+Cosmetisch {a} · lokale normalisatie {b} · drizzle {c}	Cosmetic {a} · local normalization {b} · drizzle {c}
+Cosmetisch: {a} hete en {b} dode pixels op de kaart; per frame gemiddeld {c} vervangen (hoogst {d})	Cosmetic: {a} hot and {b} dead pixels on the map; on average {c} replaced per frame (at most {d})
+Cosmetische correctie	Cosmetic correction
+Cosmetische kaart: {a} hete en {b} dode pixels	Cosmetic map: {a} hot and {b} dead pixels
+De frames zijn geen Bayer-mozaïek; gewone drizzle uit de gedebayerde frames gedaan.	The frames are not a Bayer mosaic; regular drizzle from the debayered frames was done.
+Dezelfde opties als in het tabblad Stapelen.	The same options as in the Stacking tab.
+Dithering ongelijk verdeeld: {a}% van de subpixelposities gedekt.	Dithering unevenly spread: {a}% of the sub-pixel positions covered.
+Dithering: spreiding {a} px, subpixelfasen {b}%	Dithering: spread {a} px, sub-pixel phases {b}%
+Door de cosmetische correctie vervangen pixels	Pixels replaced by the cosmetic correction
+Drizzle klaar: {a} ({b}×{c}), dekking min {d} / mediaan {e} frames	Drizzle done: {a} ({b}×{c}), coverage min {d} / median {e} frames
+Drizzle overgeslagen: {e}; de gewone stapel is het resultaat	Drizzle skipped: {e}; the regular stack is the result
+Drizzle {a} (pixfrac {b}): dekking min {c} / mediaan {d} frames, {e} gaten	Drizzle {a} (pixfrac {b}): coverage min {c} / median {d} frames, {e} holes
+Drizzle {a}, pixfrac {b}…	Drizzle {a}, pixfrac {b}…
+Drizzle-beeld: {a}	Drizzle image: {a}
+Fijner rooster voor onderbemonsterde sterren; het beeld wordt 4× zo groot	Finer grid for undersampled stars; the image becomes 4× as large
+Geen Bayer-mozaïek: drizzle op de gedebayerde frames	No Bayer mosaic: drizzle on the debayered frames
+Goede voorwaarden: {n} subs, dithering {a} px, {b}% van de posities gedekt.	Good conditions: {n} subs, dithering {a} px, {b}% of the positions covered.
+Hete pixels uit de master dark en dode uit de flat vervangen, vóór het debayeren. Alleen met een master dark (of met zoeken per frame).	Replace hot pixels from the master dark and dead ones from the flat, before debayering. Only with a master dark (or with per-frame search).
+Kan, maar met {n} subs blijft 2× ruizig; 40 of meer is beter.	Possible, but with {n} subs 2× stays noisy; 40 or more is better.
+Kleur rechtstreeks uit het mozaïek, zonder debayeren; zelfde formaat	Colour straight from the mosaic, without debayering; same size
+Lage dekking op sommige plekken (minimum {a}); het beeld kan daar vlekkerig zijn.	Low coverage in some places (minimum {a}); the image may be blotchy there.
+Lokale normalisatie	Local normalization
+Lokale normalisatie: {a} frames	Local normalization: {a} frames
+Lokale normalisatie: {a} van {b} frames	Local normalization: {a} of {b} frames
+Maakt de achtergrond van elke sub per vak gelijk aan de referentie: beter bij gradiënten die per sub verschillen (maan, lantaarnpaal, schemering).	Matches the background of each sub to the reference, tile by tile: better when gradients differ per sub (moon, street light, twilight).
+Per frame zoeken helpt bij een warme nacht of zonder darks; sterkernen worden overgeslagen.	Per-frame search helps on a warm night or without darks; star cores are left alone.
+Pixels	Pixels
+STAPELEN	STACKING
+STAPELOPTIES	STACKING OPTIONS
+Sterren zijn al {a} px breed: 2× drizzle maakt het beeld groter, niet scherper.	Stars are already {a} px wide: 2× drizzle makes the image larger, not sharper.
+Stopt na het frame of de strook waar hij nu mee bezig is	Stops after the frame or strip it is working on
+Te weinig subs voor drizzle ({n}): minstens 20, liefst 40 of meer.	Too few subs for drizzle ({n}): at least 20, preferably 40 or more.
+Vraagt dithering (PHD2) en tientallen subs; de gewone stapel wordt ook bewaard.	Needs dithering (PHD2) and dozens of subs; the regular stack is kept too.
+aan	on
+koud	cold
+ook de schaal (uit sterflux)	also the scale (from star flux)
+ook per frame zoeken	also search per frame
+uit	off
+uit de dark, drempel	from the dark, threshold
+vakgrootte	tile size
+{a} uitvoerpixels zonder bijdrage ({b}% van het gedekte deel); gevuld uit de gewone stapel. Meer subs of meer dithering nodig.	{a} output pixels without contribution ({b}% of the covered area); filled from the regular stack. More subs or more dithering needed.
+{a}: lokale normalisatie lukte niet ({e}); globale normalisatie gebruikt	{a}: local normalization failed ({e}); global normalization used
+{a}: te weinig sterren voor de lokale schaal; alleen het niveau	{a}: too few stars for the local scale; level only
+{n} subs in deze map · laatst gemeten dithering: {a} px spreiding, {b}% van de subpixelfasen	{n} subs in this folder · last measured dithering: {a} px spread, {b}% of the sub-pixel phases
+{n} subs; de dithering is nog niet gemeten (dat gebeurt bij het stapelen). Drizzle werkt alleen met dithering (PHD2/NINA: elke 1 à 3 subs).	{n} subs; dithering has not been measured yet (that happens while stacking). Drizzle only works with dithering (PHD2/NINA: every 1 to 3 subs).
+heet	hot
+Verschuiving ten opzichte van de referentie (px): zo zie je of het ditheren werkte	Shift relative to the reference (px): shows whether dithering worked
+{a}: {b} sterren, ruis {c}	{a}: {b} stars, noise {c}
+Eigen formule	Custom formula
+signaal gelijk (lineair)	equal signal (linear)
+elke bron apart strekken	stretch each source separately
+{a} heeft {b} nodig: kies een bestand of zet het gewicht op 0	{a} needs {b}: choose a file or set its weight to 0
+geen smalbandbronnen	no narrowband sources
+{a} is niet even groot als de andere bronnen: eerst op elkaar leggen	{a} is not the same size as the other sources: align them first
+de RGB-master is niet even groot: eerst op elkaar leggen	the RGB master is not the same size: align it first
+geen RGB-master: sterren wit	no RGB master: white stars
+de mengmatrix scheidt Hα en OIII niet (kolommen evenredig)	the mixing matrix does not separate Hα and OIII (columns proportional)
+dualband vraagt een kleurenbeeld (RGB) of een mozaïek met BAYERPAT	dual-band needs a colour image (RGB) or a mosaic with BAYERPAT
+een mozaïek heeft één kanaal	a mosaic has one channel
+beeld te klein	image too small
+geen referentiebeeld	no reference image
+te weinig sterren in het referentiebeeld om op te leggen	too few stars in the reference image to align to
+beeld {a} is niet op de referentie te leggen (te weinig gemeenschappelijke sterren)	image {a} cannot be aligned to the reference (too few common stars)
+de beelden overlappen te weinig	the images overlap too little
+{a} ({b}) en {c} ({d}) zijn niet even groot: eerst op elkaar leggen	{a} ({b}) and {c} ({d}) differ in size: align them first
+geen bronnen	no sources
+achtergrond gelijk	equal background
+lineaire fit	linear fit
+R, G en B zijn niet even groot: eerst op elkaar leggen	R, G and B differ in size: align them first
+LRGB vraagt een RGB-beeld voor de kleur	LRGB needs an RGB image for the colour
+L en RGB zijn niet even groot: eerst op elkaar leggen	L and RGB differ in size: align them first
+L lijkt lineair: LRGB werkt op gestrekte beelden; eerst strekken	L looks linear: LRGB works on stretched images; stretch it first
+L was lineair: eerst automatisch gestrekt	L was linear: auto-stretched first
+RGB lijkt lineair: LRGB werkt op gestrekte beelden; eerst strekken	RGB looks linear: LRGB works on stretched images; stretch it first
+RGB was lineair: eerst automatisch gestrekt (gekoppeld)	RGB was linear: auto-stretched first (linked)
+geen filter	no filter
+light van een ander object of een andere camera-instelling	light of another object or camera setting
+flat met filter {a}: geen lights met dat filter	flat with filter {a}: no lights with that filter
+De flats hebben geen FILTER in de header; aangenomen dat ze bij {a} horen.	The flats have no FILTER in the header; assumed to belong to {a}.
+De lights hebben geen FILTER in de header; de flats ({a}) worden gebruikt.	The lights have no FILTER in the header; the flats ({a}) are used.
+flat met filter {a}; de lights hebben {b}	flat with filter {a}; the lights have {b}
+Geen flats met filter {a} (wel met een ander filter): dit filter wordt zonder flat gekalibreerd.	No flats with filter {a} (only with another filter): this filter is calibrated without a flat.
+Filter {a}: minder dan twee lights; overgeslagen	Filter {a}: fewer than two lights; skipped
+— Filter {a}: {n} lights	— Filter {a}: {n} lights
+Filter {a} mislukt: {e}	Filter {a} failed: {e}
+geen enkel filter kon gestapeld worden	no filter could be stacked
+Filters op elkaar leggen…	Aligning filters…
+{a}: referentie	{a}: reference
+{a}: {m} sterren, restfout {e} px, verschuiving {dx}, {dy} px, draaiing {rot}°	{a}: {m} stars, residual {e} px, shift {dx}, {dy} px, rotation {rot}°
+Gemeenschappelijk deel: {w} × {h} px (vanaf {x}, {y})	Common area: {w} × {h} px (from {x}, {y})
+Filters op elkaar leggen mislukt ({e}); de masters per filter staan er wel	Aligning the filters failed ({e}); the per-filter masters are there
+Kleurbeeld ({a}): {b}	Colour image ({a}): {b}
+Kleurbeeld niet gemaakt: {e}	Colour image not made: {e}
+{a}: master al gemaakt	{a}: master already made
+eigen formule	custom formula
+alleen Hα	Hα only
+alleen OIII	OIII only
+Kanalen combineren	Combine channels
+Dualband (Hα/OIII)	Dual-band (Hα/OIII)
+SHO met natuurlijke sterren	SHO with natural stars
+HOO (standaard)	HOO (default)
+Alleen Hα	Hα only
+Alleen OIII	OIII only
+HOO zonder correctie	HOO without correction
+Kleurruis weg	Remove colour noise
+Kleurrijker	More colourful
+Combineren {a} uit {n} bronnen, natuurlijke sterren	Combine {a} from {n} sources, natural stars
+Combineren {a} uit {n} bronnen	Combine {a} from {n} sources
+Dualband → {a}	Dual-band → {a}
+Dualband → {a}, zonder correctie	Dual-band → {a}, without correction
+LRGB, L {a} %	LRGB, L {a} %
+RGB heeft {a} nodig	RGB needs {a}
+LRGB: kies een L-bestand	LRGB: choose an L file
+LRGB: het beeld moet een kleurbeeld (RGB) zijn	LRGB: the image must be a colour (RGB) image
+KANALEN	CHANNELS
+Overspraak corrigeren	Correct crosstalk
+Hα in {a}	Hα in {a}
+OIII in {a}	OIII in {a}
+Respons van elk kleurkanaal op Hα en OIII. De standaard is een ruwe benadering voor een gewone kleurensensor, geen fabriekswaarde: pas aan tot een gebied met alleen Hα geen OIII meer toont.	Response of each colour channel to Hα and OIII. The default is a rough approximation for an ordinary colour sensor, not a factory value: adjust until a region with only Hα no longer shows OIII.
+Sterren wit (apart van de nevel)	White stars (separate from the nebula)
+Voor een dualbandfilter (Hα + OIII) op een kleurencamera zoals de 6D: op de lineaire, gedebayerde stapel.	For a dual-band filter (Hα + OIII) on a colour camera such as the 6D: on the linear, debayered stack.
+Aandeel L	L share
+Kleur volgt de helderheid	Colour follows brightness
+Het beeld is de kleur (RGB), het bestand de luminantie (L); beide gestrekt en op elkaar. Lineaire invoer wordt eerst automatisch gestrekt.	The image is the colour (RGB), the file the luminance (L); both stretched and aligned. Linear input is stretched automatically first.
+bestand of "huidig"	file or "huidig"
+Bestand kiezen	Choose file
+Balans	Balance
+Eerst op elkaar leggen	Align first
+Gelijktrekken	Equalise
+Gewicht {a}	Weight {a}
+Groen minder	Less green
+Groen → goud	Green → gold
+Magenta minder	Less magenta
+Natuurlijke sterkleuren	Natural star colours
+Vervangt het beeld door de combinatie van de bestanden. "huidig" = het beeld dat nu open is. Uitgebreid (met voorbeeld per palet): tabblad Combineren.	Replaces the image with the combination of the files. "huidig" = the image that is open now. Extended (with a preview per palette): Combine tab.
+filter {a} niet gekozen	filter {a} not selected
+geen flat	no flat
+flat uit {a} frames	flat from {a} frames
+flat uit de bibliotheek	flat from the library
+{a}: {b} lights, {c}, {d}	{a}: {b} lights, {c}, {d}
+{a}: {b}/{c} subs, {d}, {e}	{a}: {b}/{c} subs, {d}, {e}
+met flat	with flat
+zonder flat	without flat
+, referentie	, reference
+, uitgelijnd: {a} sterren, rest {b} px	, aligned: {a} stars, residual {b} px
+, niet uitgelijnd	, not aligned
+{a} u {b} min	{a} h {b} min
+Per filter een eigen master, daarna alle masters op één referentie (L, anders Hα) gelegd en bijgesneden. Darks en bias gelden voor alle filters.	One master per filter, then all masters aligned to one reference (L, otherwise Hα) and cropped. Darks and bias are shared by all filters.
+Filter	Filter
+Flat	Flat
+{a} frames	{a} frames
+bibliotheek	library
+PER FILTER	PER FILTER
+Subs	Subs
+Integratie	Integration
+Uitlijning	Alignment
+referentie	reference
+{a} sterren · {b} px · {c}°	{a} stars · {b} px · {c}°
+niet gelukt	failed
+Combineren…	Combine…
+De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)	Put the per-filter masters in the Combine tab (RGB, LRGB or a narrowband palette)
+Smalband (palet)	Narrowband (palette)
+Dualband (één kleurenopname)	Dual-band (one colour image)
+Kies een kleurenopname (dualband).	Choose a colour image (dual-band).
+Dit is geen kleurenopname: een RGB-stapel of een Bayer-mozaïek nodig.	This is not a colour image: an RGB stack or a Bayer mosaic is needed.
+Bayer-mozaïek: voor het voorbeeld superpixel, voor het resultaat gedebayerd (of uit het mozaïek)	Bayer mosaic: superpixel for the preview, debayered for the result (or from the mosaic)
+Kies minstens één bronbestand.	Choose at least one source file.
+{a}: {b} sterren, rest {c} px, verschuiving {d} px, draaiing {e}°	{a}: {b} stars, residual {c} px, shift {d} px, rotation {e}°
+Zet "Eerst op elkaar leggen" aan.	Turn on "Align first".
+⚠ {a} ligt {b} px naast {c}: zet "Eerst op elkaar leggen" aan	⚠ {a} is {b} px off {c}: turn on "Align first"
+⚠ {a} is niet met {c} te vergelijken (te weinig gemeenschappelijke sterren)	⚠ {a} cannot be compared with {c} (too few common stars)
+{a} ontbreekt: kies een bestand	{a} is missing: choose a file
+onbekend formaat .{a}: kies fits, tif, png of jpg	unknown format .{a}: choose fits, tif, png or jpg
+laatste stapel	last stack
+BRONNEN	SOURCES
+Eén lineaire stapel van een kleurencamera met dualbandfilter (Hα + OIII), gedebayerd of nog als Bayer-mozaïek.	One linear stack from a colour camera with a dual-band filter (Hα + OIII), debayered or still a Bayer mosaic.
+Ook geladen: {a}	Also loaded: {a}
+Nodig als de masters niet al op één referentie liggen (Stapelen doet dat zelf bij meerdere filters)	Needed if the masters are not already on one reference (Stack does this itself for several filters)
+Uit map…	From folder…
+Masters per filter uit een map (…_uitgelijnd.fits of …_stapel.fits, filter uit de header)	Per-filter masters from a folder (…_uitgelijnd.fits or …_stapel.fits, filter from the header)
+Geen masters per filter in deze map.	No per-filter masters in this folder.
+Laatste stapel	Last stack
+De masters per filter van de laatste keer stapelen	The per-filter masters of the last stacking run
+Laden	Load
+Uit: {a}	From: {a}
+Geladen: {w} × {h} px	Loaded: {w} × {h} px
+Palet	Palette
+Bronnen zoals ze zijn: een zwakke OIII of SII verdwijnt naast Hα.	Sources as they are: a weak OIII or SII disappears next to Hα.
+Elke bron geschaald op zijn eigen nevelsignaal (95e percentiel boven 3σ, zonder sterren): zwakke OIII/SII worden even zichtbaar als Hα. Blijft lineair.	Each source scaled to its own nebula signal (95th percentile above 3σ, without stars): weak OIII/SII become as visible as Hα. Stays linear.
+Elke bron apart automatisch gestretcht en dan gemengd: krachtig, maar het resultaat is niet meer lineair.	Each source auto-stretched separately and then mixed: strong, but the result is no longer linear.
+INSTELLINGEN	SETTINGS
+Naar kanaal	To channel
+LRGB in CIE L*a*b*: helderheid uit L, kleur (a*, b*) uit RGB. Lineaire bronnen worden eerst automatisch gestretcht; het resultaat is niet lineair.	LRGB in CIE L*a*b*: lightness from L, colour (a*, b*) from RGB. Linear sources are auto-stretched first; the result is not linear.
+Kleurtoon-selectief in CIE LCh: alleen tinten rond groen (≈136°) of magenta (≈328°) worden minder verzadigd of naar goud gedraaid.	Hue-selective in CIE LCh: only hues around green (≈136°) or magenta (≈328°) are desaturated or rotated to gold.
+Sterren gaan uit elke smalbandbron en komen terug met de kleur uit R, G en B (vul die vakken in); zonder RGB worden ze wit. Werkt voor sterren die in RGB niet verzadigd zijn.	Stars are removed from each narrowband source and come back with the colour from R, G and B (fill in those slots); without RGB they become white. Works for stars that are not saturated in RGB.
+Respons van de sensor	Sensor response
+Zonder correctie: Hα = R, OIII = (G + B) / 2.	Without correction: Hα = R, OIII = (G + B) / 2.
+Resultaat uit het mozaïek (halve resolutie)	Result from the mosaic (half resolution)
+Alleen bij een Bayer-mozaïek: elk 2×2-blok is één pixel, zonder debayer-interpolatie die Hα en OIII mengt	Only for a Bayer mosaic: each 2×2 block is one pixel, without debayer interpolation that mixes Hα and OIII
+Combineren	Combine
+Masters per filter of één dualbandopname tot een kleurbeeld: RGB, LRGB en smalbandpaletten	Per-filter masters or one dual-band image into a colour image: RGB, LRGB and narrowband palettes
+VOORBEELD	PREVIEW
+Lineair resultaat, hier automatisch gestretcht (gekoppeld) om te bekijken.	Linear result, auto-stretched (linked) here for viewing.
+Niet-lineair resultaat (gestretcht).	Non-linear result (stretched).
+Kies de bronnen links, of stapel eerst een nacht met meerdere filters: de masters per filter komen hier dan vanzelf.	Choose the sources on the left, or first stack a night with several filters: the per-filter masters then appear here automatically.
+Openen in Bewerken	Open in Edit
+Op volle resolutie maken, als FITS naast de bronnen bewaren en openen in Bewerken	Make at full resolution, save as FITS next to the sources and open in Edit
+Bewaard als {a}	Saved as {a}
+Verwacht een matrix: rijen R; G; B met getallen, bv. 1 0 0; 0 1 0; 0 0 1	Expected a matrix: rows R; G; B of numbers, e.g. 1 0 0; 0 1 0; 0 0 1
+Verwacht {a} rijen van {b} getallen, gescheiden door ;	Expected {a} rows of {b} numbers, separated by ;
+PRESTATIES	PERFORMANCE
+Aantal kernen	Number of cores
+Automatisch ({a})	Automatic ({a})
+{a} px (standaard)	{a} px (default)
+Werkbeeld	Working image
+Gevonden: {a} logische kernen · nu in gebruik: {b}	Detected: {a} logical cores · in use now: {b}
+Minder kernen houdt de laptop koeler en stiller naast de opname; rekenen duurt dan langer. De uitkomst is bij elk aantal kernen precies gelijk.	Fewer cores keep the laptop cooler and quieter next to the capture; processing then takes longer. The result is exactly the same for any number of cores.
+Werkbeeld: de langste zijde van het verkleinde beeld waarop Bewerken elke stap meteen laat zien. Groter toont meer detail, maar elke stap duurt langer. Geldt vanaf het volgende geopende beeld; previews en opslaan rekenen altijd op volle resolutie.	Working image: the longest side of the reduced image on which Edit shows every step right away. Larger shows more detail, but every step takes longer. Applies from the next image you open; previews and saving always compute at full resolution.
 Onleesbaar antwoord van het Alpaca-apparaat ({what})	Unreadable answer from the Alpaca device ({what})
 Alpaca-fout {code}	Alpaca error {code}
 Alpaca-apparaat op {a} antwoordt niet op tijd	Alpaca device at {a} does not answer in time

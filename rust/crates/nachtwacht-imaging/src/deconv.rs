@@ -49,7 +49,7 @@
 //! afrondingsfouten na (< 10⁻⁵, zie test) gelijk aan directe convolutie met spiegelende rand.
 //! De FFT is een eigen radix-2 (Cooley & Tukey 1965); twee reële tegels delen één complexe
 //! FFT, wat kan omdat een puntsymmetrische kern een reëel spectrum heeft (daardoor ook
-//! Hᵀ = H). Tegelstroken en pixelbewerkingen lopen parallel met `std::thread::scope`.
+//! Hᵀ = H). Tegelstroken en pixelbewerkingen lopen parallel met `crate::par`.
 //! Gemeten: PSF meten + 20 iteraties op 5472×3648×3 in ongeveer 13 s (release, 4 threads).
 //!
 //! Beperkingen: de PSF is overal in het beeld gelijk; de ruis σ is één getal (geen
@@ -59,18 +59,11 @@
 use crate::image::Image;
 use crate::stars::{self, DetectOptions, Star};
 use nachtwacht_i18n::tr;
-use std::sync::Mutex;
 
 /// Kern wordt afgekapt waar het profiel onder deze fractie van de top zakt.
 const KERNEL_EPS: f32 = 1e-5;
 /// Grootste kernstraal in pixels (tegels van hoogstens 1024 px blijven dan zinvol).
 const MAX_KERNEL_RADIUS: usize = 128;
-
-fn threads() -> usize {
-    std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4)
-}
 
 // ---------------------------------------------------------------------------------------
 // PSF
@@ -432,46 +425,33 @@ impl ConvPlan {
     /// `dst = kern ⊛ src` (spiegelende rand), verdeeld over threads per strook tegels.
     fn convolve(&self, src: &[f32], dst: &mut [f32], w: usize, h: usize) {
         let (n, core) = (self.n, self.core);
-        let jobs: Vec<(usize, &mut [f32])> = dst.chunks_mut(core * w).enumerate().collect();
-        let njobs = jobs.len();
-        let jobs = Mutex::new(jobs);
-        std::thread::scope(|sc| {
-            for _ in 0..threads().min(njobs) {
-                let jobs = &jobs;
-                sc.spawn(move || {
-                    let mut re = vec![0f32; n * n];
-                    let mut im = vec![0f32; n * n];
-                    loop {
-                        let job = jobs.lock().map(|mut j| j.pop()).unwrap_or(None);
-                        let Some((b, band)) = job else { break };
-                        let y0 = b * core;
-                        let bh = band.len() / w;
-                        let xs: Vec<usize> = (0..w).step_by(core).collect();
-                        for pair in xs.chunks(2) {
-                            self.fill(&mut re, src, w, h, pair[0], y0);
-                            if let Some(&x1) = pair.get(1) {
-                                self.fill(&mut im, src, w, h, x1, y0);
-                            } else {
-                                im.fill(0.0);
-                            }
-                            self.forward(&mut re, &mut im);
-                            for ((a, b), k) in re.iter_mut().zip(im.iter_mut()).zip(&self.spec) {
-                                *a *= k;
-                                *b *= k;
-                            }
-                            self.inverse(&mut re, &mut im);
-                            for (t, &x0) in pair.iter().enumerate() {
-                                let buf = if t == 0 { &re } else { &im };
-                                let cw = core.min(w - x0);
-                                for j in 0..bh {
-                                    let s = (j + self.r) * n + self.r;
-                                    band[j * w + x0..j * w + x0 + cw]
-                                        .copy_from_slice(&buf[s..s + cw]);
-                                }
-                            }
-                        }
+        crate::par::chunks_mut(dst, core * w, |start, band| {
+            let mut re = vec![0f32; n * n];
+            let mut im = vec![0f32; n * n];
+            let y0 = start / w;
+            let bh = band.len() / w;
+            let xs: Vec<usize> = (0..w).step_by(core).collect();
+            for pair in xs.chunks(2) {
+                self.fill(&mut re, src, w, h, pair[0], y0);
+                if let Some(&x1) = pair.get(1) {
+                    self.fill(&mut im, src, w, h, x1, y0);
+                } else {
+                    im.fill(0.0);
+                }
+                self.forward(&mut re, &mut im);
+                for ((a, b), k) in re.iter_mut().zip(im.iter_mut()).zip(&self.spec) {
+                    *a *= k;
+                    *b *= k;
+                }
+                self.inverse(&mut re, &mut im);
+                for (t, &x0) in pair.iter().enumerate() {
+                    let buf = if t == 0 { &re } else { &im };
+                    let cw = core.min(w - x0);
+                    for j in 0..bh {
+                        let s = (j + self.r) * n + self.r;
+                        band[j * w + x0..j * w + x0 + cw].copy_from_slice(&buf[s..s + cw]);
                     }
-                });
+                }
             }
         });
     }
@@ -482,13 +462,8 @@ fn par_rows<F>(out: &mut [f32], w: usize, f: F)
 where
     F: Fn(usize, &mut [f32]) + Sync,
 {
-    let h = out.len() / w.max(1);
-    let rows = h.div_ceil(threads()).max(1);
-    std::thread::scope(|sc| {
-        for (k, chunk) in out.chunks_mut(rows * w).enumerate() {
-            let f = &f;
-            sc.spawn(move || f(k * rows * w, chunk));
-        }
+    crate::par::rows_mut(out, w, crate::par::band_rows(w), |y0, chunk| {
+        f(y0 * w, chunk)
     });
 }
 
@@ -499,18 +474,7 @@ where
     U: Send,
     F: Fn(usize, &mut [T], &mut [U]) + Sync,
 {
-    let h = a.len() / w.max(1);
-    let rows = h.div_ceil(threads()).max(1);
-    std::thread::scope(|sc| {
-        for (k, (ca, cb)) in a
-            .chunks_mut(rows * w)
-            .zip(b.chunks_mut(rows * w))
-            .enumerate()
-        {
-            let f = &f;
-            sc.spawn(move || f(k * rows * w, ca, cb));
-        }
-    });
+    crate::par::chunks_mut2(a, b, crate::par::band_rows(w) * w.max(1), f);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1173,25 +1137,15 @@ pub fn deconvolve(img: &Image, psf: &Psf, o: &DeconvOptions) -> Result<Image, St
         let nc = img.channels;
         // kleur van het signaal: (kanaal − achtergrond), vervaagd over ongeveer één FWHM
         let sb = psf.fwhm().max(1.0);
-        let chroma: Vec<Vec<f32>> = std::thread::scope(|sc| {
-            let handles: Vec<_> = (0..nc)
-                .map(|c| {
-                    sc.spawn(move || {
-                        let p = img.plane(c);
-                        let bg = stars::background(p, w, h, 64);
-                        let d: Vec<f32> = p.iter().zip(&bg).map(|(v, b)| v - b).collect();
-                        let mut s = crate::mask::gaussian_blur(&d, w, h, sb);
-                        for v in &mut s {
-                            *v = v.max(0.0);
-                        }
-                        s
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|t| t.join().unwrap_or_default())
-                .collect()
+        let chroma: Vec<Vec<f32>> = crate::par::map(nc, usize::MAX, |c| {
+            let p = img.plane(c);
+            let bg = stars::background(p, w, h, 64);
+            let d: Vec<f32> = p.iter().zip(&bg).map(|(v, b)| v - b).collect();
+            let mut s = crate::mask::gaussian_blur(&d, w, h, sb);
+            for v in &mut s {
+                *v = v.max(0.0);
+            }
+            s
         });
         if chroma.iter().any(|c| c.len() != np) {
             return Err(tr!("Kleurverwerking mislukt").to_string());
@@ -1525,7 +1479,7 @@ mod tests {
             est.stars_used(),
             t1,
             t2,
-            threads()
+            crate::par::threads()
         );
         assert!(out.data.iter().all(|v| v.is_finite()));
     }

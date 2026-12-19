@@ -24,8 +24,12 @@ const RIGHT_W: f32 = 330.0;
 const GAP: f32 = 14.0;
 
 /// Groepen in de procesverkenner.
-fn groups() -> [(&'static str, &'static [Kind]); 6] {
+fn groups() -> [(&'static str, &'static [Kind]); 7] {
     [
+        (
+            tr!("KANALEN"),
+            &[Kind::Combineren, Kind::Dualband, Kind::Lrgb],
+        ),
         (
             tr!("LINEAIR"),
             &[
@@ -137,7 +141,9 @@ fn shortcuts(ctx: &egui::Context, sh: &mut Shared) {
     sh.edit.zoom.keys(ctx, one);
 }
 
-/// Texturen bijwerken voor de actieve weergave.
+/// Texturen bijwerken voor de actieve weergave. Zoomen en schuiven gebruiken de bestaande
+/// texturen; "voor" wordt alleen opnieuw gemaakt (en naar de GPU gestuurd) als het beeld
+/// ervan echt veranderde (andere stap in de historie, andere weergave of schermstretch).
 fn textures(ctx: &egui::Context, p: &Palette, s: &mut EditState) {
     let red = is_red(p);
     let key = (red, s.stf, s.view, s.mask_show, s.overlay);
@@ -147,51 +153,71 @@ fn textures(ctx: &egui::Context, p: &Palette, s: &mut EditState) {
     s.drawn_key = key;
     s.dirty = false;
     let opts = egui::TextureOptions::LINEAR;
-    let (before, after) = match s.view {
+    let before_key = (red, s.stf, s.view, s.cursor, s.hist_version);
+    let keep_before = s.tex_before.is_some() && s.before_key == Some(before_key);
+    // `after == None` met een "voor": na is gelijk aan voor (zelfde textuur)
+    let (before, after, has_base) = match s.view {
         ViewSel::Main => {
             let Some((cur, lin)) = s.current() else {
                 return;
             };
-            let before = render(cur, lin, s.stf, red);
+            let before = (!keep_before).then(|| render(cur, lin, s.stf, red));
             let keep = same_stf(s.draft.kind());
             let after = match &s.trial {
-                Some((id, img, st, _)) if *id == s.trial_id => overlay_image(s, cur, lin, red)
-                    .unwrap_or_else(|| {
+                Some((id, img, st, _)) if *id == s.trial_id => {
+                    Some(overlay_image(s, cur, lin, red).unwrap_or_else(|| {
                         render_like(img, if keep { cur } else { img }, st.linear, s.stf, red)
-                    }),
-                _ => overlay_image(s, cur, lin, red).unwrap_or_else(|| before.clone()),
+                    }))
+                }
+                _ => overlay_image(s, cur, lin, red),
             };
-            (Some(before), Some(after))
+            (before, after, true)
         }
         ViewSel::Preview(id) => {
             let (cursor, version, trial_id) = (s.cursor, s.hist_version, s.trial_id);
             match s.preview(id) {
                 Some(pv) if pv.version == version => {
-                    let before = pv
+                    // gerekend wordt het venster met marge, te zien is de regio
+                    let base = pv
                         .states
                         .get(cursor)
+                        .map(|(img, st)| (pv.win.view(img), st));
+                    let before = base
+                        .as_ref()
+                        .filter(|_| !keep_before)
                         .map(|(img, st)| render(img, st.linear, s.stf, red));
-                    let base = pv.states.get(cursor);
-                    let ov = base.and_then(|(img, st)| overlay_image(s, img, st.linear, red));
+                    let ov = base
+                        .as_ref()
+                        .and_then(|(img, st)| overlay_image(s, img, st.linear, red));
                     let keep = same_stf(s.draft.kind());
                     let after = match &pv.trial {
                         Some((tid, img, st)) if *tid == trial_id => ov.or_else(|| {
-                            let like = match base {
+                            let img = pv.win.view(img);
+                            let like = match &base {
                                 Some((b, _)) if keep => b,
-                                _ => img,
+                                _ => &img,
                             };
-                            Some(render_like(img, like, st.linear, s.stf, red))
+                            Some(render_like(&img, like, st.linear, s.stf, red))
                         }),
-                        _ => ov.or_else(|| before.clone()),
+                        _ => ov,
                     };
-                    (before, after)
+                    (before, after, base.is_some())
                 }
-                _ => (None, None),
+                _ => (None, None, false),
             }
         }
     };
-    s.tex_before = before.map(|b| ctx.load_texture("bewerken-voor", b, opts));
-    s.tex_after = after.map(|a| ctx.load_texture("bewerken-na", a, opts));
+    if !has_base {
+        s.tex_before = None;
+        s.before_key = None;
+    } else if let Some(b) = before {
+        s.tex_before = Some(ctx.load_texture("bewerken-voor", b, opts));
+        s.before_key = Some(before_key);
+    }
+    s.tex_after = match after {
+        Some(a) => Some(ctx.load_texture("bewerken-na", a, opts)),
+        None => s.tex_before.clone(),
+    };
     s.tex_mask = None;
     if s.mask_show && s.view == ViewSel::Main {
         if let Some((id, m, w, h)) = &s.trial_mask {
@@ -234,10 +260,14 @@ fn overlay_image(
             let from_trial = s.trial_state().and_then(|t| t.stars.clone());
             let layer = from_trial.or_else(|| match s.view {
                 ViewSel::Main => s.current_state().stars,
-                ViewSel::Preview(id) => s
-                    .preview(id)
-                    .and_then(|p| p.states.get(s.cursor))
-                    .and_then(|x| x.1.stars.clone()),
+                ViewSel::Preview(id) => s.preview(id).and_then(|p| {
+                    p.states.get(s.cursor).and_then(|x| {
+                        x.1.stars.clone().map(|mut l| {
+                            l.image = p.win.view(&l.image);
+                            l
+                        })
+                    })
+                }),
             })?;
             Some(if layer.linear {
                 render_like(&layer.image, like, true, s.stf, red)
@@ -703,7 +733,10 @@ fn icons_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 } else {
                     sh.edit.icon_name.trim().to_string()
                 };
-                sh.edit.icons.push(Icon { naam: name.clone(), task });
+                sh.edit.icons.push(Icon {
+                    naam: name.clone(),
+                    task: *task,
+                });
                 sh.edit_icons_save();
                 sh.edit.console.log(Level::Ok, tr!("Icoon gemaakt: {a}", a = name));
             }
@@ -726,7 +759,10 @@ fn icons_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 } else {
                     sh.edit.icon_name.trim().to_string()
                 };
-                sh.edit.icons.push(Icon { naam: name.clone(), task });
+                sh.edit.icons.push(Icon {
+                    naam: name.clone(),
+                    task,
+                });
                 sh.edit.icon_name.clear();
                 sh.edit_icons_save();
                 sh.edit.console.log(Level::Ok, tr!("Icoon gemaakt: {a}", a = name));
@@ -885,7 +921,7 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
         if let Some(pv) = s.active_preview() {
             parts.push(tr!("volle resolutie").into());
             if pv.approx {
-                parts.push(tr!("stretch van de uitsnede zelf: kan iets afwijken").into());
+                parts.push(tr!("een stap meet in de uitsnede zelf: kan iets afwijken").into());
             }
         } else if let Some(src) = &s.src {
             parts.push(tr!("werkbeeld 1:{a}", a = format!("{:.0}", src.scale)));
@@ -1205,7 +1241,7 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
     }
     if let Some(item) = dropped {
         let task = match (*item).clone() {
-            DragItem::Instance(t) => Some(t),
+            DragItem::Instance(t) => Some(*t),
             DragItem::Icon(i) => sh.edit.icons.get(i).map(|ic| ic.task.clone()),
         };
         if let Some(t) = task {
@@ -1253,7 +1289,7 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let task = sh.edit.draft_task();
                 ui.dnd_drag_source(
                     egui::Id::unique("instantie"),
-                    DragItem::Instance(task),
+                    DragItem::Instance(Box::new(task)),
                     |ui| {
                         egui::Frame::new()
                             .fill(p.accent_soft)

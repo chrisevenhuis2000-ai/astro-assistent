@@ -18,6 +18,7 @@
 //!   harder weg dan helderheidsruis.
 
 use crate::image::Image;
+use crate::par;
 
 /// Punten van de schijf voor laag `j`.
 fn footprint(j: usize) -> Vec<(isize, isize)> {
@@ -38,47 +39,102 @@ fn footprint(j: usize) -> Vec<(isize, isize)> {
     out
 }
 
+/// Volgorde-sleutel van een f32 die precies `f32::total_cmp` volgt (en terug te rekenen
+/// is): mediaan op gehele getallen geeft dezelfde waarde, maar is sneller.
+#[inline]
+fn key(v: f32) -> u32 {
+    let b = v.to_bits();
+    if b >> 31 == 1 {
+        !b
+    } else {
+        b | 0x8000_0000
+    }
+}
+
+#[inline]
+fn unkey(k: u32) -> f32 {
+    f32::from_bits(if k >> 31 == 1 { k ^ 0x8000_0000 } else { !k })
+}
+
+/// Spiegelen aan de rand (zoals altijd: eerst spiegelen, dan binnen het beeld houden).
+#[inline]
+fn mirror(v: isize, n: usize) -> usize {
+    let mut v = v;
+    if v < 0 {
+        v = -v;
+    }
+    if v >= n as isize {
+        v = 2 * (n as isize - 1) - v;
+    }
+    v.clamp(0, n as isize - 1) as usize
+}
+
+/// Element met rang `mid` (in `total_cmp`-volgorde) van `buf`, met `pv` als eerste gok (de
+/// mediaan van de buurpixel): eerst tellen hoeveel er onder en op `pv` liggen, dan alleen in
+/// het deel aan de goede kant verder zoeken. Altijd precies het element met die rang.
+#[inline]
+fn select_near(buf: &[u32], mid: usize, pv: u32, tmp: &mut [u32]) -> u32 {
+    let (mut lt, mut le) = (0usize, 0usize);
+    for &v in buf {
+        lt += (v < pv) as usize;
+        le += (v <= pv) as usize;
+    }
+    if lt <= mid && mid < le {
+        return pv;
+    }
+    let mut n = 0;
+    if mid < lt {
+        for &v in buf {
+            tmp[n] = v;
+            n += (v < pv) as usize;
+        }
+        *tmp[..n].select_nth_unstable(mid).1
+    } else {
+        for &v in buf {
+            tmp[n] = v;
+            n += (v > pv) as usize;
+        }
+        *tmp[..n].select_nth_unstable(mid - le).1
+    }
+}
+
 fn median_disk(p: &[f32], w: usize, h: usize, j: usize) -> Vec<f32> {
     let fp = footprint(j);
-    let mut out = vec![0f32; w * h];
-    let threads = std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4);
-    let rows_per = h.div_ceil(threads).max(1);
-    std::thread::scope(|sc| {
-        for (k, part) in out.chunks_mut(rows_per * w).enumerate() {
-            let fp = &fp;
-            sc.spawn(move || {
-                let mut buf = vec![0f32; fp.len()];
-                for (i, o) in part.iter_mut().enumerate() {
-                    let (x, y) = ((i % w) as isize, (k * rows_per + i / w) as isize);
-                    for (b, (dx, dy)) in buf.iter_mut().zip(fp) {
-                        // spiegelen aan de rand
-                        let mut xx = x + dx;
-                        let mut yy = y + dy;
-                        if xx < 0 {
-                            xx = -xx;
-                        }
-                        if yy < 0 {
-                            yy = -yy;
-                        }
-                        if xx >= w as isize {
-                            xx = 2 * (w as isize - 1) - xx;
-                        }
-                        if yy >= h as isize {
-                            yy = 2 * (h as isize - 1) - yy;
-                        }
-                        let xx = xx.clamp(0, w as isize - 1) as usize;
-                        let yy = yy.clamp(0, h as isize - 1) as usize;
-                        *b = p[yy * w + xx];
+    let r = 1usize << j;
+    let step = if j <= 2 { 1 } else { 1usize << (j - 2) };
+    let mid = fp.len() / 2;
+    let keys: Vec<u32> = par::map_slice(p, |v| key(*v));
+    let offs: Vec<isize> = fp.iter().map(|(dx, dy)| dy * w as isize + dx).collect();
+    par::fill(w * h, par::band_rows(w) * w, |i0, part: &mut [f32]| {
+        let mut buf = vec![0u32; fp.len()];
+        let mut tmp = vec![0u32; fp.len()];
+        let y0 = i0 / w;
+        for (ry, row) in part.chunks_mut(w).enumerate() {
+            let y = y0 + ry;
+            let inner_y = y >= r && y + r < h;
+            for x in 0..w {
+                let i = y * w + x;
+                if inner_y && x >= r && x + r < w {
+                    for (b, off) in buf.iter_mut().zip(&offs) {
+                        *b = keys[(i as isize + off) as usize];
                     }
-                    let mid = buf.len() / 2;
-                    *o = *buf.select_nth_unstable_by(mid, f32::total_cmp).1;
+                } else {
+                    for (b, (dx, dy)) in buf.iter_mut().zip(&fp) {
+                        let xx = mirror(x as isize + dx, w);
+                        let yy = mirror(y as isize + dy, h);
+                        *b = keys[yy * w + xx];
+                    }
                 }
-            });
+                // gok: de mediaan van de pixel `stap` eerder (zelfde roosterpunten verschoven)
+                let m = if x >= step {
+                    select_near(&buf, mid, key(row[x - step]), &mut tmp)
+                } else {
+                    *buf.select_nth_unstable(mid).1
+                };
+                row[x] = unkey(m);
+            }
         }
-    });
-    out
+    })
 }
 
 /// Ontbind een vlak in `layers` detaillagen plus residu.
@@ -87,7 +143,11 @@ pub fn decompose(p: &[f32], w: usize, h: usize, layers: usize) -> (Vec<Vec<f32>>
     let mut out = Vec::with_capacity(layers);
     for j in 0..layers {
         let next = median_disk(&c, w, h, j);
-        out.push(c.iter().zip(&next).map(|(a, b)| a - b).collect());
+        out.push(par::fill(c.len(), par::CHUNK, |i0, part: &mut [f32]| {
+            for ((o, a), b) in part.iter_mut().zip(&c[i0..]).zip(&next[i0..]) {
+                *o = a - b;
+            }
+        }));
         c = next;
     }
     (out, c)
@@ -163,27 +223,36 @@ pub fn process_plane(
     let unit = unit_noise(layers.len());
     let noise = ws.first().map_or(0.0, |w0| noise_sigma(w0));
     let mut out = res;
-    for (j, (wj, l)) in ws.iter().zip(layers).enumerate() {
-        // verwachte ruis in deze laag (RMS), niet de MAD van de laag zelf
-        let sigma = noise * unit[j].1;
-        let (lo, hi) = (0.75 * l.threshold * sigma, l.threshold * sigma);
-        for (i, (o, v)) in out.iter_mut().zip(wj).enumerate() {
-            let m = mask.map_or(1.0, |m| m[i]);
-            let a = v.abs();
-            // weging: 0 = ruis, 1 = signaal (zachte overgang tussen ¾kσ en kσ)
-            let keep = if l.threshold <= 0.0 || a >= hi {
-                1.0
-            } else if a <= lo {
-                0.0
-            } else {
-                (a - lo) / (hi - lo)
-            };
-            let factor_noise = 1.0 - l.amount;
-            let f = keep * (1.0 + l.bias) + (1.0 - keep) * factor_noise;
-            // masker mengt tussen ongewijzigd (1) en bewerkt (f)
-            *o += v * (1.0 + m * (f - 1.0));
+    // per laag de drempels; daarna per pixel alle lagen in dezelfde volgorde optellen
+    let per_layer: Vec<(f32, f32, &Layer)> = layers
+        .iter()
+        .enumerate()
+        .map(|(j, l)| {
+            // verwachte ruis in deze laag (RMS), niet de MAD van de laag zelf
+            let sigma = noise * unit[j].1;
+            (0.75 * l.threshold * sigma, l.threshold * sigma, l)
+        })
+        .collect();
+    par::chunks_mut(&mut out, par::CHUNK, |i0, part| {
+        for (wj, &(lo, hi, l)) in ws.iter().zip(&per_layer) {
+            for (k, (o, v)) in part.iter_mut().zip(&wj[i0..]).enumerate() {
+                let m = mask.map_or(1.0, |m| m[i0 + k]);
+                let a = v.abs();
+                // weging: 0 = ruis, 1 = signaal (zachte overgang tussen ¾kσ en kσ)
+                let keep = if l.threshold <= 0.0 || a >= hi {
+                    1.0
+                } else if a <= lo {
+                    0.0
+                } else {
+                    (a - lo) / (hi - lo)
+                };
+                let factor_noise = 1.0 - l.amount;
+                let f = keep * (1.0 + l.bias) + (1.0 - keep) * factor_noise;
+                // masker mengt tussen ongewijzigd (1) en bewerkt (f)
+                *o += v * (1.0 + m * (f - 1.0));
+            }
         }
-    }
+    });
     out
 }
 
@@ -298,6 +367,75 @@ mod tests {
 
     fn rmse(a: &[f32], b: &[f32]) -> f32 {
         (a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f32>() / a.len() as f32).sqrt()
+    }
+
+    /// De oorspronkelijke mediaan (tot 0.21), om de snellere versies tegen te toetsen.
+    fn median_disk_old(p: &[f32], w: usize, h: usize, j: usize) -> Vec<f32> {
+        let fp = footprint(j);
+        let mut out = vec![0f32; w * h];
+        let threads = std::thread::available_parallelism()
+            .map(|t| t.get())
+            .unwrap_or(4);
+        let rows_per = h.div_ceil(threads).max(1);
+        std::thread::scope(|sc| {
+            for (k, part) in out.chunks_mut(rows_per * w).enumerate() {
+                let fp = &fp;
+                sc.spawn(move || {
+                    let mut buf = vec![0f32; fp.len()];
+                    for (i, o) in part.iter_mut().enumerate() {
+                        let (x, y) = ((i % w) as isize, (k * rows_per + i / w) as isize);
+                        for (b, (dx, dy)) in buf.iter_mut().zip(fp) {
+                            // spiegelen aan de rand
+                            let mut xx = x + dx;
+                            let mut yy = y + dy;
+                            if xx < 0 {
+                                xx = -xx;
+                            }
+                            if yy < 0 {
+                                yy = -yy;
+                            }
+                            if xx >= w as isize {
+                                xx = 2 * (w as isize - 1) - xx;
+                            }
+                            if yy >= h as isize {
+                                yy = 2 * (h as isize - 1) - yy;
+                            }
+                            let xx = xx.clamp(0, w as isize - 1) as usize;
+                            let yy = yy.clamp(0, h as isize - 1) as usize;
+                            *b = p[yy * w + xx];
+                        }
+                        let mid = buf.len() / 2;
+                        *o = *buf.select_nth_unstable_by(mid, f32::total_cmp).1;
+                    }
+                });
+            }
+        });
+        out
+    }
+
+    #[test]
+    fn fast_median_equals_original_for_any_threads() {
+        for (w, h) in [(97usize, 61usize), (300, 40), (7, 5), (40, 300)] {
+            let mut p: Vec<f32> = (0..w * h).map(|i| 0.3 + 0.1 * gauss(i, 11)).collect();
+            // gelijke waarden, nullen met teken en uitschieters
+            for i in (0..p.len()).step_by(13) {
+                p[i] = 0.25;
+            }
+            p[3] = -0.0;
+            p[4] = 0.0;
+            p[w + 1] = 5.0;
+            for j in 0..6 {
+                let want = median_disk_old(&p, w, h, j);
+                for t in [1, 2, 4] {
+                    let got = crate::par::with_threads(t, || median_disk(&p, w, h, j));
+                    let same = got
+                        .iter()
+                        .zip(&want)
+                        .all(|(a, b)| a.to_bits() == b.to_bits());
+                    assert!(same, "{w}×{h}, laag {j}, {t} threads");
+                }
+            }
+        }
     }
 
     #[test]

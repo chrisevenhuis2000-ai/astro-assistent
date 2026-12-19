@@ -5,6 +5,7 @@ use nachtwacht_i18n::tr;
 mod auto_page;
 mod checklist_page;
 mod collimation_page;
+mod combine_page;
 mod devices;
 mod dome;
 mod edit;
@@ -45,6 +46,7 @@ pub enum Page {
     Nina,
     Pipeline,
     Stack,
+    Combine,
     Settings,
 }
 
@@ -63,6 +65,7 @@ impl Page {
             Page::Nina => "nina",
             Page::Pipeline => "pipeline",
             Page::Stack => "stapelen",
+            Page::Combine => "combineren",
             Page::Settings => "instellingen",
         }
     }
@@ -85,7 +88,13 @@ const GROUPS: [(&str, &[Page]); 4] = [
     (nachtwacht_i18n::n_("OPNEMEN"), &[Page::Devices, Page::Nina]),
     (
         nachtwacht_i18n::n_("VERWERKEN"),
-        &[Page::Stack, Page::Image, Page::Edit, Page::Pipeline],
+        &[
+            Page::Stack,
+            Page::Combine,
+            Page::Image,
+            Page::Edit,
+            Page::Pipeline,
+        ],
     ),
 ];
 
@@ -132,7 +141,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 12] = [
+const PAGES: [(Page, &str); 13] = [
     (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
     (Page::Targets, nachtwacht_i18n::n_("Doelen")),
     (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
@@ -143,6 +152,7 @@ const PAGES: [(Page, &str); 12] = [
     (Page::Devices, nachtwacht_i18n::n_("Apparatuur")),
     (Page::Nina, "NINA"),
     (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
+    (Page::Combine, nachtwacht_i18n::n_("Combineren")),
     (Page::Pipeline, nachtwacht_i18n::n_("Automatisch")),
     (Page::Settings, nachtwacht_i18n::n_("Instellingen")),
 ];
@@ -267,6 +277,7 @@ pub enum Msg {
     ImageLoaded(Result<image_page::Loaded, String>),
     ImageSaved(Result<String, String>),
     Edit(edit::EditMsg),
+    Combine(Box<combine_page::CombineMsg>),
     StackScanned(Result<Box<StackScan>, String>),
     StackLine(String),
     StackDone(Result<Box<nachtwacht_imaging::session::Outcome>, String>),
@@ -331,6 +342,7 @@ pub struct Shared {
     pub stack: stack_page::StackState,
     /// Eigen aansturing van de apparatuur (tabblad Apparatuur).
     pub devices: devices::DevicesState,
+    pub combine: combine_page::CombineState,
     /// Een scherm vraagt om naar een ander tabblad te gaan.
     pub goto: Option<Page>,
     pub tx: Sender<Msg>,
@@ -712,6 +724,7 @@ impl App {
             .or_else(|| settings.data["ui"]["lang"].as_str().map(str::to_string))
             .unwrap_or_default();
         nachtwacht_i18n::set_lang(nachtwacht_i18n::Lang::from_code(&lang));
+        settings_page::apply_performance(&settings.data);
         let welcome = std::env::var_os("NACHTWACHT_WELCOME").is_some()
             || (!settings.path.exists() && std::env::var_os("NACHTWACHT_PAGE").is_none());
         let loc = settings.location();
@@ -749,6 +762,7 @@ impl App {
             edit: Default::default(),
             stack: Default::default(),
             devices: Default::default(),
+            combine: Default::default(),
             goto: None,
             tx,
         };
@@ -800,6 +814,7 @@ impl App {
         if std::env::var_os("NACHTWACHT_DEVICES_DEMO").is_some() {
             sh.dev_demo(&cc.egui_ctx);
         }
+        combine_page::env_hooks(&mut sh);
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
         }
@@ -1050,6 +1065,7 @@ impl eframe::App for App {
                     });
                 }
                 Msg::Edit(m) => self.sh.edit_msg(ctx, m),
+                Msg::Combine(m) => self.sh.combine_msg(ctx, *m),
                 Msg::StackScanned(res) => {
                     let st = &mut self.sh.stack;
                     st.scanning = false;
@@ -1058,6 +1074,13 @@ impl eframe::App for App {
                             let (frames, plan) = *b;
                             st.frames = frames;
                             st.plan = Some(plan);
+                            // testhaak: meteen stapelen (één keer)
+                            if std::env::var_os("NACHTWACHT_STACK_RUN").is_some()
+                                && !st.auto_started
+                            {
+                                st.auto_started = true;
+                                self.sh.stack_run(ctx);
+                            }
                         }
                         Err(e) => st.error = Some(e),
                     }
@@ -1066,10 +1089,17 @@ impl eframe::App for App {
                 Msg::StackDone(res) => {
                     let st = &mut self.sh.stack;
                     st.running = false;
+                    st.cancel = None;
                     match res {
                         Ok(o) => {
                             st.result = Some(o.stack.clone());
-                            st.outcome = Some(*o);
+                            crate::stack_page::remember_dither(&mut self.sh.settings, &o);
+                            let (found, _) = combine_page::from_outcome(&o);
+                            combine_page::remember(&mut self.sh.settings, &found);
+                            self.sh.stack.outcome = Some(*o);
+                        }
+                        Err(e) if e == nachtwacht_imaging::stack::CANCELLED => {
+                            st.log.push(tr!("Afgebroken.").into());
                         }
                         Err(e) => {
                             st.error = Some(files::friendly(tr!("Stapelen"), &e));
@@ -1307,6 +1337,7 @@ impl eframe::App for App {
                             Page::Image => image_page::show(ui, &p, &mut self.sh),
                             Page::Edit => edit::show(ui, &p, &mut self.sh),
                             Page::Stack => stack_page::show(ui, &p, &mut self.sh),
+                            Page::Combine => combine_page::show(ui, &p, &mut self.sh),
                         }
                     });
             });

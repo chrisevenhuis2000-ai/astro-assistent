@@ -599,11 +599,10 @@ pub fn read_info(path: impl AsRef<Path>) -> Result<Cr2Info, Cr2Error> {
     info(&buf)
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-
-    /// Minimale lossless-JPEG-encoder (predictor 1) voor de tests: één Huffman-tabel met
+/// Synthetische CR2-bestanden (voor tests en `nachtwacht-cli snelheid`).
+#[doc(hidden)]
+pub mod synth {
+    /// Minimale lossless-JPEG-encoder (predictor 1) voor tests en de snelheidsmeting: één Huffman-tabel met
     /// categorie 0..16, codes van vaste lengte 5 bits.
     pub fn encode_ljpeg(w: usize, h: usize, c: usize, prec: u8, s: &[u16]) -> Vec<u8> {
         let mut o = vec![0xFF, 0xD8];
@@ -701,42 +700,13 @@ pub(crate) mod tests {
         o
     }
 
-    fn sample(w: usize, h: usize) -> Vec<u16> {
-        (0..w * h)
-            .map(|i| ((i * 2654435761usize) >> 7) as u16 & 0x3FFF)
-            .collect()
-    }
-
-    #[test]
-    fn ljpeg_roundtrip() {
-        for c in [1usize, 2, 4] {
-            let (w, h) = (13, 7);
-            let s = sample(w * c, h);
-            let enc = encode_ljpeg(w, h, c, 14, &s);
-            let (dw, dh, dc, out) = decode_ljpeg(&enc).unwrap();
-            assert_eq!((dw, dh, dc), (w, h, c));
-            assert_eq!(out, s, "c = {c}");
-        }
-    }
-
-    #[test]
-    fn slices_back_in_place() {
-        // ruw beeld 10 breed, 3 hoog; slices 2× 4 breed + 1× 2 breed
-        let raw: Vec<u16> = (0..30).collect();
-        let mut stream = vec![];
-        for (x0, sw) in [(0usize, 4usize), (4, 4), (8, 2)] {
-            for y in 0..3 {
-                stream.extend_from_slice(&raw[y * 10 + x0..y * 10 + x0 + sw]);
-            }
-        }
-        let (w, h, out) = unslice(&stream, Some([2, 4, 2])).unwrap();
-        assert_eq!((w, h), (10, 3));
-        assert_eq!(out, raw);
-    }
-
     /// Een klein maar compleet CR2-bestand, met EXIF, makernote en slices.
-    pub fn make_cr2(raw_w: usize, raw_h: usize, active: [u16; 4]) -> (Vec<u8>, Vec<u16>) {
-        let raw = sample(raw_w, raw_h);
+    pub fn make_cr2_from(
+        raw_w: usize,
+        raw_h: usize,
+        active: [u16; 4],
+        raw: Vec<u16>,
+    ) -> (Vec<u8>, Vec<u16>) {
         // twee slices: eerste (raw_w - 4) breed, laatste 4
         let (sw, lw) = (raw_w - 4, 4usize);
         let mut stream = vec![];
@@ -844,6 +814,49 @@ pub(crate) mod tests {
         b.extend(le16(lw as u16));
         b[12..16].copy_from_slice(&le32(raw_ifd_at));
         (b, raw)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::synth::encode_ljpeg;
+    use super::*;
+
+    fn make_cr2(raw_w: usize, raw_h: usize, active: [u16; 4]) -> (Vec<u8>, Vec<u16>) {
+        super::synth::make_cr2_from(raw_w, raw_h, active, sample(raw_w, raw_h))
+    }
+
+    fn sample(w: usize, h: usize) -> Vec<u16> {
+        (0..w * h)
+            .map(|i| ((i * 2654435761usize) >> 7) as u16 & 0x3FFF)
+            .collect()
+    }
+
+    #[test]
+    fn ljpeg_roundtrip() {
+        for c in [1usize, 2, 4] {
+            let (w, h) = (13, 7);
+            let s = sample(w * c, h);
+            let enc = encode_ljpeg(w, h, c, 14, &s);
+            let (dw, dh, dc, out) = decode_ljpeg(&enc).unwrap();
+            assert_eq!((dw, dh, dc), (w, h, c));
+            assert_eq!(out, s, "c = {c}");
+        }
+    }
+
+    #[test]
+    fn slices_back_in_place() {
+        // ruw beeld 10 breed, 3 hoog; slices 2× 4 breed + 1× 2 breed
+        let raw: Vec<u16> = (0..30).collect();
+        let mut stream = vec![];
+        for (x0, sw) in [(0usize, 4usize), (4, 4), (8, 2)] {
+            for y in 0..3 {
+                stream.extend_from_slice(&raw[y * 10 + x0..y * 10 + x0 + sw]);
+            }
+        }
+        let (w, h, out) = unslice(&stream, Some([2, 4, 2])).unwrap();
+        assert_eq!((w, h), (10, 3));
+        assert_eq!(out, raw);
     }
 
     #[test]

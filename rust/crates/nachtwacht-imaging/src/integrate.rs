@@ -176,6 +176,8 @@ pub struct Integration {
     /// Fractie afgewezen pixels onder en boven (0..1).
     pub rejected_low: f64,
     pub rejected_high: f64,
+    /// Per frame: fractie van zijn (geldige) waarden die is afgewezen.
+    pub frame_rejected: Vec<f64>,
 }
 
 /// Voorbewerking per strook: `(frame, kanaal, eerste rij, rijen)`; mag de waarden aanpassen.
@@ -238,11 +240,9 @@ pub fn integrate_with(
 ) -> Result<Integration, FitsError> {
     let mut out = Image::new(w, h, c);
     let (mut lo, mut hi, mut tot) = (0u64, 0u64, 0u64);
+    let mut per_frame = vec![(0u64, 0u64); n];
     // strook van ±32 MB aan invoer
     let strip = ((8 << 20) / (w * n).max(1)).clamp(1, h);
-    let threads = std::thread::available_parallelism()
-        .map(|t| t.get())
-        .unwrap_or(4);
     let total = c * h.div_ceil(strip);
     let mut done = 0;
     for ch in 0..c {
@@ -254,37 +254,53 @@ pub fn integrate_with(
                 data.push(fetch(i, ch, y0, rows)?);
             }
             let dst = &mut out.plane_mut(ch)[y0 * w..(y0 + rows) * w];
-            let per = dst.len().div_ceil(threads).max(1);
-            let counts: Vec<(u64, u64, u64)> = std::thread::scope(|sc| {
-                let handles: Vec<_> = dst
-                    .chunks_mut(per)
-                    .enumerate()
-                    .map(|(t, part)| {
-                        let data = &data;
-                        sc.spawn(move || {
-                            let mut buf = vec![(0f32, 1f32); n];
-                            let (mut l, mut hh, mut used) = (0u64, 0u64, 0u64);
-                            for (j, o) in part.iter_mut().enumerate() {
-                                let idx = t * per + j;
-                                for (k, (b, d)) in buf.iter_mut().zip(data).enumerate() {
-                                    *b = (d[idx], weights.get(k).copied().unwrap_or(1.0));
-                                }
-                                let r = combine_weighted(&mut buf, rej);
-                                *o = if r.value.is_nan() { 0.0 } else { r.value };
-                                l += r.low as u64;
-                                hh += r.high as u64;
-                                used += buf.iter().filter(|p| !p.0.is_nan()).count() as u64;
+            type Counts = (u64, u64, u64, Vec<(u64, u64)>);
+            // per stuk geteld (gehele getallen: de som hangt niet af van de verdeling)
+            let counts: Vec<Counts> =
+                crate::par::chunks_mut_map(dst, crate::par::CHUNK / 4, |start, part| {
+                    let mut buf = vec![(0f32, 1f32); n];
+                    let (mut l, mut hh, mut used) = (0u64, 0u64, 0u64);
+                    // per frame: (afgewezen, geldig)
+                    let mut pf = vec![(0u64, 0u64); n];
+                    for (j, o) in part.iter_mut().enumerate() {
+                        let idx = start + j;
+                        for (k, (b, d)) in buf.iter_mut().zip(&data).enumerate() {
+                            *b = (d[idx], weights.get(k).copied().unwrap_or(1.0));
+                        }
+                        let r = combine_weighted(&mut buf, rej);
+                        *o = if r.value.is_nan() { 0.0 } else { r.value };
+                        l += r.low as u64;
+                        hh += r.high as u64;
+                        let valid = buf.iter().filter(|p| !p.0.is_nan()).count();
+                        used += valid as u64;
+                        // welke frames vielen af: buiten [laagste, hoogste behouden]
+                        let (a, b) = (r.low as usize, valid - r.high as usize);
+                        let (lo, hi) = if a < b {
+                            (buf[a].0, buf[b - 1].0)
+                        } else {
+                            (f32::INFINITY, f32::NEG_INFINITY)
+                        };
+                        for (k, d) in data.iter().enumerate() {
+                            let v = d[idx];
+                            if v.is_nan() {
+                                continue;
                             }
-                            (l, hh, used)
-                        })
-                    })
-                    .collect();
-                handles.into_iter().map(|h| h.join().unwrap()).collect()
-            });
-            for (l, hh, u) in counts {
+                            pf[k].1 += 1;
+                            if (r.low > 0 && v < lo) || (r.high > 0 && v > hi) {
+                                pf[k].0 += 1;
+                            }
+                        }
+                    }
+                    (l, hh, used, pf)
+                });
+            for (l, hh, u, pf) in counts {
                 lo += l;
                 hi += hh;
                 tot += u;
+                for (acc, p) in per_frame.iter_mut().zip(pf) {
+                    acc.0 += p.0;
+                    acc.1 += p.1;
+                }
             }
             y0 += rows;
             done += 1;
@@ -296,6 +312,10 @@ pub fn integrate_with(
         image: out,
         rejected_low: lo as f64 / tot,
         rejected_high: hi as f64 / tot,
+        frame_rejected: per_frame
+            .iter()
+            .map(|(r, v)| *r as f64 / (*v).max(1) as f64)
+            .collect(),
     })
 }
 
@@ -404,6 +424,9 @@ mod tests {
         let v = r.image.get(5, 4, 0);
         assert!((v - 0.109 - 0.004).abs() < 0.003, "{v}");
         assert!(r.rejected_high > 0.0);
+        // het hete pixel zit in frame 3
+        assert!(r.frame_rejected[3] > 0.0);
+        assert!(r.frame_rejected[3] >= r.frame_rejected[0]);
         // prep en schaal worden toegepast
         let r = integrate_files(
             &paths,

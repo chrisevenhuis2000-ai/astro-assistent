@@ -5,8 +5,9 @@ use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nachtwacht_core::astro::{clock_str, night_for, plan_target, polaris_position};
 use nachtwacht_core::{catalog, settings::Settings};
 use nachtwacht_imaging::{
-    background, calibrate, collimation, color, debayer, fits, gradient, hdr, integrate, lines, mmt,
-    narrowband, pcc, stack, stretch, workflow,
+    background, calibrate, channels, collimation, color, cosmetic, debayer, drizzle, dualband,
+    fits, gradient, hdr, integrate, lines, localnorm, mmt, narrowband, palette, pcc, stack,
+    stretch, workflow,
 };
 use std::process::ExitCode;
 
@@ -61,6 +62,21 @@ Gebruik:
                                        debayeren en stapelen; uitvoer in MAP/nightgazer/
       [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
       [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
+      [--filter L,R,G,B | Ha,OIII,...] alleen deze filters (namen zoals in de FITS-header of
+                                       kort: L, R, G, B, Ha, OIII, SII; geen = zonder filter)
+      Mono of smalband: lights en flats per FILTER (uit de header); per filter een master
+      (MAP/nightgazer/<object>_<filter>_stapel.fits), alle masters op één referentie (L, anders
+      Hα) gelegd en bijgesneden (<object>_<filter>_uitgelijnd.fits) en een eerste kleurbeeld
+      (<object>_kleur.fits: RGB, anders SHO of HOO). Darks en bias gelden voor alle filters.
+      Stapelopties (ook bij `nacht`, daar bovenop die uit het tabblad Stapelen):
+      [--geen-cosmetisch]              geen cosmetische correctie (standaard aan met een dark)
+      [--dark-sigma S | uit]           hete pixels uit de master dark boven S σ (standaard 5)
+      [--flat-dood F | uit]            dode pixels: flat < F × omgeving (standaard 0.5)
+      [--auto-heet S] [--auto-koud S]  ook per frame zoeken (standaard uit; bv. 6 en 6)
+      [--lokaal PX | uit]              lokale normalisatie, rooster PX (64..512, bv. 128)
+      [--lokaal-schaal]                ook de schaal lokaal (sterflux), niet alleen het niveau
+      [--drizzle bayer|2|2-bayer|3|uit] drizzle van de hoofdgroep (vraagt dithering en
+                                       tientallen subs); [--pixfrac F] (standaard 0.8; bayer 1)
       Andere belichtingen van hetzelfde object (bv. 10 s naast 120 s) worden apart gestapeld en
       samengevoegd (HDR), zodat een heldere kern niet uitbrandt.
   nachtwacht bibliotheek               masters in de bibliotheek tonen
@@ -80,6 +96,14 @@ Gebruik:
       [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
       [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
       [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+      [--lokaal PX] [--lokaal-schaal]  lokale normalisatie (rooster PX, 64..512)
+      [--drizzle 2|3] [--pixfrac F]    ook UIT-drizzle.fits en UIT-dekking.fits (gedebayerde
+                                       frames; Bayer-drizzle kan alleen via `sessie`)
+  nachtwacht cosmetisch UITMAP FRAMES... gekalibreerde frames (mozaïek of mono, vóór het
+                                       debayeren): hete, koude en dode pixels vervangen
+      [--dark MD.fits] [--flat MF.fits] kaart uit de masters (--dark-sigma, --flat-dood)
+      [--auto-heet S] [--auto-koud S]  per frame zoeken (zonder masters standaard 6 en 6)
+      [--patroon RGGB]                 als de header geen BAYERPAT heeft
 
   Ruis en scherpte (multiscale median transform, lineair of gestretcht):
   nachtwacht ruis IN.fits UIT.fits     helderheid en kleurruis apart
@@ -138,11 +162,49 @@ Gebruik:
       [--hoeveelheid 1] [--menging automatisch|optellen|screen]
       [--gestretcht]                   beide bestanden gestretcht (automatisch = screen)
 
+  Kanalen combineren (mono en smalband; lineaire masters, even groot of met --uitlijnen):
+  nachtwacht kanalen UIT.fits --r R.fits --g G.fits --b B.fits [--l L.fits]
+      [--gelijk uit|achtergrond|fit]   achtergronden gelijk (standaard) of lineaire fit
+      [--referentie r|g|b]             kanaal waar de fit naartoe gaat (standaard g)
+      [--gewichten 1,1,1]              per kanaal
+      [--uitlijnen]                    eerst op elkaar leggen (L, anders Hα, anders de beste)
+      Met --l: daarna LRGB (zie hieronder); de uitvoer is dan gestretcht.
+  nachtwacht palet UIT.fits sho|hoo|hso|osh|eigen --ha HA.fits --oiii OIII.fits [--sii SII.fits]
+      [--formule 'R;G;B']              eigen formule: per uitgang Hα,OIII,SII, bv.
+                                       '0.2,0,0.8;0.7,0.3,0;0,1,0'
+      [--balans uit|signaal|stretch]   zwakke OIII/SII op gelijke hoogte (standaard signaal)
+      [--gewichten 1,1,1]              Hα, OIII, SII na de balans
+      [--groen 0.5] [--goud 0.5] [--magenta 0.5] kleurtoon-selectief (0..1)
+      [--sterren [--r R --g G --b B] [--sterren-hoeveelheid 1]]
+                                       natuurlijke sterkleuren uit RGB, anders witte sterren
+      [--uitlijnen]
+  nachtwacht lrgb L.fits RGB.fits UIT.fits
+      [--gewicht 1]                    aandeel van L in de helderheid (0..1)
+      [--verzadiging 1] [--kleurruis 0.3] (0..1) [--kleur-vast] [--uitlijnen]
+      [--niet-strekken]                weigeren in plaats van lineaire invoer te strekken
+  nachtwacht dualband IN.fits UIT      Hα en OIII uit een kleurenopname met dualbandfilter;
+                                       schrijft UIT-ha.fits, UIT-oiii.fits en UIT-hoo.fits
+      [--matrix '1,0.06;0.08,0.70;0.03,0.55'] respons R;G;B op Hα,OIII (benadering!)
+      [--geen-correctie]               eenvoudig: Hα = R, OIII = (G+B)/2
+      [--geen-ruisweging]              alle kanalen even zwaar
+      [--cfa [--patroon RGGB]]         uit het mozaïek (halve resolutie, geen interpolatie)
+      [--palet hoo|eigen|geen] [--formule ...] [--balans ...] [--sterren]
+
   Werkstroom (bewaard in het tabblad Bewerken):
   nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json
                                        dezelfde stappen op het volle beeld; ook een PNG.
                                        Haalt hij sterren weg zonder ze terug te zetten, dan
                                        komt de sterrenlaag in UIT.sterren.fits.
+
+  Snelheid meten (synthetische beelden, niets van jou nodig):
+  nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
+      [--mp 20]                        grootte van het testbeeld in megapixels
+      [--stappen stap:ruis,scherm,...] alleen metingen die zo beginnen
+      [--frames 6]                     frames voor de kleine stapel (van mp/4 elk)
+      [--kernen N]                     aantal threads (standaard alle kernen)
+      [--json UIT.json]                ook als JSON opslaan
+  Per meting: seconden, megapixels per seconde en (Linux) het extra geheugen op het
+  hoogtepunt van die stap.
 ";
 
 fn local(t: DateTime<Utc>) -> String {
@@ -365,6 +427,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("kalibreer") => calibrate_cmd(&args[1..])?,
         Some("debayer") => debayer_cmd(&args[1..])?,
         Some("stapel") => stack_cmd(&args[1..])?,
+        Some("cosmetisch") => cosmetic_cmd(&args[1..])?,
         Some("sessie") => session_cmd(&args[1..])?,
         Some("nacht") => night_cmd(&args[1..])?,
         Some("testmail") => testmail_cmd()?,
@@ -380,6 +443,11 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("ruis-nlm") => nlm_cmd(&args[1..])?,
         Some("sterren-weg") => stars_out_cmd(&args[1..])?,
         Some("sterren-terug") => stars_back_cmd(&args[1..])?,
+        Some("kanalen") => channels_cmd(&args[1..])?,
+        Some("palet") => palette_cmd(&args[1..])?,
+        Some("lrgb") => lrgb_cmd(&args[1..])?,
+        Some("dualband") => dualband_cmd(&args[1..])?,
+        Some("snelheid") => speed_cmd(&args[1..])?,
         Some("banding") => {
             let mut a: Vec<String> = vec!["corrigeer".into()];
             a.extend(args[1..].iter().cloned());
@@ -587,6 +655,234 @@ fn fnum(fl: &std::collections::HashMap<String, String>, k: &str) -> Result<Optio
         .transpose()
 }
 
+type Flags = std::collections::HashMap<String, String>;
+
+/// Getal of "uit" (= `None`).
+fn num_or_off(fl: &Flags, k: &str, cur: Option<f32>) -> Result<Option<f32>, String> {
+    match fl.get(k).map(String::as_str) {
+        None => Ok(cur),
+        Some("uit") => Ok(None),
+        Some(v) => v
+            .parse::<f32>()
+            .map(Some)
+            .map_err(|_| format!("--{k}: geen getal: {v}")),
+    }
+}
+
+/// De vlaggen voor cosmetische correctie.
+fn cosmetic_flags(
+    fl: &Flags,
+    mut c: cosmetic::CosmeticOptions,
+) -> Result<cosmetic::CosmeticOptions, String> {
+    if fl.contains_key("geen-cosmetisch") {
+        return Ok(cosmetic::CosmeticOptions::OFF);
+    }
+    c.dark_sigma = num_or_off(fl, "dark-sigma", c.dark_sigma)?;
+    c.flat_dead = num_or_off(fl, "flat-dood", c.flat_dead)?;
+    c.auto_hot = num_or_off(fl, "auto-heet", c.auto_hot)?;
+    c.auto_cold = num_or_off(fl, "auto-koud", c.auto_cold)?;
+    Ok(c)
+}
+
+/// `--lokaal PX|uit` en `--lokaal-schaal`.
+fn local_norm_flags(
+    fl: &Flags,
+    cur: Option<localnorm::LocalNormOptions>,
+) -> Result<Option<localnorm::LocalNormOptions>, String> {
+    let mut ln = match fl.get("lokaal").map(String::as_str) {
+        None => cur,
+        Some("uit") => None,
+        Some(v) => Some(localnorm::LocalNormOptions {
+            grid: v
+                .parse::<usize>()
+                .ok()
+                .filter(|g| (64..=512).contains(g))
+                .ok_or("--lokaal: rooster in pixels, 64..512")?,
+            ..cur.unwrap_or_default()
+        }),
+    };
+    if fl.contains_key("lokaal-schaal") {
+        ln.get_or_insert_with(Default::default).scale = true;
+    }
+    Ok(ln)
+}
+
+/// `--drizzle bayer|2|2-bayer|3|uit` en `--pixfrac F`.
+fn drizzle_flags(
+    fl: &Flags,
+    cur: Option<drizzle::DrizzleOptions>,
+) -> Result<Option<drizzle::DrizzleOptions>, String> {
+    let mut d = match fl.get("drizzle").map(String::as_str) {
+        None => cur,
+        Some("uit") => None,
+        Some("bayer") => Some(drizzle::DrizzleOptions::bayer_1x()),
+        Some(v) => {
+            let (n, bayer) = match v.strip_suffix("-bayer") {
+                Some(n) => (n, true),
+                None => (v, false),
+            };
+            let scale = n
+                .parse::<u32>()
+                .ok()
+                .filter(|s| (1..=3).contains(s))
+                .ok_or("--drizzle: bayer, 2, 2-bayer, 3 of uit")?;
+            Some(drizzle::DrizzleOptions {
+                scale,
+                bayer,
+                ..Default::default()
+            })
+        }
+    };
+    if let Some(pf) = fnum(fl, "pixfrac")? {
+        if !(0.1..=1.0).contains(&pf) {
+            return Err("--pixfrac: 0.1..1".into());
+        }
+        match d.as_mut() {
+            Some(d) => d.pixfrac = pf,
+            None => return Err("--pixfrac hoort bij --drizzle".into()),
+        }
+    }
+    Ok(d)
+}
+
+const STACK_BARE: [&str; 2] = ["geen-cosmetisch", "lokaal-schaal"];
+
+/// Stapelinstellingen uit de vlaggen, bovenop `base`.
+fn session_options(
+    fl: &Flags,
+    base: nachtwacht_imaging::session::Options,
+) -> Result<nachtwacht_imaging::session::Options, String> {
+    Ok(nachtwacht_imaging::session::Options {
+        cosmetic: cosmetic_flags(fl, base.cosmetic)?,
+        local_norm: local_norm_flags(fl, base.local_norm)?,
+        drizzle: drizzle_flags(fl, base.drizzle)?,
+    })
+}
+
+/// Samenvatting van de nieuwe stapelstappen voor `sessie` en `nacht`.
+fn print_extras(out: &nachtwacht_imaging::session::Outcome) {
+    for l in out.filter_lines() {
+        println!("{l}");
+    }
+    if let Some(c) = &out.cosmetic {
+        println!(
+            "Cosmetisch: kaart {} heet + {} dood; per frame gemiddeld {:.0}, hoogst {} vervangen{}",
+            c.map_hot,
+            c.map_dead,
+            c.mean,
+            c.max,
+            if c.auto > 0 {
+                format!(" ({} automatisch gevonden)", c.auto)
+            } else {
+                String::new()
+            }
+        );
+    } else {
+        println!("Cosmetisch: niet gedaan (geen master dark en geen automatisch zoeken)");
+    }
+    if out.options.local_norm.is_some() {
+        println!("Lokale normalisatie: {} frames", out.local_norm);
+    }
+    if let Some(d) = &out.dither {
+        println!(
+            "Dithering: spreiding {:.1} px, subpixelfasen {:.0}%, Bayer-fasen {:.0}%",
+            d.spread,
+            100.0 * d.phase_cover,
+            100.0 * d.bayer_cover
+        );
+    }
+    if let Some(r) = &out.drizzle {
+        println!(
+            "Drizzle {}: pixfrac {:.2}, {} frames, dekking min {:.1} / mediaan {:.1}, gaten {} ({:.3}%), afgewezen {:.2}%",
+            drizzle::DrizzleOptions { scale: r.scale, bayer: r.bayer, ..Default::default() }.label(),
+            r.pixfrac,
+            r.frames,
+            r.coverage_min,
+            r.coverage_median,
+            r.holes,
+            100.0 * r.hole_fraction,
+            100.0 * r.rejected
+        );
+    }
+    for n in &out.notes {
+        println!("Let op: {n}");
+    }
+}
+
+/// `nachtwacht cosmetisch UITMAP FRAMES...`
+fn cosmetic_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    let dir = std::path::PathBuf::from(pos.first().ok_or("UITMAP ontbreekt")?);
+    let paths = integrate::expand_paths(&pos[1..]).map_err(|e| e.to_string())?;
+    if paths.is_empty() {
+        return Err("geen frames opgegeven".into());
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let rd = |k: &str| -> Result<Option<nachtwacht_imaging::Image>, String> {
+        fl.get(k)
+            .map(|p| fits::read(p).map(|x| x.0).map_err(|e| format!("{p}: {e}")))
+            .transpose()
+    };
+    let (dark, flat) = (rd("dark")?, rd("flat")?);
+    let mut base = cosmetic::CosmeticOptions::default();
+    if dark.is_none() && flat.is_none() {
+        base.auto_hot = Some(6.0);
+        base.auto_cold = Some(6.0);
+    }
+    let o = cosmetic_flags(&fl, base)?;
+    if o.is_off() {
+        return Err("alles staat uit".into());
+    }
+    let pattern = fl
+        .get("patroon")
+        .map(|p| debayer::Bayer::parse(p).ok_or(format!("ongeldig patroon {p}")))
+        .transpose()?;
+    let mut map: Option<cosmetic::DefectMap> = None;
+    let mut total = 0usize;
+    for p in &paths {
+        let (mut img, mut hdr) = fits::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if img.channels != 1 {
+            return Err(format!(
+                "{}: al gedebayerd; cosmetische correctie hoort vóór het debayeren",
+                p.display()
+            ));
+        }
+        let bayer = pattern.or_else(|| debayer::Bayer::from_header(&hdr));
+        if map.is_none() && (dark.is_some() || flat.is_some()) {
+            let m = cosmetic::defects_from_masters(dark.as_ref(), flat.as_ref(), bayer, &o);
+            if (m.width, m.height) != (img.width, img.height) {
+                return Err("masters en frames hebben een ander formaat".into());
+            }
+            println!(
+                "Kaart: {} hete en {} dode pixels",
+                m.hot.len(),
+                m.dead.len()
+            );
+            map = Some(m);
+        }
+        let r = cosmetic::correct(&mut img, bayer, map.as_ref(), &o);
+        total += r.total();
+        hdr.set("COSMETIC", r.total().to_string());
+        let name = p.file_stem().unwrap_or_default().to_string_lossy();
+        let out = dir.join(format!("{name}_cos.fits"));
+        fits::write(&out, &img, Some(&hdr)).map_err(|e| e.to_string())?;
+        println!(
+            "{}: {} vervangen (kaart {}, heet {}, koud {})",
+            out.display(),
+            r.total(),
+            r.from_map,
+            r.auto_hot,
+            r.auto_cold
+        );
+    }
+    println!(
+        "Klaar: {} frames, gemiddeld {:.0} pixels per frame",
+        paths.len(),
+        total as f64 / paths.len() as f64
+    );
+    Ok(())
+}
+
 /// `nachtwacht master bias|dark|flat UIT.fits FRAMES...`
 fn master_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
@@ -728,20 +1024,45 @@ fn library_dir(fl: &std::collections::HashMap<String, String>) -> std::path::Pat
 /// `nachtwacht sessie MAP`
 fn session_cmd(args: &[String]) -> Result<(), String> {
     use nachtwacht_imaging::session;
-    let (pos, fl) = split_flags(args, &["alleen-plan"], &[])?;
+    let (pos, fl) = split_flags(args, &["alleen-plan", STACK_BARE[0], STACK_BARE[1]], &[])?;
+    let opts = session_options(&fl, session::Options::default())?;
     let dir = std::path::PathBuf::from(pos.first().ok_or("MAP ontbreekt")?);
     let mut lib = session::Library::open(library_dir(&fl));
     let frames = session::scan(&dir);
     if frames.is_empty() {
         return Err(format!("geen FITS- of CR2-bestanden in {}", dir.display()));
     }
-    let plan = session::plan(&dir, &frames, &lib);
-    println!("Lights: {}", plan.lights.len());
+    let mut plan = session::plan(&dir, &frames, &lib);
+    if let Some(f) = fl.get("filter") {
+        let wanted: Vec<&str> = f.split(',').map(str::trim).collect();
+        let names: Vec<String> = plan.all().iter().map(|p| p.filter_label()).collect();
+        plan = plan.keep_filters(&wanted).ok_or_else(|| {
+            format!(
+                "geen lights met filter {f}; deze nacht heeft: {}",
+                names.join(", ")
+            )
+        })?;
+    }
+    let lines = plan.filter_summary();
+    if lines.is_empty() {
+        if plan.filter.is_some() {
+            println!("Filter: {}", plan.filter_label());
+        }
+        println!("Lights: {}", plan.lights.len());
+    } else {
+        println!("Per filter een eigen master (op één referentie gelegd en bijgesneden):");
+        for l in &lines {
+            println!("  {l}");
+        }
+    }
     for (k, src) in [
         (session::FrameKind::Bias, &plan.bias),
         (session::FrameKind::Dark, &plan.dark),
         (session::FrameKind::Flat, &plan.flat),
     ] {
+        if k == session::FrameKind::Flat && plan.multi_filter() {
+            continue; // per filter hierboven
+        }
         println!("{}", src.describe(k));
     }
     for (p, why) in &plan.skipped {
@@ -760,23 +1081,29 @@ fn session_cmd(args: &[String]) -> Result<(), String> {
     if fl.contains_key("alleen-plan") {
         return Ok(());
     }
-    let out = session::run(&plan, &mut lib, |m| println!("{m}")).map_err(|e| e.to_string())?;
+    let out = session::run_with(&plan, &mut lib, &opts, None, |m| println!("{m}"))
+        .map_err(|e| e.to_string())?;
     println!(
-        "\n{:>3}  {:<28} {:>7} {:>6} {:>9} {:>7}  status",
-        "#", "sub", "sterren", "FWHM", "ruis", "gewicht"
+        "\n{:>3}  {:<28} {:>7} {:>6} {:>9} {:>7} {:>11} {:>6}  status",
+        "#", "sub", "sterren", "FWHM", "ruis", "gewicht", "dx,dy", "cosm."
     );
     for (i, q) in out.subs.iter().enumerate() {
         println!(
-            "{:>3}  {:<28} {:>7} {:>6.2} {:>9.6} {:>7.2}  {}",
+            "{:>3}  {:<28} {:>7} {:>6.2} {:>9.6} {:>7.2} {:>11} {:>6}  {}",
             i + 1,
             q.name,
             q.stars,
             q.fwhm,
             q.noise,
             q.weight,
+            q.shift
+                .map(|(x, y)| format!("{x:.1},{y:.1}"))
+                .unwrap_or_default(),
+            q.cosmetic.map(|c| c.to_string()).unwrap_or_default(),
             q.skipped.as_deref().unwrap_or("ok")
         );
     }
+    print_extras(&out);
     println!("Resultaat: {}", out.stack.display());
     Ok(())
 }
@@ -785,8 +1112,19 @@ fn session_cmd(args: &[String]) -> Result<(), String> {
 fn night_cmd(args: &[String]) -> Result<(), String> {
     use nachtwacht_core::mail;
     use nachtwacht_imaging::{night, session, workflow::Workflow};
-    let (pos, fl) = split_flags(args, &["geen-mail", "geen-afwerking", "opnieuw"], &[])?;
+    let (pos, fl) = split_flags(
+        args,
+        &[
+            "geen-mail",
+            "geen-afwerking",
+            "opnieuw",
+            STACK_BARE[0],
+            STACK_BARE[1],
+        ],
+        &[],
+    )?;
     let s = Settings::load_default();
+    let stack_opts = session_options(&fl, session::Options::from_json(s.data.get("stapelen")))?;
     let cfg = night::NightConfig::from_settings(&s.data["nacht"]);
     let root = pos.first().cloned().unwrap_or(cfg.folder.clone());
     if root.is_empty() {
@@ -808,9 +1146,14 @@ fn night_cmd(args: &[String]) -> Result<(), String> {
         workflow: wf,
         finish: !fl.contains_key("geen-afwerking") && cfg.finish,
         force: fl.contains_key("opnieuw"),
+        stack: stack_opts,
+        cancel: None,
     };
     let mut lib = session::Library::open(library_dir(&fl));
     let res = night::run(&dir, &mut lib, &o, |m| println!("{m}"))?;
+    for t in &res.targets {
+        print_extras(&t.outcome);
+    }
     let (subject, body) = night::summary(&res);
     println!("\n{body}");
     if fl.contains_key("geen-mail") || !cfg.mail {
@@ -884,7 +1227,7 @@ fn library_cmd(args: &[String]) -> Result<(), String> {
 
 /// `nachtwacht stapel UIT.fits LIGHTS...`
 fn stack_cmd(args: &[String]) -> Result<(), String> {
-    let (pos, fl) = split_flags(args, &[], &[])?;
+    let (pos, fl) = split_flags(args, &["lokaal-schaal"], &[])?;
     let out = pos.first().ok_or("UIT.fits ontbreekt")?;
     let paths = integrate::expand_paths(&pos[1..]).map_err(|e| e.to_string())?;
     let mut o = stack::StackOptions::default();
@@ -906,6 +1249,11 @@ fn stack_cmd(args: &[String]) -> Result<(), String> {
         None => None,
     };
     o.max_fwhm_ratio = fnum(&fl, "max-fwhm")?;
+    o.local_norm = local_norm_flags(&fl, None)?;
+    let driz = drizzle_flags(&fl, None)?;
+    if driz.is_some_and(|d| d.bayer) {
+        return Err("Bayer-drizzle kan alleen via `sessie` (die bewaart de mozaïekframes)".into());
+    }
     let started = std::time::Instant::now();
     let r = stack::stack(&paths, &o, |m| eprint!("\r{m:<40}")).map_err(|e| e.to_string())?;
     eprintln!();
@@ -943,6 +1291,69 @@ fn stack_cmd(args: &[String]) -> Result<(), String> {
         100.0 * r.integration.rejected_high,
         started.elapsed().as_secs_f32()
     );
+    for n in &r.notes {
+        println!("Let op: {n}");
+    }
+    if o.local_norm.is_some() {
+        println!(
+            "Lokale normalisatie: {} van {} frames",
+            r.local_norm,
+            r.aligned.len()
+        );
+    }
+    let ts: Vec<_> = r.aligned.iter().map(|a| a.to_frame).collect();
+    let (w, h) = (r.integration.image.width, r.integration.image.height);
+    let ds = drizzle::dither_stats(&ts, (w, h));
+    println!(
+        "Dithering: spreiding {:.1} px, subpixelfasen {:.0}%",
+        ds.spread,
+        100.0 * ds.phase_cover
+    );
+    if let Some(d) = driz {
+        let (v, why) = drizzle::advice(r.aligned.len(), Some(&ds), None, &d);
+        if v != drizzle::Verdict::Good {
+            println!("Let op: {why}");
+        }
+        let frames: Vec<drizzle::DrizzleFrame> = r
+            .aligned
+            .iter()
+            .map(|a| drizzle::DrizzleFrame {
+                path: a.path.clone(),
+                to_frame: a.to_frame,
+                weight: a.weight,
+                norm: a.norm.clone(),
+            })
+            .collect();
+        let t0 = std::time::Instant::now();
+        let res = drizzle::drizzle(&frames, &r.integration.image, &d, &None, |m| {
+            eprint!("\r{m:<40}")
+        })
+        .map_err(|e| e.to_string())?;
+        eprintln!();
+        let base = out.strip_suffix(".fits").unwrap_or(out);
+        let mut hd = r.header.clone();
+        hd.set("DRIZZLE", d.label());
+        hd.set("DRZPFRAC", format!("{:.2}", d.pixfrac));
+        let p = format!("{base}-drizzle.fits");
+        fits::write(&p, &res.image, Some(&hd)).map_err(|e| e.to_string())?;
+        fits::write(format!("{base}-dekking.fits"), &res.coverage, None)
+            .map_err(|e| e.to_string())?;
+        let rp = &res.report;
+        println!(
+            "Drizzle {}: {p} ({}×{}); dekking min {:.1} / mediaan {:.1}; gaten {}; afgewezen {:.2}%; {:.0} s",
+            d.label(),
+            res.image.width,
+            res.image.height,
+            rp.coverage_min,
+            rp.coverage_median,
+            rp.holes,
+            100.0 * rp.rejected,
+            t0.elapsed().as_secs_f32()
+        );
+        for w in &rp.warnings {
+            println!("Let op: {w}");
+        }
+    }
     Ok(())
 }
 
@@ -1558,4 +1969,452 @@ fn write_png16(img: &nachtwacht_imaging::Image, path: &std::path::Path) -> Resul
         .ok_or("kan het beeld niet maken")?
         .save(path)
         .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+// ------------------------------------------------------------ kanalen, palet, lrgb, dualband
+
+/// Een bronbestand als mono-beeld (kleur wordt het gemiddelde van de kanalen).
+fn read_mono(path: &str) -> Result<nachtwacht_imaging::Image, String> {
+    let (img, _) = fits::read(path).map_err(|e| format!("{path}: {e}"))?;
+    Ok(channels::to_mono(&img))
+}
+
+/// De bronnen uit `--l --r --g --b --ha --oiii --sii`; met `--uitlijnen` op elkaar gelegd.
+fn read_sources(fl: &Flags, slots: &[channels::Slot]) -> Result<channels::Sources, String> {
+    let mut src = channels::Sources::default();
+    for s in slots {
+        if let Some(p) = fl.get(&s.key().to_lowercase()) {
+            src.set(*s, read_mono(p)?);
+        }
+    }
+    if src.present().is_empty() {
+        return Err("geen bronbestanden opgegeven".into());
+    }
+    if fl.contains_key("uitlijnen") {
+        let (c, reps) = src.align()?;
+        for (s, r) in reps {
+            println!(
+                "{}: {} sterren gekoppeld, rest {:.2} px, verschuiving {:.1},{:.1} px, draaiing {:.2}°{}",
+                s.label(),
+                r.matched,
+                r.rms,
+                r.shift.0,
+                r.shift.1,
+                r.rotation,
+                if r.reference { " (referentie)" } else { "" }
+            );
+        }
+        println!(
+            "Gemeenschappelijk deel: {} × {} px (vanaf {}, {})",
+            c.width, c.height, c.x, c.y
+        );
+    } else if let Err(e) = src.size() {
+        return Err(format!(
+            "{e}\nTip: voeg --uitlijnen toe om de bronnen eerst op elkaar te leggen."
+        ));
+    } else {
+        for (s, d) in src.misalignment() {
+            match d {
+                Some(d) if d > 0.5 => println!(
+                    "Let op: {} ligt {d:.1} px naast {}; voeg --uitlijnen toe",
+                    s.label(),
+                    src.present()[0].label()
+                ),
+                None => println!(
+                    "Let op: {} is niet met {} te vergelijken (te weinig gemeenschappelijke sterren)",
+                    s.label(),
+                    src.present()[0].label()
+                ),
+                _ => {}
+            }
+        }
+    }
+    Ok(src)
+}
+
+/// "a,b,c" → drie getallen.
+fn three(fl: &Flags, k: &str, def: [f32; 3]) -> Result<[f32; 3], String> {
+    let Some(v) = fl.get(k) else { return Ok(def) };
+    let n: Vec<f32> = v
+        .split(',')
+        .map(|x| x.trim().parse::<f32>())
+        .collect::<Result<_, _>>()
+        .map_err(|_| format!("--{k}: drie getallen zoals 1,1,1, niet {v}"))?;
+    n.try_into()
+        .map_err(|_| format!("--{k}: drie getallen zoals 1,1,1, niet {v}"))
+}
+
+/// "a,b,c;d,e,f;g,h,i" → 3×N-matrix (rijen R, G, B).
+fn matrix<const N: usize>(v: &str, what: &str) -> Result<[[f32; N]; 3], String> {
+    let err = || format!("--{what}: drie rijen van {N} getallen, gescheiden door ';', niet {v}");
+    let rows: Vec<[f32; N]> = v
+        .split(';')
+        .map(|r| {
+            let n: Vec<f32> = r
+                .split(',')
+                .map(|x| x.trim().parse::<f32>())
+                .collect::<Result<_, _>>()
+                .map_err(|_| err())?;
+            n.try_into().map_err(|_| err())
+        })
+        .collect::<Result<_, _>>()?;
+    rows.try_into().map_err(|_| err())
+}
+
+fn equalize_flag(fl: &Flags) -> Result<channels::Equalize, String> {
+    Ok(match fl.get("gelijk").map(String::as_str) {
+        None | Some("achtergrond") => channels::Equalize::Achtergrond,
+        Some("uit") => channels::Equalize::Uit,
+        Some("fit") => channels::Equalize::LineaireFit,
+        Some(v) => return Err(format!("--gelijk: uit, achtergrond of fit, niet {v}")),
+    })
+}
+
+fn balance_flag(fl: &Flags) -> Result<palette::Balance, String> {
+    Ok(match fl.get("balans").map(String::as_str) {
+        None | Some("signaal") => palette::Balance::Signaal,
+        Some("uit") => palette::Balance::Uit,
+        Some("stretch") => palette::Balance::Stretch,
+        Some(v) => return Err(format!("--balans: uit, signaal of stretch, niet {v}")),
+    })
+}
+
+fn lrgb_options(fl: &Flags) -> Result<channels::LrgbOptions, String> {
+    let d = channels::LrgbOptions::default();
+    Ok(channels::LrgbOptions {
+        lum_weight: fnum(fl, "gewicht")?.unwrap_or(d.lum_weight).clamp(0.0, 1.0),
+        saturation: fnum(fl, "verzadiging")?.unwrap_or(d.saturation),
+        chroma_noise: fnum(fl, "kleurruis")?
+            .unwrap_or(d.chroma_noise)
+            .clamp(0.0, 1.0),
+        chroma_follows_l: !fl.contains_key("kleur-vast"),
+        stretch_linear: !fl.contains_key("niet-strekken"),
+    })
+}
+
+fn write_result(
+    out: &str,
+    img: &nachtwacht_imaging::Image,
+    filter: &str,
+    linear: bool,
+) -> Result<(), String> {
+    let mut h = fits::Header::default();
+    h.set("FILTER", filter);
+    h.set("NGLINEAR", if linear { "T" } else { "F" });
+    fits::write(out, img, Some(&h)).map_err(|e| e.to_string())?;
+    println!(
+        "Klaar: {out} ({}, {})",
+        filter,
+        if linear { "lineair" } else { "gestretcht" }
+    );
+    Ok(())
+}
+
+/// `nachtwacht kanalen UIT.fits --r R --g G --b B [--l L]`
+fn channels_cmd(args: &[String]) -> Result<(), String> {
+    use channels::Slot;
+    let (pos, fl) = split_flags(args, &["uitlijnen", "niet-strekken", "kleur-vast"], &[])?;
+    let [out] = pos.as_slice() else {
+        return Err(
+            "gebruik: kanalen UIT.fits --r R.fits --g G.fits --b B.fits [--l L.fits]".into(),
+        );
+    };
+    let src = read_sources(&fl, &[Slot::L, Slot::R, Slot::G, Slot::B])?;
+    let get = |s: Slot| {
+        src.get(s)
+            .ok_or_else(|| format!("--{} ontbreekt", s.key().to_lowercase()))
+    };
+    let o = channels::RgbOptions {
+        weights: three(&fl, "gewichten", [1.0; 3])?,
+        equalize: equalize_flag(&fl)?,
+        reference: match fl.get("referentie").map(String::as_str) {
+            None | Some("g") | Some("G") => 1,
+            Some("r") | Some("R") => 0,
+            Some("b") | Some("B") => 2,
+            Some(v) => return Err(format!("--referentie: r, g of b, niet {v}")),
+        },
+    };
+    let (rgb, rep) = channels::combine_rgb(get(Slot::R)?, get(Slot::G)?, get(Slot::B)?, &o)?;
+    for (i, c) in ["R", "G", "B"].iter().enumerate() {
+        println!(
+            "{c}: achtergrond {:.5}, ruis {:.6}, a {:+.5}, b {:.4}",
+            rep.background[i], rep.noise[i], rep.fits[i].offset, rep.fits[i].slope
+        );
+    }
+    println!(
+        "Gemeenschappelijke achtergrond {:.5}",
+        rep.common_background
+    );
+    match src.get(Slot::L) {
+        None => write_result(out, &rgb, "RGB", true),
+        Some(l) => {
+            let r = channels::lrgb(l, &rgb, &lrgb_options(&fl)?)?;
+            for n in &r.notes {
+                println!("{n}");
+            }
+            write_result(out, &r.image, "LRGB", false)
+        }
+    }
+}
+
+/// `nachtwacht palet UIT.fits sho|hoo|hso|osh|eigen --ha HA --oiii O3 [--sii S2]`
+fn palette_cmd(args: &[String]) -> Result<(), String> {
+    use channels::Slot;
+    let (pos, fl) = split_flags(args, &["uitlijnen", "sterren"], &[])?;
+    let (out, name) = match pos.as_slice() {
+        [o] => (o, "sho"),
+        [o, p] => (o, p.as_str()),
+        _ => return Err("gebruik: palet UIT.fits [sho|hoo|hso|osh|eigen] --ha HA.fits --oiii OIII.fits [--sii SII.fits]".into()),
+    };
+    let pal = palette::Palette::from_key(name)
+        .ok_or_else(|| format!("onbekend palet {name}: sho, hoo, hso, osh of eigen"))?;
+    let mut o = palette::PaletteOptions::with_palette(pal);
+    if let Some(f) = fl.get("formule") {
+        o.matrix = matrix::<3>(f, "formule")?;
+        o.palette = palette::Palette::Eigen;
+    } else if pal == palette::Palette::Eigen {
+        return Err("palet eigen vraagt --formule \"R_ha,R_oiii,R_sii;G_…;B_…\"".into());
+    }
+    o.balance = balance_flag(&fl)?;
+    o.weights = three(&fl, "gewichten", [1.0; 3])?;
+    o.hue = palette::HueOptions {
+        green: fnum(&fl, "groen")?.unwrap_or(0.0).clamp(0.0, 1.0),
+        gold: fnum(&fl, "goud")?.unwrap_or(0.0).clamp(0.0, 1.0),
+        magenta: fnum(&fl, "magenta")?.unwrap_or(0.0).clamp(0.0, 1.0),
+    };
+    o.stars.enabled = fl.contains_key("sterren");
+    o.stars.amount = fnum(&fl, "sterren-hoeveelheid")?.unwrap_or(1.0);
+    let src = read_sources(
+        &fl,
+        &[Slot::Ha, Slot::Oiii, Slot::Sii, Slot::R, Slot::G, Slot::B],
+    )?;
+    let rgb = match (src.get(Slot::R), src.get(Slot::G), src.get(Slot::B)) {
+        (Some(r), Some(g), Some(b)) => {
+            Some(channels::combine_rgb(r, g, b, &channels::RgbOptions::default())?.0)
+        }
+        _ => None,
+    };
+    let res = palette::combine(
+        src.get(Slot::Ha),
+        src.get(Slot::Oiii),
+        src.get(Slot::Sii),
+        rgb.as_ref(),
+        &o,
+    )?;
+    for (k, l) in res.levels.iter().enumerate() {
+        if let Some(l) = l {
+            println!(
+                "{}: achtergrond {:.5}, ruis {:.6}, signaal {:.5} ({:.0} σ)",
+                palette::SOURCES[k],
+                l.background,
+                l.noise,
+                l.signal,
+                l.signal / l.noise.max(1e-12)
+            );
+        }
+    }
+    for n in &res.notes {
+        println!("{n}");
+    }
+    write_result(out, &res.image, &o.palette.key().to_uppercase(), res.linear)
+}
+
+/// `nachtwacht lrgb L.fits RGB.fits UIT.fits`
+fn lrgb_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(args, &["niet-strekken", "kleur-vast", "uitlijnen"], &[])?;
+    let [l, rgb, out] = pos.as_slice() else {
+        return Err("gebruik: lrgb L.fits RGB.fits UIT.fits".into());
+    };
+    let lum = read_mono(l)?;
+    let (mut col, _) = read_rgb(rgb)?;
+    if col.channels != 3 {
+        return Err(format!("{rgb} is geen kleurbeeld (RGB)"));
+    }
+    let mut lum = lum;
+    if fl.contains_key("uitlijnen") {
+        let (mut v, c, _) = channels::align_images(&[&lum, &col], 0)?;
+        col = v.pop().expect("twee");
+        lum = v.pop().expect("twee");
+        println!("Gemeenschappelijk deel: {} × {} px", c.width, c.height);
+    } else if (lum.width, lum.height) != (col.width, col.height) {
+        return Err(format!(
+            "L is {} × {}, RGB {} × {}: voeg --uitlijnen toe",
+            lum.width, lum.height, col.width, col.height
+        ));
+    }
+    let r = channels::lrgb(&lum, &col, &lrgb_options(&fl)?)?;
+    for n in &r.notes {
+        println!("{n}");
+    }
+    write_result(out, &r.image, "LRGB", false)
+}
+
+/// `nachtwacht dualband IN.fits UIT`
+fn dualband_cmd(args: &[String]) -> Result<(), String> {
+    let (pos, fl) = split_flags(
+        args,
+        &["geen-correctie", "cfa", "geen-ruisweging", "sterren"],
+        &[],
+    )?;
+    let [inp, out] = pos.as_slice() else {
+        return Err(
+            "gebruik: dualband IN.fits UIT (schrijft UIT-ha.fits, UIT-oiii.fits, UIT-hoo.fits)"
+                .into(),
+        );
+    };
+    let o = dualband::DualbandOptions {
+        matrix: match fl.get("matrix") {
+            Some(m) => matrix::<2>(m, "matrix")?,
+            None => dualband::DEFAULT_MATRIX,
+        },
+        correct: !fl.contains_key("geen-correctie"),
+        noise_weights: !fl.contains_key("geen-ruisweging"),
+    };
+    let ex = if fl.contains_key("cfa") {
+        let (img, hdr) = fits::read(inp).map_err(|e| e.to_string())?;
+        if img.channels != 1 {
+            return Err(format!("{inp} is al gedebayerd; laat --cfa weg"));
+        }
+        let b = match fl.get("patroon") {
+            Some(p) => debayer::Bayer::parse(p)
+                .ok_or_else(|| format!("--patroon: onbekend patroon {p}"))?,
+            None => debayer::Bayer::from_header(&hdr)
+                .ok_or("geen BAYERPAT in de header: geef --patroon RGGB")?,
+        };
+        println!("Uit het mozaïek (superpixel, halve resolutie)");
+        dualband::extract_cfa(&img, b, &o)?
+    } else {
+        let (img, _) = read_rgb(inp)?;
+        dualband::extract(&img, &o)?
+    };
+    for (i, c) in ["R", "G", "B"].iter().enumerate() {
+        println!(
+            "{c}: achtergrond {:.5}, ruis {:.6}",
+            ex.background[i], ex.noise[i]
+        );
+    }
+    let base = stem(out);
+    write_result(&format!("{base}-ha.fits"), &ex.ha, "Ha", true)?;
+    write_result(&format!("{base}-oiii.fits"), &ex.oiii, "OIII", true)?;
+    let pal = match fl.get("palet").map(String::as_str) {
+        Some("geen") => return Ok(()),
+        None => palette::Palette::Hoo,
+        Some(p) => palette::Palette::from_key(p)
+            .ok_or_else(|| format!("onbekend palet {p}: hoo, eigen of geen"))?,
+    };
+    let mut po = palette::PaletteOptions::with_palette(pal);
+    if let Some(f) = fl.get("formule") {
+        po.matrix = matrix::<3>(f, "formule")?;
+        po.palette = palette::Palette::Eigen;
+    }
+    po.balance = balance_flag(&fl)?;
+    po.stars.enabled = fl.contains_key("sterren");
+    let res = palette::combine(Some(&ex.ha), Some(&ex.oiii), None, None, &po)?;
+    for n in &res.notes {
+        println!("{n}");
+    }
+    write_result(
+        &format!("{base}-{}.fits", po.palette.key().to_lowercase()),
+        &res.image,
+        &po.palette.key().to_uppercase(),
+        res.linear,
+    )
+}
+
+/// `snelheid`: meet elke stap op synthetische beelden.
+fn speed_cmd(args: &[String]) -> Result<(), String> {
+    use nachtwacht_imaging::{bench, par};
+    let (pos, fl) = split_flags(args, &[], &[])?;
+    if let Some(p) = pos.first() {
+        return Err(format!("onbekend argument: {p}"));
+    }
+    let mp = fnum(&fl, "mp")?.unwrap_or(20.0) as f64;
+    if !(0.05..=200.0).contains(&mp) {
+        return Err("--mp tussen 0.05 en 200".into());
+    }
+    if let Some(n) = fl.get("kernen") {
+        par::set_threads(
+            n.parse()
+                .map_err(|_| format!("--kernen: geen getal: {n}"))?,
+        );
+    }
+    let frames = match fl.get("frames") {
+        Some(v) => v
+            .parse()
+            .map_err(|_| format!("--frames: geen getal: {v}"))?,
+        None => 6,
+    };
+    let only: Vec<String> = fl
+        .get("stappen")
+        .map(|v| {
+            v.split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let dir = std::env::temp_dir().join(format!("nachtwacht-snelheid-{}", std::process::id()));
+    let (w, h) = bench::size_for(mp);
+    println!(
+        "Nightgazer {} · {} threads (van {} kernen) · testbeeld {w}×{h}",
+        env!("CARGO_PKG_VERSION"),
+        par::threads(),
+        par::detected()
+    );
+    println!(
+        "{:<34} {:>9} {:>9} {:>8}  opmerking",
+        "meting", "seconden", "MP/s", "piek MB"
+    );
+    let o = bench::Options {
+        mp,
+        only,
+        dir: dir.clone(),
+        frames,
+    };
+    let res = bench::run(
+        &o,
+        |m| {
+            println!(
+                "{:<34} {:>9.3} {:>9.1} {:>8}  {}",
+                m.name,
+                m.seconds,
+                m.mp_per_s(),
+                m.peak_mb.map_or("-".into(), |p| format!("{p:.0}")),
+                m.note
+            )
+        },
+        |s| eprintln!("  {s}"),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let res = res?;
+
+    if let Some(path) = fl.get("json") {
+        let rows: Vec<serde_json::Value> = res
+            .iter()
+            .map(|m| {
+                serde_json::json!({
+                    "meting": m.name,
+                    "seconden": (m.seconds * 1e4).round() / 1e4,
+                    "megapixels": (m.megapixels * 1e3).round() / 1e3,
+                    "mp_per_s": (m.mp_per_s() * 10.0).round() / 10.0,
+                    "opmerking": m.note,
+                    "controle": m.hash.map(|h| format!("{h:016x}")),
+                    "piek_mb": m.peak_mb.map(|p| p.round()),
+                })
+            })
+            .collect();
+        let doc = serde_json::json!({
+            "versie": env!("CARGO_PKG_VERSION"),
+            "threads": par::threads(),
+            "kernen": par::detected(),
+            "breedte": w,
+            "hoogte": h,
+            "os": std::env::consts::OS,
+            "metingen": rows,
+        });
+        std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap_or_default())
+            .map_err(|e| format!("{path}: {e}"))?;
+        println!("JSON: {path}");
+    }
+    Ok(())
 }

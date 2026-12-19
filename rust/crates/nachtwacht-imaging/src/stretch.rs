@@ -49,17 +49,17 @@ pub fn auto_stf(plane: &[f32], shadows_clip_mad: f32, target_bg: f32) -> StfPara
 
 pub fn apply_stf(plane: &mut [f32], p: StfParams) {
     let range = (p.highlights - p.shadows).max(1e-6);
-    for v in plane {
+    crate::par::for_each_mut(plane, |v| {
         *v = mtf(p.midtones, ((*v - p.shadows) / range).clamp(0.0, 1.0));
-    }
+    });
 }
 
 /// Automatische stretch. `linked = false` rekt elk kanaal apart (neutraliseert ook de
 /// achtergrondkleur); `true` gebruikt het gemiddelde van de kanaalparameters.
 pub fn auto_stretch(img: &mut Image, linked: bool, target_bg: f32) {
-    let params: Vec<StfParams> = (0..img.channels)
-        .map(|c| auto_stf(img.plane(c), -2.8, target_bg))
-        .collect();
+    let params: Vec<StfParams> = crate::par::map(img.channels, img.data.len(), |c| {
+        auto_stf(img.plane(c), -2.8, target_bg)
+    });
     for c in 0..img.channels {
         let p = if linked {
             let n = params.len() as f32;

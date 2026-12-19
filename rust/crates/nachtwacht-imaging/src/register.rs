@@ -58,6 +58,28 @@ impl Affine {
         (self.a * self.e - self.b * self.d).abs().sqrt()
     }
 
+    /// Determinant van het lineaire deel (oppervlakteverhouding doel/bron).
+    pub fn det(&self) -> f64 {
+        self.a * self.e - self.b * self.d
+    }
+
+    /// De omgekeerde transformatie (`None` als die niet bestaat).
+    pub fn inverse(&self) -> Option<Self> {
+        let d = self.det();
+        if d.abs() < 1e-12 {
+            return None;
+        }
+        let (a, b, d_, e) = (self.e / d, -self.b / d, -self.d / d, self.a / d);
+        Some(Self {
+            a,
+            b,
+            c: -(a * self.c + b * self.f),
+            d: d_,
+            e,
+            f: -(d_ * self.c + e * self.f),
+        })
+    }
+
     /// Gelijkvormig model uit twee puntparen (p → q).
     pub fn similarity(
         p1: (f64, f64),
@@ -118,6 +140,11 @@ impl Affine {
             f: sy[2] - sy[0] * cx - sy[1] * cy,
         })
     }
+}
+
+/// Los een 3×3-stelsel op (regel van Cramer); `None` als het (bijna) singulier is.
+pub(crate) fn solve3_pub(m: [[f64; 3]; 3], r: [f64; 3]) -> Option<[f64; 3]> {
+    solve3(m, r)
 }
 
 fn solve3(m: [[f64; 3]; 3], r: [f64; 3]) -> Option<[f64; 3]> {

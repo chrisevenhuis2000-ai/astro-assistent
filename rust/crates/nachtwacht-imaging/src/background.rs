@@ -96,22 +96,26 @@ pub fn model_plane(img: &Image, c: usize, opt: &BackgroundOptions) -> Vec<f32> {
         )
     };
 
-    let mut cells = Vec::new();
-    let mut buf = Vec::with_capacity(cell * cell);
-    let mut y0 = 0;
-    while y0 + cell <= h {
-        let mut x0 = 0;
-        while x0 + cell <= w {
-            buf.clear();
-            for y in y0..y0 + cell {
-                buf.extend_from_slice(&plane[y * w + x0..y * w + x0 + cell]);
-            }
-            let (u, v) = to_uv(x0 as f64 + cell as f64 / 2.0, y0 as f64 + cell as f64 / 2.0);
-            cells.push((u, v, stats::median(&buf) as f64));
-            x0 += cell;
-        }
-        y0 += cell;
-    }
+    // vakken rij voor rij (zelfde volgorde als voorheen), per rij parallel
+    let (ny, nx) = (h / cell, w / cell);
+    let cells: Vec<(f64, f64, f64)> = crate::par::map(ny, w * h, |j| {
+        let y0 = j * cell;
+        let mut buf = Vec::with_capacity(cell * cell);
+        (0..nx)
+            .map(|i| {
+                let x0 = i * cell;
+                buf.clear();
+                for y in y0..y0 + cell {
+                    buf.extend_from_slice(&plane[y * w + x0..y * w + x0 + cell]);
+                }
+                let (u, v) = to_uv(x0 as f64 + cell as f64 / 2.0, y0 as f64 + cell as f64 / 2.0);
+                (u, v, stats::median(&buf) as f64)
+            })
+            .collect::<Vec<_>>()
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     let meds: Vec<f32> = cells.iter().map(|c| c.2 as f32).collect();
     let (gmed, gmad) = stats::median_mad(&meds);
     let limit = gmed as f64 + (opt.tolerance * 1.4826 * gmad.max(1e-6)) as f64 * 3.0;
@@ -145,12 +149,14 @@ pub fn model_plane(img: &Image, c: usize, opt: &BackgroundOptions) -> Vec<f32> {
         }
     }
     let mut out = vec![0.0f32; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            let (u, v) = to_uv(x as f64, y as f64);
-            out[y * w + x] = eval(&coef, &terms, u, v) as f32;
+    crate::par::rows_mut(&mut out, w, crate::par::band_rows(w), |y0, band| {
+        for (r, row) in band.chunks_mut(w).enumerate() {
+            for (x, o) in row.iter_mut().enumerate() {
+                let (u, v) = to_uv(x as f64, (y0 + r) as f64);
+                *o = eval(&coef, &terms, u, v) as f32;
+            }
         }
-    }
+    });
     out
 }
 
@@ -158,10 +164,14 @@ pub fn model_plane(img: &Image, c: usize, opt: &BackgroundOptions) -> Vec<f32> {
 pub fn subtract_background(img: &mut Image, opt: &BackgroundOptions) {
     for c in 0..img.channels {
         let model = model_plane(img, c, opt);
+        // de som blijft in vaste volgorde (één thread), zodat het gemiddelde bit voor bit gelijk is
         let mean = model.iter().map(|v| *v as f64).sum::<f64>() / model.len() as f64;
-        for (p, m) in img.plane_mut(c).iter_mut().zip(&model) {
-            *p = *p - m + mean as f32;
-        }
+        let mean = mean as f32;
+        crate::par::chunks_mut(img.plane_mut(c), crate::par::CHUNK, |i0, part| {
+            for (p, m) in part.iter_mut().zip(&model[i0..]) {
+                *p = *p - m + mean;
+            }
+        });
     }
 }
 

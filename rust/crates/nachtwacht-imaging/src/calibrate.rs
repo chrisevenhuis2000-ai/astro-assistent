@@ -38,12 +38,19 @@ pub fn dark_scale(light: &[f32], dark0: &[f32], w: usize, h: usize) -> f32 {
     if w < 8 || h < 8 {
         return 1.0;
     }
-    let mut pairs = Vec::with_capacity((w - 4) * (h - 4));
-    for y in 2..h - 2 {
-        for x in 2..w - 2 {
-            pairs.push((highpass(light, w, x, y), highpass(dark0, w, x, y)));
+    // paren rij voor rij in dezelfde volgorde (parallel gevuld); de sommen hieronder blijven
+    // in één thread, zodat k bit voor bit gelijk blijft
+    let iw = w - 4;
+    let mut pairs = vec![(0f32, 0f32); iw * (h - 4)];
+    crate::par::rows_mut(&mut pairs, iw, crate::par::band_rows(iw), |r0, band| {
+        for (r, row) in band.chunks_mut(iw).enumerate() {
+            let y = 2 + r0 + r;
+            for (k, o) in row.iter_mut().enumerate() {
+                let x = 2 + k;
+                *o = (highpass(light, w, x, y), highpass(dark0, w, x, y));
+            }
         }
-    }
+    });
     let fit = |pairs: &[(f32, f32)], keep: &dyn Fn(f32, f32) -> bool| {
         let (mut num, mut den) = (0f64, 0f64);
         for (l, d) in pairs {
@@ -58,7 +65,7 @@ pub fn dark_scale(light: &[f32], dark0: &[f32], w: usize, h: usize) -> f32 {
         return 1.0;
     };
     for _ in 0..3 {
-        let res: Vec<f32> = pairs.iter().map(|(l, d)| l - k * d).collect();
+        let res: Vec<f32> = crate::par::map_slice(&pairs, |(l, d)| l - k * d);
         let sigma = crate::stats::sigma_mad(&res).max(1e-12);
         let Some(k2) = fit(&pairs, &|l, d| (l - k * d).abs() <= 5.0 * sigma) else {
             break;
@@ -141,7 +148,14 @@ impl Masters {
     fn dark0(&self, c: usize) -> Option<Vec<f32>> {
         let d = self.dark.as_ref()?.plane(c);
         Some(match &self.bias {
-            Some(b) => d.iter().zip(b.plane(c)).map(|(d, b)| d - b).collect(),
+            Some(b) => {
+                let b = b.plane(c);
+                crate::par::fill(d.len(), crate::par::CHUNK, |i0, part: &mut [f32]| {
+                    for ((o, d), b) in part.iter_mut().zip(&d[i0..]).zip(&b[i0..]) {
+                        *o = d - b;
+                    }
+                })
+            }
             None => d.to_vec(),
         })
     }
@@ -154,7 +168,10 @@ impl Masters {
         for c in 0..img.channels {
             let p = img.plane_mut(c);
             if let Some(b) = &self.bias {
-                p.iter_mut().zip(b.plane(c)).for_each(|(v, b)| *v -= b);
+                let b = b.plane(c);
+                crate::par::chunks_mut(p, crate::par::CHUNK, |i0, part| {
+                    part.iter_mut().zip(&b[i0..]).for_each(|(v, b)| *v -= b)
+                });
             }
             let k = match self.dark0(c) {
                 Some(d0) => {
@@ -164,7 +181,11 @@ impl Masters {
                     } else {
                         1.0
                     };
-                    p.iter_mut().zip(&d0).for_each(|(v, d)| *v -= k * d);
+                    crate::par::chunks_mut(p, crate::par::CHUNK, |i0, part| {
+                        part.iter_mut()
+                            .zip(&d0[i0..])
+                            .for_each(|(v, d)| *v -= k * d)
+                    });
                     k
                 }
                 None => 0.0,
@@ -179,10 +200,12 @@ impl Masters {
         let ks = self.subtract(img)?;
         if let Some(f) = &self.flat {
             for c in 0..img.channels {
-                img.plane_mut(c)
-                    .iter_mut()
-                    .zip(f.plane(c))
-                    .for_each(|(v, f)| *v = if *f > 1e-6 { *v / f } else { 0.0 });
+                let f = f.plane(c);
+                crate::par::chunks_mut(img.plane_mut(c), crate::par::CHUNK, |i0, part| {
+                    part.iter_mut()
+                        .zip(&f[i0..])
+                        .for_each(|(v, f)| *v = if *f > 1e-6 { *v / f } else { 0.0 })
+                });
             }
         }
         Ok(ks)

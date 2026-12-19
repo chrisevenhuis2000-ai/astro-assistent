@@ -13,8 +13,8 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 |---|---|
 | [Installeren en bijwerken](installeren.md) | Setup-wizard, updates, terugzetten, verwijderen, waar je gegevens staan |
 | [Eerste stappen](eerste-stappen.md) | Locatie instellen, NINA koppelen, je eerste avond |
-| [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning, Collimatie, Stapelen, Beeld, Bewerken, Apparatuur, NINA, Automatisch, Instellingen |
-| [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, stapelen, gradiënt, kleur, deconvolutie, ruis, sterren apart, stretch |
+| [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning, Collimatie, Stapelen, Combineren, Beeld, Bewerken, Apparatuur, NINA, Automatisch, Instellingen |
+| [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, cosmetische correctie, stapelen (lokale normalisatie, drizzle), mono en smalband per filter, RGB/LRGB, paletten, dualband, gradiënt, kleur, deconvolutie, ruis, sterren apart, stretch |
 | [Opdrachtregel (nachtwacht-cli)](cli.md) | Alle commando's met voorbeelden |
 | [Vragen en problemen](problemen.md) | SmartScreen, virusscanner, NINA niet bereikbaar, update mislukt |
 | [Privacybeleid](../../PRIVACY.md) | Welke diensten Nightgazer gebruikt en hoe je dat uitzet |
@@ -24,7 +24,7 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 
 | Document | Waarover |
 |---|---|
-| [Bouwen, testen en uitbrengen](ontwikkelen.md) | Rust installeren, tests, CI, release en installer |
+| [Bouwen, testen en uitbrengen](ontwikkelen.md) | Rust installeren, tests, snelheid meten, parallel rekenen, CI, release en installer |
 | [Architectuur](architectuur.md) | Crates, gegevensmap, updater, threads, testhaken |
 | [Algoritmen en bronnen](algoritmen.md) | Welke gepubliceerde methode achter elke stap zit (clean-room) |
 | [Versies](versies.md) | Wat er per versie bij kwam |

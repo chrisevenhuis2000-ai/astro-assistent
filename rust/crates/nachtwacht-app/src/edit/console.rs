@@ -293,6 +293,34 @@ pub fn set_param(
         serde_json::Value::Number(_) => {
             serde_json::json!(num(value).map_err(|_| tr!("Verwacht een getal"))?)
         }
+        // matrix (formule van een palet, dualbandrespons): rijen R; G; B, getallen met spaties
+        serde_json::Value::Array(a) if key == "formule" || key == "matrix" => {
+            let cols = a
+                .first()
+                .and_then(|r| r.as_array())
+                .map(|r| r.len())
+                .unwrap_or(0);
+            let rows: Vec<Vec<f64>> = value
+                .split([';', '|'])
+                .filter(|s| !s.trim().is_empty())
+                .map(|r| {
+                    r.split_whitespace()
+                        .map(num)
+                        .collect::<Result<Vec<f64>, _>>()
+                })
+                .collect::<Result<_, _>>()
+                .map_err(|_| {
+                    tr!("Verwacht een matrix: rijen R; G; B met getallen, bv. 1 0 0; 0 1 0; 0 0 1")
+                })?;
+            if rows.len() != a.len() || rows.iter().any(|r| r.len() != cols) {
+                return Err(tr!(
+                    "Verwacht {a} rijen van {b} getallen, gescheiden door ;",
+                    a = a.len(),
+                    b = cols
+                ));
+            }
+            serde_json::json!(rows)
+        }
         // lijst van punten (steunpunten): "x y; x y; …" (of met |), of "geen"
         serde_json::Value::Array(a)
             if a.first().is_some_and(|v| v.is_array()) || key == "punten" =>
@@ -517,6 +545,35 @@ mod tests {
             Command::Show("sterren".into())
         );
         assert!(parse("toon").is_err());
+    }
+
+    #[test]
+    fn set_param_handles_combine_steps() {
+        let s = Kind::Combineren.default_step();
+        let s = set_param(&s, "ha", "/data/Ha.fits").unwrap();
+        let s = set_param(&s, "modus", "eigen").unwrap();
+        let s = set_param(&s, "formule", "0.2 0 0.8; 0,7 0.3 0; 0 1 0").unwrap();
+        let s = set_param(&s, "gewichten", "1/2/1").unwrap();
+        let Step::Combineren {
+            ha,
+            formule,
+            gewichten,
+            ..
+        } = &s
+        else {
+            panic!("{s:?}")
+        };
+        assert_eq!(ha, "/data/Ha.fits");
+        assert_eq!(formule[1], [0.7, 0.3, 0.0]);
+        assert_eq!(gewichten, &[1.0, 2.0, 1.0]);
+        assert!(set_param(&s, "formule", "1 0; 0 1").is_err());
+        assert!(set_param(&s, "modus", "regenboog").is_err());
+        let d = Kind::Dualband.default_step();
+        let d = set_param(&d, "matrix", "1 0.1; 0.1 0.6; 0 0.5").unwrap();
+        let Step::Dualband { matrix, .. } = d else {
+            panic!()
+        };
+        assert_eq!(matrix[2], [0.0, 0.5]);
     }
 
     #[test]

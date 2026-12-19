@@ -86,6 +86,8 @@ impl Shared {
             workflow: wf,
             finish: cfg.finish,
             force,
+            stack: crate::stack_page::stack_options(&self.settings),
+            cancel: None,
         };
         let st = &mut self.auto;
         st.running = true;
@@ -166,7 +168,16 @@ impl Shared {
                         st.preview = Some((jpg, t));
                     }
                 }
-                st.report = Some(*r);
+                if let Some(o) = r
+                    .targets
+                    .iter()
+                    .map(|t| &t.1)
+                    .find(|o| !o.filters.is_empty())
+                {
+                    let (found, _) = crate::combine_page::from_outcome(o);
+                    crate::combine_page::remember(&mut self.settings, &found);
+                }
+                self.auto.report = Some(*r);
             }
             Err(e) => {
                 st.log.push(format!("✗ {e}"));
@@ -618,6 +629,32 @@ fn schtasks(args: &[&str]) -> Result<String, String> {
 fn finish_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        section(ui, p, tr!("STAPELEN"));
+        let o = crate::stack_page::stack_options(&sh.settings);
+        let on_off = |b: bool| if b { tr!("aan") } else { tr!("uit") };
+        ui.label(
+            RichText::new(tr!(
+                "Cosmetisch {a} · lokale normalisatie {b} · drizzle {c}",
+                a = on_off(!o.cosmetic.is_off()),
+                b = on_off(o.local_norm.is_some()),
+                c = o
+                    .drizzle
+                    .map(|d| d.label())
+                    .unwrap_or_else(|| tr!("uit").into())
+            ))
+            .size(12.0),
+        );
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(tr!("Dezelfde opties als in het tabblad Stapelen."))
+                    .size(11.5)
+                    .color(p.muted),
+            );
+            if ui.small_button(tr!("Aanpassen")).clicked() {
+                sh.goto = Some(crate::Page::Stack);
+            }
+        });
+        ui.add_space(8.0);
         section(ui, p, tr!("AFWERKEN"));
         let mut fin = cfg.finish;
         if check(
@@ -838,6 +875,15 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .color(p.muted),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !o.filters.is_empty()
+                        && ui
+                            .small_button(tr!("Combineren"))
+                            .on_hover_text(tr!("De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)"))
+                            .clicked()
+                    {
+                        sh.combine_from_outcome(&ctx, o);
+                        sh.goto = Some(crate::Page::Combine);
+                    }
                     if ui.small_button(tr!("Bewerken")).clicked() {
                         sh.edit.path = o.stack.display().to_string();
                         sh.edit_open(&ctx);
@@ -852,6 +898,21 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     }
                 });
             });
+        }
+        for (obj, o, _) in &r.targets {
+            if o.filters.is_empty() {
+                continue;
+            }
+            if r.targets.len() > 1 {
+                ui.label(
+                    RichText::new(obj.clone().unwrap_or_else(|| tr!("zonder naam").into()))
+                        .size(12.0)
+                        .strong(),
+                );
+            }
+            for l in o.filter_lines() {
+                ui.label(RichText::new(l).size(12.0).color(p.muted));
+            }
         }
         for (name, why) in &r.failed {
             ui.label(

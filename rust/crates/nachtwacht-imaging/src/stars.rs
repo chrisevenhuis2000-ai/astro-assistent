@@ -48,11 +48,17 @@ pub fn luminance(img: &Image) -> Vec<f32> {
     }
     let n = img.plane_len();
     let mut out = vec![0f32; n];
-    for c in 0..img.channels {
-        for (o, v) in out.iter_mut().zip(img.plane(c)) {
-            *o += v / img.channels as f32;
+    let nc = img.channels as f32;
+    crate::par::chunks_mut(&mut out, crate::par::CHUNK, |i0, part| {
+        // per pixel 0 + v₀/n + v₁/n + ... (zelfde volgorde als voorheen), één keer schrijven
+        for (k, o) in part.iter_mut().enumerate() {
+            let mut s = 0f32;
+            for c in 0..img.channels {
+                s += img.data[c * n + i0 + k] / nc;
+            }
+            *o = s;
         }
-    }
+    });
     out
 }
 
@@ -61,18 +67,19 @@ pub fn background(p: &[f32], w: usize, h: usize, cell: usize) -> Vec<f32> {
     let gx = w.div_ceil(cell).max(1);
     let gy = h.div_ceil(cell).max(1);
     let mut grid = vec![0f32; gx * gy];
-    let mut buf = Vec::with_capacity(cell * cell);
-    for j in 0..gy {
-        for i in 0..gx {
+    crate::par::chunks_mut_work(&mut grid, gx, w * h / 4, |k0, row| {
+        let j = k0 / gx;
+        let mut buf = Vec::with_capacity(cell * cell);
+        for (i, g) in row.iter_mut().enumerate() {
             buf.clear();
             for y in (j * cell..((j + 1) * cell).min(h)).step_by(2) {
                 for x in (i * cell..((i + 1) * cell).min(w)).step_by(2) {
                     buf.push(p[y * w + x]);
                 }
             }
-            grid[j * gx + i] = crate::stats::median(&buf);
+            *g = crate::stats::median(&buf);
         }
-    }
+    });
     // vakken met nevels/sterren gladder maken: mediaan over 3×3 vakken
     let g2: Vec<f32> = (0..gx * gy)
         .map(|k| {
@@ -91,19 +98,22 @@ pub fn background(p: &[f32], w: usize, h: usize, cell: usize) -> Vec<f32> {
         .collect();
     let mut out = vec![0f32; w * h];
     let c = cell as f32;
-    for y in 0..h {
-        let fy = ((y as f32 + 0.5) / c - 0.5).clamp(0.0, (gy - 1) as f32);
-        let (j0, ty) = (fy.floor() as usize, fy.fract());
-        let j1 = (j0 + 1).min(gy - 1);
-        for x in 0..w {
-            let fx = ((x as f32 + 0.5) / c - 0.5).clamp(0.0, (gx - 1) as f32);
-            let (i0, tx) = (fx.floor() as usize, fx.fract());
-            let i1 = (i0 + 1).min(gx - 1);
-            let a = g2[j0 * gx + i0] * (1.0 - tx) + g2[j0 * gx + i1] * tx;
-            let b = g2[j1 * gx + i0] * (1.0 - tx) + g2[j1 * gx + i1] * tx;
-            out[y * w + x] = a * (1.0 - ty) + b * ty;
+    crate::par::rows_mut(&mut out, w, crate::par::band_rows(w), |y0, band| {
+        for (r, row) in band.chunks_mut(w).enumerate() {
+            let y = y0 + r;
+            let fy = ((y as f32 + 0.5) / c - 0.5).clamp(0.0, (gy - 1) as f32);
+            let (j0, ty) = (fy.floor() as usize, fy.fract());
+            let j1 = (j0 + 1).min(gy - 1);
+            for (x, o) in row.iter_mut().enumerate() {
+                let fx = ((x as f32 + 0.5) / c - 0.5).clamp(0.0, (gx - 1) as f32);
+                let (i0, tx) = (fx.floor() as usize, fx.fract());
+                let i1 = (i0 + 1).min(gx - 1);
+                let a = g2[j0 * gx + i0] * (1.0 - tx) + g2[j0 * gx + i1] * tx;
+                let b = g2[j1 * gx + i0] * (1.0 - tx) + g2[j1 * gx + i1] * tx;
+                *o = a * (1.0 - ty) + b * ty;
+            }
         }
-    }
+    });
     out
 }
 
@@ -113,59 +123,84 @@ pub fn detect(p: &[f32], w: usize, h: usize, o: &DetectOptions) -> Vec<Star> {
         return vec![];
     }
     let bg = background(p, w, h, 64);
-    let res: Vec<f32> = p.iter().zip(&bg).map(|(v, b)| v - b).collect();
+    let res: Vec<f32> = crate::par::fill(w * h, crate::par::CHUNK, |i0, part: &mut [f32]| {
+        for ((o, v), b) in part.iter_mut().zip(&p[i0..]).zip(&bg[i0..]) {
+            *o = v - b;
+        }
+    });
+    drop(bg);
     let sigma = crate::stats::sigma_mad(&res).max(1e-9);
-    let sat = p.iter().copied().fold(f32::MIN, f32::max);
+    // grootste waarde: max is onafhankelijk van de volgorde
+    let sat = crate::par::map_ranges(p.len(), crate::par::CHUNK, |r| {
+        p[r].iter().copied().fold(f32::MIN, f32::max)
+    })
+    .into_iter()
+    .fold(f32::MIN, f32::max);
     // 3×3 binomiaal gladstrijken; ruis daalt met factor ≈ 0,375
     let mut sm = vec![0f32; w * h];
-    for y in 1..h - 1 {
-        for x in 1..w - 1 {
-            let i = y * w + x;
-            let r = |d: isize| res[(i as isize + d) as usize];
-            let wi = w as isize;
-            sm[i] = (4.0 * r(0)
-                + 2.0 * (r(-1) + r(1) + r(-wi) + r(wi))
-                + r(-wi - 1)
-                + r(-wi + 1)
-                + r(wi - 1)
-                + r(wi + 1))
-                / 16.0;
+    crate::par::rows_mut(&mut sm, w, crate::par::band_rows(w), |y0, band| {
+        for (r, row) in band.chunks_mut(w).enumerate() {
+            let y = y0 + r;
+            if y == 0 || y + 1 >= h {
+                continue;
+            }
+            for (x, o) in row.iter_mut().enumerate().take(w - 1).skip(1) {
+                let i = y * w + x;
+                let r = |d: isize| res[(i as isize + d) as usize];
+                let wi = w as isize;
+                *o = (4.0 * r(0)
+                    + 2.0 * (r(-1) + r(1) + r(-wi) + r(wi))
+                    + r(-wi - 1)
+                    + r(-wi + 1)
+                    + r(wi - 1)
+                    + r(wi + 1))
+                    / 16.0;
+            }
         }
-    }
+    });
     let thr = o.threshold * 0.375 * sigma;
-    let mut stars = vec![];
     const M: usize = 6;
-    for y in M..h - M {
-        for x in M..w - M {
-            let v = sm[y * w + x];
-            if v < thr {
-                continue;
-            }
-            // lokaal maximum in 5×5 (bij gelijke waarden telt de eerste)
-            let mut is_max = true;
-            'win: for dy in -2isize..=2 {
-                for dx in -2isize..=2 {
-                    if dx == 0 && dy == 0 {
-                        continue;
-                    }
-                    let u = sm[(y as isize + dy) as usize * w + (x as isize + dx) as usize];
-                    if u > v || (u == v && (dy < 0 || (dy == 0 && dx < 0))) {
-                        is_max = false;
-                        break 'win;
+    // per band van rijen, in vaste volgorde: dezelfde lijst als rij voor rij
+    let band = 32;
+    let ys = M..h - M;
+    let parts: Vec<Vec<Star>> = crate::par::map(ys.len().div_ceil(band), w * h, |k| {
+        let mut found = vec![];
+        let ya = M + k * band;
+        let yb = (ya + band).min(h - M);
+        for y in ya..yb {
+            for x in M..w - M {
+                let v = sm[y * w + x];
+                if v < thr {
+                    continue;
+                }
+                // lokaal maximum in 5×5 (bij gelijke waarden telt de eerste)
+                let mut is_max = true;
+                'win: for dy in -2isize..=2 {
+                    for dx in -2isize..=2 {
+                        if dx == 0 && dy == 0 {
+                            continue;
+                        }
+                        let u = sm[(y as isize + dy) as usize * w + (x as isize + dx) as usize];
+                        if u > v || (u == v && (dy < 0 || (dy == 0 && dx < 0))) {
+                            is_max = false;
+                            break 'win;
+                        }
                     }
                 }
-            }
-            if !is_max {
-                continue;
-            }
-            if let Some(s) = measure(&res, w, h, x, y, sigma) {
-                if p[y * w + x] >= 0.98 * sat && sat > 0.0 {
-                    continue; // verzadigd: positie onbetrouwbaar
+                if !is_max {
+                    continue;
                 }
-                stars.push(s);
+                if let Some(s) = measure(&res, w, h, x, y, sigma) {
+                    if p[y * w + x] >= 0.98 * sat && sat > 0.0 {
+                        continue; // verzadigd: positie onbetrouwbaar
+                    }
+                    found.push(s);
+                }
             }
         }
-    }
+        found
+    });
+    let mut stars: Vec<Star> = parts.into_iter().flatten().collect();
     stars.sort_by(|a, b| b.flux.total_cmp(&a.flux));
     // dubbele detecties van één ster weg (binnen 2 px)
     let mut out: Vec<Star> = vec![];

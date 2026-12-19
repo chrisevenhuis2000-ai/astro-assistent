@@ -128,17 +128,25 @@ pub fn apply_curve(img: &mut Image, points: &[[f32; 2]], channel: Option<usize>)
         if channel.is_some_and(|k| k != c) {
             continue;
         }
-        for v in img.plane_mut(c) {
-            *v = look(*v);
-        }
+        crate::par::for_each_mut(img.plane_mut(c), |v| *v = look(*v));
     }
 }
 
+/// Nieuw vlak, rij voor rij gevuld door `f(y, rij)` (parallel in banden).
+fn rows(w: usize, h: usize, f: impl Fn(usize, &mut [f32]) + Sync) -> Vec<f32> {
+    let mut out = vec![0.0; w * h];
+    crate::par::rows_mut(&mut out, w, crate::par::band_rows(w), |y0, band| {
+        for (r, row) in band.chunks_mut(w).enumerate() {
+            f(y0 + r, row);
+        }
+    });
+    out
+}
+
 fn erode3(p: &[f32], w: usize, h: usize) -> Vec<f32> {
-    let mut out = vec![0.0; p.len()];
-    for y in 0..h {
+    rows(w, h, |y, row| {
         let ys = [y.saturating_sub(1), y, (y + 1).min(h - 1)];
-        for x in 0..w {
+        for (x, o) in row.iter_mut().enumerate() {
             let xs = [x.saturating_sub(1), x, (x + 1).min(w - 1)];
             let mut m = f32::MAX;
             for yy in ys {
@@ -146,16 +154,14 @@ fn erode3(p: &[f32], w: usize, h: usize) -> Vec<f32> {
                     m = m.min(p[yy * w + xx]);
                 }
             }
-            out[y * w + x] = m;
+            *o = m;
         }
-    }
-    out
+    })
 }
 
 fn blur3(p: &[f32], w: usize, h: usize) -> Vec<f32> {
-    let mut out = vec![0.0; p.len()];
-    for y in 0..h {
-        for x in 0..w {
+    rows(w, h, |y, row| {
+        for (x, o) in row.iter_mut().enumerate() {
             let mut s = 0.0;
             let mut n = 0.0;
             for yy in y.saturating_sub(1)..=(y + 1).min(h - 1) {
@@ -164,10 +170,9 @@ fn blur3(p: &[f32], w: usize, h: usize) -> Vec<f32> {
                     n += 1.0;
                 }
             }
-            out[y * w + x] = s / n;
+            *o = s / n;
         }
-    }
-    out
+    })
 }
 
 /// Sterrenmasker 0..1: fijne, heldere structuren (sterren), een beetje verbreed.
@@ -176,17 +181,16 @@ pub fn star_mask(img: &Image) -> Vec<f32> {
     let lum = crate::stars::luminance(img);
     let (layers, _) = mmt::decompose(&lum, w, h, 3);
     let sigma = mmt::noise_sigma(&layers[0]).max(1e-5);
-    let small: Vec<f32> = (0..lum.len())
-        .map(|i| layers.iter().map(|l| l[i]).sum::<f32>())
-        .collect();
-    let mut m: Vec<f32> = small
-        .iter()
-        .map(|v| ((v - 3.0 * sigma) / (6.0 * sigma)).clamp(0.0, 1.0))
-        .collect();
+    let mut m: Vec<f32> = crate::par::fill(lum.len(), crate::par::CHUNK, |i0, part: &mut [f32]| {
+        for (k, o) in part.iter_mut().enumerate() {
+            let v = layers.iter().map(|l| l[i0 + k]).sum::<f32>();
+            *o = ((v - 3.0 * sigma) / (6.0 * sigma)).clamp(0.0, 1.0);
+        }
+    });
     // verbreden (dilatie = erosie van het omgekeerde) en zachte rand
     for _ in 0..2 {
-        let inv: Vec<f32> = m.iter().map(|v| 1.0 - v).collect();
-        m = erode3(&inv, w, h).iter().map(|v| 1.0 - v).collect();
+        let inv: Vec<f32> = crate::par::map_slice(&m, |v| 1.0 - v);
+        m = crate::par::map_slice(&erode3(&inv, w, h), |v| 1.0 - v);
     }
     blur3(&m, w, h)
 }
@@ -204,10 +208,13 @@ pub fn reduce_stars(img: &Image, amount: f32, iterations: usize) -> Image {
         }
         let src = img.plane(c);
         let dst = out.plane_mut(c);
-        for i in 0..dst.len() {
-            let k = mask[i] * amount.clamp(0.0, 1.0);
-            dst[i] = src[i] * (1.0 - k) + e[i] * k;
-        }
+        crate::par::chunks_mut(dst, crate::par::CHUNK, |i0, part| {
+            for (j, d) in part.iter_mut().enumerate() {
+                let i = i0 + j;
+                let k = mask[i] * amount.clamp(0.0, 1.0);
+                *d = src[i] * (1.0 - k) + e[i] * k;
+            }
+        });
     }
     out
 }
