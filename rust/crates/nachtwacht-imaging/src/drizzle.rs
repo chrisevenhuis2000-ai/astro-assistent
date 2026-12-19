@@ -281,8 +281,9 @@ pub struct DrizzleReport {
     /// Dekking (≈ aantal frames) binnen het deel dat alle frames dekken: minimum en mediaan.
     pub coverage_min: f32,
     pub coverage_median: f32,
-    /// Uitvoerpixels zonder bijdrage (gevuld uit de gewone stapel), en hun aandeel binnen het
-    /// gedekte deel.
+    /// Uitvoerpixels zonder bijdrage binnen het deel dat alle frames dekken (gevuld uit de
+    /// gewone stapel), en hun aandeel daarin. Gaten langs de rand, buiten dat deel, worden
+    /// ook gevuld maar niet geteld.
     pub holes: usize,
     pub hole_fraction: f64,
     /// Deel van de invoerpixels dat is afgewezen.
@@ -609,6 +610,59 @@ fn prepare_frame(
             None => vec![NormSampler::new(&f.norm, pl, &inv, w, h)],
         };
         // genormaliseerde waarde en z = |v − blot| / drempel (als u8: z·64)
+        // Ruis uit het verschil met de gewone stapel (MAD), zodat ook gecorreleerde ruis (na
+        // het debayeren is de fijnste schaal te rustig) goed meetelt; nooit lager dan de
+        // schatting van de fijnste schaal.
+        let sig = if o.kappa > 0.0 {
+            let mut d: [Vec<f32>; 3] = [vec![], vec![], vec![]];
+            let fp_of = |c: usize| first.plane(c);
+            for y in (2..h.saturating_sub(2)).step_by(3) {
+                for x in (2..w.saturating_sub(2)).step_by(3) {
+                    let raw = p[y * w + x];
+                    if !raw.is_finite() {
+                        continue;
+                    }
+                    let (c, smp) = match bayer {
+                        Some(b) => {
+                            let c = b.color(x, y) as usize;
+                            (c, &samplers[c])
+                        }
+                        None => (pl, &samplers[0]),
+                    };
+                    let (rx, ry) = inv.apply(x as f64, y as f64);
+                    if rx < 2.0 || ry < 2.0 || rx > fw as f64 - 3.0 || ry > fh as f64 - 3.0 {
+                        continue;
+                    }
+                    let (a, b) = smp.at(x, y);
+                    if a.abs() < 1e-6 {
+                        continue;
+                    }
+                    let blot = sample(fp_of(c), fw, 0, fh, rx as f32, ry as f32);
+                    let cls = if bayer.is_some() { c } else { 0 };
+                    let level = (blot - b) / a;
+                    let ratio = if lvl[cls] > 1e-6 {
+                        (level / lvl[cls]).max(1.0)
+                    } else {
+                        1.0
+                    };
+                    d[cls].push((a * raw + b - blot) / (a.abs() * ratio.sqrt()));
+                }
+            }
+            let mut out = sig;
+            for (cls, v) in d.iter_mut().enumerate() {
+                if v.len() >= 1000 {
+                    let m = v.len() / 2;
+                    v.select_nth_unstable_by(m, f32::total_cmp);
+                    let med = v[m];
+                    let mut dev: Vec<f32> = v.iter().map(|x| (x - med).abs()).collect();
+                    dev.select_nth_unstable_by(m, f32::total_cmp);
+                    out[cls] = out[cls].max(1.4826 * dev[m]);
+                }
+            }
+            out
+        } else {
+            sig
+        };
         let mut vals = vec![f32::NAN; w * h];
         let mut z = vec![0u8; w * h];
         let rows = h.div_ceil(threads()).max(1);
@@ -897,6 +951,9 @@ pub fn drizzle(
                 .to_string(),
         );
     }
+    // gaten langs de rand (buiten het deel dat alle frames dekken) horen bij het ditheren
+    let _ = holes;
+    let holes = holes_in;
     if holes > 0 {
         warnings.push(tr!(
             "{a} uitvoerpixels zonder bijdrage ({b}% van het gedekte deel); gevuld uit de gewone stapel. Meer subs of meer dithering nodig.",

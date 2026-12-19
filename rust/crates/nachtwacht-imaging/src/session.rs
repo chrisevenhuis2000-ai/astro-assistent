@@ -1525,11 +1525,10 @@ pub(crate) mod tests {
                 z ^= z >> 31;
                 z = z.wrapping_mul(0x94D0_49BB_1331_11EB);
                 z ^= z >> 29;
-                let u = (z >> 11) as f32 / (1u64 << 53) as f32;
-                let z2 = z.rotate_left(17);
-                let u2 = (z2 >> 11) as f32 / (1u64 << 53) as f32;
-                // grof Gaussisch: som van twee uniformen
-                *v += amp * 2.45 * (u + u2 - 1.0);
+                // Gaussisch (Box–Muller) uit twee helften van de hash
+                let u1 = ((z >> 40) as f32 + 0.5) / (1u64 << 24) as f32;
+                let u2 = ((z & 0xFF_FFFF) as f32 + 0.5) / (1u64 << 24) as f32;
+                *v += amp * (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos();
             }
         };
         let bias = 0.03f32;
@@ -1565,8 +1564,11 @@ pub(crate) mod tests {
             for (i, v) in img.data.iter_mut().enumerate() {
                 *v = *v * vign(i % w, i / w) + bias;
             }
+            // warmer dan bij de darks: hete pixels 0 tot 40 % sterker (zoals bij een
+            // ongekoelde DSLR), dus na het aftrekken van de dark blijft er een rest over
+            let warm = 1.0 + 0.4 * k as f32 / n.max(1) as f32;
             for (p, a) in hot.iter().zip(&hot_amp) {
-                img.data[p.1 * w + p.0] += a;
+                img.data[p.1 * w + p.0] += a * warm;
             }
             noise(&mut img, 1000 + k as u64, 0.004);
             write(

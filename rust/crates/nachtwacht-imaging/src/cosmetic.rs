@@ -411,8 +411,10 @@ fn auto_detect(
                                         if dx == 0 && dy == 0 {
                                             continue;
                                         }
-                                        let (xx, yy) =
-                                            ((x as isize + dx) as usize, (y as isize + dy) as usize);
+                                        let (xx, yy) = (
+                                            (x as isize + dx) as usize,
+                                            (y as isize + dy) as usize,
+                                        );
                                         let cn = class(bayer, xx, yy);
                                         let en = p[yy * w + xx] - bg[cn];
                                         near |= en > (3.0 * s[cn]).max(0.25 * e);
