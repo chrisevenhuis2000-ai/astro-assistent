@@ -284,7 +284,7 @@ fn apply_button(ui: &mut Ui, p: &Palette, enabled: bool, dirty: bool) -> bool {
 }
 
 /// Twee kolommen als er ruimte is, anders onder elkaar.
-fn columns(
+pub(super) fn columns(
     ui: &mut Ui,
     sh: &mut Shared,
     left: impl FnOnce(&mut Ui, &mut Shared),

@@ -2032,8 +2032,8 @@ Huidige stand als nulpositie instellen?	Set current position as zero position?
 De montering onthoudt de stand waarin hij nu staat als nulstand: het contragewicht recht omlaag en de telescoop recht naar de hemelpool. De thuisstand, het parkeren en de grenzen van de montering rekenen daarna vanaf deze stand.	The mount remembers its current position as the zero position: counterweight straight down and the telescope pointing straight at the celestial pole. Homing, parking and the mount's limits are then counted from this position.
 Gebruik dit alleen als de nulstand verlopen is (de montering staat na Thuisstand niet meer recht) en je hem met de pijlen precies hebt rechtgezet. Een verkeerde nulstand laat de montering naast elk doel richten en kan hem tegen zijn grenzen laten lopen.	Only use this if the zero position has drifted (the mount is no longer straight after Home) and you have set it exactly right with the arrows. A wrong zero position makes the mount miss every target and can run it into its limits.
 Ja, dit is de nulpositie	Yes, this is the zero position
-{a} van {b} verbonden · eigen aansturing via Alpaca, ASCOM, iOptron of de simulator	{a} of {b} connected · own control through Alpaca, ASCOM, iOptron or the simulator
-Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een ASCOM-driver op deze Windows-computer, een iOptron-montering rechtstreeks via de seriële poort, of de ingebouwde simulator.	Control your mount, camera, focuser and filter wheel directly from Nightgazer, without NINA. On the left, choose a driver for each device: an Alpaca device on your network (for example through ASCOM Remote or the ASCOM simulators), an ASCOM driver on this Windows computer, an iOptron mount directly over the serial port, or the built-in simulator.
+{a} van {b} verbonden · eigen aansturing via Alpaca, ASCOM, iOptron, Canon of de simulator	{a} of {b} connected · own control through Alpaca, ASCOM, iOptron, Canon or the simulator
+Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een ASCOM-driver op deze Windows-computer, een iOptron-montering rechtstreeks via de seriële poort, een Canon EOS rechtstreeks via USB, of de ingebouwde simulator.	Control your mount, camera, focuser and filter wheel directly from Nightgazer, without NINA. On the left, choose a driver for each device: an Alpaca device on your network (for example through ASCOM Remote or the ASCOM simulators), an ASCOM driver on this Windows computer, an iOptron mount directly over the serial port, a Canon EOS directly over USB, or the built-in simulator.
 Verbinding	Connection
 Baudrate	Baud rate
 Hoofdbord	Main board
@@ -2142,3 +2142,108 @@ De camera stuurt meer data dan verwacht ({what})	The camera sends more data than
 De camera neemt geen data meer aan ({what})	The camera no longer accepts data ({what})
 Het openen van de camera duurt langer dan {s} s	Opening the camera takes longer than {s} s
 Interne fout in het camera-transport	Internal error in the camera transport
+Alleen CR2 (origineel)	CR2 only (original)
+Alleen FITS (16-bit)	FITS only (16-bit)
+Automatisch kiest RemoteReleaseOn/Off (half en dan helemaal indrukken, zonder autofocus) als de camera dat kent, anders BulbStart/BulbEnd. Nightgazer houdt de tijd zelf bij en laat de sluiter op tijd los.	Automatic picks RemoteReleaseOn/Off (half and then fully pressed, without autofocus) if the camera knows it, otherwise BulbStart/BulbEnd. Nightgazer keeps the time itself and releases the shutter on time.
+Batterij	Battery
+Batterij {b}%	Battery {b}%
+Beeld ophalen: {a} van {b} MB ({c}%)	Downloading image: {a} of {b} MB ({c}%)
+Beeldformaat	Image format
+Beide	Both
+Bij een opname kiest Nightgazer de sluitertijd zelf uit de belichtingstijd op de camerakaart: tot 30 s met de sluitertijd van de camera, langer als bulb. De keuze hier geldt voor live view en de camera zelf.	For an exposure Nightgazer picks the shutter speed itself from the exposure time on the camera card: up to 30 s with the camera's shutter speed, longer as bulb. The choice here applies to live view and the camera itself.
+Bulb	Bulb
+Bulb starten	Start bulb with
+Bulb via	Bulb via
+BulbStart/BulbEnd	BulbStart/BulbEnd
+CR2 en FITS	CR2 and FITS
+CR2: het originele bestand van de camera, byte voor byte; de stapelaar leest het rechtstreeks. FITS: 16-bit met de volledige header (doel, RA/Dec, focus, filter, temperatuur). Beide: allebei met dezelfde naam.	CR2: the camera's original file, byte for byte; the stacker reads it directly. FITS: 16-bit with the full header (target, RA/Dec, focus, filter, temperature). Both: both files with the same name.
+Camera uitlezen…	Reading the camera…
+Camera's opnieuw zoeken	Search for cameras again
+Camera's zoeken…	Searching for cameras…
+Canon (USB)	Canon (USB)
+Canon EOS-camera rechtstreeks via USB, zonder EOS Utility, SDK of ASCOM	Canon EOS camera directly over USB, without EOS Utility, SDK or ASCOM
+Canon EOS-instellingen	Canon EOS settings
+Canon: {what} mislukt: {e}	Canon: {what} failed: {e}
+Computer	Computer
+Computer: het beeld gaat alleen naar deze computer en de kaart blijft leeg (hij kan niet vollopen). Kaart: de camera bewaart het ook op de kaart en Nightgazer haalt het daar op. Beide: alleen als de camera dat aanbiedt. Nu: {d}.	Computer: the image goes only to this computer and the card stays empty (it cannot fill up). Card: the camera also stores it on the card and Nightgazer fetches it from there. Both: only if the camera offers it. Now: {d}.
+De camera meldt de stand van de modusknop niet; zet hem op M of B.	The camera does not report the mode dial position; set it to M or B.
+De camera meldt deze instelling niet over USB; zet hem zo nodig in het menu van de camera.	The camera does not report this setting over USB; if needed, set it in the camera's menu.
+De gekozen camera is nu niet aangesloten. Zet hem aan, of kies Eerste Canon die gevonden wordt (een USB-adres verandert soms na het opnieuw insteken).	The chosen camera is not connected now. Switch it on, or choose First Canon found (a USB address sometimes changes after plugging it in again).
+De tijd van de camera komt in de EXIF van elk CR2; de stapelaar sorteert er de nacht mee.	The camera's time goes into the EXIF of every CR2; the stacker uses it to sort the night.
+Dek de telescoop en de zoeker af: licht komt anders via de tubus binnen.	Cover the telescope and the viewfinder: otherwise light gets in through the tube.
+Deze opname heeft geen origineel camerabestand	This exposure has no original camera file
+Eerste Canon die gevonden wordt	First Canon found
+Enkel beeld	Single shot
+Geavanceerd	Advanced
+Gebruik enkel beeld: met de zelfontspanner begint elke opname later, en continu kan er twee maken.	Use single shot: with the self-timer every exposure starts later, and continuous may take two.
+Geen Canon gevonden	No Canon found
+Geen Canon-camera gevonden. Controleer: de camera staat aan en niet in slaapstand (druk de ontspanknop half in), de USB-kabel zit erin (liefst rechtstreeks, niet via een hub), EOS Utility is gesloten en Windows Foto's (importeren) of Verkenner heeft de camera niet geopend. Klik daarna op het pijltje.	No Canon camera found. Check: the camera is on and not asleep (press the shutter button halfway), the USB cable is plugged in (preferably directly, not through a hub), EOS Utility is closed and Windows Photos (import) or Explorer has not opened the camera. Then click the arrow.
+Hoe Nightgazer de opname op deze computer bewaart (CR2, FITS of beide) kies je op de camerakaart.	How Nightgazer stores the exposure on this computer (CR2, FITS or both) is chosen on the camera card.
+ISO	ISO
+ISO · sluitertijd	ISO · shutter
+Kaart	Card
+Klapt bij elke opname eerst de spiegel op en opent de sluiter pas na de wachttijd, zodat de tik van de spiegel is uitgedempt. Vooral nuttig bij korte belichtingen en een lange brandpuntsafstand. Bij de 6D staat dit ook in het menu (C.Fn).	Flips the mirror up first for every exposure and opens the shutter only after the delay, so the mirror slap has died down. Mostly useful for short exposures and a long focal length. On the 6D this is also in the menu (C.Fn).
+Klik in het beeld om het kader voor 5× en 10× te kiezen.	Click in the image to choose the frame for 5× and 10×.
+Klik om het vergrote deel daar te zetten	Click to put the magnified area there
+Klok en transport	Clock and drive
+Klok van de camera	Camera clock
+Klok van de camera gelijkgezet	Camera clock set
+Klok van de camera gelijkzetten	Set camera clock to this computer
+Knoppen van de camera vergrendelen tijdens een belichting	Lock the camera buttons during an exposure
+Lees alle instellingen opnieuw uit de camera	Read all settings from the camera again
+Lens	Lens
+Live view	Live view
+Live view aan	Live view on
+Live view is uitgezet voor de opname. Start hem opnieuw als de opname klaar is.	Live view was switched off for the exposure. Start it again when the exposure is done.
+Live view staat aan in de camera.	Live view is on in the camera.
+Live view staat uit. Handig om scherp te stellen: start hem, kies 10× en klik op een heldere ster.	Live view is off. Handy for focusing: start it, choose 10× and click a bright star.
+Live view starten	Start live view
+Live view stoppen	Stop live view
+Live view uit	Live view off
+Modusknop	Mode dial
+Modusknop staat op {m}	Mode dial is set to {m}
+Modusknop {m}	Mode dial {m}
+Niet tijdens een opname	Not during an exposure
+Nightgazer houdt de tijd dan altijd zelf bij, ook onder 30 s. Nodig als de modusknop op B staat; in M is het meestal niet nodig.	Nightgazer then always keeps the time itself, also below 30 s. Needed when the mode dial is on B; on M it is usually not needed.
+Onder Linux: koppel de camera los in bestandsbeheer (gvfs neemt hem anders in beslag) en zorg dat je het USB-apparaat mag openen (udev-regel, zie Problemen oplossen).	On Linux: unmount the camera in the file manager (otherwise gvfs claims it) and make sure you may open the USB device (udev rule, see Troubleshooting).
+Ook korte belichtingen (vanaf 1 s) als bulb	Short exposures (from 1 s) as bulb too
+Opgeslagen en doorgegeven aan de driver	Saved and passed on to the driver
+Opnames bewaren als	Save exposures as
+Opnames op kaart	Shots left on card
+Opslaan	Storage
+Opslaan op	Store on
+RAW	RAW
+RAW + JPEG	RAW + JPEG
+RAW is wat de stapelaar gebruikt. Met RAW + JPEG maakt de camera er ook een JPEG bij; Nightgazer haalt die op en gooit hem weg (zo blijft de camera niet wachten).	RAW is what the stacker uses. With RAW + JPEG the camera also makes a JPEG; Nightgazer fetches it and throws it away (so the camera does not keep waiting).
+Rechtstreeks over USB (PTP), zonder EOS Utility of de Canon-SDK; onder Windows met de standaarddriver van Windows. Gemaakt voor de EOS 6D; andere EOS-camera's uit dezelfde tijd werken naar verwachting ook. Zet de modusknop op M of B en de lens of camera op handmatig scherpstellen.	Directly over USB (PTP), without EOS Utility or the Canon SDK; on Windows through the standard Windows driver. Made for the EOS 6D; other EOS cameras of the same era are expected to work too. Set the mode dial to M or B and the lens or camera to manual focus.
+RemoteRelease (zonder bulb)	RemoteRelease (no bulb)
+RemoteReleaseOn/Off	RemoteReleaseOn/Off
+Serienummer	Serial number
+Sluitertijd	Shutter speed
+Spiegel eerst opklappen	Flip the mirror up first
+Spiegelvergrendeling	Mirror lock-up
+Staat ruisonderdrukking bij lange belichting aan in de camera, dan maakt hij na elke opname een even lange dark en komt het beeld pas daarna: de wachttijd moet dan langer zijn dan de belichting. Beter: zet die ruisonderdrukking uit in het menu en maak zelf darks.	If long exposure noise reduction is on in the camera, it takes a dark of the same length after every exposure and the image only arrives after that: the wait must then be longer than the exposure. Better: switch that noise reduction off in the menu and take your own darks.
+Tijd tussen het opklappen van de spiegel en het openen van de sluiter	Time between flipping the mirror up and opening the shutter
+Toegepast · de camera meldt nu {v}	Applied · the camera now reports {v}
+Transport	Drive
+Transportstand	Drive mode
+Verbindt met de eerste Canon die aangesloten is; handig als je maar één camera hebt	Connects to the first Canon that is plugged in; handy if you only have one camera
+Vergroting	Magnification
+Wachten	Delay
+Wachten op beeld	Wait for image
+Zet datum en tijd van de camera op die van deze computer	Set the camera's date and time to this computer's
+Zet de modusknop bovenop de camera op M (handmatig) of B (bulb). In M regelt de camera belichtingen tot 30 s zelf en wordt alles daarboven bulb; in B is elke opname bulb. In andere standen weigert Nightgazer te belichten, omdat de camera dan zelf de belichting kiest.	Set the mode dial on top of the camera to M (manual) or B (bulb). On M the camera times exposures up to 30 s itself and anything longer becomes bulb; on B every exposure is bulb. In other modes Nightgazer refuses to expose, because the camera then chooses the exposure itself.
+Zet de transportstand op enkel beeld	Set the drive mode to single shot
+Zoekerbeeld laden…	Loading live view image…
+Zoekerbeeld onleesbaar: {e}	Live view image unreadable: {e}
+Zoekerbeeld: {e}	Live view image: {e}
+Zonder RAW kan Nightgazer het beeld niet gebruiken	Without RAW Nightgazer cannot use the image
+geen (telescoop)	none (telescope)
+n.v.t. (alleen computer)	n/a (computer only)
+na het sluiten, plus de belichtingstijd	after closing, plus the exposure time
+niet beschikbaar	not available
+spiegelvergrendeling aan	mirror lock-up on
+spiegelvergrendeling uit	mirror lock-up off
+{n} beelden · {f} per s	{n} frames · {f} per s
+{z}× vergroot · klik om het vergrote deel te verschuiven	{z}× magnified · click to move the magnified area
+Eerste Canon	First Canon

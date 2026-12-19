@@ -106,6 +106,18 @@ pub fn demo_fake() -> FakeEos {
         .clone()
 }
 
+/// De nagebootste camera als regel in een cameralijst (id `nep`), voor de demostand van de
+/// app en de opdrachtregel (`NACHTWACHT_CANON_DEMO`).
+pub fn demo_entry() -> PtpDeviceEntry {
+    PtpDeviceEntry {
+        id: DEMO_IDS[0].to_string(),
+        name: "Canon EOS 6D (demo)".to_string(),
+        manufacturer: "Canon Inc.".to_string(),
+        vendor_id: Some(CANON_USB_VENDOR),
+        product_id: None,
+    }
+}
+
 /// Alle aangesloten Canon-camera's (USB-fabrikant 0x04A9, of "Canon" in de naam als het
 /// transport geen USB-nummers kent).
 pub fn list_cameras() -> Vec<PtpDeviceEntry> {

@@ -68,6 +68,52 @@ is of 32-bits is: Nightgazer is 64-bits en kan een 32-bits driver die alleen als
 laden. Installeer een nieuwere (64-bits) versie, of gebruik de driver via *ASCOM Remote* en kies
 in Nightgazer *Alpaca*.
 
+## Canon EOS over USB
+
+**Apparatuur: de Canon staat niet in de lijst ("Geen Canon-camera gevonden").**
+Staat de camera aan en niet in slaapstand? Druk de ontspanknop half in om hem wakker te maken en
+klik op het pijltje naast *Camera*. Gebruik een goede USB-kabel, liefst rechtstreeks in de
+laptop en niet via een hub. Onder Windows is geen Canon-driver nodig (de camera gebruikt de
+standaarddriver van Windows; in *Apparaatbeheer* staat hij onder *Draagbare apparaten*). Staat
+hij daar met een geel uitroepteken of als *libusb*/*WinUSB*-apparaat (omdat een ander programma
+de driver verving), zet dan via *Stuurprogramma bijwerken* de standaarddriver (MTP/PTP) terug.
+`nachtwacht-cli apparaten camera's` toont dezelfde lijst.
+
+**Apparatuur: de Canon wordt gevonden maar verbinden mislukt, of hij is "in gebruik".**
+Een camera kan maar door één programma tegelijk bediend worden. Sluit **EOS Utility** (ook het
+pictogram in het systeemvak: EOS Utility start vaak vanzelf als je de camera insteekt), het
+importvenster van *Foto's* of *Verkenner*, NINA, BackyardEOS en digiCamControl, en klik op
+*Opnieuw verbinden*. Zet in EOS Utility eventueel uit dat hij bij het aansluiten vanzelf start.
+
+**Apparatuur (Linux): de Canon wordt niet gevonden of is niet te openen.**
+Het bureaublad koppelt een camera vaak zelf als map (gvfs / *gphoto2-volume-monitor*); dan kan
+Nightgazer hem niet openen. Koppel de camera los in bestandsbeheer (*Ontkoppelen*), of zet de
+automatische koppeling uit. Mag je het USB-apparaat niet openen ("geen toegang"), voeg dan een
+udev-regel toe, bijvoorbeeld `/etc/udev/rules.d/60-canon.rules` met
+`SUBSYSTEM=="usb", ATTR{idVendor}=="04a9", MODE="0660", TAG+="uaccess"`, voer
+`sudo udevadm control --reload` uit en steek de camera opnieuw in.
+
+**Apparatuur: de Canon valt tijdens een lange pauze weg.**
+De camera schakelt zichzelf uit na de tijd bij *Automatisch uitschakelen* in het menu. Nightgazer
+stuurt tijdens een verbinding geregeld "blijf aan", maar zet die menu-instelling voor een nacht
+toch op *Uit* (en gebruik een netadapter of batterijgrip: de batterij gaat bij live view en
+lange belichtingen snel leeg). Valt hij toch weg, dan verbindt Nightgazer zelf opnieuw zodra de
+camera weer aan is.
+
+**Apparatuur: "Geen beeld van de camera ontvangen na de belichting".**
+Staat *Ruisonderdrukking lange sluitertijd* (in het menu) aan, dan maakt de camera na elke opname
+een even lange dark en komt het beeld pas daarna: een opname van 300 s duurt dan 600 s. Nightgazer
+wacht na het sluiten de belichtingstijd plus 60 s (instelbaar onder *Canon EOS-instellingen* →
+*Geavanceerd* → *Wachten op beeld*); dat is bij ruisonderdrukking te kort. Zet die
+ruisonderdrukking uit en maak zelf darks (beter voor het stapelen), of verhoog de wachttijd. Een
+volle of beveiligde kaart (bij opslag op *Kaart* of *Beide*) geeft ook geen beeld; kies dan
+*Computer*.
+
+**Apparatuur: "Zet de modusknop van de camera op M of B".**
+In P, Av, Tv en de automatische standen kiest de camera zelf de belichting; Nightgazer weigert
+dan. Zet de knop op M (tot 30 s regelt de camera de tijd, langer wordt bulb) of op B (alles bulb).
+"Geen scherpstelling?" bij het ontspannen: zet de lens of camera op handmatig scherpstellen (MF).
+
 **Waar meld ik een fout?**
 Op [GitHub Issues](https://github.com/chrisevenhuis2000-ai/astro-assistent/issues). Vermeld de
 versie (*Instellingen* > *Updates*), je Windows-versie en wat je deed.

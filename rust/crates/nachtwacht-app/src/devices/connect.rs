@@ -1,5 +1,5 @@
 //! De vier apparaatkaarten links: driver kiezen, Alpaca-apparaat zoeken (de velden voor
-//! iOptron en ASCOM staan in `native.rs`), verbinden, status en een uitklapbare lijst van wat
+//! iOptron, ASCOM en Canon staan in `native.rs`), verbinden, status en een uitklapbare lijst van wat
 //! het apparaat kan.
 
 use std::time::Duration;
@@ -96,6 +96,7 @@ enum Driver {
     Alpaca,
     Ioptron,
     Ascom,
+    Canon,
 }
 
 impl Driver {
@@ -106,12 +107,12 @@ impl Driver {
             DriverChoice::Alpaca { .. } => Driver::Alpaca,
             DriverChoice::Ioptron { .. } => Driver::Ioptron,
             DriverChoice::Ascom { .. } => Driver::Ascom,
-            // TODO fase 3: eigen keuze "Canon (USB)" in de lijst.
-            DriverChoice::Canon { .. } => Driver::Geen,
+            DriverChoice::Canon { .. } => Driver::Canon,
         }
     }
 
-    /// Welke drivers bij deze soort apparaat horen (iOptron alleen voor de montering).
+    /// Welke drivers bij deze soort apparaat horen (iOptron alleen voor de montering, Canon
+    /// alleen voor de camera).
     fn for_kind(kind: DeviceKind) -> &'static [Driver] {
         match kind {
             DeviceKind::Mount => &[
@@ -119,6 +120,13 @@ impl Driver {
                 Driver::Sim,
                 Driver::Alpaca,
                 Driver::Ioptron,
+                Driver::Ascom,
+            ],
+            DeviceKind::Camera => &[
+                Driver::Geen,
+                Driver::Sim,
+                Driver::Alpaca,
+                Driver::Canon,
                 Driver::Ascom,
             ],
             _ => &[Driver::Geen, Driver::Sim, Driver::Alpaca, Driver::Ascom],
@@ -132,6 +140,7 @@ impl Driver {
             Driver::Alpaca => tr!("Alpaca (netwerk)"),
             Driver::Ioptron => tr!("iOptron (seriële poort)"),
             Driver::Ascom => tr!("ASCOM (Windows)"),
+            Driver::Canon => tr!("Canon (USB)"),
         }
     }
 
@@ -146,6 +155,9 @@ impl Driver {
                 tr!("iOptron-montering rechtstreeks via USB of RS-232, zonder ASCOM")
             }
             Driver::Ascom => tr!("Een ASCOM-driver die op deze Windows-computer geïnstalleerd is"),
+            Driver::Canon => {
+                tr!("Canon EOS-camera rechtstreeks via USB, zonder EOS Utility, SDK of ASCOM")
+            }
         }
     }
 }
@@ -243,6 +255,9 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
                 Driver::Ascom => DriverChoice::Ascom {
                     progid: sh.devices.ascom[i].clone(),
                 },
+                Driver::Canon => DriverChoice::Canon {
+                    id: sh.devices.canon_id.trim().to_string(),
+                },
             };
             sh.dev_choice_changed(kind);
         }
@@ -252,6 +267,7 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
             DriverChoice::Ascom { .. } => {
                 super::native::ascom_fields(ui, p, sh, kind, &ctx, locked)
             }
+            DriverChoice::Canon { .. } => super::native::canon_fields(ui, p, sh, &ctx, locked),
             _ => {}
         }
         // naam en driver

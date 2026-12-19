@@ -485,11 +485,11 @@ en de rode knop *Alles stoppen* (richten en bewegen stoppen, belichting afbreken
 stoppen). Die knop is er altijd zodra er iets verbonden is.
 
 **Links: de apparaten.** Per apparaat een kaart met de *Verbinding* (een keuzelijst: *Geen*,
-*Simulator*, *Alpaca (netwerk)*, *ASCOM (Windows)* en voor de montering ook *iOptron (seriële
-poort)*), de velden die bij die verbinding horen, de toestand (niet verbonden, verbinden,
-verbonden, fout) en *Verbinden* of *Verbreken*. Zolang een apparaat verbonden is, liggen de
-verbinding en (bij iOptron en ASCOM) de poort of driver vast; verbreek eerst om iets anders te
-kiezen. Op Linux staat ASCOM
+*Simulator*, *Alpaca (netwerk)*, *ASCOM (Windows)*, voor de montering ook *iOptron (seriële
+poort)* en voor de camera ook *Canon (USB)*), de velden die bij die verbinding horen, de
+toestand (niet verbonden, verbinden, verbonden, fout) en *Verbinden* of *Verbreken*. Zolang een
+apparaat verbonden is, liggen de verbinding en (bij iOptron, ASCOM en Canon) de poort, driver of
+camera vast; verbreek eerst om iets anders te kiezen. Op Linux staat ASCOM
 grijs in de lijst (ASCOM bestaat alleen op Windows). Raakt een apparaat de verbinding kwijt, dan probeert Nightgazer het zelf opnieuw;
 de kaart telt af tot de volgende poging. Onder *Details* staat wat het apparaat kan (richten,
 parkeren, binning, versterking, temperatuurcompensatie, filters …). Onder de apparaten staan de
@@ -517,7 +517,8 @@ kaarten *Simulator* (als er een simulator gekozen is) en *Veiligheid*.
   *Tijd en plaats naar montering* zet het goed.
 
 **Camera.** Belichtingstijd (snelkeuzes of vrij), ISO of gain, offset, binning, light of dark
-(sluiter dicht), een deelbeeld uit het midden (100, 50, 25 of 10 %), de naam van het doel voor de
+(sluiter dicht; bij een Canon staat er dan een herinnering om de telescoop en de zoeker af te
+dekken, want een DSLR houdt voor een dark geen sluiter dicht), een deelbeeld uit het midden (100, 50, 25 of 10 %), de naam van het doel voor de
 header, en *Opname*, *Continu* (steeds opnieuw tot je stopt) of *Afbreken*. Tijdens belichten
 zie je hoeveel seconden er nog over zijn. De laatste opname staat eronder: gedebayerd en
 automatisch gestretcht (alleen voor het scherm), met zoom, en ernaast min/mediaan/max,
@@ -527,7 +528,12 @@ komt elke opname als 16-bit FITS in de gekozen map (standaard `<gegevensmap>/opn
 volledige header: soort, belichting, ISO/gain, temperatuur, doel en coördinaten, pierzijde,
 focuserstand, filter, telescoop en plaats. Namen zoals `M42_2026-12-19_22-15-03_30s_ISO800.fits`
 (darks `dark_…`); een bestaand bestand wordt nooit overschreven. Deze bestanden kun je zo in
-*Stapelen* en *Automatisch* gebruiken. Heeft de camera koeling, dan zet je die hier aan.
+*Stapelen* en *Automatisch* gebruiken. Heeft de camera koeling, dan zet je die hier aan. Bij een
+Canon kies je naast *Opnames bewaren als* wat er bewaard wordt: *Alleen CR2 (origineel)* (de
+standaard: het bestand van de camera, byte voor byte, met dezelfde naam maar `.cr2`), *Alleen
+FITS (16-bit)* of *CR2 en FITS* (allebei met dezelfde naam). Het CR2 heeft de EXIF van de camera
+maar niet de header van Nightgazer (doel, RA/Dec, focus, filter); wil je die ook, kies dan
+beide. Tijdens het ophalen van een Canon-beeld zie je hoeveel MB er al binnen is.
 
 **Focuser.** Stand (groot), doelstand met *Ga*, stappen naar binnen of buiten (10, 100, 1000),
 *Stop* en temperatuurcompensatie. **Filterwiel.** Een knop per filter, met de focusverschillen
@@ -616,6 +622,61 @@ De pierzijde meldt het iOptron-protocol niet; Nightgazer schat hem (zie *Positie
 verbinden is dat een gok uit de uurhoek; na de eerste richtbeweging klopt hij weer, tenzij de
 montering zelf voorbij de meridiaan is doorgevolgd. Wil je de montering voor het eerst
 proberen, volg dan [de proef met de CEM25P](proef-cem25p.md).
+
+**Een Canon EOS rechtstreeks via USB (bijvoorbeeld de 6D).** Nightgazer praat dan zelf PTP met
+de camera, zonder EOS Utility, de Canon-SDK, ASCOM of NINA ertussen. Gemaakt voor de EOS 6D
+(Mark I); andere EOS-camera's uit dezelfde tijd werken naar verwachting ook.
+
+1. *Camera.* Zet de modusknop op **M** (of **B**), de lens of camera op handmatig scherpstellen,
+   en zet in het menu *Ruisonderdrukking lange sluitertijd* uit (zie
+   [Problemen oplossen](problemen.md#canon-eos-over-usb)). Sluit de camera met de USB-kabel
+   rechtstreeks aan (liefst niet via een hub) en zet hem aan.
+2. *Op de computer.* Onder Windows is geen Canon-driver nodig: de camera gebruikt de
+   standaarddriver van Windows. Sluit **EOS Utility** en een importvenster van *Foto's* of
+   *Verkenner* dat bij het insteken opengaat; zolang een ander programma de camera heeft, vindt
+   Nightgazer hem niet. Onder Linux: koppel de camera los in bestandsbeheer (gvfs) en zorg dat je
+   het USB-apparaat mag openen.
+3. Kies bij *Camera* de verbinding *Canon (USB)*. De lijst *Camera* toont de aangesloten
+   Canon-camera's (de knop met het pijltje zoekt opnieuw), plus *Eerste Canon die gevonden wordt*:
+   handig met één camera, omdat een USB-adres na opnieuw insteken kan veranderen. Wordt er niets
+   gevonden, dan staat eronder wat je kunt nakijken.
+4. Klik op *Verbinden*. Nightgazer zet het beeldformaat op RAW en de opslag op *computer* (zie
+   hieronder) en toont het model en de driver op de kaart.
+
+Onder de camerakaart staat dan **Canon EOS-instellingen**. Elke wijziging gaat meteen naar de
+camera; daarna leest Nightgazer de stand terug en toont wat de camera nu meldt (✓) of de fout
+(✕). De keuzes van Nightgazer zelf worden bewaard (`settings.json`, `apparatuur.canon`).
+
+- *Kop en stand* (alleen lezen): model, batterij, modusknop, ISO en sluitertijd, beeldformaat,
+  opslag, opnames die nog op de kaart passen, lens (*geen* op een telescoop), hoe bulb gestart
+  wordt, serienummer en firmware. Staat de modusknop niet op M of B, dan staat er bovenaan een
+  oranje balk: in andere standen kiest de camera zelf de belichting en weigert Nightgazer te
+  belichten.
+- *Belichting*: *ISO* en *Sluitertijd* uit de lijsten die de camera nu toestaat (de ISO-keuze
+  geldt ook voor de camerakaart). Bij een opname kiest Nightgazer de sluitertijd zelf uit de
+  belichtingstijd: tot 30 s met de sluitertijd van de camera, langer als bulb (met de modusknop
+  op B is elke opname bulb). *Bulb starten*: *Automatisch* (RemoteReleaseOn/Off als de camera dat
+  kent, anders BulbStart/BulbEnd), of een van beide vast.
+- *Opslaan*: *Beeldformaat* RAW of RAW + JPEG (de JPEG wordt opgehaald en weggegooid) en
+  *Opslaan op*: *Computer* (standaard: het beeld gaat alleen naar de laptop, de kaart blijft
+  leeg en kan niet vollopen), *Kaart* (de camera bewaart het ook op de kaart, Nightgazer haalt het
+  daar op) of *Beide* (alleen als de camera dat aanbiedt). Bij het verbreken zet Nightgazer de
+  camera terug op de kaart.
+- *Spiegelvergrendeling*: aan of uit (bij de 6D ook in het menu, C.Fn) en de *wachttijd* tussen
+  spiegel omhoog en sluiter open (standaard 2 s).
+- *Klok en transport*: *Klok van de camera gelijkzetten* zet datum en tijd op die van de
+  computer (die komen in de EXIF van elk CR2). Staat de transportstand niet op enkel beeld
+  (zelfontspanner, continu), dan zet *Enkel beeld* hem goed.
+- *Live view*: *Live view starten* toont het zoekerbeeld (een paar beelden per seconde).
+  *Vergroting* 1×, 5× of 10×; klik in het beeld om het vergrote deel daar te zetten (bij 1×
+  zie je het kader dat 5× laat zien). Handig om scherp te stellen op een heldere ster. Een
+  opname zet live view uit.
+- *Geavanceerd*: korte belichtingen (vanaf 1 s) ook als bulb, de knoppen van de camera
+  vergrendelen tijdens een belichting, en hoe lang na het sluiten op het beeld gewacht wordt
+  (standaard 60 s plus de belichtingstijd).
+- Tijdens het ophalen van een beeld staat er een voortgangsbalk.
+
+Wil je de camera voor het eerst proberen, volg dan [de proef met de 6D](proef-6d.md).
 
 **Via ASCOM (Windows).** Heeft je apparaat een ASCOM-driver (bijna elke camera, focuser,
 filterwiel en montering), dan kan Nightgazer die op Windows rechtstreeks gebruiken.

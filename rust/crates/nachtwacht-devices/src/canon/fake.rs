@@ -98,6 +98,10 @@ pub struct FakeState {
     /// Ruw beeld: breedte, hoogte, actief gebied (links, boven, rechts, onder; inclusief).
     pub raw_size: (usize, usize),
     pub active: [u16; 4],
+    /// Wachttijd per opgehaald blok (demostand: de voortgang van het ophalen zichtbaar maken).
+    pub chunk_delay: Duration,
+    /// Eigen zoekerbeeld (JPEG) in plaats van het piepkleine standaardbeeld (demostand).
+    pub lv_jpeg: Option<Vec<u8>>,
 }
 
 /// De nagebootste camera. Klonen deelt dezelfde camera.
@@ -265,6 +269,8 @@ impl FakeEos {
                 max_chunk: 0,
                 raw_size: (48, 36),
                 active: [1, 2, 46, 35],
+                chunk_delay: Duration::ZERO,
+                lv_jpeg: None,
             })),
         }
     }
@@ -612,6 +618,9 @@ impl FakeState {
             return code(RC_INVALID_OBJECT_HANDLE);
         };
         self.max_chunk = self.max_chunk.max(len);
+        if !self.chunk_delay.is_zero() {
+            self.clock.sleep(self.chunk_delay);
+        }
         let start = (off as usize).min(obj.len());
         let end = (start + len as usize).min(obj.len());
         let d = obj[start..end].to_vec();
@@ -788,8 +797,9 @@ impl FakeState {
                     self.lv_not_ready -= 1;
                     return code(RC_EOS_NOT_READY);
                 }
+                let jpeg = self.lv_jpeg.as_deref().unwrap_or(TINY_JPEG);
                 let mut w = Writer::new();
-                w.u32(8 + TINY_JPEG.len() as u32).u32(1).bytes(TINY_JPEG);
+                w.u32(8 + jpeg.len() as u32).u32(1).bytes(jpeg);
                 w.u32(16)
                     .u32(5)
                     .u32(self.zoom_position.0)
