@@ -30,6 +30,8 @@ pub struct StackState {
     pub show_skipped: bool,
     /// Afbreken van het lopende stapelen.
     pub cancel: Option<Arc<AtomicBool>>,
+    /// `NACHTWACHT_STACK_RUN` is al gestart.
+    pub auto_started: bool,
 }
 
 /// De stapelinstellingen uit de instellingen (`"stapelen"`).
@@ -529,21 +531,24 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
             );
         }
         ui.add_space(4.0);
+        // vaste hoogte: anders krijgt de tabel alleen wat er op het scherm nog over is
+        let table_h = (o.subs.len() as f32 * 24.0 + 30.0).min(260.0);
         egui::ScrollArea::vertical()
-            .id_salt("kwaliteit")
+            .id_salt("kwaliteit-subs")
+            .min_scrolled_height(table_h)
             .max_height(260.0)
             .show(ui, |ui| {
                 egui::Grid::new("kwaliteit-grid")
-                    .num_columns(9)
+                    .num_columns(7)
                     .striped(true)
                     .spacing([12.0, 4.0])
                     .show(ui, |ui| {
+                        // sterren en ruis staan in de tooltip van de naam, zodat de tabel
+                        // in de kolom past
                         for h in [
                             tr!("Sub"),
                             tr!("Belichting"),
-                            tr!("Sterren"),
                             "FWHM",
-                            tr!("Ruis"),
                             tr!("Gewicht"),
                             "dx, dy",
                             tr!("Pixels"),
@@ -556,21 +561,26 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
                             let skip = s.skipped.is_some();
                             let col = if skip { p.muted } else { p.ink };
                             ui.allocate_ui_with_layout(
-                                egui::vec2(170.0, 16.0),
+                                egui::vec2(110.0, 16.0),
                                 egui::Layout::left_to_right(egui::Align::Center),
                                 |ui| {
-                                    ui.set_min_width(170.0);
+                                    ui.set_min_width(110.0);
+                                    ui.set_max_width(110.0);
                                     ui.add(
                                         egui::Label::new(
                                             RichText::new(&s.name).size(12.0).color(col),
                                         )
                                         .truncate(),
                                     )
-                                    .on_hover_text(&s.name);
+                                    .on_hover_text(tr!(
+                                        "{a}: {b} sterren, ruis {c}",
+                                        a = s.name.clone(),
+                                        b = s.stars,
+                                        c = format!("{:.5}", s.noise)
+                                    ));
                                 },
                             );
                             ui.label(RichText::new(exposure(s.exposure)).size(12.0).color(col));
-                            ui.label(RichText::new(s.stars.to_string()).size(12.0).color(col));
                             let fcol = if !skip && med > 0.0 && s.fwhm > 1.3 * med {
                                 p.warning
                             } else {
@@ -581,13 +591,8 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
                                     .size(12.0)
                                     .color(fcol),
                             );
-                            ui.label(
-                                RichText::new(format!("{:.5}", s.noise))
-                                    .size(12.0)
-                                    .color(col),
-                            );
                             let (r, painter) =
-                                ui.allocate_painter(egui::vec2(70.0, 10.0), egui::Sense::hover());
+                                ui.allocate_painter(egui::vec2(50.0, 10.0), egui::Sense::hover());
                             let rect = r.rect;
                             painter.rect_filled(rect, 2.0, p.surface3);
                             let mut fill = rect;
@@ -601,7 +606,8 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
                                 )
                                 .size(12.0)
                                 .color(col),
-                            );
+                            )
+                            .on_hover_text(tr!("Verschuiving ten opzichte van de referentie (px): zo zie je of het ditheren werkte"));
                             ui.label(
                                 RichText::new(
                                     s.cosmetic
@@ -666,6 +672,15 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
             });
         });
         ui.add_enabled_ui(!busy, |ui| {
+            ui.spacing_mut().slider_width = 90.0;
+            // rondjes van de keuzes duidelijk zichtbaar op de kaart (zoals `check`)
+            {
+                let v = &mut ui.visuals_mut().widgets;
+                v.inactive.bg_stroke = egui::Stroke::new(1.5, p.muted);
+                v.inactive.bg_fill = p.page;
+                v.inactive.weak_bg_fill = p.page;
+                v.hovered.bg_stroke = egui::Stroke::new(1.5, p.accent);
+            }
             // --- cosmetisch
             let mut cos = !o.cosmetic.is_off();
             if check(ui, p, &mut cos, RichText::new(tr!("Cosmetische correctie")).strong()).changed() {
@@ -685,18 +700,25 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                     ui.add_enabled(on, egui::Slider::new(&mut v, 3.0..=10.0).step_by(0.5).suffix(" σ"));
                     o.cosmetic.dark_sigma = on.then_some(v);
                 });
+                let mut on = o.cosmetic.auto_hot.is_some() || o.cosmetic.auto_cold.is_some();
+                let mut hv = o.cosmetic.auto_hot.unwrap_or(6.0);
+                let mut cv = o.cosmetic.auto_cold.unwrap_or(6.0);
                 ui.horizontal(|ui| {
                     ui.add_space(24.0);
-                    let mut on = o.cosmetic.auto_hot.is_some() || o.cosmetic.auto_cold.is_some();
-                    let mut hv = o.cosmetic.auto_hot.unwrap_or(6.0);
-                    let mut cv = o.cosmetic.auto_cold.unwrap_or(6.0);
-                    check(ui, p, &mut on, tr!("ook per frame zoeken: heet"));
-                    ui.add_enabled(on, egui::Slider::new(&mut hv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
-                    ui.label(tr!("koud"));
-                    ui.add_enabled(on, egui::Slider::new(&mut cv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
-                    o.cosmetic.auto_hot = on.then_some(hv);
-                    o.cosmetic.auto_cold = on.then_some(cv);
+                    check(ui, p, &mut on, tr!("ook per frame zoeken"));
                 });
+                if on {
+                    ui.horizontal(|ui| {
+                        ui.add_space(48.0);
+                        ui.label(tr!("heet"));
+                        ui.add(egui::Slider::new(&mut hv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
+                        ui.add_space(8.0);
+                        ui.label(tr!("koud"));
+                        ui.add(egui::Slider::new(&mut cv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
+                    });
+                }
+                o.cosmetic.auto_hot = on.then_some(hv);
+                o.cosmetic.auto_cold = on.then_some(cv);
                 hint(ui, p, tr!("Per frame zoeken helpt bij een warme nacht of zonder darks; sterkernen worden overgeslagen."));
             }
             ui.add_space(6.0);
@@ -711,6 +733,9 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                     ui.add_space(24.0);
                     ui.label(tr!("vakgrootte"));
                     ui.add(egui::Slider::new(&mut l.grid, 64..=512).step_by(32.0).suffix(" px"));
+                });
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
                     check(ui, p, &mut l.scale, tr!("ook de schaal (uit sterflux)"));
                 });
             }
@@ -765,19 +790,15 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                     );
                     ui.add(egui::Label::new(RichText::new(why).size(11.5).color(p.ink)).wrap());
                 });
-                let measured = match last {
-                    Some((ds, _)) => tr!(
+                if let Some((ds, _)) = last {
+                    let measured = tr!(
                         "{n} subs in deze map · laatst gemeten dithering: {a} px spreiding, {b}% van de subpixelfasen",
                         n = subs,
                         a = format!("{:.1}", ds.spread),
                         b = format!("{:.0}", 100.0 * ds.phase_cover)
-                    ),
-                    None => tr!(
-                        "{n} subs in deze map · dithering nog niet gemeten (gebeurt bij het stapelen)",
-                        n = subs
-                    ),
-                };
-                hint(ui, p, &measured);
+                    );
+                    hint(ui, p, &measured);
+                }
             }
         });
     });

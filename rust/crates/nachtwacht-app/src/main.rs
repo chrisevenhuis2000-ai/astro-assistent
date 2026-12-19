@@ -1046,6 +1046,13 @@ impl eframe::App for App {
                             let (frames, plan) = *b;
                             st.frames = frames;
                             st.plan = Some(plan);
+                            // testhaak: meteen stapelen (één keer)
+                            if std::env::var_os("NACHTWACHT_STACK_RUN").is_some()
+                                && !st.auto_started
+                            {
+                                st.auto_started = true;
+                                self.sh.stack_run(ctx);
+                            }
                         }
                         Err(e) => st.error = Some(e),
                     }

@@ -1400,13 +1400,15 @@ Vraagt dithering (PHD2) en tientallen subs; de gewone stapel wordt ook bewaard.	
 aan	on
 koud	cold
 ook de schaal (uit sterflux)	also the scale (from star flux)
-ook per frame zoeken: heet	also search per frame: hot
+ook per frame zoeken	also search per frame
 uit	off
 uit de dark, drempel	from the dark, threshold
 vakgrootte	tile size
 {a} uitvoerpixels zonder bijdrage ({b}% van het gedekte deel); gevuld uit de gewone stapel. Meer subs of meer dithering nodig.	{a} output pixels without contribution ({b}% of the covered area); filled from the regular stack. More subs or more dithering needed.
 {a}: lokale normalisatie lukte niet ({e}); globale normalisatie gebruikt	{a}: local normalization failed ({e}); global normalization used
 {a}: te weinig sterren voor de lokale schaal; alleen het niveau	{a}: too few stars for the local scale; level only
-{n} subs in deze map · dithering nog niet gemeten (gebeurt bij het stapelen)	{n} subs in this folder · dithering not measured yet (happens while stacking)
 {n} subs in deze map · laatst gemeten dithering: {a} px spreiding, {b}% van de subpixelfasen	{n} subs in this folder · last measured dithering: {a} px spread, {b}% of the sub-pixel phases
 {n} subs; de dithering is nog niet gemeten (dat gebeurt bij het stapelen). Drizzle werkt alleen met dithering (PHD2/NINA: elke 1 à 3 subs).	{n} subs; dithering has not been measured yet (that happens while stacking). Drizzle only works with dithering (PHD2/NINA: every 1 to 3 subs).
+heet	hot
+Verschuiving ten opzichte van de referentie (px): zo zie je of het ditheren werkte	Shift relative to the reference (px): shows whether dithering worked
+{a}: {b} sterren, ruis {c}	{a}: {b} stars, noise {c}
