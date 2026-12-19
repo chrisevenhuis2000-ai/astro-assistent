@@ -5,7 +5,7 @@ Nightgazer is een Cargo-werkruimte in `rust/` met zeven crates:
 ```
 nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, instellingen)
                  ├── nachtwacht-imaging   (FITS en alle beeldstappen)
-                 ├── nachtwacht-devices   (montering, camera, focuser, filterwiel; gebruikt core + imaging)
+                 ├── nachtwacht-devices   (montering, camera, focuser, filterwiel, PHD2; gebruikt core + imaging)
                  └── nachtwacht-update    (GitHub Releases, installeren, terugvallen)
 nachtwacht-cli ──┴── core + imaging + devices
 nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core, imaging en devices)
@@ -153,6 +153,28 @@ Eigen aansturing van de apparatuur, zonder NINA (tabblad *Apparatuur* en de CLI-
   onder de grens geweigerd, stoppen als de montering eronder zakt) en verbindt zelf opnieuw na
   een fout, met steeds langere pauzes. Voor de CLI en later de sequencer zijn er wachtende
   varianten (`connect_and_wait`, `slew_and_wait`, `expose_and_wait`, ...) met een `CancelToken`.
+- `phd2` (met `protocol`, `status`, `client`, `guider`, `launch`, `fake`): geleiden met PHD2 via
+  de server van PHD2 (TCP 4400 + instantie − 1, JSON-regels met `\r\n`: JSON-RPC 2.0 voor
+  opdrachten, events voor alles wat PHD2 uit zichzelf meldt). Dit is geen apparaat in de hub:
+  PHD2 blijft de guider en heeft zijn eigen camera en montering. `protocol` kent alle methodes,
+  events en foutcodes uit `event_server.cpp` van PHD2, de toestandsnamen en de settle-parameters.
+  `status` bouwt uit de events een `GuiderStatus` (toestand, geleidestappen met RA/Dec in pixels,
+  markeringen voor dither, ster kwijt en tot rust, settle-voortgang, ster, kalibratie, laatste
+  melding) en rekent de RMS zoals PHD2 (spreiding per as, totaal = √(RA² + Dec²)). `client`
+  (`Phd2Client`) heeft een leesthread die events verwerkt en antwoorden bij hun id terugzet, en
+  een vraagthread die elke paar seconden de toestand, apparatuur, profiel, pixelschaal,
+  belichting en kalibratie opvraagt (direct na verbinden en na events die de toestand
+  veranderen); valt de verbinding weg, dan verbindt hij zelf opnieuw met steeds langere pauzes.
+  Elke aanroep heeft een time-out; wachten op een event kan met een `CancelToken`. `guider`
+  (`Guider`) zit erboven met wat een sequence nodig heeft: `start_guiding_and_wait`,
+  `dither_and_wait`, `stop_and_wait`, pauzeren en hervatten, `should_dither(opnames, elke)`, en
+  herstel na een verloren ster (eerst wachten of PHD2 hem zelf terugvindt, dan stoppen, lus, ster
+  kiezen en opnieuw geleiden, een paar keer), alleen als Nightgazer het geleiden zelf startte.
+  `GuidingSettings` is het blok `apparatuur.guiding` in `settings.json`. `launch` zoekt en start
+  PHD2 op deze computer als dat gevraagd is (nooit afsluiten). `fake` (`FakePhd2`) is een
+  nagebootste PHD2-server met lus, kalibratie, geleiden met ruis, dither en settle, ster kwijt
+  en meldingen, met een instelbaar tempo; de tests en de demostand (`NACHTWACHT_PHD2_DEMO`)
+  gebruiken hem.
 - `capture`: een `Frame` als 16-bit FITS (`fits::write_u16` uit imaging) met een volledige
   header die *Stapelen* en de kleurkalibratie lezen, bestandsnamen die nooit overschrijven, een
   kleine voorvertoning en snelle statistiek (min/mediaan/max, verzadiging, sterren, FWHM, HFR).
@@ -172,6 +194,12 @@ van de driver) en Canon (camera's zoeken), `mount.rs`, `ioptron_panel.rs`, `came
 bediening. Poorten en camera's opsommen, het register lezen, het venster van een ASCOM-driver
 en elke `IoptronControl`- en `CanonControl`-aanroep (ook het lezen van de toestand en elk
 zoekerbeeld, dat in de werkthread ook als JPEG ontcijferd wordt) lopen in een werkthread.
+`guiding.rs` heeft de kaart *Geleiden · PHD2* (`GuidingUi` in `DevicesState`, met een eigen
+`Arc<Guider>` naast de hub) en `guide_graph.rs` de geleidegrafiek. Elke PHD2-aanroep loopt op een
+eigen thread en meldt zich via `DevMsg::Guide` terug; de kaart leest elk beeld alleen
+`GuiderStatus`, de toestand van herstel en de lopende opdracht. Wat PHD2 meldt, komt in hetzelfde
+logboek als de apparaten (bron *Geleiden*). *Alles stoppen* stopt ook het geleiden, en bij het
+afsluiten van Nightgazer wordt de verbinding met PHD2 netjes verbroken (PHD2 geleidt door).
 
 **Een driver toevoegen** (zoals de Canon-driver gedaan is):
 
@@ -220,5 +248,5 @@ rode modus.
 
 ## nachtwacht-cli
 
-Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`). Geen
+Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`). Geen
 venster, dus ook bruikbaar op een server of vanuit NINA's *External Script*.

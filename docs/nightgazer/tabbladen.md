@@ -481,8 +481,9 @@ Meer over wat elke stap doet: [beeldverwerking.md](beeldverwerking.md).
 
 Hier bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer, zonder
 NINA. Bovenaan staat hoeveel apparaten verbonden zijn, met *Alles verbinden*, *Alles verbreken*
-en de rode knop *Alles stoppen* (richten en bewegen stoppen, belichting afbreken, focuser
-stoppen). Die knop is er altijd zodra er iets verbonden is.
+en de rode knop *Alles stoppen* (geleiden stoppen, richten en bewegen stoppen, belichting
+afbreken, focuser stoppen). Die knop is er altijd zodra er iets verbonden is, ook als alleen PHD2
+verbonden is.
 
 **Links: de apparaten.** Per apparaat een kaart met de *Verbinding* (een keuzelijst: *Geen*,
 *Simulator*, *Alpaca (netwerk)*, *ASCOM (Windows)*, voor de montering ook *iOptron (seriële
@@ -540,7 +541,7 @@ beide. Tijdens het ophalen van een Canon-beeld zie je hoeveel MB er al binnen is
 eronder.
 
 **Logboek.** Elke opdracht, elk resultaat, elke fout en elke veiligheidsactie, nieuwste
-bovenaan. Filter op waarschuwingen of fouten, kopieer, of bewaar als tekstbestand.
+bovenaan; ook wat PHD2 meldt (bron *Geleiden*). Filter op waarschuwingen of fouten, kopieer, of bewaar als tekstbestand.
 
 **Veiligheid.**
 
@@ -697,6 +698,72 @@ filterwiel en montering), dan kan Nightgazer die op Windows rechtstreeks gebruik
 Nightgazer is een 64-bits programma. Een oude 32-bits driver die alleen als DLL bestaat, kan hij
 niet laden (de foutmelding zegt dat). Gebruik zo'n driver via *ASCOM Remote* en kies dan
 *Alpaca*.
+
+### Geleiden met PHD2
+
+PHD2 blijft het geleiden doen. Nightgazer bestuurt het via de server van PHD2 (in PHD2:
+Tools › *Enable Server*, standaard aan): geleiden starten en stoppen, ditheren tussen opnames,
+pauzeren (bijvoorbeeld rond een meridiaanwissel) en herstellen als de ster wegraakt. De kaart
+*Geleiden · PHD2* staat rechts, onder de camera. De guiderstatus in het tabblad *NINA* blijft
+zoals hij was; die gaat over NINA's eigen verbinding met PHD2.
+
+**Niet verbonden.** De kaart legt uit wat hij doet en toont het adres (standaard
+`localhost:4400`), de instantie, of Nightgazer PHD2 zelf mag starten en welk profiel hij kiest.
+*Verbinden* maakt de verbinding; lukt dat niet, dan staat de reden erbij (bijvoorbeeld "PHD2
+luistert niet op localhost:4400") en probeert Nightgazer het steeds opnieuw, met een
+aftelling. Valt de verbinding later weg, dan gebeurt hetzelfde; PHD2 zelf geleidt gewoon door.
+
+**Verbonden.** Bovenaan de toestand als gekleurd label (*Gestopt*, *Lus*, *Ster gekozen*,
+*Kalibreert*, *Geleidt*, *Ster kwijt*, *Gepauzeerd*), met *Komt tot rust* tijdens een settle en
+*Herstel* terwijl Nightgazer een verloren ster probeert terug te krijgen, en de versie van PHD2.
+Daaronder:
+
+- *Profiel*: het profiel van PHD2; kiezen wisselt het profiel in PHD2 (dat kan alleen zolang de
+  apparatuur in PHD2 niet verbonden is; PHD2 zegt anders waarom niet).
+- *Apparatuur in PHD2*: verbonden of niet, met een knop om de camera en montering in PHD2 te
+  verbinden of te verbreken.
+- *Pixelschaal* (″/px van de geleidecamera, of "onbekend" als PHD2 de brandpuntsafstand of
+  pixelgrootte niet kent), *Belichting* van de geleidecamera, *Kalibratie* (aanwezig of niet),
+  *Lock-positie*, *Ster* (SNR, HFD en massa; oranje als de ster weg is) en de *Instantie* met
+  adres.
+- Knoppen: *Lus* (opnames zonder geleiden), *Ster kiezen* (PHD2 kiest zelf een ster),
+  *Geleiden* (zo nodig lus en ster kiezen, kalibreren als dat moet, en wachten tot het tot rust
+  is), *Stop*, *Pauzeren* / *Hervatten*, *Nu ditheren* (met de waarden uit de instellingen) en
+  *Kalibratie omdraaien…* (vraagt eerst om bevestiging; alleen nodig na een meridiaanwissel als
+  PHD2 de pierzijde niet zelf van de montering hoort). Terwijl iets loopt, draait er een rondje
+  met wat er gebeurt en een knop *Afbreken*; het resultaat (✓ of ✕ met de reden) blijft eronder
+  staan.
+- Voortgang: de kalibratiestap, de settle als balk met afstand, grens en tijd binnen de grens,
+  hoe de vorige settle afliep, wat het herstel doet (wachten met aftelling, opnieuw starten
+  poging *n* van *m*, gelukt of opgegeven) en de laatste melding van PHD2 (zoals "Star lost").
+
+**Geleidegrafiek.** RA (blauw, rondjes) en Dec (groen, vierkantjes) per stap, in boogseconden of
+met *in pixels* in pixels van de geleidecamera; schaal ±0,5″ tot ±16″ en een venster van 50 tot
+1000 stappen. Lichte banen zijn settles; *D* en een stippellijn markeren een dither, een rode
+lijn met × een verloren ster, een groene stippellijn het moment van tot rust komen (oranje "!"
+als het niet lukte). Waarden buiten de schaal staan als pijltje aan de rand. Wijs met de muis
+een stap aan voor de precieze waarden. Eronder RMS RA, RMS Dec, RMS totaal (zoals PHD2 ze rekent:
+de spreiding per as over de stappen in beeld) en de piek, telkens ook in pixels. In rode modus
+zijn RA en Dec fel en zacht rood.
+
+**Instellingen** (de knop rechtsboven; bewaard in `settings.json` onder
+`apparatuur.guiding`):
+
+- *Verbinding*: computer (standaard `localhost`), instantie (de poort wordt 4400 + instantie −
+  1), profiel (*zoals in PHD2* of een vast profiel dat Nightgazer bij het verbinden kiest), de
+  apparatuur in PHD2 meteen verbinden (standaard aan), en *PHD2 starten als hij nog niet draait*
+  (standaard uit; alleen op deze computer, met een eigen pad als PHD2 niet op de gewone plek
+  staat). Nightgazer start PHD2 hooguit; afsluiten doet hij nooit.
+- *Herstel als de ster wegraakt* (standaard aan): eerst 30 s wachten of PHD2 de ster zelf
+  terugvindt, daarna opnieuw starten (lus, ster kiezen, geleiden), hooguit 3 pogingen.
+  Nightgazer herstelt alleen als hij het geleiden zelf gestart heeft.
+- *Tot rust komen (settle)*: binnen 1,5 px, gedurende 10 s, hoogstens 60 s; kalibreren mag
+  hoogstens 300 s duren.
+- *Ditheren*: 5 px (van de geleidecamera), na elke opname, niet alleen in RA.
+
+De standaardwaarden passen bij 731 mm met een DSLR: met een kleine zoeker-geleider (zo'n 4″/px)
+is 5 px ongeveer 20″, ruim 10 pixels op de 6D, genoeg om kleurruis en warme pixels van een
+ongekoelde camera uit te middelen.
 
 ## NINA
 

@@ -68,6 +68,69 @@ is of 32-bits is: Nightgazer is 64-bits en kan een 32-bits driver die alleen als
 laden. Installeer een nieuwere (64-bits) versie, of gebruik de driver via *ASCOM Remote* en kies
 in Nightgazer *Alpaca*.
 
+## Geleiden met PHD2
+
+Wil je dit met de simulators van PHD2 zelf uitproberen, volg dan [Proef met PHD2](proef-phd2.md).
+
+**"PHD2 luistert niet op localhost:4400".**
+Draait PHD2? Staat in PHD2 het menu *Tools* › *Enable Server* aangevinkt (standaard aan, maar
+het blijft uit als je het ooit uitzette)? Klopt de instantie: de eerste PHD2 luistert op 4400,
+een tweede (gestart met `phd2 -i 2`) op 4401, enzovoort. Nightgazer probeert het vanzelf steeds
+opnieuw; zodra PHD2 luistert, verbindt hij.
+
+**PHD2 draait op een andere computer.**
+Vul bij *Geleiden* → *Instellingen* → *Computer* de naam of het IP-adres in. Laat de
+Windows-firewall op die computer poort 4400 (TCP) door voor PHD2; Windows vraagt dat meestal
+de eerste keer dat PHD2 de server start, en wie dan *Annuleren* koos, moet het alsnog toestaan
+(*Windows Defender Firewall* → *Een app toestaan*). *PHD2 starten als hij nog niet draait*
+werkt alleen op deze computer.
+
+**Nightgazer praat met de verkeerde PHD2.**
+Draaien er twee (bijvoorbeeld een tweede voor een andere opstelling), kies dan de goede
+*Instantie*. De kaart toont de instantie en het adres waarmee hij verbonden is.
+
+**"Apparatuur in PHD2: niet verbonden" of geleiden start niet.**
+Nightgazer verbindt de camera en montering in PHD2 bij het verbinden (instelbaar), met het
+profiel dat in PHD2 gekozen is of dat je bij *Profiel* vastlegt. Mislukt dat, open dan in PHD2
+het venster *Connect Equipment* (het USB-stekkertje): daar staat welk apparaat weigert. Een
+ander profiel kiezen kan alleen zolang de apparatuur in PHD2 niet verbonden is.
+
+**"geen kalibratie" of de kalibratie mislukt.**
+*Geleiden* kalibreert vanzelf als PHD2 nog geen kalibratie heeft; dat duurt een paar minuten.
+Mislukt het (PHD2 noemt de reden, bijvoorbeeld "star did not move enough"), controleer dan of
+de montering echt beweegt (kabel, guide rate in de montering, minstens 0,5× siderisch) en of de
+ster niet tegen de rand loopt. Kalibreer in de buurt van de evenaar (Dec ±20°) en het
+zuiden. Duurt het langer dan *Kalibratie hoogstens* (300 s), dan stopt Nightgazer met wachten.
+
+**Na een meridiaanwissel geleidt PHD2 de verkeerde kant op.**
+Als PHD2 de montering via ASCOM aanstuurt, hoort hij de pierzijde en draait hij de kalibratie
+zelf om; dan niets doen. Alleen als PHD2 de pierzijde niet kent (ST-4-kabel, *On-camera*), kies
+dan direct na de wissel *Kalibratie omdraaien…*. Twijfel je, wis dan de kalibratie in PHD2 en laat
+hem opnieuw kalibreren.
+
+**De ster raakt steeds weg.**
+Wolken, dauw op de zoeker of een te zwakke ster. Nightgazer wacht eerst (standaard 30 s) of
+PHD2 de ster zelf terugvindt en start daarna opnieuw (lus, ster kiezen, geleiden), hooguit drie
+keer; staat er "opgegeven", kijk dan in PHD2. Dit herstel gebeurt alleen als Nightgazer het
+geleiden zelf startte, nooit als jij of NINA het in PHD2 startte.
+
+**De CEM25P: PHD2 en Nightgazer willen allebei de seriële poort.**
+Stuurt Nightgazer de montering rechtstreeks aan (*iOptron (seriële poort)*), dan heeft hij de
+COM-poort open, en een seriële poort kan maar door één programma tegelijk gebruikt worden. Kiest
+PHD2 dan ook de iOptron ASCOM-driver als montering, dan krijgt een van de twee de poort niet.
+Twee manieren die wel werken:
+
+1. **Allebei via ASCOM.** Kies in Nightgazer bij *Montering* *ASCOM (Windows)* met de iOptron
+   ASCOM-driver, en in PHD2 dezelfde driver. De ASCOM-driver van iOptron deelt de poort met
+   meerdere programma's (hij draait als één lokale server). PHD2 kent zo ook de pierzijde en de
+   declinatie.
+2. **ST-4-kabel.** Verbind de geleidecamera met een ST-4-kabel met de guide-poort van de
+   CEM25P en kies in PHD2 als montering *On-camera*. Nightgazer houdt de seriële poort; PHD2
+   geleidt via de kabel. PHD2 weet dan de pierzijde niet: draai na een meridiaanwissel de
+   kalibratie om of kalibreer opnieuw.
+
+Dit is nog niet op de echte opstelling nagekeken; meld wat werkt.
+
 ## Canon EOS over USB
 
 **Apparatuur: de Canon staat niet in de lijst ("Geen Canon-camera gevonden").**

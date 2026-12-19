@@ -16,12 +16,15 @@
 //! - `mount.rs`: positie, richten met bevestiging, handbediening, parkeren, tijd en plaats.
 //! - `camera.rs`: belichten, continu, voorbeeld met statistiek en bewaren als FITS.
 //! - `other.rs`: focuser, filterwiel, veiligheid, simulator en logboek.
+//! - `guiding.rs` en `guide_graph.rs`: geleiden met PHD2 (de kaart Geleiden en de grafiek).
 //! - `coords.rs`: rekenwerk zonder venster (getest).
 
 mod camera;
 mod canon_panel;
 mod connect;
 pub mod coords;
+mod guide_graph;
+mod guiding;
 mod ioptron_panel;
 mod mount;
 mod native;
@@ -84,6 +87,8 @@ pub enum DevMsg {
     CanonCameras(Vec<nachtwacht_devices::ptp::PtpDeviceEntry>),
     /// Iets van het Canon-paneel.
     Canon(canon_panel::CanonMsg),
+    /// Iets van de kaart Geleiden (PHD2).
+    Guide(guiding::GuideMsg),
 }
 
 /// Velden voor een Alpaca-adres zoals ze getypt worden.
@@ -119,6 +124,8 @@ pub struct DevicesState {
     pub canon_name: String,
     pub canon_list: native::CanonList,
     pub canon: canon_panel::CanonUi,
+    /// Geleiden met PHD2.
+    pub guide: guiding::GuidingUi,
     tx: Sender<DevMsg>,
     rx: Receiver<DevMsg>,
     /// Snapshot van dit beeld (goedkope kopie).
@@ -167,6 +174,7 @@ impl Default for DevicesState {
             canon_name: String::new(),
             canon_list: Default::default(),
             canon: Default::default(),
+            guide: Default::default(),
             tx,
             rx,
             snap: HubSnapshot::default(),
@@ -240,6 +248,11 @@ impl DevicesState {
         self.canon.reset(None);
         drop(hub);
     }
+
+    /// Bij het afsluiten van de app: los van PHD2 (PHD2 zelf blijft doen wat hij deed).
+    pub fn shutdown_guiding(&mut self) {
+        self.guide.close();
+    }
 }
 
 // ───────────────────────────── instellingen ─────────────────────────────
@@ -299,6 +312,7 @@ impl Shared {
                 .into();
         }
         d.canon.prefs = canon_panel::CanonPrefs::from_json(&a["canon"]);
+        d.guide.load(&a);
         // de laatst gebruikte iOptron-poort en ASCOM-drivers, ook als nu iets anders gekozen is
         if let Some(e) = a["ioptron_laatst"].as_object() {
             if !matches!(d.choices[0], DriverChoice::Ioptron { .. }) {
@@ -349,6 +363,7 @@ impl Shared {
             sec["canon_laatst"] = json!({"id": d.canon_id.trim(), "naam": d.canon_name});
         }
         sec["canon"] = d.canon.prefs.to_json();
+        d.guide.store(&mut sec);
         let mut last = json!({});
         for (i, key) in KIND_KEYS.iter().enumerate() {
             if !d.ascom[i].is_empty() {
@@ -507,11 +522,13 @@ impl Shared {
                 DevMsg::DemoExpose => self.cam_expose(),
                 DevMsg::Ioptron(m) => self.devices.iopt.handle(m),
                 DevMsg::Canon(m) => self.canon_msg(ctx, m),
+                DevMsg::Guide(m) => self.guide_msg(m),
                 other => self.dev_native_msg(other),
             }
         }
         self.iopt_tick(ctx);
         self.canon_tick(ctx);
+        self.guide_tick(ctx, on_page);
         let Some(hub) = self.devices.hub.clone() else {
             return;
         };
@@ -639,9 +656,11 @@ impl Shared {
 
     /// Testhaken voor schermafbeeldingen en proeven zonder apparatuur (zie
     /// `docs/nightgazer/ontwikkelen.md`): `NACHTWACHT_DEVICES_DEMO`, `NACHTWACHT_IOPTRON_DEMO`,
-    /// `NACHTWACHT_ASCOM_DEMO` en `NACHTWACHT_CANON_DEMO`.
+    /// `NACHTWACHT_ASCOM_DEMO`, `NACHTWACHT_CANON_DEMO` en `NACHTWACHT_PHD2_DEMO`.
     pub fn dev_env_hooks(&mut self, ctx: &egui::Context) {
-        if std::env::var_os("NACHTWACHT_DEVICES_DEMO").is_some() {
+        if let Ok(v) = std::env::var("NACHTWACHT_PHD2_DEMO") {
+            self.dev_phd2_demo(ctx, &v);
+        } else if std::env::var_os("NACHTWACHT_DEVICES_DEMO").is_some() {
             self.dev_demo(ctx);
         } else if let Ok(v) = std::env::var("NACHTWACHT_IOPTRON_DEMO") {
             self.dev_ioptron_demo(ctx, &v);
@@ -979,17 +998,21 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.vertical(|ui| page_header(ui, p, tr!("Apparatuur"), &sub));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let attached = sh.devices.any_attached();
+            let guiding = sh.devices.guide.guider.is_some();
             let stop = ui
                 .add_enabled(
-                    attached,
+                    attached || guiding,
                     stop_button(p, tr!("Alles stoppen"), true).min_size(egui::vec2(140.0, 34.0)),
                 )
                 .on_hover_text(tr!(
-                    "Richten en bewegen stoppen, belichting afbreken, focuser stoppen"
+                    "Geleiden stoppen, richten en bewegen stoppen, belichting afbreken, focuser stoppen"
                 ));
             if stop.clicked() {
                 sh.devices.cam.looping = false;
                 sh.devices.mount.nudging = None;
+                // eerst het geleiden: een montering die stopt of richt mag niet bijgestuurd
+                // worden (het verzoek gaat direct de deur uit; de montering wacht er niet op)
+                sh.guide_stop_all();
                 if let Some(h) = &sh.devices.hub {
                     h.stop_all();
                 }
@@ -1029,7 +1052,17 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let d = &sh.devices;
     let any_conn = DeviceKind::ALL.iter().any(|k| d.connected(*k));
     if !any_conn {
+        // verbonden met PHD2 maar (nog) geen apparaten: het geleiden bovenaan
+        let guiding_first = sh.devices.guide.guider.is_some();
+        if guiding_first {
+            guiding::card_ui(ui, p, sh);
+            ui.add_space(10.0);
+        }
         empty_state(ui, p, sh);
+        if !guiding_first {
+            guiding::card_ui(ui, p, sh);
+            ui.add_space(10.0);
+        }
     } else {
         if d.connected(DeviceKind::Mount) {
             mount::panel(ui, p, sh);
@@ -1047,6 +1080,8 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.add_space(10.0);
             }
         }
+        guiding::card_ui(ui, p, sh);
+        ui.add_space(10.0);
         let foc = sh.devices.connected(DeviceKind::Focuser);
         let fw = sh.devices.connected(DeviceKind::FilterWheel);
         if foc || fw {

@@ -405,8 +405,18 @@ fn shown(filter: u8, l: EventLevel) -> bool {
     }
 }
 
+/// Waar een logregel vandaan komt: het apparaat, het geleiden (PHD2) of "Alles".
+fn source(e: &HubEvent) -> &'static str {
+    match e.kind {
+        Some(k) => kind_name(k),
+        // meldingen van het geleiden horen bij geen apparaat van de hub
+        None if e.text.starts_with("PHD2 ·") => tr!("Geleiden"),
+        None => tr!("Alles"),
+    }
+}
+
 fn line(e: &HubEvent) -> String {
-    let dev = e.kind.map(kind_name).unwrap_or(tr!("Alles"));
+    let dev = source(e);
     let lvl = match e.level {
         EventLevel::Info => "",
         EventLevel::Warn => " [!]",
@@ -497,11 +507,7 @@ pub fn log_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                     .family(egui::FontFamily::Monospace)
                                     .color(p.faint),
                             );
-                            ui.label(
-                                RichText::new(e.kind.map(kind_name).unwrap_or(tr!("Alles")))
-                                    .size(12.0)
-                                    .color(p.muted),
-                            );
+                            ui.label(RichText::new(source(e)).size(12.0).color(p.muted));
                             let col = match e.level {
                                 EventLevel::Info => p.ink,
                                 l => level_color(p, l),

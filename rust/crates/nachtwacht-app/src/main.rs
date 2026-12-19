@@ -1347,6 +1347,7 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.sh.devices.shutdown();
+        self.sh.devices.shutdown_guiding();
         if self.sh.update.restart_pending {
             if let Err(e) = nachtwacht_update::restart() {
                 eprintln!("Herstarten na update mislukt: {e}");

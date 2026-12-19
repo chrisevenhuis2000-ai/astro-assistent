@@ -2247,3 +2247,184 @@ spiegelvergrendeling uit	mirror lock-up off
 {n} beelden · {f} per s	{n} frames · {f} per s
 {z}× vergroot · klik om het vergrote deel te verschuiven	{z}× magnified · click to move the magnified area
 Eerste Canon	First Canon
+Alleen als het geleiden door Nightgazer gestart is en niet gepauzeerd	Only when guiding was started by Nightgazer and is not paused
+Alleen in RA	RA only
+Alleen met een kalibratie en niet tijdens het geleiden	Only with a calibration and not while guiding
+Alleen op deze computer. Nightgazer sluit PHD2 nooit, ook niet als het hem zelf gestart heeft.	Only on this computer. Nightgazer never closes PHD2, not even when it started it.
+Apparatuur in PHD2	Equipment in PHD2
+Apparatuur verbinden	Connect equipment
+Apparatuur verbreken	Disconnect equipment
+Bezig: {w}	Busy: {w}
+Bij Geleiden kalibreert PHD2 eerst (een paar minuten).	On Guide, PHD2 calibrates first (a few minutes).
+Bij verbinden de apparatuur in PHD2 verbinden	Connect the equipment in PHD2 when connecting
+Binnen	Within
+Camera en montering in PHD2 verbinden of verbreken	Connect or disconnect camera and mount in PHD2
+Computer en instantie gelden bij de volgende keer verbinden.	Computer and instance apply the next time you connect.
+Daarna opnieuw starten (lus, ster kiezen, geleiden)	Then restart (loop, select star, guide)
+Deze PHD2 kent de opdracht {m} niet (te oude versie?)	This PHD2 does not know the command {m} (version too old?)
+Dit profiel kiezen bij verbinden	Select this profile when connecting
+Ditheren	Dithering
+Ditheren kan alleen tijdens het geleiden	Dithering is only possible while guiding
+Eerst wachten	Wait first
+Gedurende	For
+Geen antwoord van {h}:{p} (computer aan, firewall?)	No answer from {h}:{p} (computer on, firewall?)
+Geen correcties meer, de opnames lopen door (bijvoorbeeld tijdens richten of een meridiaanwissel)	No more corrections, exposures keep running (for example during a slew or a meridian flip)
+Geen verbinding	No connection
+Geleidegrafiek	Guide graph
+Geleiden	Guiding
+Geleiden en opnames van PHD2 stoppen (ook een herstel)	Stop PHD2 guiding and exposures (also a recovery)
+Geleiden niet hersteld na {n} pogingen: {e}	Guiding not recovered after {n} attempts: {e}
+Geleiden starten: PHD2 kiest zo nodig een ster en kalibreert eerst; klaar als het geleiden tot rust is	Start guiding: PHD2 selects a star and calibrates first if needed; done when guiding has settled
+Geleiden stoppen, richten en bewegen stoppen, belichting afbreken, focuser stoppen	Stop guiding, stop slewing and moving, abort exposure, stop focuser
+Geleiden · PHD2	Guiding · PHD2
+Geleidester kwijt ({w})	Guide star lost ({w})
+Geleidester kwijt · opnieuw starten (lus, ster kiezen, geleiden), poging {a} van {m}	Guide star lost · restarting (loop, select star, guide), attempt {a} of {m}
+Geleidester kwijt · wachten tot PHD2 hem terugvindt (nog {s} s), daarna {then}	Guide star lost · waiting for PHD2 to find it again ({s} s left), then {then}
+Geleidester na {s} s niet teruggevonden	Guide star not found again after {s} s
+Geleidester niet teruggevonden	Guide star not found again
+Gepauzeerd	Paused
+Herstel	Recovery
+Herstel als de ster wegraakt	Recovery when the star is lost
+Herstel opgegeven: {e}	Recovery gave up: {e}
+Herstel: PHD2 vond de ster zelf terug	Recovery: PHD2 found the star again by itself
+Herstel: opnieuw gestart na {n} poging(en)	Recovery: restarted after {n} attempt(s)
+Herstellen	Recover
+Hervatten	Resume
+Hoeveel	Amount
+Hoogstens	At most
+In PHD2 moet Tools › Enable Server aan staan (standaard aan). De eerste PHD2 luistert op poort 4400, een tweede (phd2 -i 2) op 4401.	In PHD2, Tools › Enable Server must be on (on by default). The first PHD2 listens on port 4400, a second one (phd2 -i 2) on 4401.
+Instantie	Instance
+Ja, omdraaien	Yes, flip
+Kalibratie	Calibration
+Kalibratie hoogstens	Calibration at most
+Kalibratie mislukt: {e}	Calibration failed: {e}
+Kalibratie omdraaien	Flip calibration
+Kalibratie omdraaien?	Flip calibration?
+Kalibratie omdraaien…	Flip calibration…
+Kalibreert	Calibrating
+Kalibreren begint…	Calibration starting…
+Kalibreren: {dir}, stap {n}, {d} px verplaatst	Calibrating: {dir}, step {n}, moved {d} px
+Komt tot rust	Settling
+Laatst tot rust gekomen na {n} opnames ({s} s geleden)	Last settled after {n} frames ({s} s ago)
+Lock-positie	Lock position
+Lock-positie willekeurig tot {a} px verschuiven en wachten tot het geleiden weer tot rust is	Shift the lock position randomly by up to {a} px and wait until guiding has settled again
+Lus	Loop
+Melding van PHD2 ({t}): {m}	PHD2 alert ({t}): {m}
+Na een meridiaanwissel, als PHD2 dat niet zelf doet: de kalibratie van de andere kant van de pier gebruiken zonder opnieuw te kalibreren	After a meridian flip, if PHD2 does not do it by itself: use the calibration for the other side of the pier without recalibrating
+Na elke	After every
+Niet langer wachten; bij Geleiden stopt PHD2	Stop waiting; for Guide, PHD2 stops
+Niet tijdens lus of geleiden	Not while looping or guiding
+Niet tot rust gekomen: {e}	Did not settle: {e}
+Niet verbonden met PHD2	Not connected to PHD2
+Nightgazer probeert het steeds opnieuw (volgende poging binnen {s} s).	Nightgazer keeps trying (next attempt within {s} s).
+Nog geen geleidestappen	No guide steps yet
+Nu ditheren	Dither now
+Opnames van de geleidecamera in een lus, zonder te geleiden	Loop guide camera exposures without guiding
+PHD2	PHD2
+PHD2 antwoordde niet op tijd op {m}	PHD2 did not answer {m} in time
+PHD2 blijft het geleiden doen; Nightgazer bestuurt het via de server van PHD2: geleiden starten en stoppen, ditheren tussen opnames, pauzeren bij een meridiaanwissel en herstellen als de ster wegraakt.	PHD2 keeps doing the guiding; Nightgazer controls it through the PHD2 server: start and stop guiding, dither between frames, pause during a meridian flip and recover when the star is lost.
+PHD2 draait de kalibratie om alsof de telescoop nu aan de andere kant van de pier staat. Doe dit alleen direct na een meridiaanwissel, en alleen als PHD2 de pierzijde niet zelf van de montering hoort (bij ASCOM met pierzijde doet PHD2 het vanzelf; dan zou omdraaien het juist fout maken).	PHD2 flips the calibration as if the telescope is now on the other side of the pier. Only do this right after a meridian flip, and only if PHD2 does not get the pier side from the mount itself (with ASCOM reporting the pier side PHD2 does it automatically; flipping would then make it wrong).
+PHD2 gaf een onverwacht antwoord op {m}	PHD2 gave an unexpected answer to {m}
+PHD2 gestart ({p})	PHD2 started ({p})
+PHD2 heeft de verbinding gesloten	PHD2 closed the connection
+PHD2 is (nog) niet bereikbaar op {h}:{p}; Nightgazer blijft het proberen.	PHD2 is not reachable (yet) at {h}:{p}; Nightgazer keeps trying.
+PHD2 is nog bezig met iets anders	PHD2 is still busy with something else
+PHD2 kan alleen op deze computer gestart worden, niet op {h}	PHD2 can only be started on this computer, not on {h}
+PHD2 kent de pixelschaal niet: alles is in pixels	PHD2 does not know the pixel scale: everything is in pixels
+PHD2 kiest zelf een geschikte geleidester (start zo nodig de lus)	PHD2 selects a suitable guide star itself (starts the loop if needed)
+PHD2 klaarzetten…	Preparing PHD2…
+PHD2 kwam niet tot rust: {e}	PHD2 did not settle: {e}
+PHD2 leidt niet (toestand {s})	PHD2 is not guiding (state {s})
+PHD2 luistert niet op {h}:{p} (draait PHD2, staat Tools › Enable Server aan, klopt de instantie?)	PHD2 is not listening on {h}:{p} (is PHD2 running, is Tools › Enable Server on, is the instance right?)
+PHD2 niet gevonden op {p}	PHD2 not found at {p}
+PHD2 niet gevonden. Installeer PHD2 of vul het pad naar phd2 in bij de instellingen.	PHD2 not found. Install PHD2 or enter the path to phd2 in the settings.
+PHD2 starten als hij nog niet draait	Start PHD2 if it is not running
+PHD2 starten mislukt ({p}): {e}	Starting PHD2 failed ({p}): {e}
+PHD2 stopte niet op tijd	PHD2 did not stop in time
+PHD2 stuurde een te lange regel	PHD2 sent a line that is too long
+PHD2 zelf starten	Start PHD2 itself
+PHD2: geen antwoord binnen de tijd	PHD2: no answer in time
+PHD2: versturen mislukt: {e}	PHD2: sending failed: {e}
+PHD2: {e}	PHD2: {e}
+PIEK RA / DEC	PEAK RA / DEC
+Pauzeren	Pause
+Pixels van de geleidecamera, maal de ditherschaal in PHD2	Guide camera pixels, times the dither scale in PHD2
+Pixelschaal	Pixel scale
+Pogingen	Attempts
+Profiel	Profile
+Profiel van PHD2 (camera, montering, brandpuntsafstand). Wisselen verbreekt even de apparatuur in PHD2.	PHD2 profile (camera, mount, focal length). Switching briefly disconnects the equipment in PHD2.
+Profiel wisselen	Switch profile
+RMS DEC	RMS DEC
+RMS RA	RMS RA
+RMS TOTAAL	RMS TOTAL
+RMS zoals PHD2 hem rekent: de spreiding per as over de stappen in beeld. Lichte banen: tot rust komen. D = dither, × = ster kwijt, stippellijn groen = tot rust.	RMS as PHD2 computes it: the spread per axis over the steps shown. Light bands: settling. D = dither, × = star lost, dashed green line = settled.
+SNR {snr} · HFD {hfd} px · massa {m}	SNR {snr} · HFD {hfd} px · mass {m}
+Standaard voor 731 mm met een DSLR: 5 px ditheren na elke opname (genoeg om kleurruis en warme pixels van een ongekoelde camera uit te middelen), tot rust binnen 1,5 px gedurende 10 s, hoogstens 60 s. Met een kleine zoeker-geleider (≈ 4″/px) is 5 px ongeveer 20″, zo'n 10 pixels op de 6D.	Defaults for 731 mm with a DSLR: dither 5 px after every frame (enough to average out colour noise and hot pixels of an uncooled camera), settle within 1.5 px for 10 s, at most 60 s. With a small finder guider (≈ 4″/px), 5 px is about 20″, roughly 10 pixels on the 6D.
+Stap {n}	Step {n}
+Ster	Star
+Ster gekozen	Star selected
+Ster kwijt	Star lost
+Tot rust komen	Settling
+Tot rust komen (settle)	Settling
+Twijfel je, wis dan liever de kalibratie in PHD2 en laat hem opnieuw kalibreren.	If in doubt, rather clear the calibration in PHD2 and let it calibrate again.
+Verbinden met de PHD2-server	Connect to the PHD2 server
+Verbinden met {h}:{p}…	Connecting to {h}:{p}…
+Verbinding met PHD2 verbroken	Connection to PHD2 lost
+Verbinding met PHD2 verbroken: {e}	Connection to PHD2 lost: {e}
+Verbinding, tot rust komen, ditheren en herstel	Connection, settling, dithering and recovery
+Vul in PHD2 de brandpuntsafstand en de pixelgrootte in; anders zijn alle waarden in pixels.	Enter the focal length and pixel size in PHD2; otherwise all values are in pixels.
+aanwezig	present
+adres niet gevonden	address not found
+afstand {d} px (grens {tol}) · {a} van {b} s binnen de grens	distance {d} px (limit {tol}) · {a} of {b} s within the limit
+apparatuur in PHD2 verbonden	equipment in PHD2 connected
+dither {dx}, {dy} px	dither {dx}, {dy} px
+ditheren	dithering
+geleiden begonnen	guiding started
+geleiden gestopt	guiding stopped
+geleiden starten	starting guiding
+geleidester kwijt: {e}	guide star lost: {e}
+geleidester terug	guide star back
+gepauzeerd	paused
+herstel staat uit	recovery is off
+herstel start zo	recovery starts shortly
+herstellen	recovering
+hervat	resumed
+in pixels	in pixels
+kalibratie klaar	calibration done
+kalibratie mislukt: {e}	calibration failed: {e}
+kalibratie omgedraaid	calibration flipped
+kalibreren begonnen	calibration started
+localhost als PHD2 op deze laptop draait, anders het IP-adres	localhost if PHD2 runs on this laptop, otherwise the IP address
+lock-positie kwijt	lock position lost
+lus starten	starting loop
+melding: {m}	alert: {m}
+niet door Nightgazer gestart, dus geen herstel	not started by Nightgazer, so no recovery
+niet gevonden; vul het pad in	not found; enter the path
+niet tot rust: {e}	did not settle: {e}
+nog niet	not yet
+noodstop: geleiden stoppen	emergency stop: stopping guiding
+nu	now
+opgeven	give up
+opname(s)	frame(s)
+opnames (0 = nooit)	frames (0 = never)
+opnieuw starten	restart
+over {n} stappen	over {n} steps
+poort {p}	port {p}
+profiel {p} bestaat niet in PHD2	profile {p} does not exist in PHD2
+profiel {p} gekozen	profile {p} selected
+puls RA {ra} ms · Dec {dec} ms · SNR {snr}	pulse RA {ra} ms · Dec {dec} ms · SNR {snr}
+ster kiezen	selecting star
+ster niet gevonden	star not found
+ster op {x}, {y}	star at {x}, {y}
+stoppen	stopping
+tot rust na {n} opnames	settled after {n} frames
+tot rust na {s} s ({n} opnames)	settled after {s} s ({n} frames)
+verbinden met {h}:{p}	connecting to {h}:{p}
+verbinding gesloten	connection closed
+verbonden	connected
+verbonden, PHD2 {v}	connected, PHD2 {v}
+zoals in PHD2	as in PHD2
+{h}:{p}: {e}	{h}:{p}: {e}
+{n} stappen	{n} steps
+{p} gekozen	{p} selected
+{w}: klaar	{w}: done
