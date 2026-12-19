@@ -24,7 +24,7 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 
 | Document | Waarover |
 |---|---|
-| [Bouwen, testen en uitbrengen](ontwikkelen.md) | Rust installeren, tests, CI, release en installer |
+| [Bouwen, testen en uitbrengen](ontwikkelen.md) | Rust installeren, tests, snelheid meten, parallel rekenen, CI, release en installer |
 | [Architectuur](architectuur.md) | Crates, gegevensmap, updater, threads, testhaken |
 | [Algoritmen en bronnen](algoritmen.md) | Welke gepubliceerde methode achter elke stap zit (clean-room) |
 | [Versies](versies.md) | Wat er per versie bij kwam |

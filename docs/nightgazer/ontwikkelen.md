@@ -31,6 +31,55 @@ De rekenkern wordt getest tegen referentiewaarden uit de Python-app
 (`tools/rust_parity_fixtures.py`). De beeldstappen worden getest op synthetische beelden met
 een bekende uitkomst (sterren op bekende plekken, een bekende gradiënt, bekende kleurfactoren).
 
+### Snelheid meten
+
+Meet vóór en na elke optimalisatie, in release en met niets anders dat rekent:
+
+```bash
+cd rust
+cargo build --release -p nachtwacht-cli
+./target/release/nachtwacht-cli snelheid --json na.json          # 20 MP, alle metingen
+./target/release/nachtwacht-cli snelheid --mp 2 --stappen stap:ruis
+```
+
+Voor een vergelijking met de vorige versie: bouw die in een aparte worktree
+(`git worktree add /tmp/oud <commit>`) en draai daar hetzelfde commando. Leg de twee JSON-
+bestanden naast elkaar: de seconden moeten dalen en de kolom `controle` (FNV-1a over de bits van
+de uitkomst) moet per meting gelijk blijven. De tijden schommelen van run tot run met zo'n
+10 %; trek geen conclusies uit verschillen onder de 0,05 s. Op Linux geeft `piek_mb` het extra
+geheugen op het hoogtepunt van een stap (VmHWM, teruggezet via `/proc/self/clear_refs`). Wat
+`snelheid` meet en hoe het te lezen is: [cli.md](cli.md#snelheid-meten).
+
+### Parallel rekenen
+
+Alle parallelle code gaat via `nachtwacht_imaging::par` (eigen hulp op `std::thread::scope`,
+geen rayon: geen extra crates, kleiner programma, korter bouwen, en het aantal threads is
+eenvoudig vanuit de instellingen te zetten). Regels:
+
+- **Vaste stukken.** De verdeling in rijen, banden of blokken hangt nooit af van het aantal
+  threads (`par::CHUNK`, `par::band_rows`, of een eigen vaste maat). Dan is de uitkomst met 1
+  thread bit voor bit gelijk aan die met 8. Elke parallelle functie heeft een test die 1 en 4
+  threads vergelijkt (`par::with_threads`); de test `bench::tests` doet dat voor alle metingen
+  van `snelheid` samen.
+- **Per pixel dezelfde rekenvolgorde.** Een som over een omgeving telt in dezelfde volgorde op
+  als de oude lus. Sommen over het hele beeld die de uitkomst sturen (f64-gemiddelden, de
+  dark-schaal) blijven in één thread, of worden per vast stuk opgeteld en daarna in vaste
+  volgorde samengevoegd. Maximum en tellingen mogen gewoon parallel.
+- **Eén keer schrijven.** Tel niet met `+=` vanuit meerdere threads op in een vers
+  toegewezen (nog niet aangeraakte) buffer: op Linux geeft dat zoveel paginafouten dat het
+  met vier threads trager werd dan met één. Tel per rij op in een eigen buffer en schrijf die
+  één keer weg (zie `mask::gaussian_blur`).
+- **Geen threads in threads.** Een helper die vanuit een helper wordt aangeroepen, draait
+  gewoon in die thread; kleine klussen (onder `par::MIN_PAR` elementen) zonder threads.
+- **Aantal threads**: *Instellingen › Prestaties › Aantal kernen* (`par::set_threads`), anders
+  `NACHTWACHT_THREADS`, anders het aantal logische kernen. `nachtwacht-cli snelheid --kernen N`
+  zet het voor een meting.
+
+Previews in *Bewerken* rekenen alleen hun venster (`region::window` en `region::run`): de regio
+plus een marge per stap (`region::footprint`). Krijgt een stap een grotere voetafdruk, pas
+dan `footprint` aan; `region::tests::region_equals_full_per_step_kind` vergelijkt elke soort
+stap met hetzelfde stuk van het hele beeld.
+
 ### Schermafbeeldingen zonder scherm
 
 Onder Linux kan het venster in Xvfb draaien. Omgevingsvariabelen sturen de app naar een
@@ -63,6 +112,7 @@ toestand zonder klikken:
 | `NACHTWACHT_AUTO_RUN=1` | start in *Automatisch* meteen een verwerking (ook als de nacht al verwerkt is) |
 | `NACHTWACHT_LANG` | `en` of `nl`, gaat voor de taal uit de instellingen |
 | `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
+| `NACHTWACHT_THREADS` | aantal threads voor het rekenwerk, als *Instellingen › Prestaties* op automatisch staat (ook voor `nachtwacht-cli`) |
 
 Zonder telescoop de nachtbewaking testen: start `python tools/nep_nina.py` (of `... bad` voor
 slechte guiding). Dat is een nep-Advanced-API op poort 1888 met status, beeldgeschiedenis en een
