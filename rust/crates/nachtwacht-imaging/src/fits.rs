@@ -389,7 +389,7 @@ pub fn write(
     for vals in img.data.chunks(step) {
         let b = &mut buf[..vals.len() * 4];
         crate::par::chunks_mut(b, crate::par::CHUNK * 4, |i0, part| {
-            for (o, v) in part.chunks_exact_mut(4).zip(&vals[i0 / 4..]) {
+            for (o, v) in part.as_chunks_mut::<4>().0.iter_mut().zip(&vals[i0 / 4..]) {
                 o.copy_from_slice(&v.to_be_bytes());
             }
         });

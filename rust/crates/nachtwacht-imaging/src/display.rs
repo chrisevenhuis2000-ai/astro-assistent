@@ -123,7 +123,7 @@ pub fn render_rgba(img: &Image, params: Option<&[StfParams]>, red: bool) -> Vec<
     if red {
         // het gemiddelde van drie gestretchte waarden: exact uitrekenen
         par::chunks_mut(&mut out, par::CHUNK * 4, |i0, part| {
-            for (k, px) in part.chunks_exact_mut(4).enumerate() {
+            for (k, px) in part.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let i = i0 / 4 + k;
                 let v = [0, 1, 2].map(|c| show(ps[c], img.plane(chans[c])[i]));
                 px.copy_from_slice(&[to8((v[0] + v[1] + v[2]) / 3.0), 0, 0, 255]);
@@ -136,7 +136,7 @@ pub fn render_rgba(img: &Image, params: Option<&[StfParams]>, red: bool) -> Vec<
         let i0 = i0 / 4;
         let len = part.len() / 4;
         let src = chans.map(|c| &img.plane(c)[i0..i0 + len]);
-        for (k, px) in part.chunks_exact_mut(4).enumerate() {
+        for (k, px) in part.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             px[0] = luts[0].get(src[0][k]);
             px[1] = luts[1].get(src[1][k]);
             px[2] = luts[2].get(src[2][k]);
@@ -169,7 +169,7 @@ pub fn render_rgba_reference(img: &Image, params: Option<&[StfParams]>, red: boo
 pub fn render_mask_rgba(mask: &[f32]) -> Vec<u8> {
     let mut out = vec![0u8; mask.len() * 4];
     par::chunks_mut(&mut out, par::CHUNK * 4, |i0, part| {
-        for (px, v) in part.chunks_exact_mut(4).zip(&mask[i0 / 4..]) {
+        for (px, v) in part.as_chunks_mut::<4>().0.iter_mut().zip(&mask[i0 / 4..]) {
             let a = ((1.0 - v.clamp(0.0, 1.0)) * 95.0) as u8;
             px.copy_from_slice(&[200, 30, 30, a]);
         }
@@ -184,7 +184,7 @@ pub fn to_rgb8(img: &Image) -> Vec<u8> {
     let mut out = vec![0u8; n * 3];
     par::chunks_mut(&mut out, par::CHUNK * 3, |i0, part| {
         let i0 = i0 / 3;
-        for (k, px) in part.chunks_exact_mut(3).enumerate() {
+        for (k, px) in part.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             for c in 0..3 {
                 px[c] = (img.plane(chans[c])[i0 + k].clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             }

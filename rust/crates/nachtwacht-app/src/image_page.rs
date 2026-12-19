@@ -178,7 +178,7 @@ fn render(l: &Loaded, params: &[StfParams], red: bool) -> ColorImage {
     // parallel in vaste blokken; per pixel dezelfde berekening als voorheen
     let mut rgba = vec![0u8; n * 4];
     par::chunks_mut(&mut rgba, par::CHUNK * 4, |i0, part| {
-        for (k, px) in part.chunks_exact_mut(4).enumerate() {
+        for (k, px) in part.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let i = i0 / 4 + k;
             let v: [f32; 3] = if img.channels >= 3 {
                 [0, 1, 2].map(|c| luts[c].get(img.plane(c)[i]))
@@ -213,7 +213,7 @@ fn export_png(path: &str, params: Vec<StfParams>) -> Result<String, String> {
     let n = img.plane_len();
     let mut buf = vec![0u16; n * 3];
     par::chunks_mut(&mut buf, par::CHUNK * 3, |i0, part| {
-        for (k, px) in part.chunks_exact_mut(3).enumerate() {
+        for (k, px) in part.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             let i = i0 / 3 + k;
             for (c, o) in px.iter_mut().enumerate() {
                 let ch = c.min(img.channels - 1);
