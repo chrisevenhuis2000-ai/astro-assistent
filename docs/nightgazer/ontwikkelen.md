@@ -75,6 +75,16 @@ eenvoudig vanuit de instellingen te zetten). Regels:
   `NACHTWACHT_THREADS`, anders het aantal logische kernen. `nachtwacht-cli snelheid --kernen N`
   zet het voor een meting.
 
+**Schermstretch op de GPU: bewust niet.** Een fragment-shader voor de schermstretch zou
+binnen eframe/glow kunnen (een `PaintCallback` met `egui_glow`), met de CPU-weg als terugval.
+Gemeten loont het niet: *Bewerken* toont een werkbeeld van hoogstens 1200 pixels en een
+preview-uitsnede, en die gaan op de CPU in ongeveer 15 ms van f32 naar 8 bit
+(`scherm:stf-8bit-werkbeeld`); bij een volledig 20 MP-beeld zit de meeste tijd in het meten
+van de stretch (mediaan per kanaal), wat een shader ook niet wegneemt. Daar staat tegenover een
+tweede weergaveweg die op elke GPU en driver (ook software-GL onder Windows op afstand) gelijk
+moet blijven aan de CPU-weg. Daarom is er geen GPU-weg gebouwd of getest; wordt het werkbeeld
+veel groter, meet dan eerst opnieuw.
+
 Previews in *Bewerken* rekenen alleen hun venster (`region::window` en `region::run`): de regio
 plus een marge per stap (`region::footprint`). Krijgt een stap een grotere voetafdruk, pas
 dan `footprint` aan; `region::tests::region_equals_full_per_step_kind` vergelijkt elke soort
