@@ -41,11 +41,94 @@ met zijn buren. Voor vaste defecte lijnen maak je eerst een referentie van niet-
 verandert. Met `--debayer` wordt het beeld meteen kleur; standaard met de methode van
 Malvar, He en Cutler (scherp, weinig kleurranden).
 
+### Cosmetische correctie (hete, koude en dode pixels)
+
+Een ongekoelde DSLR als de 6D heeft duizenden **hete pixels**: pixels die in elke sub te
+helder zijn. Dark aftrekken haalt het grootste deel weg, maar door ruis en temperatuurverschil
+blijft er vaak een rest over, en na het debayeren wordt één heet pixel een gekleurd kruisje.
+Daarom vervangt Nightgazer ze **vóór het debayeren**, op het gekalibreerde mozaïek:
+
+- **Uit de master dark**: een pixel dat meer dan 5σ (instelbaar) boven de mediaan van zijn acht
+  buren van dezelfde kleur ligt, is heet. De dark heeft geen sterren, dus geen vergissingen.
+- **Uit de master flat**: een pixel dat minder dan de helft van zijn buren meet, is dood.
+- **Per frame zoeken** (standaard uit): voor pixels die alleen in sommige subs heet zijn (een
+  warme nacht) of als je geen darks hebt. Een ster is over meerdere pixels verspreid, een heet
+  pixel niet; kandidaten waarvan de directe buren ook boven de achtergrond liggen, blijven
+  staan. Een heel zwakke, heel scherpe ster (top onder ± 8σ, FWHM onder 1,3 px) is niet van
+  een heet pixel te onderscheiden en kan dan toch verdwijnen; daarom staat dit standaard uit.
+
+Een gevonden pixel krijgt de mediaan van zijn buren van dezelfde kleur. In het verslag staat
+hoeveel pixels per sub vervangen zijn. Standaard staat de correctie aan als er een master dark
+is (uit de nacht of uit de bibliotheek). Losse frames: `cosmetisch`.
+
 ## 4. Uitlijnen en stapelen
 
 `stapel` vindt in elke sub de sterren, koppelt ze aan de referentie (ook na een meridian flip)
 en integreert. Schonere subs tellen zwaarder (gewicht naar ruis of FWHM), uitschieters zoals
 satellietsporen worden weggeclipt. Met `--max-fwhm 1.5` vallen subs met wazige sterren weg.
+
+### Lokale normalisatie
+
+Voor het clippen moeten alle subs dezelfde achtergrond hebben. Standaard krijgt elke sub één
+verschuiving per kleur (het verschil van de medianen). Verandert de **gradiënt** tijdens de
+nacht (de maan komt op, een lantaarnpaal gaat aan, de ochtendschemering), dan klopt één getal
+niet meer: in de ene hoek is de sub te licht, in de andere te donker. Het clippen gooit dan
+goede pixels weg (meer ruis) en laat satellietsporen soms staan.
+
+**Lokale normalisatie** vergelijkt elke sub per vak (standaard 128 × 128 px, instelbaar van 64
+tot 512) met de referentie: sterren, satellietsporen en andere uitschieters tellen niet mee,
+en per vak wordt een vlak door het verschil gelegd. Die vakwaarden worden glad gemaakt en
+vloeiend (bicubisch) over het beeld verdeeld, zodat de achtergrond van elke sub overal gelijk
+ligt aan die van de referentie. Nevel en sterren veranderen niet: ze zitten in beide beelden
+en vallen in het verschil weg. Met *ook de schaal* wordt ook de helderheid per gebied
+gelijkgetrokken, gemeten aan de flux van losse sterren (handig bij wisselende doorzicht of
+dunne bewolking); zonder genoeg sterren valt het terug op alleen het niveau. Op een proefreeks
+met per sub verschillende gradiënten bleef de restgradiënt na stapelen 20× kleiner dan met
+één verschuiving, en het aandeel weggeclipte goede pixels daalde van 6,8 % naar 1,5 %.
+
+Kies een kleiner vak bij een snel veranderende gradiënt, een groter vak als er een groot
+nevelgebied in beeld staat. Lukt het voor een sub niet, dan krijgt die sub de gewone
+normalisatie en staat dat in het verslag.
+
+### Drizzle
+
+Bij 731 mm en de pixels van de 6D (6,54 µm) is één pixel 1,85″. Bij een seeing van 3″ is een
+ster dan maar 1,6 px breed: **onderbemonsterd**. **Drizzle** (Fruchter & Hook, 2002) legt elke
+sub als kleine "druppels" (*pixfrac* × de pixel) op een fijner rooster, op de plek die het
+uitlijnen gaf. Omdat elke sub door het **ditheren** iets anders valt, vullen de druppels samen
+het fijne rooster. Er is geen interpolatie nodig.
+
+- **Bayer 1×**: rechtstreeks uit het mozaïek, zonder debayeren. Elk pixel telt alleen in zijn
+  eigen kleur. Geen kleurranden en geen zachtheid van het debayeren; zelfde formaat.
+- **2×** (of **2× Bayer**): een rooster van tweemaal zoveel pixels per as. Details kleiner dan
+  een pixel, zoals een nauwe dubbelster, worden zichtbaar. Het bestand wordt 4× zo groot.
+
+Drizzle maakt een ster niet "dunner" dan de echte PSF: de waarde van een pixel is al over de
+hele pixel opgeteld en de druppel en het nieuwe pixel tellen ook mee. Wat 2× wel doet, is de
+vorm beter bemonsteren. In de proef met sterren van 1,3 px scheidde 2× drizzle alle negen
+dubbelsterren op 1,7 px, de gewone stapel geen enkele; de flux bleef binnen 0,2 %.
+
+Drizzle vraagt **dithering** (in PHD2/NINA elke 1 à 3 subs, een paar pixels) en **tientallen
+subs** (minstens 20, liefst 40 of meer voor 2×). Nightgazer meet de dithering bij het stapelen
+en geeft advies. Uitschieters worden eerst met een gewone stapel gezocht (die wordt terug op
+elke sub gelegd en vergeleken), dus satellietsporen verdwijnen ook. Een **dekkingskaart**
+(`_dekking.fits`) laat zien hoeveel subs elk pixel echt kreeg; pixels zonder enige druppel
+(**gaten**) worden uit de gewone stapel gevuld en gemeld. Kleinere *pixfrac* is scherper maar
+ruiziger en geeft eerder gaten. De gewone stapel wordt altijd ook bewaard. 2× van een 20 MP-
+beeld vraagt ongeveer 2,5 GB geheugen; 3× past niet onder 4 GB en wordt dan geweigerd.
+
+**Hoe lang duurt het?** Gemeten op een laptop-achtige machine met 4 kernen, een synthetische
+nacht van 20 lights van 5472 × 3648 (6D-formaat) met 8 darks en 8 flats:
+
+| Wat | Tijd | Geheugen (piek) |
+|---|---|---|
+| Hele sessie, standaard (masters, kalibreren, cosmetisch, debayeren, stapelen) | 66 s | 0,9 GB |
+| Alleen stapelen van de 20 gekalibreerde subs | 47 s | 0,7 GB |
+| … met lokale normalisatie | 75 s | 0,7 GB |
+| … met drizzle 2× (uit de gedebayerde subs) | 92 s | 2,5 GB |
+| Hele sessie met Bayer-drizzle 1× | 83 s | 1,0 GB |
+| Hele sessie met drizzle 2× Bayer | 90 s | 2,5 GB |
+| Cosmetische correctie van één sub (lezen, kaart, vervangen, schrijven) | 1 à 2 s | 0,3 GB |
 
 ## 5. Achtergrond en gradiënten
 

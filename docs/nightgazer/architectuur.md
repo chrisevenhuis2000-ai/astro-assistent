@@ -36,12 +36,16 @@ gekozen taal staat in `settings.json` onder `ui.lang`. Zie
 ## nachtwacht-imaging
 
 Eén beeldtype (`Image`: f32-waarden, meestal tussen 0 en 1, met 1 of 3 kanalen als losse vlakken) en per stap een module:
-`fits`, `stats`, `calibrate`, `debayer`, `stars`, `register`, `stack`/`integrate`,
+`fits`, `stats`, `calibrate`, `cosmetic`, `debayer`, `stars`, `register`, `localnorm`,
+`stack`/`integrate`, `drizzle`,
 `background`, `gradient`, `lines`, `color`, `pcc`, `mmt` (ruis en verscherpen), `stretch`,
 `hdr`, `narrowband`, `collimation`, `mask`, `region` en `workflow`.
 
 Grote stappen rekenen parallel met `std::thread::scope` over rijen of tegels. Stapelen leest
-subs in stroken, zodat vijftig subs van 20 MP in het geheugen passen.
+subs in stroken, zodat vijftig subs van 20 MP in het geheugen passen; ook met lokale
+normalisatie (alleen een grof rooster per sub in het geheugen). Drizzle houdt het hele
+uitvoerbeeld met gewichten in het geheugen (≈ 2,5 GB voor 2× van 20 MP in RGB) en weigert
+boven 4 GB.
 
 `workflow` beschrijft de stappen van het tabblad Bewerken als JSON (serde, `"stap": "ruis"`,
 enzovoort). Dezelfde JSON draait in de app (op een verkleinde kopie voor het voorbeeld) en in

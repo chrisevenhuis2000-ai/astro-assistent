@@ -135,9 +135,33 @@ Van de subs van een nacht naar één gestapeld beeld, zonder opdrachtregel.
 4. **Stapelen**: masters maken, kalibreren, debayeren, uitlijnen en stapelen (subs met een veel
    slechtere FWHM vallen af). Alles komt in `<nacht>\nightgazer\`, het eindbeeld als
    `<object>_stapel.fits` (of `_hdr.fits`). Met *Bewerken* ga je er meteen mee verder.
-5. **Kwaliteit per sub**: na het stapelen zie je per sub het aantal sterren, de FWHM, de ruis en
-   het gewicht in de stapel, en waarom een sub is overgeslagen (onscherp of niet uit te lijnen).
-   Een FWHM ver boven de mediaan kleurt oranje.
+5. **Kwaliteit per sub**: na het stapelen zie je per sub de belichting, de FWHM, het gewicht in
+   de stapel, de verschuiving ten opzichte van de referentie (*dx, dy*: zo zie je of het
+   ditheren werkte), het aantal door de cosmetische correctie vervangen pixels (*Pixels*) en
+   waarom een sub is overgeslagen (onscherp of niet uit te lijnen). Het aantal sterren en de
+   ruis staan in de tooltip van de naam. Een FWHM ver boven de
+   mediaan kleurt oranje. Erboven staan de samenvatting van de cosmetische correctie, de lokale
+   normalisatie, de gemeten dithering en bij drizzle de dekking (minimum en mediaan) en het
+   aantal gaten; waarschuwingen in oranje.
+
+**Stapelopties** (onder *Plan*; worden meteen bewaard en gelden ook voor *Automatisch*):
+
+| Optie | Standaard | Wat het doet |
+|---|---|---|
+| Cosmetische correctie | aan | Hete pixels uit de master dark (drempel 3 tot 10σ, standaard 5) en dode pixels uit de flat vervangen, vóór het debayeren. Werkt alleen als er een master dark is, tenzij *ook per frame zoeken* aan staat. |
+| … ook per frame zoeken | uit | Hete en koude pixels in elke sub zelf zoeken (drempel 4 tot 12σ, standaard 6); voor een warme nacht of zonder darks. Sterkernen worden overgeslagen. |
+| Lokale normalisatie | uit | De achtergrond van elke sub per vak (64 tot 512 px, standaard 128) gelijk aan de referentie; *ook de schaal* trekt ook de helderheid gelijk aan de hand van sterren. |
+| Drizzle | uit | *Bayer 1×*: kleur rechtstreeks uit het mozaïek. *2×* en *2× Bayer*: fijner rooster voor onderbemonsterde sterren. *pixfrac* 0,3 tot 1 (standaard 0,8; Bayer 1× gebruikt 1). |
+
+Bij drizzle staat eronder een advies met een stip (groen, oranje, rood) op basis van het aantal
+subs in de map en de laatst gemeten dithering en FWHM. Drizzle vraagt dithering en tientallen
+subs; met minder dan 15 subs of zonder dithering slaat Nightgazer drizzle over en blijft de
+gewone stapel het resultaat, met een opmerking in het verslag. Het drizzle-beeld heet
+`<object>_drizzle_2x.fits` (of `_bayer`, `_2x_bayer`), met `…_dekking.fits` ernaast; zonder HDR
+is het drizzle-beeld het resultaat, met HDR blijft de HDR-samenvoeging (uit de gewone stapels)
+het resultaat. Zie [beeldverwerking.md](beeldverwerking.md) voor uitleg.
+
+Tijdens het stapelen stopt **Afbreken** na het frame of de strook waar hij mee bezig is.
 
 **Masterbibliotheek.** Master darks en bias worden bewaard per ISO, belichting en formaat (in de
 gegevensmap, onder `masters`). Heeft een nacht geen eigen darks of bias, dan pakt Nightgazer de
@@ -398,7 +422,10 @@ slaat de taak over; draaien ze tegelijk, dan wacht de een op de ander niet maar 
 
 **Per object.** Staan er meerdere objecten in de nacht (OBJECT in de header van NINA), dan wordt
 elk object apart gestapeld en afgewerkt. Kortere subs van hetzelfde object worden HDR
-samengevoegd, zoals in *Stapelen*.
+samengevoegd, zoals in *Stapelen*. De **stapelopties** (cosmetische correctie, lokale
+normalisatie, drizzle) zijn dezelfde als in *Stapelen*; de kaart *Stapelen* op dit tabblad laat
+zien wat er aan staat, met *Aanpassen* ga je erheen. Lukt drizzle of lokale normalisatie niet,
+dan gaat de nacht gewoon door met de gewone stapel en staat de reden in de mail.
 
 **Afwerken.** De *Standaardafwerking* doet achtergrond, kleurbalans, lichte ruisreductie, stretch
 (HDR-stretch na een HDR-samenvoeging), iets meer kleur en 2% van de randen eraf. Liever je eigen
