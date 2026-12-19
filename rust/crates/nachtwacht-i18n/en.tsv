@@ -1572,3 +1572,5 @@ Kies de bronnen links, of stapel eerst een nacht met meerdere filters: de master
 Openen in Bewerken	Open in Edit
 Op volle resolutie maken, als FITS naast de bronnen bewaren en openen in Bewerken	Make at full resolution, save as FITS next to the sources and open in Edit
 Bewaard als {a}	Saved as {a}
+Verwacht een matrix: rijen R; G; B met getallen, bv. 1 0 0; 0 1 0; 0 0 1	Expected a matrix: rows R; G; B of numbers, e.g. 1 0 0; 0 1 0; 0 0 1
+Verwacht {a} rijen van {b} getallen, gescheiden door ;	Expected {a} rows of {b} numbers, separated by ;
