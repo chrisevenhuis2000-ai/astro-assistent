@@ -7,7 +7,7 @@
 /// regelmatig bemonsterd. Voor een 20 MP-opname is de fout daardoor verwaarloosbaar.
 const MAX_SAMPLES: usize = 2_000_000;
 
-fn sample(values: &[f32]) -> Vec<f32> {
+pub(crate) fn sample(values: &[f32]) -> Vec<f32> {
     let step = values.len().div_ceil(MAX_SAMPLES).max(1);
     values
         .iter()

@@ -2,7 +2,8 @@
 
 Dit is de werkvolgorde die Nightgazer volgt, met per stap wat het doet en wanneer je hem
 gebruikt. Alles kan via de opdrachtregel ([cli.md](cli.md)); de stappen vanaf
-*achtergrond* ook in het tabblad **Bewerken**.
+*achtergrond* ook in het tabblad **Bewerken**. Een monocamera met filters, smalband en
+dualband staan in [Mono, smalband en dualband](#mono-smalband-en-dualband).
 
 Twee begrippen vooraf:
 
@@ -236,6 +237,161 @@ Eerst maakt Nightgazer uit rood en Hα een synthetisch breedband-rood, zodat ste
 houden. Daarna komt de helderheid uit het met Hα versterkte beeld en de kleur uit de
 HaRGB-combinatie. `--k` bepaalt hoe sterk het Hα meedoet. Bij een 6D met dualbandfilter is het
 rode kanaal van die opname je Hα.
+
+## Mono, smalband en dualband
+
+Tot 0.20 ging Nightgazer uit van één kleurcamera zonder filterwissel. Vanaf 0.21 kan een nacht
+ook bestaan uit lights door verschillende filters (een monocamera met filterwiel), en kun je
+een dualbandopname van een kleurcamera (zoals de 6D) splitsen in Hα en OIII.
+
+### Filters herkennen
+
+Het filter komt uit de FITS-sleutel `FILTER` (NINA schrijft die). Gangbare schrijfwijzen worden
+gelijkgetrokken: `Lum`, `Luminance`, `Clear` → **L**; `Red`/`Rood` → **R**; `Green` → **G**;
+`Blue` → **B**; `H-alpha`, `Ha 7nm`, `Hα` → **Hα**; `O3`, `OIII 6.5nm` → **OIII**; `S2`,
+`SII` → **SII**. Een bandbreedte in nm wordt genegeerd. Een lege sleutel of `None`/`geen` geldt
+als *geen filter*. Een onbekende naam blijft zoals hij is en krijgt een eigen master (bv.
+`L-eXtreme`).
+
+### Een mononacht stapelen
+
+1. Zet alle lights, flats, darks en bias van de nacht in één map, zoals altijd.
+2. *Stapelen* (of `sessie`) laat per filter zien hoeveel lights er zijn, de belichting en of er
+   flats zijn. **Flats horen bij een filter**: een flat wordt alleen gebruikt voor lights met
+   hetzelfde filter (stof en vignettering verschillen per filter). Is er voor een filter geen
+   flat, dan stapelt Nightgazer dat filter zonder flat en zegt hij dat erbij (*[OIII] Geen
+   flats…*). Flats van een filter zonder lights worden overgeslagen. **Darks en bias gelden
+   voor alle filters** (ze hangen niet van het filter af) en worden één keer gemaakt.
+3. Elk filter krijgt een eigen master met alle stapelopties (cosmetisch, lokale normalisatie,
+   drizzle, HDR met andere belichtingen van hetzelfde filter). Een monoframe wordt niet
+   gedebayerd.
+4. Daarna legt Nightgazer alle masters op **één referentie**: L als die er is, anders Hα, anders
+   het filter met de beste sterren (aantal / FWHM²). Uitlijnen gaat op de sterren, met
+   subpixelnauwkeurigheid (bicubisch), ook bij een kleine draaiing tussen de filters. Alles
+   wordt bijgesneden tot het deel dat in elk filter aanwezig is.
+5. Als er R, G en B zijn, maakt hij meteen een eerste RGB-beeld; anders, bij Hα en OIII, een
+   SHO- of HOO-beeld met signaalbalans. Dat is het resultaat van de stapel (en wat
+   *Automatisch* afwerkt). Het echte combineren doe je daarna in **Combineren**.
+
+**Bestandsnamen** (in `<nacht>/nightgazer/`):
+
+| Bestand | Wat |
+|---|---|
+| `<object>_<filter>_stapel.fits` | master van één filter, op zijn eigen referentieframe (met HDR: `<object>_<filter>_hdr.fits`, met drizzle het drizzlebeeld) |
+| `<object>_<filter>_uitgelijnd.fits` | dezelfde master op de gemeenschappelijke referentie, bijgesneden (header `ALIGNREF`, `CROPX`, `CROPY`, `FILTER`) |
+| `master_flat_<filter>.fits` | flat per filter |
+| `gekalibreerd/<filter>/` | gekalibreerde subs per filter |
+| `<object>_kleur.fits` | eerste kleurbeeld (`FILTER` = RGB, SHO of HOO) |
+
+`<filter>` is de korte naam: `L`, `R`, `G`, `B`, `Ha`, `OIII`, `SII`. Een gewone nacht met één
+filter (of zonder) werkt precies als vroeger: dezelfde namen (`<object>_stapel.fits`), geen
+uitlijnstap. HDR werkt per filter: korte en lange subs van hetzelfde filter worden samengevoegd
+voordat de filters op elkaar gelegd worden.
+
+### RGB en LRGB
+
+In **Combineren** (of met `kanalen` en `lrgb`) zet je R, G en B in hun vak.
+
+- **Gelijktrekken**: *achtergrond gelijk* (standaard) verschuift elk kanaal zodat de
+  hemelachtergrond overal even hoog is; *lineaire fit* past ook de schaal aan een
+  referentiekanaal aan (Deming-regressie, die rekening houdt met ruis in beide kanalen); *uit*
+  laat de kanalen zoals ze zijn. De achtergrond wordt geschat op het donkerste veel voorkomende
+  niveau, niet met de gewone mediaan: een grote nevel zou de mediaan van één kanaal omhoog
+  trekken en een kleurzweem geven.
+- **Gewicht** per kanaal: een eerste witbalans. Voor een echte witbalans doe je daarna in
+  Bewerken *Kleurkalibratie (fotometrisch)*.
+- **LRGB**: helderheid uit L, kleur uit RGB, in CIE L\*a\*b\*. *Aandeel L* mengt L met de
+  helderheid van RGB (1 = alleen L). *Kleurruis* vervaagt alleen de kleur (a\*, b\*), niet de
+  helderheid; dat mag ruim, want het oog ziet detail vooral in helderheid. *Kleur volgt de
+  helderheid* houdt de verzadiging gelijk waar L helderder of donkerder is dan RGB.
+  *Verzadiging* schaalt a\* en b\*. LRGB werkt op gestretchte beelden: geef je lineaire
+  bronnen, dan stretcht Nightgazer ze eerst automatisch (L apart, RGB gekoppeld) en zegt dat.
+  Het resultaat is niet meer lineair.
+
+### Smalband: paletten
+
+Zet Hα, OIII en (eventueel) SII in hun vak. Een **palet** bepaalt welke bron welke kleur wordt:
+
+| Palet | R | G | B |
+|---|---|---|---|
+| SHO (Hubble) | SII | Hα | OIII |
+| HOO | Hα | OIII | OIII |
+| HSO | Hα | SII | OIII |
+| OSH | OIII | SII | Hα |
+| Eigen formule | per uitgang een gewogen som van Hα, OIII en SII (−1..3) | | |
+
+- **Balans** (standaard *signaal gelijk*): OIII en SII zijn vaak tien keer zwakker dan Hα en
+  zouden in de mix verdwijnen. Nightgazer meet per bron het nevelsignaal (95e percentiel van
+  de pixels boven 3σ, met de sterren gemaskeerd) en schaalt elke bron zodat dat signaal even
+  hoog wordt. Blijft lineair. *Elke bron apart strekken* rekt elke bron eerst zelf op en mengt
+  dan; krachtiger, maar niet meer lineair. *Uit*: de bronnen zoals ze zijn.
+- **Gewicht** per bron, ná de balans.
+- **Groen minder**, **Groen → goud**, **Magenta minder**: SHO wordt vaak erg groen (Hα in het
+  groene kanaal), en sterren en OIII-randen magenta. Deze schuiven werken alleen op die
+  kleurtonen (in CIE LCh: rond 136° voor groen en 328° voor magenta), zodat de rest van het
+  beeld blijft zoals het is. *Groen → goud* draait groen naar geel-oranje, de bekende
+  "Hubble-look".
+- **Natuurlijke sterkleuren**: in smalband krijgen sterren een onnatuurlijke kleur (magenta in
+  SHO). Met dit vinkje haalt Nightgazer de sterren uit elke smalbandbron (zoals *Sterren weg*),
+  maakt het palet van de sterloze bronnen en zet de sterren terug: met hun kleur uit R, G en B
+  als je die vakken invult, anders wit. *Sterren* regelt hoe helder ze terugkomen.
+
+Grenzen: sterren die in RGB verzadigd zijn krijgen geen goede kleur (wit kern). Zwakke sterren
+die de sterzoeker niet vindt houden hun paletkleur. Sterren op een heldere nevel worden soms
+niet helemaal gescheiden. De RGB-bronnen moeten op dezelfde referentie liggen als de
+smalbandbronnen (bij een stapel van één mononacht vanzelf).
+
+Er is geen *Foraxx*-palet: we konden de gepubliceerde formule niet met zekerheid vaststellen,
+en een gok zou een palet met een bekende naam maar een andere uitkomst geven. Met *Eigen
+formule* kun je zelf een dynamische menging benaderen.
+
+### Dualband met de 6D, stap voor stap
+
+Een dualbandfilter (bijvoorbeeld een Hα/OIII-filter van 7 nm) op een kleurcamera laat alleen
+Hα (656 nm) en OIII (501 nm) door. Hα valt vooral op de rode pixels, OIII op de groene en
+blauwe. Maar de kleurfilters op de sensor overlappen: een beetje Hα komt ook in groen en
+blauw, en een beetje OIII in rood. Daardoor is "rood = Hα" niet helemaal waar.
+
+1. Stapel de nacht zoals altijd (*Stapelen* of `sessie`). Gebruik flats die met hetzelfde
+   dualbandfilter zijn gemaakt.
+2. Ga naar **Combineren**, kies *Dualband (één kleurenopname)* en kies de stapel
+   (`<object>_stapel.fits`).
+3. Met **Overspraak corrigeren** (standaard aan) lost Nightgazer per pixel op hoeveel Hα en
+   OIII er is, uit alle drie de kanalen tegelijk, gewogen naar de ruis van elk kanaal. Daarvoor
+   gebruikt hij een **responsmatrix**: hoe sterk elk kleurkanaal op Hα en op OIII reageert. De
+   standaard (R: 1,00 Hα + 0,06 OIII; G: 0,08 Hα + 0,70 OIII; B: 0,03 Hα + 0,55 OIII) is **een
+   ruwe benadering voor een gewone kleurensensor, geen gemeten waarde voor de 6D**. Onder
+   *Respons van de sensor* zet je hem bij: zoek een gebied met (bijna) alleen Hα en verlaag
+   *Hα in G* en *Hα in B* tot dat gebied in OIII leeg is; omgekeerd voor OIII in R.
+4. Zonder correctie geldt de eenvoudige regel Hα = R, OIII = (G + B) / 2.
+5. Kies het palet: **HOO** (standaard) of een eigen formule met Hα en OIII. Balans, gewichten
+   en *Sterren wit* werken zoals hierboven. In *Bewerken* bestaat dezelfde stap als
+   *Dualband (Hα/OIII)*, met als uitvoer ook alleen Hα of alleen OIII (mono), zodat je die
+   als bron in een ander palet kunt gebruiken.
+6. **Openen in Bewerken** maakt het op volle resolutie en gaat verder in *Bewerken*.
+
+Waarom standaard op de gedebayerde stapel en niet uit het mozaïek? Debayeren mengt naburige
+pixels en dus een beetje Hα en OIII; uit het mozaïek (*Resultaat uit het mozaïek*, `--cfa`)
+is dat er niet, maar je verliest de helft van de resolutie, en de normale stapel van
+Nightgazer is al gedebayerd (uitlijnen en stapelen gebeuren op RGB). Het mozaïekpad werkt dus
+alleen op een beeld dat nog een Bayer-mozaïek is (`BAYERPAT` in de header). De overspraak
+door de kleurfilters zelf blijft in beide gevallen; die haalt de responsmatrix weg.
+
+### Eerlijke grenzen
+
+- De responsmatrix voor dualband is een benadering. Een verkeerde matrix laat een beetje Hα in
+  OIII lekken (of andersom); dat zie je als een vage kopie van de Hα-structuur in het
+  OIII-beeld.
+- Signaalbalans maakt zwakke bronnen zichtbaar, maar ook hun ruis. Een OIII-master met weinig
+  signaal wordt in het palet korrelig; meer belichting helpt, ruisreductie in Bewerken ook.
+- Uitlijnen tussen filters vraagt genoeg gemeenschappelijke sterren (minstens 8 en een kwart
+  van de sterren). Lukt het niet, dan staan de masters per filter er wel, en zegt het verslag
+  welk filter niet lukte.
+- Kleurstapels met verschillende `FILTER`-namen (bv. een 6D-nacht met en zonder dualbandfilter)
+  worden nu als twee filters behandeld, elk met een eigen master. Wil je er maar één, kies dan
+  het filter in *Combineren* of met `sessie --filter`.
+- Mono en kleur door elkaar (bv. een monocamera naast de 6D in dezelfde map) wordt niet
+  samengevoegd: Nightgazer stapelt de lights van het meest voorkomende formaat.
 
 ## Een werkstroom hergebruiken
 

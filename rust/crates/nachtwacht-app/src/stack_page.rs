@@ -154,13 +154,14 @@ fn exposure(e: Option<f64>) -> String {
     session::exposure_label(e)
 }
 
-/// Groepen voor de tabel: (soort, belichting, ISO, formaat, aantal, object).
+/// Groepen voor de tabel: (soort, belichting, ISO, formaat, aantal, object, filter).
 type Row = (
     Option<FrameKind>,
     Option<f64>,
     Option<i64>,
     Option<(usize, usize)>,
     usize,
+    Option<String>,
     Option<String>,
 );
 
@@ -179,9 +180,10 @@ fn groups(frames: &[FrameMeta]) -> Vec<Row> {
                 && r.2 == f.iso
                 && r.3 == f.size
                 && r.5 == obj
+                && r.6 == f.filter
         }) {
             Some(r) => r.4 += 1,
-            None => rows.push((f.kind, f.exposure, f.iso, f.size, 1, obj)),
+            None => rows.push((f.kind, f.exposure, f.iso, f.size, 1, obj, f.filter.clone())),
         }
     }
     let order = |k: &Option<FrameKind>| match k {
@@ -191,7 +193,12 @@ fn groups(frames: &[FrameMeta]) -> Vec<Row> {
         Some(FrameKind::Bias) => 3,
         None => 4,
     };
-    rows.sort_by_key(|r| order(&r.0));
+    rows.sort_by_key(|r| {
+        (
+            order(&r.0),
+            nachtwacht_imaging::channels::Slot::order(r.6.as_deref()),
+        )
+    });
     rows
 }
 
@@ -274,8 +281,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             ui.label(RichText::new(h).color(p.muted).size(12.0));
                         }
                         ui.end_row();
-                        for (k, e, iso, size, n, obj) in groups(&sh.stack.frames) {
-                            ui.label(k.map(|k| k.name()).unwrap_or(tr!("Onbekend")));
+                        for (k, e, iso, size, n, obj, filter) in groups(&sh.stack.frames) {
+                            let kind = k.map(|k| k.name()).unwrap_or(tr!("Onbekend"));
+                            match filter {
+                                Some(f) => ui.label(format!(
+                                    "{kind} · {}",
+                                    session::filter_label(Some(&f))
+                                )),
+                                None => ui.label(kind),
+                            };
                             ui.label(obj.unwrap_or_else(|| "–".into()));
                             ui.label(format!("{n}"));
                             ui.label(exposure(e));
@@ -293,22 +307,33 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 section(ui, p, "PLAN");
-                let lights = plan.lights.len();
+                let lights: usize = if plan.multi_filter() {
+                    plan.all().iter().map(|q| q.all_lights()).sum()
+                } else {
+                    plan.lights.len()
+                };
                 let total: f64 = plan
-                    .groups()
+                    .all()
                     .iter()
-                    .flat_map(|g| g.lights.iter())
+                    .flat_map(|q| q.groups())
+                    .flat_map(|g| g.lights)
                     .filter_map(|f| f.exposure)
                     .sum();
                 ui.label(
                     RichText::new(tr!("{lights} lights stapelen ({a} uur belichting)", lights = lights, a = format!("{:.1}", total / 3600.0)))
                     .strong(),
                 );
+                if plan.multi_filter() {
+                    filter_plan(ui, p, &plan);
+                }
                 for (k, src) in [
                     (FrameKind::Bias, &plan.bias),
                     (FrameKind::Dark, &plan.dark),
                     (FrameKind::Flat, &plan.flat),
                 ] {
+                    if k == FrameKind::Flat && plan.multi_filter() {
+                        continue; // per filter in de tabel
+                    }
                     let col = match src {
                         Source::None => p.warning,
                         _ => p.ink,
@@ -478,11 +503,166 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             });
             ui.add_space(8.0);
         }
+        if let Some(o) = sh.stack.outcome.clone() {
+            if !o.filters.is_empty() {
+                filter_card(ui, p, sh, &o);
+                ui.add_space(8.0);
+            }
+        }
         if let Some(o) = &sh.stack.outcome {
             quality_card(ui, p, o);
             ui.add_space(8.0);
         }
         library_card(ui, p, sh, busy);
+    });
+}
+
+/// Het plan per filter (mono of smalband): lights, belichting, flat en darks per filter.
+fn filter_plan(ui: &mut Ui, p: &Palette, plan: &Plan) {
+    ui.label(
+        RichText::new(tr!(
+            "Per filter een eigen master, daarna alle masters op één referentie (L, anders Hα) gelegd en bijgesneden. Darks en bias gelden voor alle filters."
+        ))
+        .size(12.0)
+        .color(p.muted),
+    );
+    ui.add_space(4.0);
+    egui::Grid::new("stapel-filters")
+        .num_columns(5)
+        .striped(true)
+        .spacing([14.0, 5.0])
+        .show(ui, |ui| {
+            for h in [
+                tr!("Filter"),
+                tr!("Lights"),
+                tr!("Belichting"),
+                tr!("Flat"),
+                tr!("Darks"),
+            ] {
+                ui.label(RichText::new(h).color(p.muted).size(12.0));
+            }
+            ui.end_row();
+            for q in plan.all() {
+                ui.label(RichText::new(q.filter_label()).strong());
+                let secs: f64 = q
+                    .groups()
+                    .iter()
+                    .flat_map(|g| g.lights.iter())
+                    .filter_map(|l| l.exposure)
+                    .sum();
+                let mut exps: Vec<String> =
+                    q.groups().iter().map(|g| exposure(g.exposure())).collect();
+                exps.dedup();
+                ui.label(format!("{}", q.all_lights()));
+                ui.label(format!(
+                    "{} · {}",
+                    exps.join(" + "),
+                    session::integration_label(secs)
+                ));
+                match &q.flat {
+                    Source::None => {
+                        ui.label(RichText::new(tr!("geen flat")).color(p.warning));
+                    }
+                    Source::Frames(v) => {
+                        ui.label(tr!("{a} frames", a = v.len()));
+                    }
+                    Source::Library(_) => {
+                        ui.label(tr!("bibliotheek"));
+                    }
+                }
+                ui.label(match &q.dark {
+                    Source::None => RichText::new(tr!("geen")).color(p.warning),
+                    Source::Frames(v) => RichText::new(tr!("{a} frames", a = v.len())),
+                    Source::Library(_) => RichText::new(tr!("bibliotheek")),
+                });
+                ui.end_row();
+            }
+        });
+    ui.add_space(4.0);
+}
+
+/// Uitkomst per filter: stapel, uitlijning, uitsnede en het eerste kleurbeeld, met een knop
+/// naar Combineren.
+fn filter_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, o: &session::Outcome) {
+    let ctx = ui.ctx().clone();
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("PER FILTER"));
+        egui::Grid::new("stapel-filteruitkomst")
+            .num_columns(5)
+            .striped(true)
+            .spacing([14.0, 5.0])
+            .show(ui, |ui| {
+                for h in [tr!("Filter"), tr!("Subs"), tr!("Integratie"), tr!("Flat"), tr!("Uitlijning")] {
+                    ui.label(RichText::new(h).color(p.muted).size(12.0));
+                }
+                ui.end_row();
+                for f in &o.filters {
+                    ui.label(RichText::new(f.label()).strong());
+                    ui.label(format!("{}/{}", f.used, f.total));
+                    ui.label(session::integration_label(f.integration));
+                    if f.flat {
+                        ui.label(RichText::new("✓").color(p.good));
+                    } else {
+                        ui.label(RichText::new(tr!("geen")).color(p.warning));
+                    }
+                    let al = if f.reference {
+                        RichText::new(tr!("referentie")).color(p.accent)
+                    } else if let Some(a) = &f.align {
+                        RichText::new(tr!(
+                            "{a} sterren · {b} px · {c}°",
+                            a = a.matched,
+                            b = format!("{:.2}", a.rms),
+                            c = format!("{:+.2}", a.rotation)
+                        ))
+                    } else {
+                        RichText::new(tr!("niet gelukt")).color(p.warning)
+                    };
+                    ui.label(al);
+                    ui.end_row();
+                }
+            });
+        if let Some(c) = &o.crop {
+            ui.label(
+                RichText::new(tr!(
+                    "Gemeenschappelijk deel: {w} × {h} px (vanaf {x}, {y})",
+                    w = c.width,
+                    h = c.height,
+                    x = c.x,
+                    y = c.y
+                ))
+                .size(12.0)
+                .color(p.muted),
+            );
+        }
+        if let Some((path, what)) = &o.colour {
+            ui.label(
+                RichText::new(tr!(
+                    "Kleurbeeld ({a}): {b}",
+                    a = what,
+                    b = path.file_name().unwrap_or_default().to_string_lossy()
+                ))
+                .size(12.0)
+                .color(p.muted),
+            );
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+        let b = egui::Button::new(
+            RichText::new(tr!("Combineren…"))
+                .strong()
+                .color(egui::Color32::from_rgb(11, 11, 20)),
+        )
+        .fill(p.accent);
+        if ui
+            .add(b)
+            .on_hover_text(tr!("De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)"))
+            .clicked()
+        {
+            sh.combine_from_outcome(&ctx, o);
+            sh.goto = Some(crate::Page::Combine);
+        }
+        });
     });
 }
 
@@ -512,7 +692,7 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
             .size(12.0)
             .color(p.muted),
         );
-        for x in o.extras() {
+        for x in o.extras().into_iter().skip(o.filter_lines().len()) {
             let warn = x.starts_with('⚠');
             ui.label(
                 RichText::new(x)

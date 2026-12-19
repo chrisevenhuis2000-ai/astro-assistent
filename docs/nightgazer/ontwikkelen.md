@@ -38,7 +38,7 @@ toestand zonder klikken:
 
 | Variabele | Effect |
 |---|---|
-| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `nina`, `stapelen`, `pipeline` (= *Automatisch*), `instellingen` |
+| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `nina`, `stapelen`, `combineren`, `pipeline` (= *Automatisch*), `instellingen` |
 | `NACHTWACHT_RED=1` | rode modus |
 | `NACHTWACHT_OFFLINE=1` | geen netwerk gebruiken (geen updatecontrole, geen weer ophalen; het bewaarde weer uit `weer-cache.json` wordt wel getoond) |
 | `NACHTWACHT_UPDATE_DEMO=<versie>` | doe alsof die update klaarstaat (melding bovenaan); met `NACHTWACHT_UPDATE_DEMO_PHASE=downloading` of `installed` een latere stap |
@@ -54,6 +54,12 @@ toestand zonder klikken:
 | `NACHTWACHT_WELCOME=1` | toon het welkom van de eerste start |
 | `NACHTWACHT_STACK_DIR` | doorzoek deze nachtmap in *Stapelen* |
 | `NACHTWACHT_STACK_RUN=1` | stapel die nachtmap daarna meteen, met de stapelopties uit de instellingen |
+| `NACHTWACHT_COMBINE_DIR` | vul *Combineren* met de masters per filter uit deze map (`…_uitgelijnd.fits`, anders `…_stapel.fits`) |
+| `NACHTWACHT_COMBINE_OSC` | open *Combineren* in de soort *Dualband* met deze kleurenopname |
+| `NACHTWACHT_COMBINE_MODE` | `rgb`, `lrgb`, `palet` of `dualband` |
+| `NACHTWACHT_COMBINE_PALETTE` | `sho`, `hoo`, `hso`, `osh` of `eigen` |
+| `NACHTWACHT_COMBINE_STARS=1` | *Natuurlijke sterkleuren* aan |
+| `NACHTWACHT_COMBINE_GREEN` | *Groen minder* (0..1) |
 | `NACHTWACHT_AUTO_RUN=1` | start in *Automatisch* meteen een verwerking (ook als de nacht al verwerkt is) |
 | `NACHTWACHT_LANG` | `en` of `nl`, gaat voor de taal uit de instellingen |
 | `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
@@ -77,6 +83,19 @@ NACHTWACHT_EDIT_KIND=gradient-punten \
 NACHTWACHT_EDIT_KIND=kleurkalibratie NACHTWACHT_APASS_FILE=apass.tsv NACHTWACHT_EDIT_CMDS=meten
 NACHTWACHT_EDIT_KIND=deconvolutie NACHTWACHT_EDIT_CMDS="meten; preview 0.45 0.6 0.6 0.75"
 NACHTWACHT_EDIT_STEPS=met-sterren-weg.json NACHTWACHT_EDIT_CMDS="toon sterren"
+```
+
+Demogegevens voor *Stapelen* en *Combineren* (een mononacht L, R, G, B, Hα, OIII, SII met een
+schilnevel, flats behalve voor SII, darks, en een dualbandopname als Bayer-mozaïek):
+
+```bash
+NACHTWACHT_DEMO_DIR=/tmp/demo cargo test -p nachtwacht-imaging --lib demo_data -- --ignored
+DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=stapelen \
+  NACHTWACHT_STACK_DIR=/tmp/demo/mono NACHTWACHT_STACK_RUN=1 ./target/release/nachtwacht
+DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=combineren \
+  NACHTWACHT_COMBINE_DIR=/tmp/demo/mono/nightgazer NACHTWACHT_COMBINE_STARS=1 ./target/release/nachtwacht
+DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=combineren \
+  NACHTWACHT_COMBINE_OSC=/tmp/demo/dualband_osc.fits ./target/release/nachtwacht
 ```
 
 Het venster is 1320×860; zonder windowmanager kun je het groter maken met

@@ -2,8 +2,11 @@
 //! *Bewerken* die opbouwt. Bewaarbaar als JSON, zodat dezelfde stappen later op het volle
 //! beeld of door de pipeline (`nachtwacht-cli werkstroom`) gedraaid kunnen worden.
 
+use crate::channels::{self, Equalize, LrgbOptions, RgbOptions, Slot, Sources};
+use crate::dualband::{self, DualbandOptions};
 use crate::image::Image;
 use crate::mask::Mask;
+use crate::palette::{self, Balance, HueOptions, Palette, PaletteOptions, StarColours};
 use crate::{
     background, bgspline, color, deconv, finish, hdr, lines, mmt, narrowband, nlm, starless, stats,
     stretch,
@@ -59,6 +62,95 @@ pub enum StretchKind {
         clahe: f32,
         deringing: f32,
     },
+}
+
+/// Wat "Combineren" maakt: RGB uit R, G en B, of een smalbandpalet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CombineMode {
+    Rgb,
+    #[default]
+    Sho,
+    Hoo,
+    Hso,
+    Osh,
+    /// Eigen formule (`formule`).
+    Eigen,
+}
+
+impl CombineMode {
+    pub const ALL: [CombineMode; 6] = [
+        CombineMode::Rgb,
+        CombineMode::Sho,
+        CombineMode::Hoo,
+        CombineMode::Hso,
+        CombineMode::Osh,
+        CombineMode::Eigen,
+    ];
+
+    /// Het palet (`None` = RGB).
+    pub fn palette(self) -> Option<Palette> {
+        match self {
+            CombineMode::Rgb => None,
+            CombineMode::Sho => Some(Palette::Sho),
+            CombineMode::Hoo => Some(Palette::Hoo),
+            CombineMode::Hso => Some(Palette::Hso),
+            CombineMode::Osh => Some(Palette::Osh),
+            CombineMode::Eigen => Some(Palette::Eigen),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self.palette() {
+            None => "RGB",
+            Some(p) => p.label(),
+        }
+    }
+}
+
+/// Wat "Dualband" teruggeeft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DualbandOut {
+    /// HOO-palet.
+    #[default]
+    Hoo,
+    /// Eigen formule (de SII-kolom telt niet).
+    Eigen,
+    /// Alleen Hα (mono).
+    Ha,
+    /// Alleen OIII (mono).
+    Oiii,
+}
+
+impl DualbandOut {
+    pub fn label(self) -> &'static str {
+        match self {
+            DualbandOut::Hoo => "HOO",
+            DualbandOut::Eigen => tr!("eigen formule"),
+            DualbandOut::Ha => tr!("alleen Hα"),
+            DualbandOut::Oiii => tr!("alleen OIII"),
+        }
+    }
+}
+
+/// Bestand voor "Combineren"/"LRGB": dit woord betekent het beeld in Bewerken zelf.
+pub const CURRENT: &str = "huidig";
+
+/// FITS-sleutel die zegt of een beeld nog lineair is (`T`/`F`). Nightgazer zet hem bij
+/// gecombineerde resultaten (LRGB en gestretchte paletten zijn niet lineair); zonder sleutel
+/// geldt lineair, zoals bij elke stapel.
+pub const LINEAR_KEY: &str = "NGLINEAR";
+
+/// Is het beeld met deze header lineair? (zonder [`LINEAR_KEY`]: ja)
+pub fn header_linear(h: &crate::fits::Header) -> bool {
+    h.get(LINEAR_KEY)
+        .map(|v| !v.trim().trim_matches('\'').eq_ignore_ascii_case("F"))
+        .unwrap_or(true)
+}
+
+fn default_formula() -> [[f32; 3]; 3] {
+    Palette::Sho.matrix().expect("vast")
 }
 
 /// Eén stap met zijn instellingen.
@@ -223,6 +315,83 @@ pub enum Step {
         hoeveelheid: f32,
         menging: StarBlend,
     },
+    /// Mono-masters combineren tot kleur (RGB of een smalbandpalet, [`channels`],
+    /// [`palette`]). De bronnen zijn bestanden; [`CURRENT`] ("huidig") is het beeld zelf.
+    /// Het beeld wordt vervangen door de combinatie.
+    Combineren {
+        #[serde(default)]
+        l: String,
+        #[serde(default)]
+        r: String,
+        #[serde(default)]
+        g: String,
+        #[serde(default)]
+        b: String,
+        #[serde(default)]
+        ha: String,
+        #[serde(default)]
+        oiii: String,
+        #[serde(default)]
+        sii: String,
+        modus: CombineMode,
+        /// Eigen formule: per kanaal (R, G, B) de gewichten van `[Hα, OIII, SII]`.
+        #[serde(default = "default_formula")]
+        formule: [[f32; 3]; 3],
+        /// RGB: kanalen gelijktrekken.
+        #[serde(default)]
+        gelijk: Equalize,
+        /// Palet: balans per bron.
+        #[serde(default)]
+        balans: Balance,
+        /// Gewichten: R, G, B (RGB) of Hα, OIII, SII (palet).
+        gewichten: [f32; 3],
+        #[serde(default)]
+        groen: f32,
+        #[serde(default)]
+        goud: f32,
+        #[serde(default)]
+        magenta: f32,
+        /// Natuurlijke sterkleuren (palet; kleur uit R, G, B als die er zijn).
+        #[serde(default)]
+        sterren: bool,
+        #[serde(default = "one")]
+        sterren_hoeveelheid: f32,
+        /// Eerst op elkaar leggen en bijsnijden.
+        #[serde(default)]
+        uitlijnen: bool,
+    },
+    /// Dualbandfilter op een kleurencamera: Hα en OIII uit R, G en B ([`dualband`]).
+    Dualband {
+        /// Respons van R, G, B op `[Hα, OIII]` (benadering, aanpasbaar).
+        matrix: [[f32; 2]; 3],
+        correctie: bool,
+        uitvoer: DualbandOut,
+        #[serde(default)]
+        balans: Balance,
+        #[serde(default = "default_formula")]
+        formule: [[f32; 3]; 3],
+        #[serde(default)]
+        sterren: bool,
+    },
+    /// Helderheid uit een L-bestand, kleur uit het beeld (gestrekt, [`channels::lrgb`]).
+    Lrgb {
+        l: String,
+        /// Aandeel van L in de helderheid 0..1.
+        gewicht: f32,
+        verzadiging: f32,
+        /// Kleurruis verminderen 0..1.
+        kleurruis: f32,
+        #[serde(default = "yes")]
+        chroma_volgt: bool,
+    },
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl StarBlend {
@@ -353,10 +522,15 @@ pub enum Kind {
     RuisNlm,
     SterrenWeg,
     SterrenTerug,
+    Combineren,
+    Dualband,
+    Lrgb,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 18] = [
+    pub const ALL: [Kind; 21] = [
+        Kind::Combineren,
+        Kind::Dualband,
         Kind::Banding,
         Kind::Achtergrond,
         Kind::GradientPunten,
@@ -374,6 +548,7 @@ impl Kind {
         Kind::Curven,
         Kind::SterrenKleiner,
         Kind::SterrenTerug,
+        Kind::Lrgb,
         Kind::Bijsnijden,
     ];
 
@@ -397,6 +572,9 @@ impl Kind {
             Kind::RuisNlm => tr!("Ruis (NLM)"),
             Kind::SterrenWeg => tr!("Sterren weg"),
             Kind::SterrenTerug => tr!("Sterren terug"),
+            Kind::Combineren => tr!("Kanalen combineren"),
+            Kind::Dualband => tr!("Dualband (Hα/OIII)"),
+            Kind::Lrgb => "LRGB",
         }
     }
 
@@ -420,6 +598,9 @@ impl Kind {
             Kind::RuisNlm => "ruis-nlm",
             Kind::SterrenWeg => "sterren-weg",
             Kind::SterrenTerug => "sterren-terug",
+            Kind::Combineren => "combineren",
+            Kind::Dualband => "dualband",
+            Kind::Lrgb => "lrgb",
         }
     }
 
@@ -432,10 +613,14 @@ impl Kind {
             | Kind::Stretch
             | Kind::GradientPunten
             | Kind::Kleurkalibratie
-            | Kind::Deconvolutie => Some(true),
-            Kind::LokaalContrast | Kind::Verzadiging | Kind::Curven | Kind::SterrenKleiner => {
-                Some(false)
-            }
+            | Kind::Deconvolutie
+            | Kind::Combineren
+            | Kind::Dualband => Some(true),
+            Kind::LokaalContrast
+            | Kind::Verzadiging
+            | Kind::Curven
+            | Kind::SterrenKleiner
+            | Kind::Lrgb => Some(false),
             Kind::Ruis
             | Kind::Verscherpen
             | Kind::Bijsnijden
@@ -748,6 +933,67 @@ impl Kind {
                     },
                 ),
             ],
+            Kind::Combineren => {
+                let c = |modus: CombineMode, sterren: bool| Step::Combineren {
+                    l: String::new(),
+                    r: String::new(),
+                    g: String::new(),
+                    b: String::new(),
+                    ha: String::new(),
+                    oiii: String::new(),
+                    sii: String::new(),
+                    modus,
+                    formule: default_formula(),
+                    gelijk: Equalize::Achtergrond,
+                    balans: Balance::Signaal,
+                    gewichten: [1.0; 3],
+                    groen: if modus == CombineMode::Sho { 0.5 } else { 0.0 },
+                    goud: 0.0,
+                    magenta: 0.0,
+                    sterren,
+                    sterren_hoeveelheid: 1.0,
+                    uitlijnen: false,
+                };
+                vec![
+                    ("SHO (Hubble)", c(CombineMode::Sho, false)),
+                    ("HOO", c(CombineMode::Hoo, false)),
+                    ("RGB", c(CombineMode::Rgb, false)),
+                    (
+                        tr!("SHO met natuurlijke sterren"),
+                        c(CombineMode::Sho, true),
+                    ),
+                ]
+            }
+            Kind::Dualband => {
+                let d = |uitvoer: DualbandOut, correctie: bool| Step::Dualband {
+                    matrix: dualband::DEFAULT_MATRIX,
+                    correctie,
+                    uitvoer,
+                    balans: Balance::Signaal,
+                    formule: default_formula(),
+                    sterren: false,
+                };
+                vec![
+                    (tr!("HOO (standaard)"), d(DualbandOut::Hoo, true)),
+                    (tr!("Alleen Hα"), d(DualbandOut::Ha, true)),
+                    (tr!("Alleen OIII"), d(DualbandOut::Oiii, true)),
+                    (tr!("HOO zonder correctie"), d(DualbandOut::Hoo, false)),
+                ]
+            }
+            Kind::Lrgb => {
+                let l = |kleurruis: f32, verzadiging: f32| Step::Lrgb {
+                    l: String::new(),
+                    gewicht: 1.0,
+                    verzadiging,
+                    kleurruis,
+                    chroma_volgt: true,
+                };
+                vec![
+                    (tr!("Standaard"), l(0.3, 1.0)),
+                    (tr!("Kleurruis weg"), l(0.7, 1.0)),
+                    (tr!("Kleurrijker"), l(0.4, 1.3)),
+                ]
+            }
         }
     }
 }
@@ -773,6 +1019,9 @@ impl Step {
             Step::RuisNlm { .. } => Kind::RuisNlm,
             Step::SterrenWeg { .. } => Kind::SterrenWeg,
             Step::SterrenTerug { .. } => Kind::SterrenTerug,
+            Step::Combineren { .. } => Kind::Combineren,
+            Step::Dualband { .. } => Kind::Dualband,
+            Step::Lrgb { .. } => Kind::Lrgb,
         }
     }
 
@@ -969,6 +1218,85 @@ impl Step {
                 a = format!("{:.0}", hoeveelheid * 100.0),
                 m = menging.label()
             ),
+            Step::Combineren { modus, sterren, .. } => {
+                let n = self.combine_sources().len();
+                if *sterren && *modus != CombineMode::Rgb {
+                    tr!(
+                        "Combineren {a} uit {n} bronnen, natuurlijke sterren",
+                        a = modus.label(),
+                        n = n
+                    )
+                } else {
+                    tr!("Combineren {a} uit {n} bronnen", a = modus.label(), n = n)
+                }
+            }
+            Step::Dualband {
+                uitvoer, correctie, ..
+            } => {
+                if *correctie {
+                    tr!("Dualband → {a}", a = uitvoer.label())
+                } else {
+                    tr!("Dualband → {a}, zonder correctie", a = uitvoer.label())
+                }
+            }
+            Step::Lrgb { gewicht, .. } => {
+                tr!("LRGB, L {a} %", a = format!("{:.0}", gewicht * 100.0))
+            }
+        }
+    }
+
+    /// De bronbestanden van "Combineren" (plek en pad), zonder lege.
+    pub fn combine_sources(&self) -> Vec<(Slot, String)> {
+        let Step::Combineren {
+            l,
+            r,
+            g,
+            b,
+            ha,
+            oiii,
+            sii,
+            ..
+        } = self
+        else {
+            return vec![];
+        };
+        [
+            (Slot::L, l),
+            (Slot::R, r),
+            (Slot::G, g),
+            (Slot::B, b),
+            (Slot::Ha, ha),
+            (Slot::Oiii, oiii),
+            (Slot::Sii, sii),
+        ]
+        .into_iter()
+        .filter(|(_, p)| !p.trim().is_empty())
+        .map(|(s, p)| (s, p.trim().to_string()))
+        .collect()
+    }
+
+    /// Pad van een bron van "Combineren" veranderen.
+    pub fn set_combine_source(&mut self, slot: Slot, path: String) {
+        if let Step::Combineren {
+            l,
+            r,
+            g,
+            b,
+            ha,
+            oiii,
+            sii,
+            ..
+        } = self
+        {
+            *match slot {
+                Slot::L => l,
+                Slot::R => r,
+                Slot::G => g,
+                Slot::B => b,
+                Slot::Ha => ha,
+                Slot::Oiii => oiii,
+                Slot::Sii => sii,
+            } = path;
         }
     }
 
@@ -1034,6 +1362,17 @@ impl Step {
             Step::Histogram { midden, .. } => {
                 linear && midden.iter().all(|m| (m - 0.5).abs() < 1e-4)
             }
+            Step::Combineren { modus, balans, .. } => {
+                *modus == CombineMode::Rgb || *balans != Balance::Stretch
+            }
+            Step::Dualband {
+                uitvoer, balans, ..
+            } => {
+                linear
+                    && (matches!(uitvoer, DualbandOut::Ha | DualbandOut::Oiii)
+                        || *balans != Balance::Stretch)
+            }
+            Step::Lrgb { .. } => false,
             _ => linear,
         }
     }
@@ -1463,6 +1802,139 @@ impl Step {
                 };
                 out = starless::recombine(img, &layer.image, hoeveelheid.clamp(0.0, 2.0), mode);
             }
+            Step::Combineren {
+                modus,
+                formule,
+                gelijk,
+                balans,
+                gewichten,
+                groen,
+                goud,
+                magenta,
+                sterren,
+                sterren_hoeveelheid,
+                uitlijnen,
+                ..
+            } => {
+                let mut src = Sources::default();
+                for (slot, path) in self.combine_sources() {
+                    src.set(slot, load_source(&path, img)?);
+                }
+                if *uitlijnen {
+                    src.align()?;
+                } else {
+                    src.size()?;
+                }
+                out = match modus.palette() {
+                    None => {
+                        let need = |s: Slot| {
+                            src.get(s).ok_or_else(|| {
+                                tr!("RGB heeft {a} nodig", a = s.label()).to_string()
+                            })
+                        };
+                        let o = RgbOptions {
+                            weights: *gewichten,
+                            equalize: *gelijk,
+                            reference: 1,
+                        };
+                        channels::combine_rgb(need(Slot::R)?, need(Slot::G)?, need(Slot::B)?, &o)?.0
+                    }
+                    Some(p) => {
+                        let mut o = PaletteOptions::with_palette(p);
+                        if p == Palette::Eigen {
+                            o.matrix = *formule;
+                        }
+                        o.balance = *balans;
+                        o.weights = *gewichten;
+                        o.hue = HueOptions {
+                            green: *groen,
+                            gold: *goud,
+                            magenta: *magenta,
+                        };
+                        o.stars = StarColours {
+                            enabled: *sterren,
+                            amount: *sterren_hoeveelheid,
+                            ..Default::default()
+                        };
+                        let rgb = match (src.get(Slot::R), src.get(Slot::G), src.get(Slot::B)) {
+                            (Some(r), Some(g), Some(b)) if *sterren => {
+                                Some(channels::combine_rgb(r, g, b, &RgbOptions::default())?.0)
+                            }
+                            _ => None,
+                        };
+                        palette::combine(
+                            src.get(Slot::Ha),
+                            src.get(Slot::Oiii),
+                            src.get(Slot::Sii),
+                            rgb.as_ref(),
+                            &o,
+                        )?
+                        .image
+                    }
+                };
+                st.stars = None;
+            }
+            Step::Dualband {
+                matrix,
+                correctie,
+                uitvoer,
+                balans,
+                formule,
+                sterren,
+            } => {
+                let o = DualbandOptions {
+                    matrix: *matrix,
+                    correct: *correctie,
+                    noise_weights: true,
+                };
+                let ex = dualband::extract(img, &o)?;
+                out = match uitvoer {
+                    DualbandOut::Ha => ex.ha,
+                    DualbandOut::Oiii => ex.oiii,
+                    DualbandOut::Hoo | DualbandOut::Eigen => {
+                        let mut po = if *uitvoer == DualbandOut::Hoo {
+                            PaletteOptions::with_palette(Palette::Hoo)
+                        } else {
+                            let mut x = PaletteOptions::with_palette(Palette::Eigen);
+                            x.matrix = *formule;
+                            for row in &mut x.matrix {
+                                row[2] = 0.0;
+                            }
+                            x
+                        };
+                        po.balance = *balans;
+                        po.stars.enabled = *sterren;
+                        palette::combine(Some(&ex.ha), Some(&ex.oiii), None, None, &po)?.image
+                    }
+                };
+                st.stars = None;
+            }
+            Step::Lrgb {
+                l,
+                gewicht,
+                verzadiging,
+                kleurruis,
+                chroma_volgt,
+            } => {
+                if l.trim().is_empty() {
+                    return Err(tr!("LRGB: kies een L-bestand").into());
+                }
+                let lum = load_source(l.trim(), img)?;
+                let o = LrgbOptions {
+                    lum_weight: *gewicht,
+                    saturation: *verzadiging,
+                    chroma_noise: *kleurruis,
+                    chroma_follows_l: *chroma_volgt,
+                    stretch_linear: true,
+                };
+                let rgb = if img.channels >= 3 {
+                    img.clone()
+                } else {
+                    return Err(tr!("LRGB: het beeld moet een kleurbeeld (RGB) zijn").into());
+                };
+                out = channels::lrgb(&lum, &rgb, &o)?.image;
+                st.stars = None;
+            }
         }
         if out.data.iter().any(|v| !v.is_finite()) {
             return Err(tr!("{a}: ongeldige uitkomst", a = self.kind().label()));
@@ -1522,6 +1994,40 @@ fn stretched_star_layer(starless: &Image, stars: &Image, params: &[stretch::StfP
 }
 
 /// Vermenigvuldig de kanalen met de kleurfactoren.
+/// Een bronbestand voor "Combineren"/"LRGB" laden: [`CURRENT`] = het beeld zelf; een
+/// Bayer-mozaïek wordt gedebayerd (MHC). Op een verkleind voorbeeld (Bewerken) wordt het
+/// bestand naar de grootte van het beeld gebracht als de verhouding klopt.
+pub fn load_source(path: &str, current: &Image) -> Result<Image, String> {
+    if path.trim().eq_ignore_ascii_case(CURRENT) {
+        return Ok(current.clone());
+    }
+    let (img, hdr) = crate::fits::read(path.trim()).map_err(|e| format!("{path}: {e}"))?;
+    let img = match (img.channels == 1)
+        .then(|| crate::debayer::Bayer::from_header(&hdr))
+        .flatten()
+    {
+        Some(b) => crate::debayer::debayer(
+            &img.data,
+            img.width,
+            img.height,
+            b,
+            crate::debayer::Method::Mhc,
+        ),
+        None => img,
+    };
+    let (w, h) = (current.width, current.height);
+    if (img.width, img.height) == (w, h) || img.width < w {
+        return Ok(img);
+    }
+    // even grote verhouding: verkleinen (vakgemiddelde) naar het voorbeeld
+    let fx = img.width as f32 / w as f32;
+    let fy = img.height as f32 / h as f32;
+    if (fx / fy - 1.0).abs() > 0.02 {
+        return Ok(img);
+    }
+    Ok(channels::resize(&img, w, h))
+}
+
 pub fn scale_channels(img: &mut Image, factors: &[f32; 3]) {
     for (c, &k) in factors.iter().enumerate().take(img.channels.min(3)) {
         img.plane_mut(c).iter_mut().for_each(|v| *v *= k);
@@ -1886,6 +2392,15 @@ mod tests {
         assert_eq!(back, wf);
         let img = field();
         for s in &steps {
+            // combineren en LRGB: bronnen = het beeld zelf
+            let mut s = s.clone();
+            for slot in Slot::ALL {
+                s.set_combine_source(slot, CURRENT.into());
+            }
+            if let Step::Lrgb { l, .. } = &mut s {
+                *l = CURRENT.into();
+            }
+            let s = &s;
             let mut st = FlowState::new(s.kind().wants_linear().unwrap_or(true));
             if s.kind() == Kind::SterrenTerug {
                 Kind::SterrenWeg
@@ -1896,10 +2411,70 @@ mod tests {
             let out = s
                 .apply(&img, &mut st, 2.0)
                 .unwrap_or_else(|e| panic!("{}: {e}", s.summary()));
-            if s.kind() != Kind::Bijsnijden {
+            let mono = matches!(
+                s,
+                Step::Dualband {
+                    uitvoer: DualbandOut::Ha | DualbandOut::Oiii,
+                    ..
+                }
+            );
+            if s.kind() != Kind::Bijsnijden && !mono {
                 assert_eq!(out.data.len(), img.data.len(), "{}", s.summary());
             }
         }
+    }
+
+    #[test]
+    fn combine_steps_read_files_and_report_errors() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (w, h) = (240, 120);
+        let ([ha, oiii, sii], c) = crate::palette::tests::emission_scene(w, h);
+        let write = |name: &str, img: &Image| {
+            let p = tmp.path().join(name);
+            crate::fits::write(&p, img, None).unwrap();
+            p.display().to_string()
+        };
+        let (po, ps) = (write("oiii.fits", &oiii), write("sii.fits", &sii));
+        // Hα is het beeld in Bewerken, OIII en SII komen uit bestanden
+        let mut step = Kind::Combineren.default_step();
+        step.set_combine_source(Slot::Ha, CURRENT.into());
+        step.set_combine_source(Slot::Oiii, po.clone());
+        step.set_combine_source(Slot::Sii, ps);
+        let mut st = FlowState::new(true);
+        let out = step.apply(&ha, &mut st, 1.0).unwrap();
+        assert_eq!(out.channels, 3);
+        assert!(st.linear);
+        // SHO: het Hα-gebied is groen
+        let v: Vec<f32> = (0..3).map(|k| out.get(c[0].0, c[0].1, k)).collect();
+        assert!(v[1] > v[0] && v[1] > v[2], "{v:?}");
+        // op een verkleind voorbeeld (half formaat) worden de bestanden mee verkleind
+        let small = channels::resize(&ha, w / 2, h / 2);
+        let out = step.apply(&small, &mut FlowState::new(true), 2.0).unwrap();
+        assert_eq!((out.width, out.height), (w / 2, h / 2));
+        // SII weg: fout die zegt wat er mist
+        step.set_combine_source(Slot::Sii, String::new());
+        let e = step.apply(&ha, &mut FlowState::new(true), 1.0).unwrap_err();
+        assert!(e.contains("SII"), "{e}");
+        // ander formaat zonder uitlijnen: fout
+        let other = write("klein.fits", &channels::resize(&oiii, w / 2, h / 2));
+        let mut s2 = Kind::Combineren.default_step();
+        s2.set_combine_source(Slot::Ha, CURRENT.into());
+        s2.set_combine_source(Slot::Oiii, other);
+        s2.set_combine_source(Slot::Sii, po);
+        assert!(s2.apply(&ha, &mut FlowState::new(true), 1.0).is_err());
+        // JSON heen en terug
+        let wf = Workflow::from_steps(vec![step.clone(), Kind::Dualband.default_step()]);
+        assert_eq!(Workflow::from_json(&wf.to_json()).unwrap(), wf);
+        // LRGB op een mono-beeld: fout; zonder L-bestand: fout
+        let mut l = Kind::Lrgb.default_step();
+        assert!(l.apply(&field(), &mut FlowState::new(false), 1.0).is_err());
+        if let Step::Lrgb { l: path, .. } = &mut l {
+            *path = CURRENT.into();
+        }
+        assert!(l.apply(&ha, &mut FlowState::new(false), 1.0).is_err());
+        let mut st = FlowState::new(true);
+        l.apply(&field(), &mut st, 1.0).unwrap();
+        assert!(!st.linear);
     }
 
     #[test]

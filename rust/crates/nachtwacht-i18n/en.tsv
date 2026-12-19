@@ -1412,3 +1412,165 @@ vakgrootte	tile size
 heet	hot
 Verschuiving ten opzichte van de referentie (px): zo zie je of het ditheren werkte	Shift relative to the reference (px): shows whether dithering worked
 {a}: {b} sterren, ruis {c}	{a}: {b} stars, noise {c}
+Eigen formule	Custom formula
+signaal gelijk (lineair)	equal signal (linear)
+elke bron apart strekken	stretch each source separately
+{a} heeft {b} nodig: kies een bestand of zet het gewicht op 0	{a} needs {b}: choose a file or set its weight to 0
+geen smalbandbronnen	no narrowband sources
+{a} is niet even groot als de andere bronnen: eerst op elkaar leggen	{a} is not the same size as the other sources: align them first
+de RGB-master is niet even groot: eerst op elkaar leggen	the RGB master is not the same size: align it first
+geen RGB-master: sterren wit	no RGB master: white stars
+de mengmatrix scheidt Hα en OIII niet (kolommen evenredig)	the mixing matrix does not separate Hα and OIII (columns proportional)
+dualband vraagt een kleurenbeeld (RGB) of een mozaïek met BAYERPAT	dual-band needs a colour image (RGB) or a mosaic with BAYERPAT
+een mozaïek heeft één kanaal	a mosaic has one channel
+beeld te klein	image too small
+geen referentiebeeld	no reference image
+te weinig sterren in het referentiebeeld om op te leggen	too few stars in the reference image to align to
+beeld {a} is niet op de referentie te leggen (te weinig gemeenschappelijke sterren)	image {a} cannot be aligned to the reference (too few common stars)
+de beelden overlappen te weinig	the images overlap too little
+{a} ({b}) en {c} ({d}) zijn niet even groot: eerst op elkaar leggen	{a} ({b}) and {c} ({d}) differ in size: align them first
+geen bronnen	no sources
+achtergrond gelijk	equal background
+lineaire fit	linear fit
+R, G en B zijn niet even groot: eerst op elkaar leggen	R, G and B differ in size: align them first
+LRGB vraagt een RGB-beeld voor de kleur	LRGB needs an RGB image for the colour
+L en RGB zijn niet even groot: eerst op elkaar leggen	L and RGB differ in size: align them first
+L lijkt lineair: LRGB werkt op gestrekte beelden; eerst strekken	L looks linear: LRGB works on stretched images; stretch it first
+L was lineair: eerst automatisch gestrekt	L was linear: auto-stretched first
+RGB lijkt lineair: LRGB werkt op gestrekte beelden; eerst strekken	RGB looks linear: LRGB works on stretched images; stretch it first
+RGB was lineair: eerst automatisch gestrekt (gekoppeld)	RGB was linear: auto-stretched first (linked)
+geen filter	no filter
+light van een ander object of een andere camera-instelling	light of another object or camera setting
+flat met filter {a}: geen lights met dat filter	flat with filter {a}: no lights with that filter
+De flats hebben geen FILTER in de header; aangenomen dat ze bij {a} horen.	The flats have no FILTER in the header; assumed to belong to {a}.
+De lights hebben geen FILTER in de header; de flats ({a}) worden gebruikt.	The lights have no FILTER in the header; the flats ({a}) are used.
+flat met filter {a}; de lights hebben {b}	flat with filter {a}; the lights have {b}
+Geen flats met filter {a} (wel met een ander filter): dit filter wordt zonder flat gekalibreerd.	No flats with filter {a} (only with another filter): this filter is calibrated without a flat.
+Filter {a}: minder dan twee lights; overgeslagen	Filter {a}: fewer than two lights; skipped
+— Filter {a}: {n} lights	— Filter {a}: {n} lights
+Filter {a} mislukt: {e}	Filter {a} failed: {e}
+geen enkel filter kon gestapeld worden	no filter could be stacked
+Filters op elkaar leggen…	Aligning filters…
+{a}: referentie	{a}: reference
+{a}: {m} sterren, restfout {e} px, verschuiving {dx}, {dy} px, draaiing {rot}°	{a}: {m} stars, residual {e} px, shift {dx}, {dy} px, rotation {rot}°
+Gemeenschappelijk deel: {w} × {h} px (vanaf {x}, {y})	Common area: {w} × {h} px (from {x}, {y})
+Filters op elkaar leggen mislukt ({e}); de masters per filter staan er wel	Aligning the filters failed ({e}); the per-filter masters are there
+Kleurbeeld ({a}): {b}	Colour image ({a}): {b}
+Kleurbeeld niet gemaakt: {e}	Colour image not made: {e}
+{a}: master al gemaakt	{a}: master already made
+eigen formule	custom formula
+alleen Hα	Hα only
+alleen OIII	OIII only
+Kanalen combineren	Combine channels
+Dualband (Hα/OIII)	Dual-band (Hα/OIII)
+SHO met natuurlijke sterren	SHO with natural stars
+HOO (standaard)	HOO (default)
+Alleen Hα	Hα only
+Alleen OIII	OIII only
+HOO zonder correctie	HOO without correction
+Kleurruis weg	Remove colour noise
+Kleurrijker	More colourful
+Combineren {a} uit {n} bronnen, natuurlijke sterren	Combine {a} from {n} sources, natural stars
+Combineren {a} uit {n} bronnen	Combine {a} from {n} sources
+Dualband → {a}	Dual-band → {a}
+Dualband → {a}, zonder correctie	Dual-band → {a}, without correction
+LRGB, L {a} %	LRGB, L {a} %
+RGB heeft {a} nodig	RGB needs {a}
+LRGB: kies een L-bestand	LRGB: choose an L file
+LRGB: het beeld moet een kleurbeeld (RGB) zijn	LRGB: the image must be a colour (RGB) image
+KANALEN	CHANNELS
+Overspraak corrigeren	Correct crosstalk
+Hα in {a}	Hα in {a}
+OIII in {a}	OIII in {a}
+Respons van elk kleurkanaal op Hα en OIII. De standaard is een ruwe benadering voor een gewone kleurensensor, geen fabriekswaarde: pas aan tot een gebied met alleen Hα geen OIII meer toont.	Response of each colour channel to Hα and OIII. The default is a rough approximation for an ordinary colour sensor, not a factory value: adjust until a region with only Hα no longer shows OIII.
+Sterren wit (apart van de nevel)	White stars (separate from the nebula)
+Voor een dualbandfilter (Hα + OIII) op een kleurencamera zoals de 6D: op de lineaire, gedebayerde stapel.	For a dual-band filter (Hα + OIII) on a colour camera such as the 6D: on the linear, debayered stack.
+Aandeel L	L share
+Kleur volgt de helderheid	Colour follows brightness
+Het beeld is de kleur (RGB), het bestand de luminantie (L); beide gestrekt en op elkaar. Lineaire invoer wordt eerst automatisch gestrekt.	The image is the colour (RGB), the file the luminance (L); both stretched and aligned. Linear input is stretched automatically first.
+bestand of "huidig"	file or "huidig"
+Bestand kiezen	Choose file
+Balans	Balance
+Eerst op elkaar leggen	Align first
+Gelijktrekken	Equalise
+Gewicht {a}	Weight {a}
+Groen minder	Less green
+Groen → goud	Green → gold
+Magenta minder	Less magenta
+Natuurlijke sterkleuren	Natural star colours
+Vervangt het beeld door de combinatie van de bestanden. "huidig" = het beeld dat nu open is. Uitgebreid (met voorbeeld per palet): tabblad Combineren.	Replaces the image with the combination of the files. "huidig" = the image that is open now. Extended (with a preview per palette): Combine tab.
+filter {a} niet gekozen	filter {a} not selected
+geen flat	no flat
+flat uit {a} frames	flat from {a} frames
+flat uit de bibliotheek	flat from the library
+{a}: {b} lights, {c}, {d}	{a}: {b} lights, {c}, {d}
+{a}: {b}/{c} subs, {d}, {e}	{a}: {b}/{c} subs, {d}, {e}
+met flat	with flat
+zonder flat	without flat
+, referentie	, reference
+, uitgelijnd: {a} sterren, rest {b} px	, aligned: {a} stars, residual {b} px
+, niet uitgelijnd	, not aligned
+{a} u {b} min	{a} h {b} min
+Per filter een eigen master, daarna alle masters op één referentie (L, anders Hα) gelegd en bijgesneden. Darks en bias gelden voor alle filters.	One master per filter, then all masters aligned to one reference (L, otherwise Hα) and cropped. Darks and bias are shared by all filters.
+Filter	Filter
+Flat	Flat
+{a} frames	{a} frames
+bibliotheek	library
+PER FILTER	PER FILTER
+Subs	Subs
+Integratie	Integration
+Uitlijning	Alignment
+referentie	reference
+{a} sterren · {b} px · {c}°	{a} stars · {b} px · {c}°
+niet gelukt	failed
+Combineren…	Combine…
+De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)	Put the per-filter masters in the Combine tab (RGB, LRGB or a narrowband palette)
+Smalband (palet)	Narrowband (palette)
+Dualband (één kleurenopname)	Dual-band (one colour image)
+Kies een kleurenopname (dualband).	Choose a colour image (dual-band).
+Dit is geen kleurenopname: een RGB-stapel of een Bayer-mozaïek nodig.	This is not a colour image: an RGB stack or a Bayer mosaic is needed.
+Bayer-mozaïek: voor het voorbeeld superpixel, voor het resultaat gedebayerd (of uit het mozaïek)	Bayer mosaic: superpixel for the preview, debayered for the result (or from the mosaic)
+Kies minstens één bronbestand.	Choose at least one source file.
+{a}: {b} sterren, rest {c} px, verschuiving {d} px, draaiing {e}°	{a}: {b} stars, residual {c} px, shift {d} px, rotation {e}°
+Zet "Eerst op elkaar leggen" aan.	Turn on "Align first".
+⚠ {a} ligt {b} px naast {c}: zet "Eerst op elkaar leggen" aan	⚠ {a} is {b} px off {c}: turn on "Align first"
+⚠ {a} is niet met {c} te vergelijken (te weinig gemeenschappelijke sterren)	⚠ {a} cannot be compared with {c} (too few common stars)
+{a} ontbreekt: kies een bestand	{a} is missing: choose a file
+onbekend formaat .{a}: kies fits, tif, png of jpg	unknown format .{a}: choose fits, tif, png or jpg
+laatste stapel	last stack
+BRONNEN	SOURCES
+Eén lineaire stapel van een kleurencamera met dualbandfilter (Hα + OIII), gedebayerd of nog als Bayer-mozaïek.	One linear stack from a colour camera with a dual-band filter (Hα + OIII), debayered or still a Bayer mosaic.
+Ook geladen: {a}	Also loaded: {a}
+Nodig als de masters niet al op één referentie liggen (Stapelen doet dat zelf bij meerdere filters)	Needed if the masters are not already on one reference (Stack does this itself for several filters)
+Uit map…	From folder…
+Masters per filter uit een map (…_uitgelijnd.fits of …_stapel.fits, filter uit de header)	Per-filter masters from a folder (…_uitgelijnd.fits or …_stapel.fits, filter from the header)
+Geen masters per filter in deze map.	No per-filter masters in this folder.
+Laatste stapel	Last stack
+De masters per filter van de laatste keer stapelen	The per-filter masters of the last stacking run
+Laden	Load
+Uit: {a}	From: {a}
+Geladen: {w} × {h} px	Loaded: {w} × {h} px
+Palet	Palette
+Bronnen zoals ze zijn: een zwakke OIII of SII verdwijnt naast Hα.	Sources as they are: a weak OIII or SII disappears next to Hα.
+Elke bron geschaald op zijn eigen nevelsignaal (95e percentiel boven 3σ, zonder sterren): zwakke OIII/SII worden even zichtbaar als Hα. Blijft lineair.	Each source scaled to its own nebula signal (95th percentile above 3σ, without stars): weak OIII/SII become as visible as Hα. Stays linear.
+Elke bron apart automatisch gestretcht en dan gemengd: krachtig, maar het resultaat is niet meer lineair.	Each source auto-stretched separately and then mixed: strong, but the result is no longer linear.
+INSTELLINGEN	SETTINGS
+Naar kanaal	To channel
+LRGB in CIE L*a*b*: helderheid uit L, kleur (a*, b*) uit RGB. Lineaire bronnen worden eerst automatisch gestretcht; het resultaat is niet lineair.	LRGB in CIE L*a*b*: lightness from L, colour (a*, b*) from RGB. Linear sources are auto-stretched first; the result is not linear.
+Kleurtoon-selectief in CIE LCh: alleen tinten rond groen (≈136°) of magenta (≈328°) worden minder verzadigd of naar goud gedraaid.	Hue-selective in CIE LCh: only hues around green (≈136°) or magenta (≈328°) are desaturated or rotated to gold.
+Sterren gaan uit elke smalbandbron en komen terug met de kleur uit R, G en B (vul die vakken in); zonder RGB worden ze wit. Werkt voor sterren die in RGB niet verzadigd zijn.	Stars are removed from each narrowband source and come back with the colour from R, G and B (fill in those slots); without RGB they become white. Works for stars that are not saturated in RGB.
+Respons van de sensor	Sensor response
+Zonder correctie: Hα = R, OIII = (G + B) / 2.	Without correction: Hα = R, OIII = (G + B) / 2.
+Resultaat uit het mozaïek (halve resolutie)	Result from the mosaic (half resolution)
+Alleen bij een Bayer-mozaïek: elk 2×2-blok is één pixel, zonder debayer-interpolatie die Hα en OIII mengt	Only for a Bayer mosaic: each 2×2 block is one pixel, without debayer interpolation that mixes Hα and OIII
+Combineren	Combine
+Masters per filter of één dualbandopname tot een kleurbeeld: RGB, LRGB en smalbandpaletten	Per-filter masters or one dual-band image into a colour image: RGB, LRGB and narrowband palettes
+VOORBEELD	PREVIEW
+Lineair resultaat, hier automatisch gestretcht (gekoppeld) om te bekijken.	Linear result, auto-stretched (linked) here for viewing.
+Niet-lineair resultaat (gestretcht).	Non-linear result (stretched).
+Kies de bronnen links, of stapel eerst een nacht met meerdere filters: de masters per filter komen hier dan vanzelf.	Choose the sources on the left, or first stack a night with several filters: the per-filter masters then appear here automatically.
+Openen in Bewerken	Open in Edit
+Op volle resolutie maken, als FITS naast de bronnen bewaren en openen in Bewerken	Make at full resolution, save as FITS next to the sources and open in Edit
+Bewaard als {a}	Saved as {a}
+Verwacht een matrix: rijen R; G; B met getallen, bv. 1 0 0; 0 1 0; 0 0 1	Expected a matrix: rows R; G; B of numbers, e.g. 1 0 0; 0 1 0; 0 0 1
+Verwacht {a} rijen van {b} getallen, gescheiden door ;	Expected {a} rows of {b} numbers, separated by ;
