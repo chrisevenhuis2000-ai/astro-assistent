@@ -1,0 +1,70 @@
+name: Sterrencatalogus
+
+# Maakt de sterrencatalogus van de plate solver (nachtwacht-solve) opnieuw uit de bron en
+# zet hem als downloadbestand bij de releases, onder de tag die de app verwacht
+# (CATALOG_RELEASE_TAG in rust/crates/nachtwacht-solve/src/download.rs). Het bestand staat
+# niet in git (26 MB). Bestaat de release al, dan gebeurt er niets.
+# Het is een pre-release, zodat hij nooit als "nieuwste versie" van de app geldt.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/make_star_catalog.py"
+      - "rust/crates/nachtwacht-solve/src/download.rs"
+      - ".github/workflows/sterrencatalogus.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  catalogus:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRON_URL: https://github.com/steveberardi/bigsky/releases/download/v0.4.1/bigsky.0.4.1.stars.csv.gz
+      BRON_SHA256: 1bb1b7bdff5ccb4c9e2e77191933a0917ae2852239c5592eaec64c62ac5860b0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wat de app verwacht
+        id: wens
+        run: |
+          F=rust/crates/nachtwacht-solve/src/download.rs
+          lees() { sed -n "s/^pub const $1: &str = \"\(.*\)\";/\1/p" "$F"; }
+          TAG=$(lees CATALOG_RELEASE_TAG); NAAM=$(lees CATALOG_FILE_NAME); SHA=$(lees CATALOG_SHA256)
+          test -n "$TAG" && test -n "$NAAM" && test -n "$SHA"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "naam=$NAAM" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "bestaat=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "bestaat=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Bron ophalen en controleren
+        if: steps.wens.outputs.bestaat == 'false'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bron"
+          curl --fail --location --silent --show-error -o "$RUNNER_TEMP/bron/bigsky.csv.gz" "$BRON_URL"
+          echo "$BRON_SHA256  $RUNNER_TEMP/bron/bigsky.csv.gz" | sha256sum --check
+      - name: Catalogus maken en controleren
+        if: steps.wens.outputs.bestaat == 'false'
+        run: |
+          mkdir -p out
+          python3 tools/make_star_catalog.py "$RUNNER_TEMP/bron/bigsky.csv.gz" "out/${{ steps.wens.outputs.naam }}"
+          echo "${{ steps.wens.outputs.sha }}  out/${{ steps.wens.outputs.naam }}" | sha256sum --check
+      - name: Release maken
+        if: steps.wens.outputs.bestaat == 'false'
+        run: |
+          cat > notities.md <<'EOF'
+          Sterrencatalogus voor de plate solver van Nightgazer. De app haalt dit bestand zelf op; je hoeft het niet met de hand te downloaden.
+
+          - 2 557 501 sterren (positie J2000, magnitude, eigenbeweging)
+          - Bron: Big Sky 0.4.1 (MIT, © 2023 Steve Berardi), samengesteld uit Hipparcos en Tycho-1 (ESA 1997) en Tycho-2 (Høg et al. 2000)
+          - Opnieuw te maken met `tools/make_star_catalog.py`
+          EOF
+          sed -i 's/^          //' notities.md
+          echo "- SHA-256: \`${{ steps.wens.outputs.sha }}\`" >> notities.md
+          gh release create "${{ steps.wens.outputs.tag }}" "out/${{ steps.wens.outputs.naam }}" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Sterrencatalogus 1" --notes-file notities.md --prerelease --latest=false
