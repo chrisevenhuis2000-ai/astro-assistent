@@ -46,6 +46,49 @@ Na het stapelen toont `sessie` per sub de verschuiving (`dx,dy`, dus of het dith
 de vervangen pixels, met daaronder de samenvatting van cosmetisch, lokale normalisatie,
 dithering en drizzle.
 
+### Mono, smalband en dualband
+
+Heeft de nacht lights met verschillende `FILTER` in de header (een monocamera met filterwiel),
+dan maakt `sessie` per filter een eigen master en legt hij alle masters op één referentie
+(L, anders Hα). Zie [beeldverwerking.md](beeldverwerking.md#mono-smalband-en-dualband).
+
+```powershell
+nachtwacht-cli sessie D:\Astro\2026-12-17 --alleen-plan                  # plan per filter
+nachtwacht-cli sessie D:\Astro\2026-12-17                                # alle filters
+nachtwacht-cli sessie D:\Astro\2026-12-17 --filter Ha,OIII,SII           # alleen deze filters
+```
+
+Uitvoer in `nightgazer\`: `<object>_<filter>_stapel.fits` (per filter, op zijn eigen
+referentieframe), `<object>_<filter>_uitgelijnd.fits` (op de gemeenschappelijke referentie en
+bijgesneden, klaar om te combineren) en `<object>_kleur.fits` (een eerste RGB, of SHO/HOO met
+signaalbalans). Daarna combineer je zelf:
+
+```powershell
+cd D:\Astro\2026-12-17\nightgazer
+nachtwacht-cli kanalen rgb.fits --r NGC_6888_R_uitgelijnd.fits --g NGC_6888_G_uitgelijnd.fits --b NGC_6888_B_uitgelijnd.fits
+nachtwacht-cli lrgb NGC_6888_L_uitgelijnd.fits rgb.fits lrgb.fits --kleurruis 0.4
+nachtwacht-cli palet sho.fits sho --ha NGC_6888_Ha_uitgelijnd.fits --oiii NGC_6888_OIII_uitgelijnd.fits --sii NGC_6888_SII_uitgelijnd.fits --groen 0.5
+nachtwacht-cli palet eigen.fits eigen --ha HA.fits --oiii O3.fits --sii S2.fits --formule "0.3,0,0.7;0.6,0.4,0;0,1,0"
+nachtwacht-cli palet sho-sterren.fits sho --ha HA.fits --oiii O3.fits --sii S2.fits --sterren --r R.fits --g G.fits --b B.fits
+```
+
+Bronnen die niet op elkaar liggen (bijvoorbeeld losse stapels van verschillende nachten): voeg
+`--uitlijnen` toe. Zijn ze even groot maar verschoven, dan waarschuwt het commando
+(*"G ligt 5.1 px naast R"*).
+
+Dualband met de 6D (één kleurenopname door een Hα/OIII-filter):
+
+```powershell
+nachtwacht-cli sessie D:\Astro\2026-12-17                              # gewone kleurstapel
+nachtwacht-cli dualband nightgazer\NGC_7000_stapel.fits ngc7000         # -> ngc7000-ha.fits, -oiii.fits, -hoo.fits
+nachtwacht-cli dualband mozaiek.fits ngc7000 --cfa                      # een nog niet gedebayerd beeld (BAYERPAT), halve resolutie
+nachtwacht-cli dualband stapel.fits ngc7000 --matrix "1,0.05;0.10,0.75;0.02,0.6"   # eigen sensorrespons
+```
+
+Uitvoer van `kanalen` (zonder L) en `palet` met de standaardbalans is lineair; `lrgb`, `kanalen`
+met `--l` en `palet --balans stretch` zijn gestretcht. Dat staat in de header (`NGLINEAR`), zodat
+*Bewerken* het weet.
+
 Dit kun je ook aan het eind van een NINA-sequence laten draaien (*External Script*).
 
 Of in één keer tot en met de mail, met de instellingen van het tabblad *Automatisch* (zo draait
@@ -107,7 +150,7 @@ Wat elke stap doet en waarom: [beeldverwerking.md](beeldverwerking.md).
 
 ## Alle commando's
 
-Dit is de hulptekst van versie 0.20.0 (`nachtwacht-cli --help`):
+Dit is de hulptekst van versie 0.21.0 (`nachtwacht-cli --help`):
 
 ```
 Nightgazer
@@ -159,6 +202,12 @@ Gebruik:
                                        debayeren en stapelen; uitvoer in MAP/nightgazer/
       [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
       [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
+      [--filter L,R,G,B | Ha,OIII,...] alleen deze filters (namen zoals in de FITS-header of
+                                       kort: L, R, G, B, Ha, OIII, SII; geen = zonder filter)
+      Mono of smalband: lights en flats per FILTER (uit de header); per filter een master
+      (MAP/nightgazer/<object>_<filter>_stapel.fits), alle masters op één referentie (L, anders
+      Hα) gelegd en bijgesneden (<object>_<filter>_uitgelijnd.fits) en een eerste kleurbeeld
+      (<object>_kleur.fits: RGB, anders SHO of HOO). Darks en bias gelden voor alle filters.
       Stapelopties (ook bij `nacht`, daar bovenop die uit het tabblad Stapelen):
       [--geen-cosmetisch]              geen cosmetische correctie (standaard aan met een dark)
       [--dark-sigma S | uit]           hete pixels uit de master dark boven S σ (standaard 5)
@@ -252,6 +301,34 @@ Gebruik:
   nachtwacht sterren-terug STERLOOS.fits STERREN.fits UIT.fits
       [--hoeveelheid 1] [--menging automatisch|optellen|screen]
       [--gestretcht]                   beide bestanden gestretcht (automatisch = screen)
+
+  Kanalen combineren (mono en smalband; lineaire masters, even groot of met --uitlijnen):
+  nachtwacht kanalen UIT.fits --r R.fits --g G.fits --b B.fits [--l L.fits]
+      [--gelijk uit|achtergrond|fit]   achtergronden gelijk (standaard) of lineaire fit
+      [--referentie r|g|b]             kanaal waar de fit naartoe gaat (standaard g)
+      [--gewichten 1,1,1]              per kanaal
+      [--uitlijnen]                    eerst op elkaar leggen (L, anders Hα, anders de beste)
+      Met --l: daarna LRGB (zie hieronder); de uitvoer is dan gestretcht.
+  nachtwacht palet UIT.fits sho|hoo|hso|osh|eigen --ha HA.fits --oiii OIII.fits [--sii SII.fits]
+      [--formule 'R;G;B']              eigen formule: per uitgang Hα,OIII,SII, bv.
+                                       '0.2,0,0.8;0.7,0.3,0;0,1,0'
+      [--balans uit|signaal|stretch]   zwakke OIII/SII op gelijke hoogte (standaard signaal)
+      [--gewichten 1,1,1]              Hα, OIII, SII na de balans
+      [--groen 0.5] [--goud 0.5] [--magenta 0.5] kleurtoon-selectief (0..1)
+      [--sterren [--r R --g G --b B] [--sterren-hoeveelheid 1]]
+                                       natuurlijke sterkleuren uit RGB, anders witte sterren
+      [--uitlijnen]
+  nachtwacht lrgb L.fits RGB.fits UIT.fits
+      [--gewicht 1]                    aandeel van L in de helderheid (0..1)
+      [--verzadiging 1] [--kleurruis 0.3] (0..1) [--kleur-vast] [--uitlijnen]
+      [--niet-strekken]                weigeren in plaats van lineaire invoer te strekken
+  nachtwacht dualband IN.fits UIT      Hα en OIII uit een kleurenopname met dualbandfilter;
+                                       schrijft UIT-ha.fits, UIT-oiii.fits en UIT-hoo.fits
+      [--matrix '1,0.06;0.08,0.70;0.03,0.55'] respons R;G;B op Hα,OIII (benadering!)
+      [--geen-correctie]               eenvoudig: Hα = R, OIII = (G+B)/2
+      [--geen-ruisweging]              alle kanalen even zwaar
+      [--cfa [--patroon RGGB]]         uit het mozaïek (halve resolutie, geen interpolatie)
+      [--palet hoo|eigen|geen] [--formule ...] [--balans ...] [--sterren]
 
   Werkstroom (bewaard in het tabblad Bewerken):
   nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json

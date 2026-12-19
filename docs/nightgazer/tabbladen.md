@@ -2,7 +2,7 @@
 
 Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
 (Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (NINA) en
-*Verwerken* (Stapelen, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
+*Verwerken* (Stapelen, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
 
@@ -135,7 +135,17 @@ Van de subs van een nacht naar één gestapeld beeld, zonder opdrachtregel.
 4. **Stapelen**: masters maken, kalibreren, debayeren, uitlijnen en stapelen (subs met een veel
    slechtere FWHM vallen af). Alles komt in `<nacht>\nightgazer\`, het eindbeeld als
    `<object>_stapel.fits` (of `_hdr.fits`). Met *Bewerken* ga je er meteen mee verder.
-5. **Kwaliteit per sub**: na het stapelen zie je per sub de belichting, de FWHM, het gewicht in
+5. **Meerdere filters** (monocamera met filterwiel, smalband): staan er lights met verschillende
+   `FILTER` in de map, dan toont *Gevonden* het filter bij elke groep (*Lights · Hα*,
+   *Flats · OIII*) en *Plan* een tabel per filter: aantal lights, belichting en integratietijd,
+   flat (aantal frames, *bibliotheek*, of oranje *geen flat*) en darks. Flats tellen alleen voor
+   lights met hetzelfde filter; darks en bias voor alle filters. Na het stapelen staat er een
+   kaart **Per filter**: per filter de gebruikte subs, integratie, of er een flat was en de
+   uitlijning op de referentie (*referentie*, of het aantal gekoppelde sterren, de restfout en
+   de draaiing). Daaronder het gemeenschappelijke deel na bijsnijden en het eerste kleurbeeld.
+   **Combineren…** zet de uitgelijnde masters in het tabblad *Combineren*. Uitleg en
+   bestandsnamen: [beeldverwerking.md](beeldverwerking.md#mono-smalband-en-dualband).
+6. **Kwaliteit per sub**: na het stapelen zie je per sub de belichting, de FWHM, het gewicht in
    de stapel, de verschuiving ten opzichte van de referentie (*dx, dy*: zo zie je of het
    ditheren werkte), het aantal door de cosmetische correctie vervangen pixels (*Pixels*) en
    waarom een sub is overgeslagen (onscherp of niet uit te lijnen). Het aantal sterren en de
@@ -172,6 +182,90 @@ Over CR2: Nightgazer leest het ruwe sensorbeeld zelf (alleen het actieve deel), 
 ISO en tijdstip uit de EXIF. Dit is nieuw en nog niet op veel camera's getest; meld het als een
 bestand niet opent.
 
+## Combineren
+
+Masters per filter (mono of smalband), of één dualbandopname van een kleurcamera, tot een
+kleurbeeld. Links de bronnen en instellingen, rechts een **voorbeeld** dat bij elke schuif
+meteen meeloopt (op een verkleinde kopie van hooguit 900 pixels; lineaire resultaten worden
+voor het bekijken gekoppeld gestretcht).
+
+Waarom een eigen tabblad: *Bewerken* werkt op één beeld met één historie; combineren begint met
+meerdere bestanden. Het resultaat gaat daarna als één beeld naar *Bewerken*. Dezelfde
+berekeningen bestaan ook als stappen in *Bewerken* (groep *Kanalen*), voor werkstromen en
+scripts.
+
+**Soort** (knoppen bovenaan): *RGB*, *LRGB*, *Smalband (palet)* of *Dualband (één
+kleurenopname)*.
+
+**Bronnen.** Een vak per bron (L, R, G, B, Hα, OIII, SII), met een tekstveld en **…** om een
+bestand te kiezen. Welke vakken je ziet hangt van de soort af; bij een palet met *Natuurlijke
+sterkleuren* komen R, G en B erbij. Ingevulde vakken die bij deze soort niet zichtbaar zijn,
+worden wel geladen (*Ook geladen: …*). Na een stapel met meerdere filters staan de uitgelijnde
+masters er vanzelf in (ook na een herstart: de laatste stapel wordt onthouden).
+
+- **Eerst op elkaar leggen**: legt de bronnen op één referentie (L, anders Hα, anders de beste
+  sterren) en snijdt bij. Niet nodig voor masters uit één stapel van *Stapelen*. Uit staat en de
+  bronnen zijn even groot maar verschoven? Dan staat er een oranje waarschuwing (*G ligt 5,1 px
+  naast R*). Verschillende maten geven een fout met dezelfde tip.
+- **Uit map…**: vult de vakken uit een map met `…_uitgelijnd.fits` (of anders `…_stapel.fits`),
+  op het filter in de header.
+- **Laatste stapel**: de masters van de laatste keer stapelen in deze sessie.
+- **Laden**: opnieuw inlezen (na het typen van een pad gebeurt dat ook bij Enter).
+- Bij *Dualband*: één vak **Kleur** voor de (lineaire) stapel van de kleurcamera, gedebayerd of
+  nog als Bayer-mozaïek.
+
+Onder de knoppen: waar de bronnen vandaan komen, de grootte, en bij uitlijnen per bron de
+gekoppelde sterren, restfout, verschuiving en draaiing.
+
+**Instellingen bij RGB en LRGB.**
+
+| Instelling | Bereik | Standaard | Wat |
+|---|---|---|---|
+| Gelijktrekken | uit / achtergrond gelijk / lineaire fit | achtergrond gelijk | hemelachtergrond van de kanalen gelijk; *lineaire fit* past ook de schaal aan |
+| Naar kanaal | R / G / B | G | bij lineaire fit: het kanaal waar de andere naartoe gaan |
+| Gewicht R, G, B | 0..3 | 1 | eerste witbalans |
+| Aandeel L (LRGB) | 0..1 | 1 | 1 = helderheid alleen uit L, 0 = alleen uit RGB |
+| Verzadiging (LRGB) | 0..2,5 | 1 | schaalt de kleur (a\*, b\*) |
+| Kleurruis (LRGB) | 0..1 | 0,3 | vervaagt alleen de kleur |
+| Kleur volgt de helderheid (LRGB) | aan/uit | aan | verzadiging gelijk houden waar L afwijkt van RGB |
+
+**Instellingen bij een palet.**
+
+| Instelling | Bereik | Standaard | Wat |
+|---|---|---|---|
+| Palet | SHO, HOO, HSO, OSH, eigen formule | SHO (HOO zonder SII) | welke bron welke kleur wordt; de formule staat eronder (*R = SII G = Hα B = OIII*) |
+| Formule (eigen) | per uitgang R, G, B: Hα, OIII, SII elk −1..3 | het laatst gekozen palet | vrije gewogen som; negatief mag (aftrekken) |
+| Balans | uit / signaal gelijk (lineair) / elke bron apart strekken | signaal gelijk | zwakke OIII en SII op gelijke hoogte met Hα |
+| Gewicht Hα, OIII, SII | 0..4 | 1 | na de balans |
+| Groen minder | 0..1 | 0 | ontzadigt alleen groene tinten |
+| Groen → goud | 0..1 | 0 | draait groen naar geel-oranje |
+| Magenta minder | 0..1 | 0 | ontzadigt alleen magenta |
+| Natuurlijke sterkleuren | aan/uit | uit | sterren apart, terug met kleur uit R, G, B (of wit) |
+| Sterren | 0..2 | 1 | helderheid van de teruggezette sterren |
+
+**Instellingen bij dualband.**
+
+| Instelling | Bereik | Standaard | Wat |
+|---|---|---|---|
+| Overspraak corrigeren | aan/uit | aan | Hα en OIII uit alle drie de kanalen oplossen; uit = Hα = R, OIII = (G+B)/2 |
+| Respons van de sensor (inklapbaar) | zes schuiven 0..1,5 (*Hα in R/G/B*, *OIII in R/G/B*) | 1,00/0,08/0,03 en 0,06/0,70/0,55 | benadering, geen fabriekswaarde; *Standaard* zet ze terug |
+| Resultaat uit het mozaïek | aan/uit | uit | alleen bij een Bayer-mozaïek: halve resolutie zonder debayer-menging (het voorbeeld is altijd superpixel) |
+| Palet | HOO / eigen formule (Hα, OIII) | HOO | |
+| Balans, gewichten | zoals bij een palet | | |
+| Sterren wit | aan/uit | uit | sterren apart van de nevel, wit terug |
+
+**Resultaat.**
+
+- **Openen in Bewerken**: maakt de combinatie op volle resolutie, bewaart hem als FITS naast de
+  eerste bron (`<object>_SHO.fits`, `_HOO`, `_RGB`, `_LRGB`, of `<naam>_dualband_HOO.fits`) en
+  opent hem in *Bewerken*. Of het beeld lineair is staat in de header (`NGLINEAR`); *Bewerken*
+  neemt dat over, zodat bijvoorbeeld een LRGB niet nog eens als lineair wordt gestretcht.
+- **Opslaan als…**: FITS, 16-bit TIFF, PNG of JPG. Lineaire beelden worden voor TIFF, PNG en JPG
+  automatisch (gekoppeld) gestretcht; FITS blijft zoals hij is.
+
+Het volle resultaat kan iets afwijken van het voorbeeld: ruis en signaal (voor de balans) worden
+op het verkleinde beeld gemeten.
+
 ## Beeld
 
 Een FITS-bestand bekijken zonder het te veranderen (*schermstretch*). Open een bestand of sleep
@@ -204,8 +298,8 @@ typen of als script draaien.
 
 ### Links: procesverkenner en iconen
 
-- Alle processen per groep (*Lineair*, *Detail*, *Sterren*, *Stretch*, *Na de stretch*,
-  *Afwerken*), met
+- Alle processen per groep (*Kanalen*, *Lineair*, *Detail*, *Sterren*, *Stretch*, *Na de
+  stretch*, *Afwerken*), met
   een zoekveld. Met het sterretje zet je een proces bij je **favorieten** bovenaan.
   Kies je een stap op het verkeerde moment (bijvoorbeeld ruis op een al gestretcht beeld), dan
   zie je een waarschuwing.
@@ -307,6 +401,30 @@ dat helpt, een regel met wat hij gemeten of gedaan heeft.
   per pixel werken (de automatische stretch en *Histogram*). Na een *masked* of *HDR*-stretch,
   of als er geen sterren apart staan, geeft *Sterren terug* een duidelijke melding. Een masker
   op *Sterren weg* laat de gemaskeerde sterren gewoon in het beeld staan.
+
+### Kanalen: combineren, dualband en LRGB
+
+Dezelfde berekeningen als het tabblad *Combineren*, maar als stap, zodat ze in een werkstroom,
+script of batch passen. In de vakken staat een pad of `huidig` (het beeld dat nu open is). Een
+mozaïek wordt eerst gedebayerd; een bron met dezelfde verhouding maar een andere grootte (het
+verkleinde werkbeeld) wordt passend gemaakt.
+
+- **Kanalen combineren**: soort *RGB*, *SHO*, *HOO*, *HSO*, *OSH* of *Eigen formule*; de vakken
+  R, G, B of Hα, OIII, SII (met *Natuurlijke sterkleuren* ook R, G, B); *Eerst op elkaar
+  leggen*; bij RGB *Gelijktrekken* en gewichten; bij een palet *Balans*, gewichten, de formule,
+  *Groen minder*, *Groen → goud*, *Magenta minder*, *Natuurlijke sterkleuren* en *Sterren*.
+  Presets: *SHO (Hubble)* (met groen 0,5), *HOO*, *RGB*, *SHO met natuurlijke sterren*.
+- **Dualband (Hα/OIII)**: op het open beeld (een kleurstapel). *Uitvoer*: *HOO*, *eigen formule*,
+  *alleen Hα* of *alleen OIII* (de laatste twee geven een monobeeld). *Overspraak corrigeren* met
+  de zes responsschuiven, *Balans*, formule en *Sterren wit*. Presets: *HOO (standaard)*,
+  *Alleen Hα*, *Alleen OIII*, *HOO zonder correctie*.
+- **LRGB** (na de stretch): het open beeld is de kleur, het bestand in *L* de luminantie.
+  *Aandeel L*, *Verzadiging*, *Kleurruis*, *Kleur volgt de helderheid*. Presets: *Standaard*
+  (kleurruis 0,3), *Kleurruis weg*, *Kleurrijker*.
+
+In de console: `proces combineren`, `zet ha D:\pad\Ha.fits`, `zet modus hoo`,
+`zet formule 0.3 0 0.7; 0.6 0.4 0; 0 1 0` (rijen R; G; B, getallen met spaties),
+`zet gewichten 1/2/1`, `zet matrix 1 0.06; 0.08 0.7; 0.03 0.55` (dualband).
 
 Onder *Werkstroom* staat het voorbeeld **Voorbeeld: nevel apart bewerken** (gradiënt,
 deconvolutie, sterren weg, NLM, stretch, lokaal contrast, verzadiging, curven, sterren terug).
@@ -442,8 +560,14 @@ oude pipeline. *Testmail sturen* controleert de instellingen meteen. De mail bev
 hoeveel subs er gebruikt zijn, de totale belichting, de FWHM en de afwerking, met de JPG als
 bijlage (boven 15 MB een verkleinde versie).
 
+**Meerdere filters.** Een nacht van een monocamera met filters wordt per filter gestapeld en op
+één referentie gelegd, net als in *Stapelen*; het eerste kleurbeeld (RGB, of SHO/HOO) wordt
+afgewerkt en gemaild. De mail en *Laatste resultaat* tonen per filter de subs, integratie, flat
+en uitlijning.
+
 **Laatste resultaat.** Na afloop zie je het eindbeeld, per object de gebruikte subs en of de mail
-verstuurd is, en de kwaliteitstabel per sub.
+verstuurd is, en de kwaliteitstabel per sub. Bij meerdere filters staat er per filter een regel
+en een knop **Combineren** die de masters in het tabblad *Combineren* zet.
 
 ### astro-pipeline (Python + Siril)
 

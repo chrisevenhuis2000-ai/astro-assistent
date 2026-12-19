@@ -39,7 +39,13 @@ Eén beeldtype (`Image`: f32-waarden, meestal tussen 0 en 1, met 1 of 3 kanalen 
 `fits`, `stats`, `calibrate`, `cosmetic`, `debayer`, `stars`, `register`, `localnorm`,
 `stack`/`integrate`, `drizzle`,
 `background`, `gradient`, `lines`, `color`, `pcc`, `mmt` (ruis en verscherpen), `stretch`,
-`hdr`, `narrowband`, `collimation`, `mask`, `region` en `workflow`.
+`hdr`, `narrowband`, `channels` (filters, uitlijnen tussen filters, RGB en LRGB), `palette`
+(smalbandpaletten), `dualband`, `collimation`, `mask`, `region` en `workflow`.
+
+`session` maakt per nacht een `Plan`; bij lights met verschillende `FILTER` heeft het plan per
+filter een eigen deelplan (`Plan::filters`), en `run_with` stapelt die na elkaar, deelt de
+master darks en bias (`MasterCache`) en legt de masters daarna met `channels::align_images` op
+één referentie.
 
 Grote stappen rekenen parallel met `std::thread::scope` over rijen of tegels. Stapelen leest
 subs in stroken, zodat vijftig subs van 20 MP in het geheugen passen; ook met lokale
