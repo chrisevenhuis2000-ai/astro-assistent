@@ -6,8 +6,8 @@
 //! 2. licht gladstrijken (3×3) en lokale maxima boven drempel × σ zoeken;
 //! 3. per maximum het zwaartepunt en de tweede momenten binnen een straal die met de ster
 //!    meegroeit; FWHM = 2,3548 · √((λ₁ + λ₂)/2) en rondheid = √(λ₂/λ₁);
-//! 4. wegwerpen wat geen ster is: hete pixels (FWHM < 1), langgerekt (rondheid < 0,5),
-//!    verzadigd, of te dicht bij de rand.
+//! 4. wegwerpen wat geen ster is: hete pixels (FWHM < [`DetectOptions::min_fwhm`], standaard
+//!    1), langgerekt (rondheid < 0,5), verzadigd, of te dicht bij de rand.
 
 use crate::image::Image;
 
@@ -30,6 +30,12 @@ pub struct DetectOptions {
     pub threshold: f32,
     /// Hoogstens zoveel sterren (helderste eerst).
     pub max_stars: usize,
+    /// Scherpere bronnen (FWHM in pixels) gelden als hete pixel. 1 is goed voor beelden waarin
+    /// sterren een paar pixels groot zijn; in een onderbemonsterd beeld (sterren van ongeveer
+    /// één pixel) valt dan een willekeurig deel van de echte sterren weg, al naar gelang waar
+    /// ze binnen een pixel vallen. Wie ook zulke sterren nodig heeft (de plate solver), zet
+    /// hem op 0 en kiest zelf.
+    pub min_fwhm: f32,
 }
 
 impl Default for DetectOptions {
@@ -37,6 +43,7 @@ impl Default for DetectOptions {
         Self {
             threshold: 5.0,
             max_stars: 500,
+            min_fwhm: 1.0,
         }
     }
 }
@@ -190,7 +197,7 @@ pub fn detect(p: &[f32], w: usize, h: usize, o: &DetectOptions) -> Vec<Star> {
                 if !is_max {
                     continue;
                 }
-                if let Some(s) = measure(&res, w, h, x, y, sigma) {
+                if let Some(s) = measure(&res, w, h, x, y, sigma, o.min_fwhm) {
                     if p[y * w + x] >= 0.98 * sat && sat > 0.0 {
                         continue; // verzadigd: positie onbetrouwbaar
                     }
@@ -219,7 +226,15 @@ pub fn detect(p: &[f32], w: usize, h: usize, o: &DetectOptions) -> Vec<Star> {
 }
 
 /// Zwaartepunt en momenten rond (x, y) in het beeld zonder achtergrond.
-fn measure(res: &[f32], w: usize, h: usize, x: usize, y: usize, sigma: f32) -> Option<Star> {
+fn measure(
+    res: &[f32],
+    w: usize,
+    h: usize,
+    x: usize,
+    y: usize,
+    sigma: f32,
+    min_fwhm: f32,
+) -> Option<Star> {
     let peak = res[y * w + x];
     let (mut cx, mut cy) = (x as f32, y as f32);
     let mut r = 3.0f32;
@@ -353,7 +368,7 @@ fn measure(res: &[f32], w: usize, h: usize, x: usize, y: usize, sigma: f32) -> O
         fwhm: (2.3548 * s2.sqrt()) as f32,
         roundness: (l1c.min(l2c) / l1c.max(l2c)).sqrt() as f32,
     };
-    (s.fwhm >= 1.0 && s.roundness >= 0.5).then_some(s)
+    (s.fwhm >= min_fwhm && s.roundness >= 0.5).then_some(s)
 }
 
 /// Mediaan-FWHM van de sterren (0 als er geen zijn).

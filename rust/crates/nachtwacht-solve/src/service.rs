@@ -586,7 +586,10 @@ pub fn check_sync(
     if guiding {
         return Err(SyncRefusal::Guiding);
     }
-    let now = mount_j2000(st, Utc::now());
+    // omrekenen naar J2000 op het tijdstip van de opname, net als `rec.mount`: zo meet het
+    // verschil alleen beweging (de precessie sinds de opname is verwaarloosbaar) en hangt het
+    // niet af van de systeemklok (de simulator kan op een andere tijd lopen)
+    let now = mount_j2000(st, rec.time);
     if let Some(then) = rec.mount {
         let moved = coords::separation_deg(then.0, then.1, now.0, now.1) * 3600.0;
         // de montering volgt: J2000 blijft gelijk; meer dan 2′ is echt bewogen
@@ -624,7 +627,7 @@ pub fn sync_to(
                 .and_then(|m| m.status)
                 .ok_or_else(|| e.to_string())?;
             coords::offset(
-                mount_j2000(&st, Utc::now()),
+                mount_j2000(&st, rec.time),
                 (rec.solution.ra_deg, rec.solution.dec_deg),
             )
         }

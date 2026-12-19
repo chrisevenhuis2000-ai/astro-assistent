@@ -9,6 +9,9 @@
 //!   over (hun vorm is onbetrouwbaar), maar voor het herkennen zijn juist de helderste sterren
 //!   nodig: verzadigde kernen worden daarom apart gezocht (aaneengesloten pixels op het
 //!   maximum) en als helderste sterren toegevoegd.
+//! - Hete pixels (bronnen scherper dan 1 pixel) gaan alleen weg als de sterren zelf duidelijk
+//!   groter zijn; in een onderbemonsterd beeld zijn veel echte sterren net zo scherp (zie
+//!   `without_hot_pixels`).
 //! - Posities gaan terug naar pixels van het volle beeld.
 
 use nachtwacht_devices::{Frame, SensorType};
@@ -64,13 +67,22 @@ fn shrink(p: &[f32], w: usize, h: usize, k: usize) -> (Vec<f32>, usize, usize) {
     (out, nw, nh)
 }
 
-/// Verzadigde kernen: aaneengesloten pixels op ≥ 97 % van het maximum, minstens 3 pixels.
-fn saturated(p: &[f32], w: usize, h: usize) -> Vec<(f64, f64, usize)> {
+/// Kernen op het maximum: aaneengesloten pixels op ≥ 97 % van het maximum. Dat zijn
+/// verzadigde sterren, maar ook de helderste ster als niets verzadigd is: `detect` neemt het
+/// maximum van het beeld als verzadigingsniveau en slaat die dus over. Een kern van één of twee
+/// pixels kan ook een hete pixel zijn; die telt alleen mee als er licht omheen ligt (een ster
+/// met staarten), of met `allow_lone` (onderbemonsterd beeld: sterren zijn net zo scherp).
+fn saturated(p: &[f32], w: usize, h: usize, allow_lone: bool) -> Vec<(f64, f64, usize)> {
     let m = p.iter().copied().fold(f32::MIN, f32::max);
     if m.is_nan() || m <= 0.0 {
         return vec![];
     }
     let thr = 0.97 * m;
+    // achtergrond: mediaan van een steekproef
+    let bg = {
+        let sample: Vec<f32> = p.iter().step_by(7).copied().collect();
+        nachtwacht_imaging::stats::median(&sample)
+    };
     let mut seen = vec![false; p.len()];
     let mut out = vec![];
     let max_area = (w * h / 1000).max(50);
@@ -108,7 +120,23 @@ fn saturated(p: &[f32], w: usize, h: usize) -> Vec<(f64, f64, usize)> {
         }
         let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
         let compact = bw <= 3 * bh + 2 && bh <= 3 * bw + 2;
-        if n >= 3 && n <= max_area && compact {
+        // de ring van pixels rond een kleine kern: bij een ster een flink deel van de kern
+        // (bij FWHM 3 pixels ≈ 60 %), bij een hete pixel alleen achtergrond
+        let lone = || {
+            let (mut sum, mut k) = (0f64, 0usize);
+            for yy in y0.saturating_sub(1)..=(y1 + 1).min(h - 1) {
+                for xx in x0.saturating_sub(1)..=(x1 + 1).min(w - 1) {
+                    let v = p[yy * w + xx];
+                    if v < thr {
+                        sum += v as f64;
+                        k += 1;
+                    }
+                }
+            }
+            k == 0 || sum / k as f64 - (bg as f64) < 0.2 * (m - bg) as f64
+        };
+        let star_like = n >= 3 || allow_lone || !lone();
+        if star_like && n <= max_area && compact {
             out.push((sx / n as f64, sy / n as f64, n));
         }
         if out.len() > 500 {
@@ -116,6 +144,35 @@ fn saturated(p: &[f32], w: usize, h: usize) -> Vec<(f64, f64, usize)> {
         }
     }
     out
+}
+
+/// Bronnen scherper dan dit (FWHM in pixels van het zoekbeeld) kunnen hete pixels zijn.
+const SHARP_FWHM: f32 = 1.0;
+/// Is de mediaan-FWHM van de bronnen die niet zo scherp zijn kleiner dan dit, dan is het
+/// beeld onderbemonsterd: de sterren zijn ongeveer één pixel groot. (Gemeten met de
+/// simulator: onderbemonsterd 1,3 tot 1,6, sterren van 1,9 pixels 2,0, de 6D op 731 mm 3,8.)
+const UNDERSAMPLED_FWHM: f32 = 1.8;
+
+/// Hete pixels weg, maar alleen als ze van sterren te onderscheiden zijn; geeft ook of het
+/// beeld onderbemonsterd is.
+///
+/// Een ster van ongeveer één pixel (korte brandpuntsafstand, grote pixels, Bayer-superpixels)
+/// meet scherper of minder scherp al naar gelang waar hij binnen een pixel valt: midden op
+/// een pixel lijkt hij op een hete pixel, op een pixelgrens niet. Weggooien op scherpte laat
+/// dan een willekeurig deel van de echte sterren vallen (in de simulator twee derde, ook
+/// heldere), en wat overblijft lijkt te slecht op de catalogus om vierhoeken te vinden.
+/// Daarom alleen weg als de sterren die goed te meten zijn duidelijk groter zijn dan een hete
+/// pixel; anders blijven de scherpe bronnen, en de toets van de solver (hoeveel
+/// catalogussterren op een beeldster vallen) kan tegen wat valse sterren.
+fn without_hot_pixels(found: Vec<stars::Star>) -> (Vec<stars::Star>, bool) {
+    let (wide, sharp): (Vec<stars::Star>, Vec<stars::Star>) =
+        found.iter().partition(|s| s.fwhm >= SHARP_FWHM);
+    let undersampled = wide.is_empty() || stars::median_fwhm(&wide) < UNDERSAMPLED_FWHM;
+    if undersampled || sharp.is_empty() {
+        (found, undersampled)
+    } else {
+        (wide, false)
+    }
 }
 
 /// Sterren in een helderheidsvlak `p` (`w × h`); `factor` is de verkleining ten opzichte van
@@ -133,18 +190,20 @@ pub fn field_from_plane(
             detail: format!("{w} × {h}"),
         });
     }
-    let found = stars::detect(
+    let (found, undersampled) = without_hot_pixels(stars::detect(
         p,
         w,
         h,
         &DetectOptions {
             threshold: o.threshold,
-            max_stars: o.max_stars.max(10) * 2,
+            // ruimte voor de scherpe bronnen die hieronder misschien nog afvallen
+            max_stars: o.max_stars.max(10) * 4,
+            min_fwhm: 0.0,
         },
-    );
+    ));
     let top = found.iter().map(|s| s.flux as f64).fold(1.0, f64::max);
     let mut list: Vec<ImageStar> = found.iter().map(ImageStar::from).collect();
-    for (x, y, n) in saturated(p, w, h) {
+    for (x, y, n) in saturated(p, w, h, undersampled) {
         let r = (n as f64).sqrt().max(3.0);
         if list
             .iter()
@@ -344,5 +403,119 @@ mod tests {
             .max_by(|a, b| a.flux.total_cmp(&b.flux))
             .unwrap();
         assert!((first.x - 100.0).abs() < 2.0, "{first:?}");
+    }
+
+    /// Het vlak, de sterren (x, y, flux) en de hete pixels.
+    type Plane = (Vec<f32>, Vec<(f64, f64, f64)>, Vec<(usize, usize)>);
+
+    /// Vlak met achtergrond 0,1, wat ruis en sterren (per pixel geïntegreerde Gauss, door
+    /// 8 × 8 deelpunten), plus losse hete pixels.
+    fn plane(w: usize, h: usize, n: usize, fwhm: f64, hot: usize, seed: u64) -> Plane {
+        let mut x = seed;
+        let mut rnd = move || {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (x >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut p = vec![0.1f32; w * h];
+        for v in p.iter_mut() {
+            // ≈ normaal: som van vier gelijkmatige
+            let g = (rnd() + rnd() + rnd() + rnd() - 2.0) * 1.73;
+            *v += (0.002 * g) as f32;
+        }
+        let sigma = fwhm / 2.3548;
+        let mut stars = vec![];
+        for _ in 0..n {
+            let (sx, sy) = (
+                10.0 + rnd() * (w as f64 - 20.0),
+                10.0 + rnd() * (h as f64 - 20.0),
+            );
+            let flux = 0.15 + 0.5 * rnd().powi(2);
+            stars.push((sx, sy, flux));
+            for yy in (sy as usize - 4)..=(sy as usize + 4) {
+                for xx in (sx as usize - 4)..=(sx as usize + 4) {
+                    let mut s = 0.0;
+                    for j in 0..8 {
+                        for i in 0..8 {
+                            let dx = xx as f64 - 0.5 + (i as f64 + 0.5) / 8.0 - sx;
+                            let dy = yy as f64 - 0.5 + (j as f64 + 0.5) / 8.0 - sy;
+                            s += (-(dx * dx + dy * dy) / (2.0 * sigma * sigma)).exp();
+                        }
+                    }
+                    p[yy * w + xx] +=
+                        (flux * s / 64.0 / (2.0 * std::f64::consts::PI * sigma * sigma)) as f32;
+                }
+            }
+        }
+        let hot: Vec<(usize, usize)> = (0..hot)
+            .map(|_| {
+                let (hx, hy) = (
+                    10 + (rnd() * (w - 20) as f64) as usize,
+                    10 + (rnd() * (h - 20) as f64) as usize,
+                );
+                p[hy * w + hx] += 0.05;
+                (hx, hy)
+            })
+            .collect();
+        (p, stars, hot)
+    }
+
+    fn found(f: &StarField, x: f64, y: f64) -> bool {
+        f.stars.iter().any(|s| (s.x - x).hypot(s.y - y) < 1.0)
+    }
+
+    /// Sterren van ongeveer één pixel (FWHM 1,2): hoe scherp ze meten hangt af van waar ze
+    /// binnen een pixel vallen. Ze moeten er (bijna) allemaal in, ook de helderste (die op het maximum van
+    /// het beeld ligt), anders lijkt de sterlijst niet meer op de catalogus.
+    #[test]
+    fn keeps_undersampled_stars() {
+        let (w, h) = (400usize, 300usize);
+        let (p, truth, _) = plane(w, h, 60, 1.2, 0, 11);
+        let f = field_from_plane(&p, w, h, 1, (w, h), &PrepareOptions::default()).unwrap();
+        let hits = truth.iter().filter(|t| found(&f, t.0, t.1)).count();
+        assert!(hits >= 57, "{hits} van {}", truth.len());
+        let brightest = truth.iter().max_by(|a, b| a.2.total_cmp(&b.2)).unwrap();
+        assert!(found(&f, brightest.0, brightest.1), "{brightest:?}");
+        // met de oude regel (scherper dan 1 pixel = hete pixel) viel het grootste deel weg
+        let strict = stars::detect(
+            &p,
+            w,
+            h,
+            &DetectOptions {
+                min_fwhm: 1.0,
+                ..DetectOptions::default()
+            },
+        );
+        eprintln!(
+            "{hits} van {} gevonden; met de oude regel {}",
+            truth.len(),
+            strict.len()
+        );
+        assert!(strict.len() < 45, "{}", strict.len());
+    }
+
+    /// Sterren van een paar pixels: losse hete pixels blijven er wel uit (nabije paren
+    /// smelten samen, vandaar niet alle 60).
+    #[test]
+    fn drops_hot_pixels_when_stars_are_resolved() {
+        let (w, h) = (400usize, 300usize);
+        let (p, truth, hot) = plane(w, h, 60, 3.0, 40, 12);
+        let f = field_from_plane(&p, w, h, 1, (w, h), &PrepareOptions::default()).unwrap();
+        let hits = truth.iter().filter(|t| found(&f, t.0, t.1)).count();
+        assert!(hits >= 55, "{hits} van {}", truth.len());
+        // ook de helderste (niet verzadigd, maar op het maximum van het beeld)
+        let brightest = truth.iter().max_by(|a, b| a.2.total_cmp(&b.2)).unwrap();
+        assert!(found(&f, brightest.0, brightest.1), "{brightest:?}");
+        let false_hits = hot
+            .iter()
+            .filter(|&&(x, y)| found(&f, x as f64, y as f64))
+            .filter(|&&(x, y)| {
+                !truth
+                    .iter()
+                    .any(|t| (t.0 - x as f64).hypot(t.1 - y as f64) < 6.0)
+            })
+            .count();
+        assert_eq!(false_hits, 0);
     }
 }

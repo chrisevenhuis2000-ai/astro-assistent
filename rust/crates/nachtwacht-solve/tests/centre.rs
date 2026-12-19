@@ -1,16 +1,20 @@
 //! Van begin tot eind met de simulator: de montering wijst ernaast (indexfout), centreren
 //! brengt het doel binnen de tolerantie; sync-bewaking, afbreken, PHD2 eerst stoppen.
+//!
+//! De wereld en de hub lopen op een klok die op een vast tijdstip begint
+//! ([`SimClock::running_from`]): de doelen staan op een vaste uurhoek, dus zo is het elke keer
+//! (bijna) hetzelfde stuk hemel, hoe laat de test ook draait.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
+use chrono::{DateTime, TimeZone, Utc};
 use nachtwacht_core::ephem;
 use nachtwacht_devices::manager::{CancelToken, DeviceHub, HubOptions};
 use nachtwacht_devices::phd2::fake::{FakePhd2, FakeState};
 use nachtwacht_devices::phd2::{AppState, Guider, GuidingSettings, Phd2Client, Phd2Options};
-use nachtwacht_devices::sim::{SimCamera, SimConfig, SimMount, World};
-use nachtwacht_devices::DeviceKind;
+use nachtwacht_devices::sim::{SimCamera, SimClock, SimConfig, SimMount, World};
+use nachtwacht_devices::{DeviceKind, PierSide};
 use nachtwacht_solve::centre::offset_aim;
 use nachtwacht_solve::coords::{jnow_to_j2000, separation_deg};
 use nachtwacht_solve::{
@@ -18,10 +22,21 @@ use nachtwacht_solve::{
     SimCatalog, SolveService, SolveSettings, StepKind, SyncRefusal,
 };
 
+/// Begin van de klok van de simulator: een winteravond in Amsterdam.
+fn start_time() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 1, 15, 22, 0, 0).unwrap()
+}
+
 /// Kleine 6D-achtige camera: hetzelfde veld (2,8° × 1,87°) met een kwart van de pixels per
-/// as, zodat tekenen en oplossen in een debugbouw snel gaan (7,38″/px).
+/// as, zodat tekenen en oplossen in een debugbouw snel gaan (7,38″/px). De sterren zijn
+/// daardoor ongeveer één (superpixel) groot: onderbemonsterd.
 fn world(err: (f64, f64)) -> World {
+    world_from(start_time(), err)
+}
+
+fn world_from(start: DateTime<Utc>, err: (f64, f64)) -> World {
     World::new(SimConfig {
+        clock: SimClock::running_from(start),
         sensor_width: 1368,
         sensor_height: 912,
         pixel_um: 26.16,
@@ -44,6 +59,10 @@ fn rig(w: &World) -> DeviceHub {
         poll_idle: Duration::from_millis(30),
         poll_busy: Duration::from_millis(15),
         poll_exposing: Duration::from_millis(10),
+        clock: {
+            let w = w.clone();
+            Arc::new(move || w.now())
+        },
         ..HubOptions::default()
     });
     hub.attach_mount(Box::new(SimMount::new(w.clone())));
@@ -66,10 +85,10 @@ fn rig(w: &World) -> DeviceHub {
     hub
 }
 
-/// J2000-positie (graden) die nu op uurhoek `ha_h` staat.
-fn j2000_at(ha_h: f64, dec: f64) -> (f64, f64) {
-    let now = Utc::now();
-    let lst = ephem::last_deg(now, 4.90);
+/// J2000-positie (graden) die nu (op de klok van de wereld) op uurhoek `ha_h` staat.
+fn j2000_at(w: &World, ha_h: f64, dec: f64) -> (f64, f64) {
+    let now = w.now();
+    let lst = ephem::last_deg(now, w.config().lon_deg);
     jnow_to_j2000((lst - ha_h * 15.0).rem_euclid(360.0), dec, now)
 }
 
@@ -94,7 +113,7 @@ fn centre(method: CentreMethod) -> (World, DeviceHub, nachtwacht_solve::CentreRe
     let w = world((25.0, -15.0));
     let hub = rig(&w);
     let service = SolveService::new(Arc::new(SimCatalog));
-    let target = j2000_at(1.0, 40.0);
+    let target = j2000_at(&w, 1.0, 40.0);
     let opts = CentreOptions::new(settings(method), optics());
     let r = centre_on_target_and_wait(&hub, &service, target, &opts, &CancelToken::new());
     (w, hub, r)
@@ -164,7 +183,7 @@ fn offset_aim_wraps_ra_and_stays_off_the_pole() {
 fn sync_guard_refuses_far_offsets_guiding_and_moved_mount() {
     let w = world((25.0, -15.0));
     let hub = rig(&w);
-    let target = j2000_at(1.5, 35.0);
+    let target = j2000_at(&w, 1.5, 35.0);
     hub.slew_and_wait(
         target.0 / 15.0,
         target.1,
@@ -216,7 +235,7 @@ fn sync_guard_refuses_far_offsets_guiding_and_moved_mount() {
     // tijdens het geleiden nooit, ook niet met bevestiging
     assert!(nachtwacht_solve::sync_to(&hub, &rec, 5.0, true, true).is_err());
     // de montering bewogen sinds de opname: weigeren
-    let other = j2000_at(1.0, 50.0);
+    let other = j2000_at(&w, 1.0, 50.0);
     hub.slew_and_wait(
         other.0 / 15.0,
         other.1,
@@ -258,7 +277,7 @@ fn cancelling_stops_the_centring() {
     let hub = Arc::new(rig(&w));
     let service = Arc::new(SolveService::new(Arc::new(SimCatalog)));
     let cancel = CancelToken::new();
-    let target = j2000_at(-2.0, 20.0);
+    let target = j2000_at(&w, -2.0, 20.0);
     let steps = Arc::new(Mutex::new(Vec::new()));
     let mut opts = CentreOptions::new(settings(CentreMethod::Sync), optics());
     let s2 = steps.clone();
@@ -288,7 +307,7 @@ fn refuses_targets_below_the_limit_and_reports_clouds() {
     let service = SolveService::new(Arc::new(SimCatalog));
     let opts = CentreOptions::new(settings(CentreMethod::Sync), optics());
     // onder de horizon
-    let low = j2000_at(6.0, -60.0);
+    let low = j2000_at(&w, 6.0, -60.0);
     let r = centre_on_target_and_wait(&hub, &service, low, &opts, &CancelToken::new());
     match &r.outcome {
         CentreOutcome::Failed(t) => assert!(t.contains("geweigerd"), "{t}"),
@@ -301,7 +320,7 @@ fn refuses_targets_below_the_limit_and_reports_clouds() {
     let r = centre_on_target_and_wait(
         &hub,
         &service,
-        j2000_at(1.0, 40.0),
+        j2000_at(&w, 1.0, 40.0),
         &opts,
         &CancelToken::new(),
     );
@@ -343,7 +362,7 @@ fn guiding_is_stopped_first_and_reported() {
     let r = centre_on_target_and_wait(
         &hub,
         &service,
-        j2000_at(1.0, 45.0),
+        j2000_at(&w, 1.0, 45.0),
         &opts,
         &CancelToken::new(),
     );
@@ -353,4 +372,92 @@ fn guiding_is_stopped_first_and_reported() {
     assert!(fake.calls().iter().any(|c| c == "stop_capture"));
     assert!(!nachtwacht_solve::centre::guider_active(&guider));
     guider.close();
+}
+
+/// Regressietest: veel velden, aan beide kanten van de meridiaan (het beeld staat dan 180°
+/// gedraaid) en op verschillende declinaties, langs dezelfde weg als de app: hub,
+/// simulatorcamera, `SolveService::solve_current` met de positie van de montering (die er
+/// ≈ 29′ naast zit) als hint. Elk veld moet snel en goed oplossen. Ooit liep hier ≈ 5 % van de
+/// velden vast tot de tijdslimiet: de sterren van deze camera zijn ongeveer één pixel groot en
+/// het sterren zoeken gooide twee derde ervan weg als "hete pixel" (zie `prepare.rs`).
+#[test]
+fn every_simulated_field_solves_quickly() {
+    let service = SolveService::new(Arc::new(SimCatalog));
+    let s = SolveSettings {
+        timeout_s: 10.0,
+        ..settings(CentreMethod::Sync)
+    };
+    let (mut n, mut fails, mut sides) = (0, Vec::new(), Vec::new());
+    let mut slowest = Duration::ZERO;
+    // een winter- en een zomeravond: rechte klimming ≈ 3–9 h en ≈ 15–21 h
+    for start in [
+        start_time(),
+        Utc.with_ymd_and_hms(2026, 7, 15, 22, 0, 0).unwrap(),
+    ] {
+        let w = world_from(start, (25.0, -15.0));
+        // richten en belichten gaan 600 keer zo snel (de hemel draait gewoon met de klok mee)
+        w.set_time_scale(600.0);
+        let hub = rig(&w);
+        for dec in [-10.0, 20.0, 40.0, 65.0] {
+            for ha in [-2.6, -1.4, -0.4, 0.4, 1.4, 2.6] {
+                let target = j2000_at(&w, ha, dec);
+                hub.slew_and_wait(
+                    target.0 / 15.0,
+                    target.1,
+                    Duration::from_secs(60),
+                    &CancelToken::new(),
+                )
+                .unwrap();
+                let f = hub
+                    .expose_and_wait(
+                        nachtwacht_devices::Exposure {
+                            seconds: 4.0,
+                            ..Default::default()
+                        },
+                        &CancelToken::new(),
+                    )
+                    .unwrap();
+                let tp = w.true_pointing();
+                if !sides.contains(&tp.pier_side) {
+                    sides.push(tp.pier_side);
+                }
+                n += 1;
+                let what = format!("{start} uurhoek {ha} h, dec {dec}°");
+                let t0 = Instant::now();
+                match service.solve_current(
+                    &hub,
+                    &f,
+                    &optics(),
+                    &s,
+                    &s.solve_options(&CancelToken::new(), None),
+                ) {
+                    Ok(rec) => {
+                        let dt = t0.elapsed();
+                        slowest = slowest.max(dt);
+                        let sol = &rec.solution;
+                        let err =
+                            separation_deg(sol.ra_deg, sol.dec_deg, tp.ra2000_deg, tp.dec2000_deg)
+                                * 3600.0;
+                        // in het vak rond de hint gevonden, niet na lang zoeken, en met de
+                        // meeste sterren (≥ 175 van de ≈ 300; toen twee derde wegviel 25 tot 60)
+                        if err > 15.0 || sol.patches > 2 || sol.matched < 100 || dt.as_secs() >= 5 {
+                            fails.push(format!(
+                                "{what}: fout {err:.1}″, vak {}, {} sterren, {dt:.2?}",
+                                sol.patches, sol.matched
+                            ));
+                        }
+                    }
+                    Err(e) => fails.push(format!("{what}: {e:?} na {:.2?}", t0.elapsed())),
+                }
+            }
+        }
+    }
+    eprintln!("{n} velden, langzaamst {slowest:.2?}");
+    assert!(
+        fails.is_empty(),
+        "{} van {n}:\n{}",
+        fails.len(),
+        fails.join("\n")
+    );
+    assert!(sides.contains(&PierSide::East) && sides.contains(&PierSide::West));
 }

@@ -573,6 +573,7 @@ fn star_mask(lum: &[f32], w: usize, h: usize) -> (Vec<f32>, usize) {
     let opts = crate::stars::DetectOptions {
         threshold: 5.0,
         max_stars: 20_000,
+        ..Default::default()
     };
     let stars = crate::stars::detect(lum, w, h, &opts);
     let mut m = vec![0f32; w * h];

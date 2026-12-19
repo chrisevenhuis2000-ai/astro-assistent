@@ -749,6 +749,7 @@ pub fn measure_psf(img: &Image) -> Option<Psf> {
     let opts = DetectOptions {
         threshold: 5.0,
         max_stars: 1000,
+        ..Default::default()
     };
     let found = stars::detect(&lum, img.width, img.height, &opts);
     estimate_psf(&lum, img.width, img.height, &found)
@@ -894,6 +895,7 @@ fn protection(
         let opts = DetectOptions {
             threshold: 5.0,
             max_stars: 5000,
+            ..Default::default()
         };
         for s in stars::detect(y, w, h, &opts) {
             if s.peak > bright {
