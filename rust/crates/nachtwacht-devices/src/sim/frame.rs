@@ -8,7 +8,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use nachtwacht_core::ephem::{self, Equatorial};
 
-use super::render::{self, RenderJob, Spot};
+use super::render::{self, Disk, RenderJob, Spot};
 use super::{sky, stars_in_cone, ExpState, SimConfig, ARCSEC_PER_RAD, ISO, ZERO_POINT_E};
 use crate::{Frame, SensorType};
 
@@ -125,6 +125,7 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
     let cloud = e.clouds.clamp(0.0, 1.0);
 
     let mut spots = Vec::new();
+    let mut disks = Vec::new();
     let mut sky_e = [0.0; 3];
     if e.light {
         // hemelachtergrond: licht van lichtvervuiling, oranje getint; wolken kaatsen het terug
@@ -154,12 +155,17 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
             let (c_ra2000_h, c_dec2000) =
                 crate::manager::jnow_to_j2000(c0.ra / 15.0, c0.dec, job.t_mid);
             let stars = stars_in_cone(c_ra2000_h * 15.0, c_dec2000, half_diag + extent + 0.05);
-            let defocus_um = (e.focus_real - job.best_focus).abs() * cfg.focus_step_um
-                / (cfg.focal_length_mm / cfg.aperture_mm);
+            // verschuiving van het brandpunt (µm, met teken) en de vlek van de opening
+            let shift_um = (e.focus_real - job.best_focus) * cfg.focus_step_um;
+            let defocus_um = shift_um.abs() / (cfg.focal_length_mm / cfg.aperture_mm);
             let defocus_arcsec = defocus_um * 1e-3 / cfg.focal_length_mm * ARCSEC_PER_RAD;
             let fwhm = (e.seeing * e.seeing + defocus_arcsec * defocus_arcsec).sqrt();
             let sigma = fwhm / 2.3548 / pix_arcsec / bf;
-            let margin = 30.0 + 4.0 * sigma;
+            let seeing_sigma = e.seeing / 2.3548 / pix_arcsec / bf;
+            let disk_r = defocus_um / 2.0 / (cfg.pixel_um * bf);
+            let as_disk = cfg.realistic_defocus && disk_r > 0.75 * seeing_sigma;
+            let margin = 30.0 + 4.0 * sigma.max(disk_r);
+            let mut bright: Vec<(f64, f64, f64, [f32; 3])> = Vec::new();
             let mut path: Vec<(f64, f64)> = Vec::with_capacity(e.track.len());
             for s in stars {
                 let ap = ephem::apparent_place(s.ra_deg, s.dec_deg, job.t_mid);
@@ -179,7 +185,54 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
                 }
                 let flux = photons_mag0 * 10f64.powf(-0.4 * s.mag) * e.seconds * (1.0 - cloud);
                 let wt = weights(star_rgb(s.bv), filt, bayer);
-                push_path(&mut spots, &path, flux, sigma, wt);
+                let still = path
+                    .windows(2)
+                    .map(|p| (p[1].0 - p[0].0).hypot(p[1].1 - p[0].1))
+                    .sum::<f64>()
+                    < 0.5;
+                if as_disk && still {
+                    disks.push(Disk {
+                        x: path[0].0,
+                        y: path[0].1,
+                        flux,
+                        r_out: disk_r,
+                        r_in: disk_r * cfg.obstruction.clamp(0.0, 0.9),
+                        sigma: seeing_sigma,
+                        w: wt,
+                    });
+                } else {
+                    push_path(
+                        &mut spots,
+                        &path,
+                        flux,
+                        if as_disk {
+                            seeing_sigma.max(disk_r * 0.7)
+                        } else {
+                            sigma
+                        },
+                        wt,
+                    );
+                }
+                let (x0, y0) = path[0];
+                if still && x0 >= 0.0 && y0 >= 0.0 && x0 < w as f64 && y0 < h as f64 {
+                    bright.push((x0, y0, flux, wt));
+                }
+            }
+            if let Some(mask) = cfg.bahtinov {
+                bright.sort_by(|a, b| b.2.total_cmp(&a.2));
+                for &(x, y, flux, wt) in bright.iter().take(mask.stars) {
+                    bahtinov_spikes(
+                        &mut spots,
+                        (x, y),
+                        flux,
+                        wt,
+                        &mask,
+                        shift_um,
+                        cfg,
+                        cfg.pixel_um * bf,
+                        seeing_sigma.max(0.4),
+                    );
+                }
             }
         }
     }
@@ -204,6 +257,7 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
         width: w,
         height: h,
         spots,
+        disks,
         sky_e,
         dark_e: dark_rate * e.seconds * bf * bf,
         hot,
@@ -294,5 +348,67 @@ pub(super) fn push_path(
             sigma,
             w,
         });
+    }
+}
+
+/// Diffractiestrepen van een Bahtinov-masker rond een ster op (x, y). Elk rooster geeft een
+/// streep door het beeld van zijn deel van de opening: bij een verschuiving δ van het
+/// brandpunt ligt dat op −c·δ/f (c = zwaartepunt van het deel in de opening). Middelste
+/// rooster in de halve schijf (zwaartepunt 4R/(3π) van het midden), de schuine in de twee
+/// kwarten van de andere helft (zwaartepunt (±4R/(3π), 4R/(3π))). Zie `focus::bahtinov`.
+#[allow(clippy::too_many_arguments)]
+fn bahtinov_spikes(
+    spots: &mut Vec<Spot>,
+    c: (f64, f64),
+    flux: f64,
+    w: [f32; 3],
+    mask: &super::SimBahtinov,
+    shift_um: f64,
+    cfg: &SimConfig,
+    pixel_um: f64,
+    sigma: f64,
+) {
+    let rad = |d: f64| d.to_radians();
+    let a_mm = 4.0 * (cfg.aperture_mm / 2.0) / (3.0 * PI);
+    let th = rad(mask.angle_deg);
+    let rot = rad(mask.rotation_deg);
+    let (rs, rc) = rot.sin_cos();
+    let turn = |v: (f64, f64)| (v.0 * rc - v.1 * rs, v.0 * rs + v.1 * rc);
+    // (richting in het maskerstelsel, zwaartepunt van het roosterdeel in mm)
+    let parts = [
+        ((1.0, 0.0), (0.0, -a_mm)),
+        ((th.cos(), th.sin()), (-a_mm, a_mm)),
+        ((th.cos(), -th.sin()), (a_mm, a_mm)),
+    ];
+    let len = 140.0f64;
+    let step = (0.5 * sigma).max(0.25);
+    let n = (2.0 * len / step) as usize;
+    // een masker houdt ongeveer de helft tegen; de eerste orden van de roosters dragen samen
+    // een flink deel van de rest: elke streep ~8 % van de sterflux
+    let per_line = flux * 0.08;
+    for (dir, cen) in parts {
+        let d = turn(dir);
+        let cc = turn(cen);
+        let nrm = (-d.1, d.0);
+        // verschuiving loodrecht op de streep, µm in het brandvlak → pixels
+        let off_um = -shift_um * (nrm.0 * cc.0 + nrm.1 * cc.1) / cfg.focal_length_mm;
+        let off = off_um / pixel_um;
+        let base = (c.0 + nrm.0 * off, c.1 + nrm.1 * off);
+        let norm: f64 = (0..=n)
+            .map(|i| (-(i as f64 * step - len).abs() / 35.0).exp())
+            .sum();
+        for i in 0..=n {
+            let t = i as f64 * step - len;
+            if t.abs() < 2.0 * sigma {
+                continue;
+            }
+            spots.push(Spot {
+                x: base.0 + d.0 * t,
+                y: base.1 + d.1 * t,
+                flux: per_line * (-t.abs() / 35.0).exp() / norm,
+                sigma,
+                w,
+            });
+        }
     }
 }

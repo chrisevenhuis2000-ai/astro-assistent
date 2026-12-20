@@ -928,6 +928,94 @@ impl Default for SafetySettings {
     }
 }
 
+/// Autofocus tijdens de nacht: wanneer, en wat er tijdens een run gebeurt. De run zelf
+/// (belichting, stap, speling, passing) staat bij Apparatuur › Scherpstellen
+/// (`apparatuur.scherpstellen`), zodat hij overal hetzelfde werkt.
+///
+/// Zonder motorfocuser (handmatig scherpstellen) doen dezelfde triggers geen run maar een
+/// vraag: "stel opnieuw scherp en bevestig" (onbemand: alleen een melding).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutofocusPlan {
+    #[serde(rename = "aan")]
+    pub enabled: bool,
+    /// Bij het begin van elk doel (na richten en centreren, voor het geleiden).
+    #[serde(rename = "bij_begin_doel")]
+    pub at_target_start: bool,
+    /// Na een meridian flip (de buis hangt anders: de focus kan verschuiven).
+    #[serde(rename = "na_flip")]
+    pub after_flip: bool,
+    /// Elke zoveel lights; leeg = niet.
+    #[serde(rename = "elke_opnames", skip_serializing_if = "Option::is_none")]
+    pub every_frames: Option<u32>,
+    /// Elke zoveel minuten; leeg = niet.
+    #[serde(rename = "elke_minuten", skip_serializing_if = "Option::is_none")]
+    pub every_minutes: Option<f64>,
+    /// Als de temperatuur van de focuser zoveel graden veranderde sinds de vorige run.
+    /// (Leeg wordt als `null` bewaard: de standaard is niet leeg.)
+    #[serde(rename = "temperatuur_verschil_c")]
+    pub temp_delta_c: Option<f64>,
+    /// Als de HFR (mediaan van de laatste `hfr_mediaan_van` lights) zoveel procent boven de
+    /// beste mediaan van dit blok ligt.
+    #[serde(rename = "hfr_stijging_pct")]
+    pub hfr_rise_pct: Option<f64>,
+    #[serde(rename = "hfr_mediaan_van")]
+    pub hfr_median_of: u32,
+    /// Na een filterwissel (voor later: de engine wisselt nu nog geen filters).
+    #[serde(rename = "bij_filterwissel")]
+    pub on_filter_change: bool,
+    /// Het geleiden pauzeren tijdens de run (standaard blijft PHD2 doorgeleiden).
+    #[serde(rename = "geleiden_pauzeren")]
+    pub pause_guiding: bool,
+    /// Tussen opnames de focuser bijstellen met de geleerde temperatuurhelling.
+    #[serde(rename = "temperatuurcompensatie")]
+    pub temp_compensation: bool,
+    /// Wat te doen als de run mislukt (de focuser staat dan weer op zijn beginstand).
+    #[serde(rename = "bij_mislukken")]
+    pub on_failure: OnFailure,
+    /// Hoogstens zoveel minuten wachten op de gebruiker bij handmatig scherpstellen.
+    #[serde(rename = "handmatig_wachten_min")]
+    pub manual_wait_min: f64,
+}
+
+impl Default for AutofocusPlan {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            at_target_start: true,
+            after_flip: true,
+            every_frames: None,
+            every_minutes: None,
+            temp_delta_c: Some(1.0),
+            hfr_rise_pct: Some(15.0),
+            hfr_median_of: 3,
+            on_filter_change: false,
+            pause_guiding: false,
+            temp_compensation: false,
+            on_failure: OnFailure::Continue,
+            manual_wait_min: 10.0,
+        }
+    }
+}
+
+impl AutofocusPlan {
+    /// Staat er minstens één trigger aan?
+    pub fn any_trigger(&self) -> bool {
+        self.at_target_start
+            || self.after_flip
+            || self.every_frames.is_some_and(|n| n > 0)
+            || self.every_minutes.is_some_and(|m| m > 0.0)
+            || self.temp_delta_c.is_some_and(|t| t > 0.0)
+            || self.hfr_rise_pct.is_some_and(|p| p > 0.0)
+            || self.on_filter_change
+    }
+
+    /// Staat hij aan met minstens één trigger?
+    pub fn active(&self) -> bool {
+        self.enabled && self.any_trigger()
+    }
+}
+
 /// Algemene opties van het plan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -956,6 +1044,8 @@ pub struct PlanOptions {
     /// kwijt of geen settle.
     #[serde(rename = "max_rms_boogsec", skip_serializing_if = "Option::is_none")]
     pub max_rms_arcsec: Option<f64>,
+    #[serde(rename = "scherpstellen")]
+    pub autofocus: AutofocusPlan,
 }
 
 impl Default for PlanOptions {
@@ -969,6 +1059,7 @@ impl Default for PlanOptions {
             safety: SafetySettings::default(),
             errors: ErrorPolicies::default(),
             max_rms_arcsec: None,
+            autofocus: AutofocusPlan::default(),
         }
     }
 }
@@ -1150,6 +1241,11 @@ impl PlanBuilder {
 
     pub fn unattended(mut self, on: bool) -> Self {
         self.plan.options.unattended = on;
+        self
+    }
+
+    pub fn autofocus(mut self, a: AutofocusPlan) -> Self {
+        self.plan.options.autofocus = a;
         self
     }
 

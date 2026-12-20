@@ -131,6 +131,8 @@ pub fn focuser_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if !extra.is_empty() {
             ui.label(RichText::new(extra.join(" · ")).size(11.5).color(p.faint));
         }
+        ui.separator();
+        super::focus::af_controls(ui, p, sh, caps.absolute);
     });
 }
 

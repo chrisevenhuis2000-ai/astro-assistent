@@ -250,8 +250,18 @@ fn run_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.add_space(12.0);
         ui.vertical(|ui| {
             ui.set_width(right_w);
+            // een lopende autofocus bovenaan, anders onder de laatste opname
+            let live = run.snap.autofocus.is_some();
+            if live {
+                autofocus_card(ui, p, run);
+                ui.add_space(10.0);
+            }
             frame_card(ui, p, run);
             ui.add_space(10.0);
+            if !live && !run.snap.autofocus_runs.is_empty() {
+                autofocus_card(ui, p, run);
+                ui.add_space(10.0);
+            }
             blocks_card(ui, p, run);
         });
     });
@@ -335,6 +345,7 @@ fn status_card(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
                     TriggerKind::DriftCheck => tr!("driftcontrole"),
                     TriggerKind::BlockEnd => tr!("einde van het doel"),
                     TriggerKind::NightEnd => tr!("einde van de nacht"),
+                    TriggerKind::Autofocus => tr!("autofocus"),
                 };
                 match (nt.at, nt.after_frames) {
                     (Some(t), _) => tr!("{w} om {t}", w = what, t = hm(t, o)),
@@ -605,6 +616,101 @@ fn charts_card(ui: &mut Ui, p: &Palette, run: &RunCtx) {
                 ui.add_space(4.0);
             }
         });
+    });
+}
+
+/// Autofocus in de nacht: de lopende run met zijn V-curve, anders de laatste, en de lijst.
+fn autofocus_card(ui: &mut Ui, p: &Palette, run: &RunCtx) {
+    let o = run.offset_min;
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("Autofocus"));
+        ui.add_space(4.0);
+        if let Some(live) = &run.snap.autofocus {
+            ui.label(
+                RichText::new(tr!(
+                    "Loopt ({r}): {f}",
+                    r = live.reason.clone(),
+                    f = live.phase.clone()
+                ))
+                .size(12.5)
+                .color(p.accent),
+            );
+            let pts: Vec<(i32, Option<f64>, bool)> =
+                live.points.iter().map(|(x, y)| (*x, *y, false)).collect();
+            crate::devices::focus::vcurve_plot(ui, p, &pts, live.curve.as_ref(), None, 150.0);
+        } else if let Some(r) = run.snap.autofocus_runs.last() {
+            let pts: Vec<(i32, Option<f64>, bool)> = r
+                .points
+                .iter()
+                .map(|q| (q.position, q.hfr, q.coarse))
+                .collect();
+            crate::devices::focus::vcurve_plot(
+                ui,
+                p,
+                &pts,
+                r.curve.as_ref(),
+                Some(r.final_position),
+                150.0,
+            );
+            let col = if r.success() { p.muted } else { p.warning };
+            ui.label(RichText::new(r.summary()).size(12.0).color(col));
+        }
+        if let Some((best, now)) = run.snap.focus_hfr {
+            ui.label(
+                RichText::new(tr!(
+                    "HFR-bewaking: beste {a}, nu {b}",
+                    a = format!("{best:.2}"),
+                    b = format!("{now:.2}")
+                ))
+                .size(12.0)
+                .color(p.muted),
+            );
+        }
+        if !run.snap.autofocus_runs.is_empty() {
+            ui.add_space(4.0);
+            egui::Grid::new("seq-run-af")
+                .striped(true)
+                .spacing(vec2(10.0, 3.0))
+                .show(ui, |ui| {
+                    for r in run.snap.autofocus_runs.iter().rev().take(6) {
+                        let c = if r.success() { p.ink } else { p.warning };
+                        ui.label(
+                            RichText::new(hm(r.finished, o))
+                                .monospace()
+                                .size(12.0)
+                                .color(c),
+                        );
+                        ui.label(
+                            RichText::new(r.final_position.to_string())
+                                .monospace()
+                                .size(12.0)
+                                .color(c),
+                        );
+                        ui.label(
+                            RichText::new(
+                                r.hfr_after
+                                    .map(|v| format!("HFR {v:.2}"))
+                                    .unwrap_or_else(|| "–".into()),
+                            )
+                            .monospace()
+                            .size(12.0)
+                            .color(c),
+                        );
+                        ui.label(
+                            RichText::new(
+                                r.temperature_c
+                                    .map(|t| format!("{t:.1} °C"))
+                                    .unwrap_or_default(),
+                            )
+                            .monospace()
+                            .size(12.0)
+                            .color(p.muted),
+                        );
+                        ui.end_row();
+                    }
+                });
+        }
     });
 }
 

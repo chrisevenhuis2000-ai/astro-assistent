@@ -111,6 +111,65 @@ telt ze niet mee.
 Dan vraagt hij eerst. *Stoppen en afsluiten* breekt de lopende opname af, stopt het geleiden,
 parkeert (als het plan parkeert) en sluit pas dan. Hervatten kan de volgende keer.
 
+## Scherpstellen en autofocus
+
+**Scherpstellen vindt geen ster, of springt naar een andere.**
+De hulp kiest de helderste ster die niet overbelicht is. Klik in het *Overzicht* zelf op een
+ster van gemiddelde helderheid, en maak de belichting langer als er *Zwakke ster* staat. Een
+ster midden in het beeld meet beter dan een aan de rand (kromming, coma).
+
+**De HFR springt heen en weer terwijl ik niets doe.**
+Dat is seeing; bij korte belichtingen een paar procent, soms meer. Kijk naar de trend, niet
+naar één getal; een belichting van 2 tot 4 s middelt meer uit. *Beter* en *slechter* staan er
+pas bij een duidelijk verschil.
+
+**"De ster is verzadigd".**
+Een overbelichte ster heeft een platte top; de HFR klopt dan niet. Kortere belichting, lagere
+ISO of een zwakkere ster (klik er een aan in het overzicht).
+
+**Bahtinov: "Geen strepen rond de ster" of "Geen drie strepen gevonden".**
+De ster is te zwak voor strepen (neem een heldere ster, 1e tot 3e magnitude, en een langere
+belichting tot de strepen duidelijk zijn), het masker zit er niet op, of je bent zo ver van
+scherp dat de strepen in een vlek opgaan: eerst grof scherpstellen op een kleine ster, dan het
+masker. Een grotere uitsnede helpt bij lange strepen.
+
+**Bahtinov: de richting klopt niet, of "richting nog niet geijkt".**
+Welke kant *naar binnen* is, hangt af van de opstelling (spiegels, diagonaal, focuser). Klik
+*IJken*, draai een klein stukje naar buiten en klik *Klaar*. Zegt hij dat de streep te weinig
+verschoof, draai dan iets verder. Na een andere opstelling (diagonaal erbij, andere camera)
+opnieuw ijken.
+
+**Bahtinov: de fout in µm wijkt af van wat de focuser zegt.**
+De omrekening gebruikt de brandpuntsafstand, de opening en de pixelgrootte uit de
+instellingen, en een maskerhoek van 20° (de gebruikelijke). Een masker met een andere hoek of
+een verkeerde opening geeft een andere schaal; de nul (scherp) klopt dan nog steeds. Zie
+[algoritmen](algoritmen.md#scherpstellen).
+
+**Autofocus: "geen sterren en geen contrast te zien (wolken, dop erop?)".**
+De eerste opname had geen sterren en het grof zoeken vond ook niets. Controleer de dop, de
+wolken en de belichting (bij *Instellingen* onder de autofocus: 3 s is genoeg voor de meeste
+velden, bij een smalbandfilter langer). Een veld met weinig sterren: maak het deelbeeld groter.
+
+**Autofocus: "geen goede passing" of een vlakke curve.**
+De HFR veranderde te weinig over de gemeten standen (stap te klein), of de punten springen
+(wolken, wind, seeing). Zet de stapgrootte op een vaste, grotere waarde of de factor hoger,
+neem 2 opnames per punt, of wacht op rustiger lucht. Een minimum R² van 0,8 is al ruim.
+
+**Autofocus: het laagste punt ligt steeds aan de rand.**
+Hij meet zelf door aan die kant; komt hij niet uit, dan begon de run te ver van scherp. Stel
+eerst grof scherp met *Scherpstellen* of laat *grof zoeken* aan.
+
+**Autofocus: na de run is het slechter dan ervoor.**
+Dat vangt de controle af: de focuser gaat terug naar de beginstand. Gebeurt het vaak, dan
+heeft de focuser waarschijnlijk meer speling dan ingesteld. Meet de speling (beweeg 200 stappen
+naar binnen en terug, en kijk of de ster terugkomt) en zet *Speling* hoger; de naderrichting
+*naar buiten* duwt bij een omhoog kijkende telescoop tegen de zwaartekracht in.
+
+**De temperatuurhelling ontbreekt of is vreemd.**
+Er zijn minstens 3 geslaagde runs nodig over minstens 1,5 °C. Runs met een ander filter worden
+met de focusverschillen van het filterwiel teruggerekend naar het referentiefilter; kloppen die
+verschillen niet, dan is de helling ruis. Een vaste helling kan ook bij de instellingen.
+
 ## Plate solving en centreren
 
 Proberen met een echte opname, binnen of aan de telescoop: [Proef met plate solving](proef-platesolve.md).

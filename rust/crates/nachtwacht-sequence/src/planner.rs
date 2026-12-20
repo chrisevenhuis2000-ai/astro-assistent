@@ -50,6 +50,8 @@ pub struct Equipment {
     pub has_solver: bool,
     /// Duitse equatoriale montering (meridian flip nodig).
     pub german_mount: bool,
+    /// Een focuser met motor bij Apparatuur (anders handmatig scherpstellen).
+    pub motor_focuser: bool,
 }
 
 impl Equipment {
@@ -88,6 +90,7 @@ impl Equipment {
             has_guider: true,
             has_solver: true,
             german_mount: true,
+            motor_focuser: set("focuser"),
         }
     }
 
@@ -102,6 +105,7 @@ impl Equipment {
             has_guider: true,
             has_solver: true,
             german_mount: true,
+            motor_focuser: true,
         }
     }
 
@@ -308,6 +312,55 @@ pub fn analyse(
             IssueLevel::Warning,
             None,
             tr!("De meridian flip staat uit: een doel dat de meridiaan passeert, stopt bij de grens van de montering.").to_string(),
+        ));
+    }
+    // scherpstellen
+    let af = &plan.options.autofocus;
+    if af.enabled {
+        if !af.any_trigger() {
+            issues.push(Issue::new(
+                IssueLevel::Warning,
+                None,
+                tr!("Autofocus staat aan, maar geen enkele trigger: er wordt nooit scherpgesteld.")
+                    .to_string(),
+            ));
+        } else if !equip.motor_focuser {
+            issues.push(Issue::new(
+                if plan.options.unattended {
+                    IssueLevel::Warning
+                } else {
+                    IssueLevel::Info
+                },
+                None,
+                if plan.options.unattended {
+                    tr!("Autofocus staat aan, maar er is geen motorfocuser: onbemand kan niemand scherpstellen; de vragen worden alleen gemeld.").to_string()
+                } else {
+                    tr!("Autofocus staat aan, maar er is geen motorfocuser: de nacht pauzeert bij elke trigger en vraagt je handmatig scherp te stellen.").to_string()
+                },
+            ));
+        }
+        if af.on_filter_change {
+            issues.push(Issue::new(
+                IssueLevel::Info,
+                None,
+                tr!("Autofocus bij een filterwissel werkt nog niet: de sequentie wisselt zelf nog geen filters.").to_string(),
+            ));
+        }
+        if af.temp_delta_c.is_some() && equip.motor_focuser {
+            issues.push(Issue::new(
+                IssueLevel::Info,
+                None,
+                tr!("De temperatuurtrigger werkt alleen als de focuser een temperatuur meldt.")
+                    .to_string(),
+            ));
+        }
+    }
+    if af.temp_compensation && !equip.motor_focuser {
+        issues.push(Issue::new(
+            IssueLevel::Warning,
+            None,
+            tr!("Temperatuurcorrectie van de focus staat aan, maar er is geen motorfocuser.")
+                .to_string(),
         ));
     }
     if plan.options.unattended {

@@ -601,6 +601,12 @@ impl Shared {
 
     /// Een bericht van een van de werkthreads hierboven.
     pub fn canon_msg(&mut self, ctx: &egui::Context, m: CanonMsg) {
+        // het zoekerbeeld ook naar de hulp bij scherpstellen
+        if let CanonMsg::LiveFrame(Ok(img)) = &m {
+            if self.devices.canon.lv_on {
+                self.aid_live_frame(ctx, img);
+            }
+        }
         self.devices.canon.handle(ctx, m);
     }
 

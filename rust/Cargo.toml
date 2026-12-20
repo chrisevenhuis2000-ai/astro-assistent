@@ -22,3 +22,8 @@ codegen-units = 1
 # velden) minuten in plaats van seconden.
 [profile.dev.package.nachtwacht-solve]
 opt-level = 2
+
+# Scherpstellen meet sterren in elk beeld (megapixels, meerdere schalen) en de simulator
+# tekent uitgedraaide sterren; ongeoptimaliseerd duurt één meting seconden.
+[profile.dev.package.nachtwacht-devices]
+opt-level = 2

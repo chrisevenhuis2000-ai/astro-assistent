@@ -1483,6 +1483,10 @@ fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         ui.end_row();
                     });
             });
+        egui::CollapsingHeader::new(RichText::new(tr!("Scherpstellen")).size(12.5))
+            .id_salt("seq-af")
+            .default_open(o.autofocus.enabled)
+            .show(ui, |ui| autofocus_options(ui, p, &mut o.autofocus));
         egui::CollapsingHeader::new(RichText::new(tr!("Veiligheid")).size(12.5))
             .id_salt("seq-veilig")
             .show(ui, |ui| {
@@ -1543,6 +1547,156 @@ fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             ui.end_row();
                         }
                     });
+            });
+    });
+}
+
+/// De opties van `scherpstellen`: wanneer de autofocus draait en wat er bij een mislukte run
+/// gebeurt. Zonder motorfocuser vraagt de sequentie op die momenten om met de hand scherp te
+/// stellen (bemand) of slaat het over (onbemand).
+fn autofocus_options(ui: &mut Ui, p: &Palette, a: &mut AutofocusPlan) {
+    check(ui, p, &mut a.enabled, tr!("Autofocus tijdens de nacht"));
+    ui.label(
+        RichText::new(tr!(
+            "Met een motorfocuser draait de autofocus vanzelf; zonder motorfocuser vraagt de sequentie om met de hand scherp te stellen (Apparatuur › Scherpstellen)."
+        ))
+        .size(12.0)
+        .color(p.muted),
+    );
+    ui.add_enabled_ui(a.enabled, |ui| {
+        egui::Grid::new("seq-af-grid")
+            .num_columns(2)
+            .spacing([10.0, 5.0])
+            .show(ui, |ui| {
+                ui.label(tr!("Wanneer"));
+                ui.horizontal_wrapped(|ui| {
+                    check(
+                        ui,
+                        p,
+                        &mut a.at_target_start,
+                        tr!("bij het begin van elk doel"),
+                    );
+                    check(ui, p, &mut a.after_flip, tr!("na een meridian flip"));
+                });
+                ui.end_row();
+                ui.label(tr!("Elke"));
+                ui.horizontal(|ui| {
+                    let mut on = a.every_frames.is_some();
+                    if check(ui, p, &mut on, "").changed() {
+                        a.every_frames = on.then_some(20);
+                    }
+                    let mut n = a.every_frames.unwrap_or(20);
+                    if ui
+                        .add_enabled(
+                            on,
+                            egui::DragValue::new(&mut n)
+                                .range(1..=1000)
+                                .suffix(tr!(" lights")),
+                        )
+                        .changed()
+                    {
+                        a.every_frames = Some(n);
+                    }
+                    let mut on = a.every_minutes.is_some();
+                    if check(ui, p, &mut on, "").changed() {
+                        a.every_minutes = on.then_some(60.0);
+                    }
+                    let mut m = a.every_minutes.unwrap_or(60.0);
+                    if ui
+                        .add_enabled(
+                            on,
+                            egui::DragValue::new(&mut m)
+                                .range(5.0..=600.0)
+                                .suffix(tr!(" min")),
+                        )
+                        .changed()
+                    {
+                        a.every_minutes = Some(m);
+                    }
+                });
+                ui.end_row();
+                ui.label(tr!("Temperatuur"));
+                ui.horizontal(|ui| {
+                    let mut on = a.temp_delta_c.is_some();
+                    if check(ui, p, &mut on, tr!("veranderd met")).changed() {
+                        a.temp_delta_c = on.then_some(1.0);
+                    }
+                    let mut v = a.temp_delta_c.unwrap_or(1.0);
+                    if ui
+                        .add_enabled(
+                            on,
+                            egui::DragValue::new(&mut v)
+                                .range(0.2..=10.0)
+                                .speed(0.1)
+                                .suffix(" °C"),
+                        )
+                        .changed()
+                    {
+                        a.temp_delta_c = Some(v);
+                    }
+                });
+                ui.end_row();
+                ui.label(tr!("HFR"));
+                ui.horizontal(|ui| {
+                    let mut on = a.hfr_rise_pct.is_some();
+                    if check(ui, p, &mut on, tr!("gestegen met")).changed() {
+                        a.hfr_rise_pct = on.then_some(15.0);
+                    }
+                    let mut v = a.hfr_rise_pct.unwrap_or(15.0);
+                    if ui
+                        .add_enabled(
+                            on,
+                            egui::DragValue::new(&mut v).range(3.0..=100.0).suffix(" %"),
+                        )
+                        .changed()
+                    {
+                        a.hfr_rise_pct = Some(v);
+                    }
+                    ui.label(tr!("mediaan van"));
+                    ui.add_enabled(
+                        on,
+                        egui::DragValue::new(&mut a.hfr_median_of)
+                            .range(1..=20)
+                            .suffix(tr!(" lights")),
+                    );
+                });
+                ui.end_row();
+                ui.label(tr!("Tijdens de run"));
+                ui.horizontal(|ui| {
+                    check(ui, p, &mut a.pause_guiding, tr!("geleiden pauzeren"));
+                });
+                ui.end_row();
+                ui.label(tr!("Compensatie"));
+                ui.horizontal(|ui| {
+                    check(
+                        ui,
+                        p,
+                        &mut a.temp_compensation,
+                        tr!("tussen opnames bijstellen met de geleerde helling"),
+                    );
+                });
+                ui.end_row();
+                ui.label(tr!("Mislukt"));
+                egui::ComboBox::from_id_salt("seq-af-mislukt")
+                    .width(160.0)
+                    .selected_text(a.on_failure.label())
+                    .show_ui(ui, |ui| {
+                        for x in [
+                            OnFailure::Continue,
+                            OnFailure::SkipTarget,
+                            OnFailure::AbortNight,
+                        ] {
+                            ui.selectable_value(&mut a.on_failure, x, x.label());
+                        }
+                    });
+                ui.end_row();
+                ui.label(tr!("Met de hand"));
+                ui.add(
+                    egui::DragValue::new(&mut a.manual_wait_min)
+                        .range(1.0..=120.0)
+                        .suffix(tr!(" min hoogstens wachten op bevestiging")),
+                );
+                ui.end_row();
             });
     });
 }

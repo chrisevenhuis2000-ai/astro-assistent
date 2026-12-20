@@ -218,6 +218,37 @@ pub struct SimConfig {
     pub hot_pixels_per_mpx: f64,
     /// Zaad voor ruis en hete pixels.
     pub seed: u64,
+    /// Onscherpe sterren als schijfje van de opening (met het gat van de vangspiegel) in plaats
+    /// van een bredere Gauss: zoals een echte telescoop ver uit focus ("donuts"). Uit: het
+    /// eenvoudige model van eerder (seeing en onscherpte kwadratisch opgeteld).
+    pub realistic_defocus: bool,
+    /// Centrale obstructie (diameter vangspiegel / opening); 0 = lenzenkijker. Alleen met
+    /// `realistic_defocus`.
+    pub obstruction: f64,
+    /// Een Bahtinov-masker voor de opening: de helderste sterren krijgen drie
+    /// diffractiestrepen.
+    pub bahtinov: Option<SimBahtinov>,
+}
+
+/// Een Bahtinov-masker in de simulator.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SimBahtinov {
+    /// Hoek tussen een buitenste en de middelste streep (graden).
+    pub angle_deg: f64,
+    /// Draaiing van het masker (richting van de middelste streep in het beeld, graden).
+    pub rotation_deg: f64,
+    /// Zoveel van de helderste sterren krijgen strepen.
+    pub stars: usize,
+}
+
+impl Default for SimBahtinov {
+    fn default() -> Self {
+        Self {
+            angle_deg: 20.0,
+            rotation_deg: 35.0,
+            stars: 2,
+        }
+    }
 }
 
 impl Default for SimConfig {
@@ -269,6 +300,9 @@ impl Default for SimConfig {
             filter_move_s: 1.0,
             hot_pixels_per_mpx: 200.0,
             seed: 1,
+            realistic_defocus: false,
+            obstruction: 0.0,
+            bahtinov: None,
         }
     }
 }
@@ -542,6 +576,18 @@ impl World {
 
     pub fn set_sky_brightness(&self, mag_arcsec2: f64) {
         self.state().cfg.sky_mag_arcsec2 = mag_arcsec2;
+    }
+
+    /// Onscherpe sterren als donut (met deze obstructie) of als bredere Gauss.
+    pub fn set_realistic_defocus(&self, on: bool, obstruction: f64) {
+        let mut g = self.state();
+        g.cfg.realistic_defocus = on;
+        g.cfg.obstruction = obstruction.clamp(0.0, 0.9);
+    }
+
+    /// Bahtinov-masker voor de opening, of weg.
+    pub fn set_bahtinov(&self, mask: Option<SimBahtinov>) {
+        self.state().cfg.bahtinov = mask;
     }
 
     pub fn set_rotation(&self, deg: f64) {

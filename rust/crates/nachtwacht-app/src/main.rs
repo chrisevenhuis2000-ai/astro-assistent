@@ -562,6 +562,7 @@ impl Shared {
                 .map(|h| (widgets::local(h.time), h.low.max(h.mid), h.dew_margin()))
                 .collect(),
             jpg: self.nina.thumb.as_ref().map(|t| t.2.clone()),
+            focus: self.focus_phone(),
         };
         if let Ok(mut v) = self.nina.phone.view.lock() {
             *v = view;

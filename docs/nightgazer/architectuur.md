@@ -205,6 +205,20 @@ eigen thread en meldt zich via `DevMsg::Guide` terug; de kaart leest elk beeld a
 logboek als de apparaten (bron *Geleiden*). *Alles stoppen* stopt ook het geleiden, en bij het
 afsluiten van Nightgazer wordt de verbinding met PHD2 netjes verbroken (PHD2 geleidt door).
 
+**Scherpstellen** (`focus`, met `metrics`, `bahtinov`, `vcurve`, `autofocus`, `settings` en
+`synth`): de scherptemaat per opname (HFR, FWHM, donuts, contrast), het Bahtinov-masker, de
+V-curve met drie passingen, de autofocusrun (`autofocus::run(hub, verzoek, afbreken,
+voortgang)`, blokkerend, alleen via de openbare API van de hub), de instellingen
+(`apparatuur.scherpstellen`) en de geschiedenis met de temperatuurhelling
+(`<gegevensmap>/scherpstellen-historie.json`; een eigen bestand omdat de app `settings.json` als
+geheel bewaart). Het staat in devices omdat de autofocus de focuser en de camera bestuurt en de
+maat alleen imaging nodig heeft; zo kunnen app, CLI en sequencer erbij zonder een nieuwe crate.
+`synth` tekent testbeelden (Gauss, donut, Bahtinov-strepen) voor de tests. De simulator kan
+onscherpe sterren als donut tekenen (`realistic_defocus`, met obstructie), met speling in de
+focuser en een temperatuurafhankelijke beste stand, en strepen van een Bahtinov-masker op de
+helderste stilstaande sterren (`SimConfig::bahtinov`). Uitleg en bronnen: zie
+[algoritmen.md](algoritmen.md#scherpstellen).
+
 **Een driver toevoegen** (zoals de Canon-driver gedaan is):
 
 1. Maak een module met een type per apparaat dat `Device` en de trait van die soort
@@ -321,6 +335,12 @@ de sequencer. De app (later) en de CLI zijn de enige gebruikers.
   springen) en `free_bytes` (statvfs / `GetDiskFreeSpaceExW`).
 - `hooks`: `EndHooks` voor de automatische verwerking en de mail (`SettingsHooks` zoals
   *Automatisch*; `RecordingHooks` voor tests en proefdraaien).
+- `engine_af.rs`: scherpstellen in de nacht (`PlanOptions::autofocus`, sleutel
+  `scherpstellen`): de triggers (begin van een doel, na een flip, elke N lights of minuten,
+  temperatuur, stijgende HFR), de run zelf via `focus::autofocus::run` (met live V-curve in
+  `Snapshot::autofocus`, de runs van de nacht in `autofocus_runs`), de geschiedenis, het
+  foutbeleid, en bijstellen voor de temperatuur tussen opnames. Zonder motorfocuser een vraag
+  aan de gebruiker (bemand) of een melding (onbemand).
 - `simulate`: `SimRig` (simulatorwereld met versnelde klok, nagebootste PHD2, simulatorhemel
   om te centreren) en `dry_run(plan, opties, bij_elke_gebeurtenis)`: een hele nacht in een
   paar seconden.
@@ -332,7 +352,7 @@ of gestopt moet worden.
 ```
 Starting ──> WaitingForStart ──(begin van de nacht)──> per blok, per veld (paneel):
    WaitingForTarget (startvoorwaarden; kan vannacht niet meer → blok klaar)
-   ──> Slewing (ontparkeren, richten) ──> Centring ──> StartingGuiding
+   ──> Slewing (ontparkeren, richten) ──> Centring ──> (Autofocus) ──> StartingGuiding
    ──> lus:  tussen opnames: bediening (pauze → Paused, stop, overslaan)
              · veiligheid (schijf, accu, verbinding kwijt → wachten, volgen gestopt)
              · einde van de nacht, stopvoorwaarden (nu en aan het eind van de volgende
@@ -341,6 +361,7 @@ Starting ──> WaitingForStart ──(begin van de nacht)──> per blok, per
                pierzijde controleren, centreren, kalibratie omdraaien, geleiden starten)
              · geleiden kwijt? → Recovering
              · dither nodig? → Dithering        · driftcontrole? → DriftCheck
+             · autofocus nodig? → Autofocus     · temperatuur → focus bijstellen
              ──> Exposing ──> opslaan, meten (HFR, sterren, achtergrond, RMS uit PHD2)
                   slecht (geleiden weg, niet tot rust, RMS te hoog) → naar .afgekeurd en over
              ──> checkpoint
@@ -390,6 +411,21 @@ demostand); het werk draait via `dev_spawn` in een thread en komt terug als
 worden in een thread uit het catalogusbestand gelezen (`CatalogFile`, alleen het stuk hemel en
 de magnitude die bij de zoom passen); de kaart zelf tekent egui.
 
+Scherpstellen zit in `devices/focus.rs`: de kaart *Scherpstellen* (de hulp: een werkthread
+met `expose_and_wait` op een uitsnede rond de ster, of het zoekerbeeld van een Canon dat
+`canon_msg` doorgeeft; wat de thread leest staat in een `Arc<Mutex<AidCfg>>` zodat een klik op
+een andere ster direct meetelt), de knop in de focuserkaart en de kaart *Autofocus* (een thread
+met `focus::autofocus::run`; voortgang als `DevMsg::Focus(FocusMsg::Af)`). Zolang de hulp of
+de autofocus de camera gebruikt, bewaart de camerakaart geen opnames en start hij geen eigen
+belichting. `vcurve_plot` wordt ook door de nachtweergave van de sequentie gebruikt. Wat er
+gemeten wordt, gaat ook naar de telefoonpagina (`phone::FocusView`).
+
+Het tabblad *Sequentie* is `sequence/`: `mod.rs` (toestand, de engine starten en volgen via
+`snapshot()` en `events_since`, plannen laden en bewaren, de demo's), `editor.rs` (het plan:
+doelen, sets, voorwaarden, eindacties en de opties, ook *Scherpstellen*), `check.rs` (controle,
+tijdlijn en proefdraaien in een thread) en `run.rs` (de nacht: status, bediening, laatste opname,
+grafieken, autofocus met V-curve, per doel, logboek en de afsluitvragen).
+
 Uiterlijk: `theme.rs` bevat de kleuren (uit de huisstijl van nightgazer.space), de rode modus,
 de lettertypen (Inter, JetBrains Mono) en de vormen; `widgets.rs` de gedeelde onderdelen
 (kaart, sectiekop, KPI, scorering). UI-wijzigingen gaan langs een designkeuring: kleuren door
@@ -399,5 +435,5 @@ rode modus.
 
 ## nachtwacht-cli
 
-Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`, de sequencer in `sequence_cmd.rs`). Geen
+Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`, de sequencer in `sequence_cmd.rs`, scherpte meten en autofocus in `focus_cmd.rs`). Geen
 venster, dus ook bruikbaar op een server of vanuit NINA's *External Script*.

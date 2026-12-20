@@ -24,11 +24,55 @@ pub(crate) struct Spot {
     pub w: [f32; 3],
 }
 
+/// Een onscherpe ster: het beeld van de opening (schijf met buitenstraal `r_out` en het gat
+/// van de vangspiegel `r_in`), uitgesmeerd met de seeing (`sigma`). Het randverloop is de
+/// eendimensionale benadering Φ((R − r)/σ) per rand; de helderheid wordt per ster numeriek
+/// genormaliseerd op `flux`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Disk {
+    pub x: f64,
+    pub y: f64,
+    pub flux: f64,
+    pub r_out: f64,
+    pub r_in: f64,
+    pub sigma: f64,
+    pub w: [f32; 3],
+}
+
+impl Disk {
+    fn profile(&self, r: f64) -> f64 {
+        let s = self.sigma.max(0.3);
+        let edge = |rr: f64| cdf((rr - r) / s);
+        edge(self.r_out)
+            - if self.r_in > 0.0 {
+                edge(self.r_in)
+            } else {
+                0.0
+            }
+    }
+
+    /// ∫ 2πr·profiel dr (trapezium), voor de normalisatie.
+    fn area(&self) -> f64 {
+        let reach = self.r_out + 6.0 * self.sigma.max(0.3);
+        let n = 400;
+        let h = reach / n as f64;
+        let mut a = 0.0;
+        for i in 0..=n {
+            let r = i as f64 * h;
+            let f = 2.0 * std::f64::consts::PI * r * self.profile(r);
+            a += if i == 0 || i == n { f / 2.0 } else { f };
+        }
+        (a * h).max(1e-9)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct RenderJob {
     pub width: usize,
     pub height: usize,
     pub spots: Vec<Spot>,
+    /// Onscherpe sterren als schijf of donut.
+    pub disks: Vec<Disk>,
     /// Hemelachtergrond in elektronen per pixel, per kanaal.
     pub sky_e: [f64; 3],
     /// Donkerstroom in elektronen per pixel.
@@ -107,6 +151,12 @@ pub(crate) fn render(job: &RenderJob) -> Vec<u16> {
     let max_rad = spots.iter().map(|p| p.rad).fold(0.0, f64::max);
     let mut hot = job.hot.clone();
     hot.sort_by_key(|p| p.1);
+    let disks: Vec<(Disk, f64)> = job
+        .disks
+        .iter()
+        .filter(|d| d.flux > 0.0 && d.x.is_finite() && d.y.is_finite())
+        .map(|d| (*d, d.flux / d.area()))
+        .collect();
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -117,13 +167,13 @@ pub(crate) fn render(job: &RenderJob) -> Vec<u16> {
     for (i, chunk) in out.chunks_mut(BAND_ROWS * w).enumerate() {
         buckets[i % threads].push((i * BAND_ROWS, chunk));
     }
-    let (spots, hot) = (&spots[..], &hot[..]);
+    let (spots, hot, disks) = (&spots[..], &hot[..], &disks[..]);
     std::thread::scope(|scope| {
         for bucket in buckets {
             scope.spawn(move || {
                 let mut buf = vec![0f32; BAND_ROWS * w];
                 for (y0, chunk) in bucket {
-                    render_band(job, spots, max_rad, hot, y0, chunk, &mut buf);
+                    render_band(job, spots, max_rad, hot, disks, y0, chunk, &mut buf);
                 }
             });
         }
@@ -136,11 +186,13 @@ fn cdf(u: f64) -> f64 {
     0.5 * (1.0 + erf(u * std::f64::consts::FRAC_1_SQRT_2))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_band(
     job: &RenderJob,
     spots: &[Prepped],
     max_rad: f64,
     hot: &[(usize, usize, f64)],
+    disks: &[(Disk, f64)],
     y0: usize,
     chunk: &mut [u16],
     buf: &mut [f32],
@@ -196,6 +248,32 @@ fn render_band(
                 let i = xa + ii;
                 let wt = if i & 1 == 0 { w_even } else { w_odd };
                 row[i] += (fy * fx) as f32 * wt;
+            }
+        }
+    }
+
+    // onscherpe sterren (schijf of donut)
+    for (d, k) in disks {
+        let reach = d.r_out + 4.0 * d.sigma.max(0.3);
+        if d.y + reach < y0 as f64 - 0.5 || d.y - reach > y1 as f64 - 0.5 {
+            continue;
+        }
+        let xa = (d.x - reach).floor().max(0.0) as usize;
+        let xb = ((d.x + reach).ceil() as isize).min(w as isize - 1);
+        let ya = (d.y - reach).floor().max(y0 as f64) as usize;
+        let yb = ((d.y + reach).ceil() as isize).min(y1 as isize - 1);
+        if xb < xa as isize || yb < ya as isize {
+            continue;
+        }
+        for j in ya..=yb as usize {
+            let row = &mut buf[(j - y0) * w..(j - y0 + 1) * w];
+            for (i, o) in row.iter_mut().enumerate().take(xb as usize + 1).skip(xa) {
+                let r = (i as f64 - d.x).hypot(j as f64 - d.y);
+                if r > reach {
+                    continue;
+                }
+                let v = d.profile(r) * k;
+                *o += v as f32 * d.w[job.channel(i, j)];
             }
         }
     }

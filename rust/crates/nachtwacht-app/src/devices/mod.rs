@@ -16,6 +16,7 @@
 //! - `mount.rs`: positie, richten met bevestiging, handbediening, parkeren, tijd en plaats.
 //! - `camera.rs`: belichten, continu, voorbeeld met statistiek en bewaren als FITS.
 //! - `other.rs`: focuser, filterwiel, veiligheid, simulator en logboek.
+//! - `focus.rs`: scherpstellen (hulp met HFR en Bahtinov-masker) en autofocus.
 //! - `guiding.rs` en `guide_graph.rs`: geleiden met PHD2 (de kaart Geleiden en de grafiek).
 //! - `platesolve.rs`: plate solving, sync en centreren (kaart en overlay op het camerabeeld).
 //! - `coords.rs`: rekenwerk zonder venster (getest).
@@ -24,6 +25,7 @@ mod camera;
 mod canon_panel;
 mod connect;
 pub mod coords;
+pub mod focus;
 mod guide_graph;
 mod guiding;
 mod ioptron_panel;
@@ -99,6 +101,8 @@ pub enum DevMsg {
     Guide(guiding::GuideMsg),
     /// Iets van de kaart Plate solving.
     Solve(platesolve::SolveMsg),
+    /// Iets van het scherpstellen (hulp of autofocus).
+    Focus(focus::FocusMsg),
 }
 
 /// Velden voor een Alpaca-adres zoals ze getypt worden.
@@ -153,6 +157,8 @@ pub struct DevicesState {
     pub focus_target: i32,
     /// Doelstand volgt de focuser tot je hem zelf aanpast.
     pub focus_follow: bool,
+    /// Scherpstellen: de hulp en de autofocus.
+    pub focus: focus::FocusUi,
     // logboek
     pub log: VecDeque<HubEvent>,
     log_seq: u64,
@@ -197,6 +203,7 @@ impl Default for DevicesState {
             cam: Default::default(),
             focus_target: 0,
             focus_follow: true,
+            focus: Default::default(),
             log: VecDeque::new(),
             log_seq: 0,
             log_filter: 0,
@@ -348,6 +355,7 @@ impl Shared {
         d.min_alt = a["min_hoogte"].as_f64().unwrap_or(10.0);
         d.use_horizon = a["horizon_gebruiken"].as_bool().unwrap_or(true);
         d.cam.load(&a);
+        d.focus.load(&a);
         d.mount.nudge_mult = a["nudge_snelheid"].as_f64().unwrap_or(16.0);
         if d.cam.save_dir.is_empty() {
             d.cam.save_dir = nachtwacht_core::settings::data_dir()
@@ -392,6 +400,7 @@ impl Shared {
         sec["horizon_gebruiken"] = json!(d.use_horizon);
         sec["nudge_snelheid"] = json!(d.mount.nudge_mult);
         d.cam.store(&mut sec);
+        d.focus.store(&mut sec);
         *self.settings.section_mut("apparatuur") = sec;
         let _ = self.settings.save();
     }
@@ -559,9 +568,11 @@ impl Shared {
                 DevMsg::Ioptron(m) => self.devices.iopt.handle(m),
                 DevMsg::Canon(m) => self.canon_msg(ctx, m),
                 DevMsg::Guide(m) => self.guide_msg(m),
+                DevMsg::Focus(m) => self.focus_msg(ctx, m),
                 other => self.dev_native_msg(other),
             }
         }
+        self.focus_tick(ctx);
         self.iopt_tick(ctx);
         self.canon_tick(ctx);
         self.guide_tick(ctx, on_page);
@@ -692,10 +703,12 @@ impl Shared {
 
     /// Testhaken voor schermafbeeldingen en proeven zonder apparatuur (zie
     /// `docs/nightgazer/ontwikkelen.md`): `NACHTWACHT_DEVICES_DEMO`, `NACHTWACHT_IOPTRON_DEMO`,
-    /// `NACHTWACHT_ASCOM_DEMO`, `NACHTWACHT_CANON_DEMO`, `NACHTWACHT_PHD2_DEMO` en
-    /// `NACHTWACHT_SOLVE_DEMO`.
+    /// `NACHTWACHT_ASCOM_DEMO`, `NACHTWACHT_CANON_DEMO`, `NACHTWACHT_PHD2_DEMO`,
+    /// `NACHTWACHT_SOLVE_DEMO` en `NACHTWACHT_FOCUS_DEMO`.
     pub fn dev_env_hooks(&mut self, ctx: &egui::Context) {
-        if let Ok(v) = std::env::var("NACHTWACHT_PHD2_DEMO") {
+        if let Ok(v) = std::env::var("NACHTWACHT_FOCUS_DEMO") {
+            self.dev_focus_demo(ctx, &v);
+        } else if let Ok(v) = std::env::var("NACHTWACHT_PHD2_DEMO") {
             self.dev_phd2_demo(ctx, &v);
         } else if let Ok(v) = std::env::var("NACHTWACHT_SOLVE_DEMO") {
             self.dev_solve_demo(ctx, &v);
@@ -1048,6 +1061,7 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ));
             if stop.clicked() {
                 sh.devices.cam.looping = false;
+                sh.devices.focus.stop();
                 sh.devices.mount.nudging = None;
                 // eerst het geleiden: een montering die stopt of richt mag niet bijgestuurd
                 // worden (het verzoek gaat direct de deur uit; de montering wacht er niet op)
@@ -1118,6 +1132,8 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 canon_panel::panel(ui, p, sh);
                 ui.add_space(10.0);
             }
+            focus::aid_card(ui, p, sh);
+            ui.add_space(10.0);
         }
         if sh.devices.connected(DeviceKind::Camera) || sh.devices.connected(DeviceKind::Mount) {
             platesolve::card_ui(ui, p, sh);
@@ -1152,6 +1168,10 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
             }
             ui.add_space(10.0);
+            if foc {
+                focus::af_card(ui, p, sh);
+                ui.add_space(10.0);
+            }
         }
     }
     if sh.devices.any_attached() || !sh.devices.log.is_empty() {
