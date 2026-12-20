@@ -56,18 +56,26 @@ impl Equipment {
     /// Uit de instellingen: camera en montering bij Apparatuur, de sensor uit de optiek.
     pub fn from_settings(s: &Settings) -> Self {
         let a = &s.data["apparatuur"];
-        let set = |k: &str| {
-            a[k]["soort"]
+        // `DriverChoice` bewaart de keuze als {"driver": "canon", …}; `soort` en een losse
+        // tekst zijn oudere schrijfwijzen
+        let driver = |k: &str| {
+            a[k]["driver"]
                 .as_str()
+                .or_else(|| a[k]["soort"].as_str())
                 .or_else(|| a[k].as_str())
-                .is_some_and(|v| !v.is_empty() && v != "geen")
+                .unwrap_or("")
+                .to_string()
+        };
+        let set = |k: &str| {
+            let v = driver(k);
+            !v.is_empty() && v != "geen"
         };
         let cam = s.equipment().camera;
         let o = s.optics();
         let w = (o.sensor_w_mm * 1000.0 / o.pixel_um.max(0.1)).round() as u32;
         let h = (o.sensor_h_mm * 1000.0 / o.pixel_um.max(0.1)).round() as u32;
         let lower = cam.to_lowercase();
-        let canon_driver = a["camera"]["soort"].as_str() == Some("canon");
+        let canon_driver = driver("camera") == "canon";
         Self {
             dslr: canon_driver
                 || ["canon", "nikon", "eos", "sony", "pentax"]
@@ -94,6 +102,22 @@ impl Equipment {
             has_guider: true,
             has_solver: true,
             german_mount: true,
+        }
+    }
+
+    /// Standaard opslagformaat voor een nieuwe opnameset met deze camera.
+    ///
+    /// Een DSLR (Canon): [`SaveFormat::Both`]. De FITS draagt het doel (`OBJECT`) en de soort
+    /// (`IMAGETYP`), zodat de automatische verwerking per doel stapelt; het originele CR2 komt
+    /// onaangeroerd in de submap `.origineel` (die slaat de stapelaar over, zie
+    /// [`crate::engine::ORIGINALS_DIR`]). Zo blijft het origineel bewaard voor andere software
+    /// en als vangnet, zonder dat de verwerking elke opname dubbel ziet. Andere camera's:
+    /// FITS (er is geen origineel).
+    pub fn default_save(&self) -> SaveFormat {
+        if self.dslr {
+            SaveFormat::Both
+        } else {
+            SaveFormat::Fits
         }
     }
 
@@ -416,6 +440,20 @@ pub fn analyse(
             }
         }
         let lights: Vec<_> = sets.iter().filter(|s| s.kind == FrameKind::Light).collect();
+        if plan.end.process
+            && equip.dslr
+            && lights.iter().any(|s| s.save == SaveFormat::Raw)
+            && plan.active_blocks().count() > 1
+        {
+            issues.push(Issue::new(
+                IssueLevel::Warning,
+                Some(i),
+                tr!(
+                    "{t}: alleen CR2 bewaren. In een CR2 staat geen doel, dus de automatische verwerking kan de doelen van vannacht niet uit elkaar houden. Kies FITS of CR2 en FITS.",
+                    t = label.clone()
+                ),
+            ));
+        }
         let fields = b.target.fields().len() as u32;
         let requested: u32 = lights.iter().map(|s| s.count).sum::<u32>() * fields;
         // het venster

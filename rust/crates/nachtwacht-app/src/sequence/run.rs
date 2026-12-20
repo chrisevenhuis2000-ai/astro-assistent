@@ -1,0 +1,964 @@
+//! Het deel "Nacht": de controle vooraf en starten (of hervatten), en tijdens de nacht de
+//! voortgang, de laatste opname, grafieken, de stand per doel, het logboek en de bediening.
+//! Het scherm leest alleen de snapshot en de gebeurtenissen van de engine (zie `mod.rs`).
+
+use chrono::{DateTime, Utc};
+use eframe::egui::{self, vec2, Color32, RichText, Ui};
+use nachtwacht_i18n::tr;
+use nachtwacht_sequence::engine::TriggerKind;
+use nachtwacht_sequence::model::FrameKind;
+use nachtwacht_sequence::{Outcome, ResumeMode, RunState};
+
+use super::check::{log_row, target_color};
+use super::{can_start, condense, dur, hm, log_match, log_text, preflight, PreState, RunCtx, View};
+use crate::devices::{primary, stop_button};
+use crate::theme::Palette;
+use crate::widgets::*;
+use crate::Shared;
+
+pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    if sh.seq.run.is_none() {
+        start_view(ui, p, sh);
+        return;
+    }
+    run_view(ui, p, sh);
+}
+
+// ───────────────────────────── Voor het starten ─────────────────────────────
+
+fn start_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let ctx = ui.ctx().clone();
+    if sh.seq.path.is_none() {
+        card(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(tr!("Kies of maak eerst een plan.")).color(p.muted));
+            if ui.button(tr!("Naar het plan")).clicked() {
+                sh.seq_set_view(View::Plan);
+            }
+        });
+        return;
+    }
+    let have = sh.seq_have();
+    let items = preflight(&sh.seq.plan, &have);
+    let report = sh
+        .seq
+        .analysis
+        .as_ref()
+        .filter(|a| a.plan == sh.seq.plan)
+        .map(|a| {
+            (
+                a.report.ok(),
+                a.report
+                    .errors()
+                    .map(|i| i.text.clone())
+                    .collect::<Vec<_>>(),
+            )
+        });
+    let report_ok = report.as_ref().is_some_and(|r| r.0);
+    let ok = can_start(&items, report_ok);
+    let resume = sh.seq_resume_info();
+    let full = ui.available_width();
+    let right_w = (full * 0.42).clamp(340.0, 480.0);
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(full - right_w - 12.0 - 2.0 * ui.spacing().item_spacing.x);
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                section(ui, p, tr!("Controle vooraf"));
+                ui.add_space(4.0);
+                egui::Grid::new("seq-preflight")
+                    .spacing(vec2(10.0, 8.0))
+                    .show(ui, |ui| {
+                        for it in &items {
+                            let (icon, col) = match it.state {
+                                PreState::Ok => ("✓", p.good),
+                                PreState::NotNeeded => ("–", p.faint),
+                                PreState::Warn => ("!", p.warning),
+                                PreState::Block => ("×", p.critical),
+                            };
+                            ui.label(RichText::new(icon).strong().monospace().color(col));
+                            ui.label(RichText::new(nachtwacht_i18n::t(it.label)).strong().color(p.ink));
+                            ui.add(
+                                egui::Label::new(RichText::new(&it.detail).size(12.5).color(
+                                    if it.state == PreState::Ok { p.muted } else { col },
+                                ))
+                                .wrap(),
+                            );
+                            ui.end_row();
+                        }
+                        let (icon, col, text) = match &report {
+                            None => ("…", p.faint, tr!("Het plan wordt gecontroleerd…").to_string()),
+                            Some((true, _)) => ("✓", p.good, tr!("Geen fouten").to_string()),
+                            Some((false, e)) => ("×", p.critical, e.join(" · ")),
+                        };
+                        ui.label(RichText::new(icon).strong().monospace().color(col));
+                        ui.label(RichText::new(tr!("Plan")).strong().color(p.ink));
+                        ui.add(egui::Label::new(RichText::new(text).size(12.5).color(col)).wrap());
+                        ui.end_row();
+                    });
+                if ui.small_button(tr!("Naar Apparatuur")).clicked() {
+                    sh.goto = Some(crate::Page::Devices);
+                }
+            });
+        });
+        ui.add_space(12.0);
+        ui.vertical(|ui| {
+            ui.set_width(right_w);
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                section(ui, p, tr!("Starten"));
+                ui.add_space(2.0);
+                ui.label(RichText::new(&sh.seq.plan.name).size(17.0).strong().color(p.ink));
+                let n = sh.seq.plan.active_blocks().count();
+                ui.label(
+                    RichText::new(tr!("{n} doel(en) · de sequencer wacht zelf op het begin van de nacht", n = n))
+                        .size(12.5)
+                        .color(p.muted),
+                );
+                ui.add_space(8.0);
+                let mut un = sh.seq.plan.options.unattended;
+                if check(ui, p, &mut un, tr!("Onbemand")).changed() {
+                    sh.seq.plan.options.unattended = un;
+                    sh.seq_edited();
+                }
+                ui.label(
+                    RichText::new(tr!(
+                        "Niemand in de buurt: vragen (telescoop afdekken voor darks) worden overgeslagen in plaats van afgewacht."
+                    ))
+                    .size(12.0)
+                    .color(p.muted),
+                );
+                ui.add_space(10.0);
+                if let Some((frames, when)) = resume {
+                    egui::Frame::new()
+                        .fill(p.surface2)
+                        .corner_radius(egui::CornerRadius::same(6))
+                        .inner_margin(egui::Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(
+                                RichText::new(tr!(
+                                    "Deze nacht is al begonnen: {n} opnames, laatst om {t}.",
+                                    n = frames,
+                                    t = local(when)
+                                ))
+                                .color(p.ink),
+                            );
+                            ui.label(
+                                RichText::new(tr!(
+                                    "Hervatten telt wat er al is en gaat verder waar het stopte."
+                                ))
+                                .size(12.0)
+                                .color(p.muted),
+                            );
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                if ui.add_enabled(ok, primary(p, tr!("Hervatten"))).clicked() {
+                                    sh.seq_start(&ctx, ResumeMode::Auto);
+                                }
+                                if ui.add_enabled(ok, egui::Button::new(tr!("Opnieuw beginnen…"))).clicked() {
+                                    sh.seq.run_fresh_ask = true;
+                                }
+                            });
+                        });
+                } else {
+                    let b = ui.add_enabled(
+                        ok,
+                        primary(p, tr!("Nacht starten")).min_size(vec2(160.0, 34.0)),
+                    );
+                    if b.clicked() {
+                        sh.seq_start(&ctx, ResumeMode::Auto);
+                    }
+                }
+                if !ok {
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(tr!("Los eerst op wat hiernaast rood staat."))
+                            .size(12.0)
+                            .color(p.critical),
+                    );
+                }
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new(tr!(
+                        "De nacht loopt door op andere tabbladen; bovenin staat dan een statuschip. Tip: eerst proefdraaien bij Controle en tijdlijn."
+                    ))
+                    .size(12.0)
+                    .color(p.faint),
+                );
+            });
+        });
+    });
+    if sh.seq.run_fresh_ask {
+        let r = egui::Modal::new(egui::Id::unique("seq-fresh")).show(&ctx, |ui| {
+            ui.set_width(420.0);
+            ui.label(RichText::new(tr!("Opnieuw beginnen?")).size(17.0).strong());
+            ui.add_space(4.0);
+            ui.label(tr!(
+                "De opnames van vannacht blijven staan, maar de sequencer telt ze niet mee: elk doel begint weer bij nul."
+            ));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.add(stop_button(p, tr!("Opnieuw beginnen"), true)).clicked() {
+                    sh.seq.run_fresh_ask = false;
+                    sh.seq_start(&ctx, ResumeMode::Fresh);
+                }
+                if ui.button(tr!("Annuleren")).clicked() {
+                    sh.seq.run_fresh_ask = false;
+                }
+            });
+        });
+        if r.should_close() {
+            sh.seq.run_fresh_ask = false;
+        }
+    }
+}
+
+// ───────────────────────────── Tijdens en na de nacht ─────────────────────────────
+
+fn run_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let full = ui.available_width();
+    let right_w = (full * 0.36).clamp(320.0, 440.0);
+    let left_w = full - right_w - 12.0 - 2.0 * ui.spacing().item_spacing.x;
+    let finished = !sh.seq.running();
+    if finished {
+        summary_card(ui, p, sh);
+        ui.add_space(10.0);
+    }
+    let seq = &mut sh.seq;
+    let Some(run) = seq.run.as_mut() else {
+        return;
+    };
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(left_w);
+            if !finished {
+                status_card(ui, p, run);
+                ui.add_space(10.0);
+            }
+            charts_card(ui, p, run);
+            ui.add_space(10.0);
+            log_card(
+                ui,
+                p,
+                &mut seq.prefs.log_filter,
+                &mut seq.log_query,
+                &mut seq.log_msg,
+                run,
+            );
+        });
+        ui.add_space(12.0);
+        ui.vertical(|ui| {
+            ui.set_width(right_w);
+            frame_card(ui, p, run);
+            ui.add_space(10.0);
+            blocks_card(ui, p, run);
+        });
+    });
+    ui.add_space(20.0);
+}
+
+fn state_color(p: &Palette, s: RunState, paused: bool) -> Color32 {
+    if paused {
+        return p.warning;
+    }
+    match s {
+        RunState::Flipping | RunState::WaitingForFlip => p.flip,
+        RunState::Recovering | RunState::WaitingForUser | RunState::Paused => p.warning,
+        RunState::WaitingForStart | RunState::WaitingForTarget => p.muted,
+        _ => p.good,
+    }
+}
+
+fn status_card(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
+    let s = run.snap.clone();
+    let o = run.offset_min;
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("Nu"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(t) = s.now {
+                    ui.label(RichText::new(hm(t, o)).monospace().color(p.muted));
+                }
+                if s.resumed {
+                    ui.label(RichText::new(tr!("hervat")).size(12.0).color(p.muted));
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            let col = state_color(p, s.state, s.paused);
+            crate::devices::chip(ui, p, s.state.label(), col);
+            if let Some(why) = &s.pause_reason {
+                ui.label(RichText::new(why).size(12.5).color(p.warning));
+            }
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let t = s.target.clone().unwrap_or_else(|| "—".into());
+            let t = match &s.field {
+                Some(f) if f != &t => format!("{t} · {f}"),
+                _ => t,
+            };
+            ui.label(
+                RichText::new(t)
+                    .size(20.0)
+                    .family(crate::theme::semibold())
+                    .color(p.ink),
+            );
+            if let Some(set) = &s.set {
+                ui.label(RichText::new(set).monospace().color(p.muted));
+            }
+            if let Some((i, n)) = s.frame {
+                ui.label(RichText::new(tr!("opname {i} van {n}", i = i, n = n)).color(p.ink));
+            }
+        });
+        if let Some(e) = &s.exposure {
+            let f = if e.seconds > 0.0 {
+                (1.0 - e.remaining_s / e.seconds).clamp(0.0, 1.0) as f32
+            } else {
+                1.0
+            };
+            ui.add(egui::ProgressBar::new(f).desired_height(18.0).text(tr!(
+                "{a} s van {b} s",
+                a = format!("{:.0}", e.seconds - e.remaining_s),
+                b = format!("{:.0}", e.seconds)
+            )));
+        }
+        ui.add_space(8.0);
+        let opt = |t: Option<DateTime<Utc>>| t.map(|t| hm(t, o)).unwrap_or_else(|| "—".into());
+        let next = match &s.next_trigger {
+            Some(nt) => {
+                let what = match nt.kind {
+                    TriggerKind::MeridianFlip => tr!("meridian flip"),
+                    TriggerKind::Dither => tr!("dither"),
+                    TriggerKind::DriftCheck => tr!("driftcontrole"),
+                    TriggerKind::BlockEnd => tr!("einde van het doel"),
+                    TriggerKind::NightEnd => tr!("einde van de nacht"),
+                };
+                match (nt.at, nt.after_frames) {
+                    (Some(t), _) => tr!("{w} om {t}", w = what, t = hm(t, o)),
+                    (None, Some(n)) => tr!("{w} na {n} opname(n)", w = what, n = n),
+                    _ => what.to_string(),
+                }
+            }
+            None => "—".into(),
+        };
+        ui.columns(3, |c| {
+            mini(&mut c[0], p, tr!("Doel klaar"), &opt(s.block_eta));
+            mini(
+                &mut c[1],
+                p,
+                tr!("Nacht klaar"),
+                &opt(s.night_eta.or(s.night_end)),
+            );
+            mini(
+                &mut c[2],
+                p,
+                tr!("Meridian flip"),
+                &s.flip_at
+                    .map(|t| hm(t, o))
+                    .unwrap_or_else(|| tr!("geen").to_string()),
+            );
+        });
+        ui.add_space(4.0);
+        let mut line = tr!("Hierna: {a}", a = next);
+        if let Some(n) = s.dither_in {
+            line.push_str(" · ");
+            line.push_str(&tr!("dither over {n} opname(n)", n = n));
+        }
+        ui.label(RichText::new(line).size(12.5).color(p.muted));
+        ui.add_space(10.0);
+        controls(ui, p, run);
+    });
+}
+
+fn mini(ui: &mut Ui, p: &Palette, label: &str, value: &str) {
+    section(ui, p, label);
+    ui.add(egui::Label::new(RichText::new(value).size(15.0).strong().color(p.ink)).truncate());
+}
+
+fn controls(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
+    let s = &run.snap;
+    let busy_end = matches!(s.state, RunState::EndActions | RunState::Finished);
+    ui.horizontal_wrapped(|ui| {
+        if s.paused {
+            if ui.add(primary(p, tr!("Hervatten"))).clicked() {
+                run.engine.resume();
+            }
+        } else if ui
+            .add_enabled(!busy_end, egui::Button::new(tr!("Pauzeren na deze opname")))
+            .on_hover_text(tr!(
+                "De opname loopt af; daarna wacht de sequencer (geleiden blijft aan)."
+            ))
+            .clicked()
+        {
+            run.engine.pause();
+        }
+        if ui
+            .add_enabled(!busy_end, egui::Button::new(tr!("Doel overslaan…")))
+            .clicked()
+        {
+            run.confirm_skip = true;
+        }
+        if ui
+            .add_enabled(!busy_end, egui::Button::new(tr!("Stoppen na deze opname")))
+            .on_hover_text(tr!(
+                "Daarna de eindacties: geleiden stoppen, parkeren, darks, verwerken."
+            ))
+            .clicked()
+        {
+            run.engine.stop_after_frame();
+        }
+        if ui.add(stop_button(p, tr!("Nu stoppen…"), false)).clicked() {
+            run.confirm_stop = true;
+        }
+    });
+    let ctx = ui.ctx().clone();
+    if run.confirm_stop {
+        let r = egui::Modal::new(egui::Id::unique("seq-stop-now")).show(&ctx, |ui| {
+            ui.set_width(430.0);
+            ui.label(RichText::new(tr!("Nu stoppen?")).size(17.0).strong());
+            ui.add_space(4.0);
+            ui.label(tr!(
+                "De lopende opname wordt afgebroken. Daarna alleen de veilige eindacties: geleiden stoppen en parkeren zoals het plan zegt. Darks en verwerken worden overgeslagen; hervatten kan later."
+            ));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.add(stop_button(p, tr!("Nu stoppen"), true)).clicked() {
+                    run.engine.stop_now();
+                    run.confirm_stop = false;
+                }
+                if ui.button(tr!("Doorgaan")).clicked() {
+                    run.confirm_stop = false;
+                }
+            });
+        });
+        if r.should_close() {
+            run.confirm_stop = false;
+        }
+    }
+    if run.confirm_skip {
+        let t = run.snap.target.clone().unwrap_or_default();
+        let r = egui::Modal::new(egui::Id::unique("seq-skip")).show(&ctx, |ui| {
+            ui.set_width(400.0);
+            ui.label(RichText::new(tr!("{t} overslaan?", t = t)).size(17.0).strong());
+            ui.add_space(4.0);
+            ui.label(tr!(
+                "De lopende opname wordt afgebroken en de sequencer gaat naar het volgende doel. Wat er al is, blijft bewaard."
+            ));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.add(primary(p, tr!("Overslaan"))).clicked() {
+                    run.engine.skip_target();
+                    run.confirm_skip = false;
+                }
+                if ui.button(tr!("Annuleren")).clicked() {
+                    run.confirm_skip = false;
+                }
+            });
+        });
+        if r.should_close() {
+            run.confirm_skip = false;
+        }
+    }
+}
+
+fn frame_card(ui: &mut Ui, p: &Palette, run: &RunCtx) {
+    let o = run.offset_min;
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("Laatste opname"));
+        ui.add_space(4.0);
+        let w = ui.available_width();
+        match &run.thumb {
+            Some((_, tex, (tw, th))) => {
+                let h = (w * *th as f32 / (*tw).max(1) as f32).min(300.0);
+                let wd = h * *tw as f32 / (*th).max(1) as f32;
+                let tint = if crate::theme::is_red(p) {
+                    Color32::from_rgb(255, 70, 50)
+                } else {
+                    Color32::WHITE
+                };
+                ui.vertical_centered(|ui| {
+                    ui.add(
+                        egui::Image::new(tex)
+                            .fit_to_exact_size(vec2(wd, h))
+                            .tint(tint)
+                            .corner_radius(4),
+                    );
+                });
+            }
+            None => {
+                let (r, _) = ui.allocate_exact_size(vec2(w, 200.0), egui::Sense::hover());
+                ui.painter().rect_filled(r, 4.0, p.surface2);
+                ui.painter().text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    tr!("Nog geen opname"),
+                    egui::FontId::proportional(12.5),
+                    p.muted,
+                );
+            }
+        }
+        ui.add_space(6.0);
+        let Some(f) = &run.snap.last_frame else {
+            return;
+        };
+        ui.label(
+            RichText::new(format!("{} · {} · {}/{}", f.target, f.set, f.index, f.of))
+                .strong()
+                .color(p.ink),
+        );
+        ui.label(
+            RichText::new(tr!(
+                "{t}, {s} s{x}",
+                t = hm(f.start, o),
+                s = format!("{:.0}", f.exposure_s),
+                x = if f.retaken {
+                    tr!(" · wordt overgedaan")
+                } else {
+                    ""
+                }
+            ))
+            .size(12.0)
+            .color(if f.retaken { p.warning } else { p.muted }),
+        );
+        ui.add_space(4.0);
+        egui::Grid::new("seq-frame-stats")
+            .spacing(vec2(14.0, 3.0))
+            .show(ui, |ui| {
+                let k = |ui: &mut Ui, t: &str| {
+                    ui.label(RichText::new(t).size(12.0).color(p.muted));
+                };
+                k(ui, tr!("HFR"));
+                ui.monospace(
+                    f.hfr_px
+                        .map(|h| format!("{h:.2} px"))
+                        .unwrap_or_else(|| "—".into()),
+                );
+                k(ui, tr!("Sterren"));
+                ui.monospace(f.stars.to_string());
+                ui.end_row();
+                k(ui, tr!("Achtergrond"));
+                ui.monospace(format!("{} ADU", f.background_adu));
+                k(ui, tr!("Geleiden"));
+                ui.label(
+                    RichText::new(match f.guide_rms {
+                        Some(r) if f.rms_in_pixels => format!("{r:.2} px"),
+                        Some(r) => format!("{r:.2}\""),
+                        None => "—".into(),
+                    })
+                    .monospace()
+                    .color(if f.guiding_lost { p.warning } else { p.ink }),
+                );
+                ui.end_row();
+            });
+        if let Some(path) = f.paths.first() {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(path.display().to_string())
+                        .size(11.0)
+                        .color(p.faint),
+                )
+                .truncate(),
+            );
+        }
+    });
+}
+
+fn charts_card(ui: &mut Ui, p: &Palette, run: &RunCtx) {
+    let lights: Vec<_> = run
+        .frames
+        .iter()
+        .filter(|f| f.kind == FrameKind::Light)
+        .collect();
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("Verloop van de lights"));
+        ui.add_space(4.0);
+        let pts = |g: &dyn Fn(&nachtwacht_sequence::FrameRecord) -> Option<f64>| -> Vec<(DateTime<Utc>, f64)> {
+            lights.iter().filter_map(|f| g(f).map(|v| (f.start, v))).collect()
+        };
+        let hfr = pts(&|f| f.hfr_px);
+        let stars = pts(&|f| Some(f.stars as f64));
+        let rms = pts(&|f| f.guide_rms);
+        let bg = pts(&|f| Some(f.background_adu as f64));
+        let rms_title = if lights.iter().any(|f| f.rms_in_pixels) {
+            tr!("Geleiden, RMS (px)")
+        } else {
+            tr!("Geleiden, RMS (boogseconden)")
+        };
+        ui.columns(2, |c| {
+            for (i, (title, pts, unit)) in [
+                (tr!("HFR (px)"), &hfr, ""),
+                (tr!("Sterren"), &stars, ""),
+                (rms_title, &rms, ""),
+                (tr!("Achtergrond (ADU)"), &bg, ""),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let ui = &mut c[i % 2];
+                ui.label(RichText::new(title).size(12.0).color(p.muted));
+                time_series(ui, p, pts, None, unit, 104.0);
+                ui.add_space(4.0);
+            }
+        });
+    });
+}
+
+fn blocks_card(ui: &mut Ui, p: &Palette, run: &RunCtx) {
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("Per doel"));
+        ui.add_space(4.0);
+        egui::Grid::new("seq-run-blocks")
+            .striped(true)
+            .spacing(vec2(10.0, 5.0))
+            .show(ui, |ui| {
+                for (i, b) in run.snap.blocks.iter().enumerate() {
+                    let req: u32 = run
+                        .plan
+                        .blocks
+                        .iter()
+                        .filter(|x| x.enabled)
+                        .nth(i)
+                        .map(|x| {
+                            x.sets
+                                .iter()
+                                .filter(|s| s.enabled && s.kind == FrameKind::Light)
+                                .map(|s| s.count)
+                                .sum()
+                        })
+                        .unwrap_or(0);
+                    let now = run.snap.block == Some(i);
+                    ui.horizontal(|ui| {
+                        dot(ui, target_color(p, i));
+                        ui.label(RichText::new(&b.name).color(p.ink).strong_if(now));
+                    });
+                    ui.monospace(if req > 0 {
+                        format!("{}/{}", b.frames, req)
+                    } else {
+                        b.frames.to_string()
+                    });
+                    ui.monospace(dur(b.integration_s));
+                    let (t, c) = if now && !b.finished {
+                        (tr!("bezig").to_string(), p.good)
+                    } else if b.finished {
+                        (
+                            b.reason.clone().unwrap_or_else(|| tr!("klaar").to_string()),
+                            p.muted,
+                        )
+                    } else {
+                        (
+                            b.reason.clone().unwrap_or_else(|| tr!("wacht").to_string()),
+                            p.faint,
+                        )
+                    };
+                    ui.add(
+                        egui::Label::new(RichText::new(t.clone()).size(12.0).color(c)).truncate(),
+                    )
+                    .on_hover_text(t);
+                    ui.end_row();
+                }
+            });
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(tr!(
+                "{n} opnames bewaard, {r} overgedaan",
+                n = run.snap.frames_saved,
+                r = run.snap.frames_retaken
+            ))
+            .size(12.0)
+            .color(p.muted),
+        );
+    });
+}
+
+trait StrongIf {
+    fn strong_if(self, on: bool) -> Self;
+}
+
+impl StrongIf for RichText {
+    fn strong_if(self, on: bool) -> Self {
+        if on {
+            self.strong()
+        } else {
+            self
+        }
+    }
+}
+
+fn log_card(
+    ui: &mut Ui,
+    p: &Palette,
+    filter: &mut u8,
+    query: &mut String,
+    msg: &mut Option<String>,
+    run: &RunCtx,
+) {
+    let o = run.offset_min;
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("Logboek"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(d) = &run.snap.night_dir {
+                    if ui.small_button(tr!("Map openen")).clicked() {
+                        crate::stack_page::open_folder(d);
+                    }
+                }
+                if ui.small_button(tr!("Bewaren…")).clicked() {
+                    let text = log_text(&run.events, o, 0, "");
+                    if let Some(to) = rfd::FileDialog::new()
+                        .set_file_name(format!(
+                            "sequentie-{}.log",
+                            run.snap.night.map(|d| d.to_string()).unwrap_or_default()
+                        ))
+                        .save_file()
+                    {
+                        *msg = Some(match std::fs::write(&to, text) {
+                            Ok(()) => tr!("Bewaard als {a}", a = to.display().to_string()),
+                            Err(e) => e.to_string(),
+                        });
+                    }
+                }
+                if ui.small_button(tr!("Kopiëren")).clicked() {
+                    ui.ctx().copy_text(log_text(&run.events, o, *filter, query));
+                    *msg = Some(tr!("Gekopieerd").to_string());
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            for (v, label) in [
+                (0u8, tr!("Alles")),
+                (1, tr!("Waarschuwingen")),
+                (2, tr!("Fouten")),
+            ] {
+                if ui.selectable_label(*filter == v, label).clicked() {
+                    *filter = v;
+                }
+            }
+            ui.add_space(8.0);
+            ui.add(
+                egui::TextEdit::singleline(query)
+                    .hint_text(tr!("Zoeken"))
+                    .desired_width(160.0),
+            );
+        });
+        if let Some(m) = msg.as_ref() {
+            ui.label(RichText::new(m).size(12.0).color(p.muted));
+        }
+        ui.add_space(4.0);
+        egui::ScrollArea::vertical()
+            .id_salt("seq-log")
+            .max_height(260.0)
+            .min_scrolled_height(220.0)
+            .auto_shrink([false, true])
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
+                let shown: Vec<_> = run
+                    .events
+                    .iter()
+                    .filter(|e| log_match(e, *filter, query))
+                    .cloned()
+                    .collect();
+                if shown.is_empty() {
+                    ui.label(RichText::new(tr!("Nog niets")).color(p.faint));
+                }
+                for row in condense(&shown) {
+                    log_row(ui, p, &row, o);
+                }
+            });
+    });
+}
+
+fn summary_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let Some(run) = sh.seq.run.as_ref() else {
+        return;
+    };
+    let s = &run.snap;
+    let (col, text) = match &s.outcome {
+        Some(o @ Outcome::Completed) => (p.good, o.describe()),
+        Some(o @ Outcome::Stopped) => (p.warning, o.describe()),
+        Some(o) => (p.critical, o.describe()),
+        None => (p.warning, tr!("De nacht is gestopt.").to_string()),
+    };
+    let integ: f64 = s.blocks.iter().map(|b| b.integration_s).sum();
+    let process = run.plan.end.process;
+    let dir = s.night_dir.clone();
+    let mut close = false;
+    let mut to_auto = false;
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("Afgelopen"));
+        ui.horizontal(|ui| {
+            dot(ui, col);
+            ui.label(RichText::new(text).size(18.0).strong().color(p.ink));
+        });
+        ui.label(
+            RichText::new(tr!(
+                "{n} opnames, {t} belichting op de doelen, {r} overgedaan",
+                n = s.frames_saved,
+                t = dur(integ),
+                r = s.frames_retaken
+            ))
+            .color(p.muted),
+        );
+        if let Some(d) = &dir {
+            ui.label(
+                RichText::new(d.display().to_string())
+                    .size(12.0)
+                    .color(p.faint),
+            );
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if let Some(d) = &dir {
+                if ui.button(tr!("Map openen")).clicked() {
+                    crate::stack_page::open_folder(d);
+                }
+            }
+            if process && ui.button(tr!("Naar Automatisch (verwerken)")).clicked() {
+                to_auto = true;
+            }
+            if ui
+                .button(tr!("Sluiten"))
+                .on_hover_text(tr!(
+                    "Terug naar de controle vooraf; het logboek staat in de nachtmap."
+                ))
+                .clicked()
+            {
+                close = true;
+            }
+        });
+    });
+    if to_auto {
+        sh.goto = Some(crate::Page::Pipeline);
+    }
+    if close {
+        sh.seq.run = None;
+        sh.seq.resume = None;
+    }
+}
+
+// ───────────────────────────── Vensters boven alles ─────────────────────────────
+
+/// Vraag van de engine (bijvoorbeeld "dek de telescoop af voor de darks"): op elk tabblad.
+pub fn prompt_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
+    let Some(run) = sh.seq.run.as_ref() else {
+        return;
+    };
+    let Some(q) = run.snap.prompt.clone() else {
+        return;
+    };
+    let now = run.snap.now.unwrap_or_else(Utc::now);
+    let left = (q.deadline - now).num_seconds().max(0);
+    let engine = run.engine.clone();
+    egui::Modal::new(egui::Id::unique(("seq-prompt", q.id))).show(ctx, |ui| {
+        ui.set_width(440.0);
+        ui.horizontal(|ui| {
+            dot(ui, p.warning);
+            ui.label(
+                RichText::new(tr!("De sequencer vraagt"))
+                    .size(17.0)
+                    .strong(),
+            );
+        });
+        ui.add_space(6.0);
+        ui.label(RichText::new(&q.text).size(14.0).color(p.ink));
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(tr!(
+                "Zonder antwoord wordt dit over {m}:{s} overgeslagen.",
+                m = left / 60,
+                s = format!("{:02}", left % 60)
+            ))
+            .size(12.0)
+            .color(p.muted),
+        );
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            if ui.add(primary(p, tr!("Gedaan, ga door"))).clicked() {
+                engine.confirm(q.id, true);
+            }
+            if ui.button(tr!("Overslaan")).clicked() {
+                engine.confirm(q.id, false);
+            }
+        });
+    });
+    ctx.request_repaint_after(std::time::Duration::from_millis(500));
+}
+
+/// Afsluiten terwijl de nacht loopt: bevestigen, dan veilig stoppen en pas daarna sluiten.
+pub fn close_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
+    if !sh.seq.close_asked {
+        return;
+    }
+    let closing = sh.seq.closing;
+    let mut cancel = false;
+    let mut stop = false;
+    let mut force = false;
+    egui::Modal::new(egui::Id::unique("seq-close")).show(ctx, |ui| {
+        ui.set_width(460.0);
+        match closing {
+            None => {
+                ui.label(RichText::new(tr!("Er loopt een sequentie")).size(17.0).strong());
+                ui.add_space(4.0);
+                ui.label(tr!(
+                    "Als Nightgazer sluit, stopt de nacht. Eerst wordt de lopende opname afgebroken, het geleiden gestopt en de montering geparkeerd (als het plan parkeert); daarna sluit het venster. Hervatten kan later bij Sequentie."
+                ));
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if ui.add(stop_button(p, tr!("Stoppen en afsluiten"), true)).clicked() {
+                        stop = true;
+                    }
+                    if ui.add(primary(p, tr!("Doorgaan met de nacht"))).clicked() {
+                        cancel = true;
+                    }
+                });
+            }
+            Some(t) => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new(tr!("Veilig stoppen…")).size(17.0).strong());
+                });
+                ui.add_space(4.0);
+                if let Some(run) = &sh.seq.run {
+                    ui.label(RichText::new(run.snap.state.label()).color(p.muted));
+                }
+                if t.elapsed() > std::time::Duration::from_secs(120) {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(tr!(
+                            "Dit duurt lang. Je kunt toch afsluiten; controleer dan zelf of de montering geparkeerd is."
+                        ))
+                        .color(p.warning),
+                    );
+                    if ui.add(stop_button(p, tr!("Toch afsluiten"), false)).clicked() {
+                        force = true;
+                    }
+                }
+            }
+        }
+    });
+    if cancel {
+        sh.seq.close_asked = false;
+    }
+    if stop {
+        sh.seq.closing = Some(std::time::Instant::now());
+        if let Some(r) = &sh.seq.run {
+            r.engine.stop_now();
+        }
+    }
+    if force {
+        sh.seq.closing = None;
+        sh.seq.close_asked = false;
+        sh.seq.force_close = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+    if sh.seq.closing.is_some() {
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    }
+}

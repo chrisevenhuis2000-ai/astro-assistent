@@ -201,6 +201,17 @@ pub fn show(
             if chip(ui, p, "NINA", ChipIcon::Dot(col), tip) {
                 *page = Page::Nina;
             }
+            // sequentie (alleen als er een nacht loopt of net klaar is)
+            if let Some((text, col, tip)) = sh.seq_chip(p) {
+                let text = if text.chars().count() > 22 {
+                    format!("{}…", text.chars().take(21).collect::<String>())
+                } else {
+                    text
+                };
+                if chip(ui, p, &text, ChipIcon::Dot(col), &tip) {
+                    *page = Page::Sequence;
+                }
+            }
             ui.add_space(10.0);
             // adresbalk vult wat overblijft
             let w = ui.available_width().clamp(220.0, 620.0);

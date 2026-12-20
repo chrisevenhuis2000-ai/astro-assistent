@@ -68,6 +68,49 @@ is of 32-bits is: Nightgazer is 64-bits en kan een 32-bits driver die alleen als
 laden. Installeer een nieuwere (64-bits) versie, of gebruik de driver via *ASCOM Remote* en kies
 in Nightgazer *Alpaca*.
 
+## Sequentie
+
+Eerst proberen zonder echte apparatuur? Volg [Proef met de sequencer](proef-sequentie.md).
+
+**De nacht start niet.**
+Kijk op *Sequentie* › *Nacht* bij de controle vooraf. *Nacht starten* is grijs zolang de camera
+niet verbonden is, de montering niet verbonden is terwijl het plan wil richten, of de controle
+een fout vond (rood, bijvoorbeeld te weinig schijfruimte). Start hij wel maar staat er *wachten
+op het begin van de nacht*, dan is het nog voor *Niet beginnen voor*; *wachten tot het doel
+kan* betekent dat het doel nog te laag staat, achter je horizon zit of de maan te dichtbij is
+(de tijdlijn bij *Controle en tijdlijn* laat zien wanneer het wel kan). Stopt hij meteen met
+*het begin is pas over … minuten*, dan start je het plan langer dan *max. wachten* (standaard
+twaalf uur) van tevoren.
+
+**De meridian flip mislukte.**
+Standaard parkeert de sequencer dan en stopt hij de nacht: liever geen opnames dan een
+telescoop tegen de pier. Kijk in het logboek wat er misging: *niet geflipt* (de montering meldt
+dezelfde pierzijde als ervoor), een fout bij het richten, of centreren dat niet lukte. Stopt je
+montering met volgen voor de sequencer flipt (hij volgt minder ver door dan de *grens
+montering*, standaard 15 minuten), zet de grens dan lager en *flippen na* ruim daarbinnen. Na de flip moet PHD2 de
+kalibratie omdraaien; de sequencer vraagt het daarom zelf, tenzij *PHD2 draait de kalibratie
+zelf om* aan staat.
+
+**Het geleiden viel weg.**
+De sequencer wacht even tot PHD2 de ster terug heeft, start het geleiden opnieuw en doet de
+opname die tijdens het wegvallen liep over (de slechte gaat naar `.afgekeurd`). Lukt dat na
+het aantal pogingen van het foutbeleid niet, dan slaat hij het doel over (of neemt ongeleid op
+als je *doorgaan* koos). Wolken zijn de meest voorkomende oorzaak; de geleidings-RMS staat in
+de grafiek bij *Nacht*.
+
+**Hervatten.**
+Na een crash, stroomstoring of *Nu stoppen* staat in de nachtmap `sequentie-voortgang.json`.
+Open hetzelfde plan op dezelfde nacht en ga naar *Nacht*: er staat *Deze nacht is al
+begonnen…* met *Hervatten*. Opnames die al op schijf staan tellen mee, ook als het
+voortgangsbestand ze nog niet kende. Wijzig je de doelen of sets van het plan (namen,
+posities, set-labels), dan hoort het voortgangsbestand er niet meer bij en begint hij opnieuw;
+aantallen en opties mag je wel aanpassen. *Opnieuw beginnen…* laat de opnames staan maar
+telt ze niet mee.
+
+**Ik wil Nightgazer sluiten terwijl de nacht loopt.**
+Dan vraagt hij eerst. *Stoppen en afsluiten* breekt de lopende opname af, stopt het geleiden,
+parkeert (als het plan parkeert) en sluit pas dan. Hervatten kan de volgende keer.
+
 ## Plate solving en centreren
 
 Proberen met een echte opname, binnen of aan de telescoop: [Proef met plate solving](proef-platesolve.md).

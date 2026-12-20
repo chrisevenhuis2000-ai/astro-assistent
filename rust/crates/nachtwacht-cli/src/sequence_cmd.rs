@@ -187,6 +187,8 @@ fn new_plan(a: &Args, s: &Settings) -> Result<(), String> {
         .map(|x| x.to_string_lossy().to_string())
         .unwrap_or_else(|| "nacht".into());
     let mut b = NightPlan::builder(&stem);
+    // Canon: FITS (met het doel, voor de verwerking) en het CR2 in `.origineel`
+    let save = Equipment::from_settings(s).default_save();
     for n in &names {
         let target = match target_from_framing(s, n) {
             Some(t) => t,
@@ -196,7 +198,7 @@ fn new_plan(a: &Args, s: &Settings) -> Result<(), String> {
             }
         };
         let mut block = TargetBlock::new(target)
-            .set(CaptureSet::lights(exposure, count).iso(iso))
+            .set(CaptureSet::lights(exposure, count).iso(iso).save(save))
             .options(TargetOptions {
                 dither_every: dither,
                 ..TargetOptions::default()

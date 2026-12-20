@@ -16,6 +16,7 @@ mod nina_page;
 mod phone;
 mod pipeline_page;
 mod polar_page;
+mod sequence;
 mod settings_page;
 mod skyview;
 mod stack_page;
@@ -45,6 +46,7 @@ pub enum Page {
     Edit,
     Devices,
     Framing,
+    Sequence,
     Nina,
     Pipeline,
     Stack,
@@ -65,6 +67,7 @@ impl Page {
             Page::Edit => "bewerken",
             Page::Devices => "apparatuur",
             Page::Framing => "kadreren",
+            Page::Sequence => "sequentie",
             Page::Nina => "nina",
             Page::Pipeline => "pipeline",
             Page::Stack => "stapelen",
@@ -90,7 +93,7 @@ const GROUPS: [(&str, &[Page]); 4] = [
     ),
     (
         nachtwacht_i18n::n_("OPNEMEN"),
-        &[Page::Devices, Page::Framing, Page::Nina],
+        &[Page::Devices, Page::Framing, Page::Sequence, Page::Nina],
     ),
     (
         nachtwacht_i18n::n_("VERWERKEN"),
@@ -147,7 +150,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 14] = [
+const PAGES: [(Page, &str); 15] = [
     (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
     (Page::Targets, nachtwacht_i18n::n_("Doelen")),
     (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
@@ -157,6 +160,7 @@ const PAGES: [(Page, &str); 14] = [
     (Page::Edit, nachtwacht_i18n::n_("Bewerken")),
     (Page::Devices, nachtwacht_i18n::n_("Apparatuur")),
     (Page::Framing, nachtwacht_i18n::n_("Kadreren")),
+    (Page::Sequence, nachtwacht_i18n::n_("Sequentie")),
     (Page::Nina, "NINA"),
     (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
     (Page::Combine, nachtwacht_i18n::n_("Combineren")),
@@ -289,6 +293,8 @@ pub enum Msg {
     StackLine(String),
     StackDone(Result<Box<nachtwacht_imaging::session::Outcome>, String>),
     StackImported(Result<usize, String>),
+    /// De sequencer begint aan het verwerken (eindactie): de reden voor het logboek.
+    AutoBegin(String),
     AutoLine(String),
     AutoDone(Result<Box<auto_page::AutoReport>, String>),
     MailTested(Result<String, String>),
@@ -354,6 +360,8 @@ pub struct Shared {
     pub combine: combine_page::CombineState,
     /// Een scherm vraagt om naar een ander tabblad te gaan.
     pub goto: Option<Page>,
+    /// Tabblad Sequentie: plannen, controle en de lopende nacht.
+    pub seq: sequence::SeqState,
     pub tx: Sender<Msg>,
 }
 
@@ -642,7 +650,9 @@ impl Shared {
 
     /// Is er werk bezig dat een herstart zou afbreken (stapelen, pijplijn, bewerken)?
     pub fn busy_work(&self) -> Option<String> {
-        if self.stack.running {
+        if let Some(s) = self.seq_busy() {
+            Some(s)
+        } else if self.stack.running {
             Some(tr!("Er wordt nog gestapeld.").into())
         } else if self.auto.running {
             Some(tr!("De automatische nacht wordt verwerkt.").into())
@@ -774,11 +784,13 @@ impl App {
             framing: Default::default(),
             combine: Default::default(),
             goto: None,
+            seq: Default::default(),
             tx,
         };
         sh.recompute();
         sh.load_cached_weather();
         sh.refresh_weather(&cc.egui_ctx);
+        sh.seq_env_hook(&cc.egui_ctx);
         // Voor tests en schermafbeeldingen: een donut-beeld meteen meten, of een andere weergave.
         if let Ok(f) = std::env::var("NACHTWACHT_DONUT_FILE") {
             sh.coll.path = f;
@@ -1131,6 +1143,18 @@ impl eframe::App for App {
                         self.sh.stack_scan(ctx);
                     }
                 }
+                Msg::AutoBegin(why) => {
+                    self.sh.auto.running = true;
+                    self.sh.auto.error = None;
+                    self.sh.auto.log.push(format!(
+                        "▶ {} · {}",
+                        chrono::Local::now().format("%H:%M"),
+                        why
+                    ));
+                    if !self.sh.seq.demo {
+                        self.sh.mark_started();
+                    }
+                }
                 Msg::AutoLine(l) => {
                     let log = &mut self.sh.auto.log;
                     log.push(l);
@@ -1156,6 +1180,16 @@ impl eframe::App for App {
         self.sh.watch_tick(ctx);
         self.sh.auto_tick(ctx);
         self.sh.dev_tick(ctx, self.page == Page::Devices);
+        self.sh.seq_tick(ctx, self.page == Page::Sequence);
+        // afsluiten terwijl de sequencer loopt: eerst vragen, dan veilig stoppen
+        if ctx.input(|i| i.viewport().close_requested())
+            && self.sh.seq.running()
+            && self.sh.seq.closing.is_none()
+            && !self.sh.seq.force_close
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.sh.seq.close_asked = true;
+        }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::R)) {
             self.red = !self.red;
         }
@@ -1339,6 +1373,7 @@ impl eframe::App for App {
                             Page::Settings => settings_page::show(ui, &p, &mut self.sh),
                             Page::Devices => devices::show(ui, &p, &mut self.sh),
                             Page::Framing => framing_page::show(ui, &p, &mut self.sh),
+                            Page::Sequence => sequence::show(ui, &p, &mut self.sh),
                             Page::Nina => nina_page::show(ui, &p, &mut self.sh),
                             Page::Polar => polar_page::show(ui, &p, &mut self.sh),
                             Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
@@ -1351,6 +1386,8 @@ impl eframe::App for App {
                         }
                     });
             });
+        sequence::prompt_dialog(ctx, &p, &mut self.sh);
+        sequence::close_dialog(ctx, &p, &mut self.sh);
         if let Some(pg) = self.sh.goto.take() {
             self.page = pg;
         }
@@ -1358,6 +1395,14 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // een nacht die nog loopt (toch afsluiten): nu stoppen en kort op de eindacties wachten
+        if let Some(r) = &self.sh.seq.run {
+            if !r.engine.is_finished() {
+                r.engine.stop_now();
+                let _ = r.engine.wait(std::time::Duration::from_secs(20));
+            }
+        }
+        self.sh.devices.shutdown();
         self.sh.devices.shutdown();
         self.sh.devices.shutdown_guiding();
         if self.sh.update.restart_pending {

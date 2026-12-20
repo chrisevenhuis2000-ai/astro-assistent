@@ -2848,3 +2848,350 @@ zonsopkomst	sunrise
 {what} mislukt ({e}); poging {n} van {m}	{what} failed ({e}); attempt {n} of {m}
 {what} mislukt: {e} → {a}	{what} failed: {e} → {a}
 {what}: {e}	{what}: {e}
+# Tabblad Sequentie (nachtwacht-app/src/sequence)
+ GB vrij minstens	 GB free at least
+ keer proberen	 attempts
+ min	 min
+ min hoogstens, in plaats van een opname af te breken	 min at most, instead of aborting a frame
+ min na de meridiaan	 min past the meridian
+ min wachten	 min wait
+ · mozaïek van {n} panelen	 · mosaic of {n} panels
+(geen doel)	(no target)
++ Opnameset	+ Capture set
+, {b} overgedaan	, {b} retaken
+1 doel	1 target
+Aanwezig: centreren met plate solving	Present: centring with plate solving
+Accu camera	Camera battery
+Achtergrond (ADU)	Background (ADU)
+Afgelopen	Finished
+Algemeen	General
+Alleen een 16-bit FITS met het doel, de soort en de positie	Only a 16-bit FITS with the target, frame type and position
+Alleen het originele CR2 (kleiner). Er staat geen doel in: met meer doelen houdt de verwerking ze niet uit elkaar	Only the original CR2 (smaller). It holds no target: with several targets, processing cannot tell them apart
+Als Nightgazer sluit, stopt de nacht. Eerst wordt de lopende opname afgebroken, het geleiden gestopt en de montering geparkeerd (als het plan parkeert); daarna sluit het venster. Hervatten kan later bij Sequentie.	If Nightgazer closes, the night stops. First the current frame is aborted, guiding is stopped and the mount is parked (if the plan parks); then the window closes. You can resume later under Sequence.
+Als een stap mislukt	When a step fails
+Ander doel	Other target
+Ander doel…	Other target…
+Apparaat kwijt	Device lost
+Automatisch verwerken zoals op het tabblad Automatisch (per doel stapelen, afwerken, mailen)	Process as on the Automatic tab (stack and finish per target, mail)
+Belichten	Expose
+Binning, filter en de mapnaam	Binning, filter and folder name
+Boven de balkonhorizon	Above the balcony horizon
+CR2	CR2
+Centreren (plate solving)	Centring (plate solving)
+Controle	Check
+Controle en tijdlijn	Check and timeline
+Controle vooraf	Pre-flight check
+Coördinaten	Coordinates
+Daarna	Then
+Daarna begint er geen nieuwe light meer; een opname die over het einde zou gaan, begint niet. Dan volgen de eindacties.	After this no new light starts; a frame that would run past the end does not start. Then the end actions follow.
+Daarna de eindacties: geleiden stoppen, parkeren, darks, verwerken.	Then the end actions: stop guiding, park, darks, processing.
+Dag eerder	Previous day
+Dag later	Next day
+Darks maken, bij dezelfde temperatuur als de lights	Take darks, at the same temperature as the lights
+De controle rekent met je locatie, horizon en apparatuur, en met de weersverwachting als die bewaard is.	The check uses your location, horizon and equipment, and the weather forecast if one is saved.
+De hele nacht tegen de simulator, in versneld tempo: richten, centreren, geleiden, flips, darks. Er wordt niets bewaard en je apparatuur doet niets.	The whole night against the simulator, sped up: slewing, centring, guiding, flips, darks. Nothing is saved and your equipment does nothing.
+De lopende opname wordt afgebroken en de sequencer gaat naar het volgende doel. Wat er al is, blijft bewaard.	The current frame is aborted and the sequencer moves to the next target. What is already there is kept.
+De lopende opname wordt afgebroken. Daarna alleen de veilige eindacties: geleiden stoppen en parkeren zoals het plan zegt. Darks en verwerken worden overgeslagen; hervatten kan later.	The current frame is aborted. Then only the safe end actions: stop guiding and park as the plan says. Darks and processing are skipped; you can resume later.
+De nacht	The night
+De nacht is gestopt.	The night has stopped.
+De nacht loopt door op andere tabbladen; bovenin staat dan een statuschip. Tip: eerst proefdraaien bij Controle en tijdlijn.	The night keeps running on other tabs; a status chip shows at the top. Tip: do a dry run under Check and timeline first.
+De nacht loopt: {a} · {b}	The night is running: {a} · {b}
+De nacht wordt doorgerekend…	Working out the night…
+De opname loopt af; daarna wacht de sequencer (geleiden blijft aan).	The frame finishes; then the sequencer waits (guiding stays on).
+De opnames van vannacht blijven staan, maar de sequencer telt ze niet mee: elk doel begint weer bij nul.	Tonight's frames stay on disk, but the sequencer does not count them: every target starts again from zero.
+De proefnacht is niet afgelopen.	The dry run did not finish.
+De sequencer vraagt	The sequencer asks
+De volgorde is al zo dat wat het eerst ondergaat, eerst gaat.	The order already puts first what sets first.
+Dec (J2000)	Dec (J2000)
+Deze nacht is al begonnen: {n} opnames, laatst om {t}.	This night has already started: {n} frames, last at {t}.
+Dit doel verwijderen?	Remove this target?
+Dit duurt lang. Je kunt toch afsluiten; controleer dan zelf of de montering geparkeerd is.	This is taking long. You can close anyway; then check yourself that the mount is parked.
+Doel klaar	Target done
+Doel overslaan…	Skip target…
+Doel toevoegen	Add target
+Doel verwijderen	Remove target
+Doelen, in volgorde	Targets, in order
+Doorgaan	Continue
+Doorgaan met de nacht	Keep the night running
+Doorgang	Transit
+Drift	Drift
+Dupliceren	Duplicate
+Een .ngseq-bestand van elders in de lijst zetten	Add an .ngseq file from elsewhere to the list
+Een hele nacht onbemand opnemen: plan, controle en de nacht zelf	Capture a whole night unattended: plan, check and the night itself
+Een korte mail met hoe de nacht ging	A short mail on how the night went
+Een nachtplan zegt wat de sequencer vannacht doet: welke doelen, in welke volgorde, met welke opnames, en wat er aan het eind gebeurt (parkeren, darks, verwerken). Maak een nieuw plan of importeer er een.	A night plan tells the sequencer what to do tonight: which targets, in which order, with which frames, and what happens at the end (park, darks, processing). Create a new plan or import one.
+Eerder in de nacht	Earlier in the night
+Eerst wat het eerst ondergaat: {a}	What sets first goes first: {a}
+Einde van de nacht	End of the night
+Er is al een plan met de naam {a}.	There is already a plan called {a}.
+Er loopt een sequentie	A sequence is running
+Er loopt een sequentie.	A sequence is running.
+Er wordt proefgedraaid.	A dry run is running.
+FITS	FITS
+FITS + CR2	FITS + CR2
+FITS met het doel erin (voor de verwerking) en het originele CR2 in de submap .origineel	FITS with the target in it (for processing) and the original CR2 in the subfolder .origineel
+Flip	Flip
+Flippen (Duitse montering)	Flip (German mount)
+Flippen na	Flip after
+Fouten	Errors
+Gebruiken	Use
+Gedaan, ga door	Done, continue
+Geef het plan een naam.	Give the plan a name.
+Geen fouten	No errors
+Gekopieerd	Copied
+Geleiden (PHD2)	Guiding (PHD2)
+Geleiden stoppen en parkeren gebeuren ook na afbreken. Darks, verwerken en de melding hoogstens één keer per nacht.	Stopping guiding and parking also happen after an abort. Darks, processing and the notification at most once per night.
+Geleiden weggevallen of niet tot rust: opnieuw. De slechte gaat naar .afgekeurd	Guiding lost or not settled: take again. The bad one goes to .afgekeurd
+Geleiden, RMS (boogseconden)	Guiding, RMS (arcseconds)
+Geleiden, RMS (px)	Guiding, RMS (px)
+Gepland	Planned
+Grens montering	Mount limit
+HFR (px)	HFR (px)
+Herhalen	Repeat
+Hernoemd.	Renamed.
+Hernoemen	Rename
+Hervatten telt wat er al is en gaat verder waar het stopte.	Resuming counts what is already there and carries on where it stopped.
+Het langst bruikbaar vannacht	Usable longest tonight
+Het plan als bestand bewaren, om te delen of te bewaren	Save the plan as a file, to share or keep
+Het plan wordt gecontroleerd…	Checking the plan…
+Hierna: {a}	Next: {a}
+Hoogte ≥	Altitude ≥
+In je nachtplan (Doelen)	In your night plan (Targets)
+Kadreringen	Framings
+Kies of maak eerst een plan.	Choose or create a plan first.
+Kopie gemaakt.	Copy made.
+Later in de nacht	Later in the night
+Lights gevraagd	Lights requested
+Logboek	Log
+Los eerst op wat hiernaast rood staat.	First fix what is red on the left.
+M31, NGC 7000, Rozetnevel, Sh2-155 …	M31, NGC 7000, Rosette Nebula, Sh2-155 …
+M42 kort en lang (HDR), daarna de Rozet tot drie uur integratie.	M42 short and long (HDR), then the Rosette up to three hours of integration.
+Maan en planeten	Moon and planets
+Map: {a}	Folder: {a}
+Max. RMS geleiden	Max. guiding RMS
+Meridian flips	Meridian flips
+Met de darks aan het eind	Including the darks at the end
+Minimale hoogte {a}° · flip {b} min na de meridiaan (grens montering {c} min) · bij weinig schijfruimte, lege accu of verlies van een apparaat: stoppen en parkeren	Minimum altitude {a}° · flip {b} min past the meridian (mount limit {c} min) · on low disk space, empty battery or a lost device: stop and park
+Minuten erna (negatief: ervoor)	Minutes after (negative: before)
+Mislukt	Failed
+Mozaïek Cygnus	Cygnus mosaic
+Naar Apparatuur	To Equipment
+Naar Automatisch (verwerken)	To Automatic (processing)
+Naar het plan	To the plan
+Nacht	Night
+Nacht klaar	Night done
+Nacht starten	Start the night
+Nacht van	Night of
+Nacht {a}, opgenomen door de sequencer (plan {b})	Night {a}, captured by the sequencer (plan {b})
+Nachtplan	Night plan
+Niemand in de buurt: vragen (telescoop afdekken voor darks) worden overgeslagen in plaats van afgewacht.	Nobody around: questions (cover the telescope for darks) are skipped instead of waited for.
+Niet beginnen voor	Do not start before
+Niet te lezen	Unreadable
+Niet terwijl de nacht loopt.	Not while the night is running.
+Niet verbonden. Verbind de camera bij Apparatuur.	Not connected. Connect the camera under Equipment.
+Niet verbonden. Verbind de montering bij Apparatuur: het plan richt op de doelen.	Not connected. Connect the mount under Equipment: the plan slews to the targets.
+Niet verbonden: er wordt ongeleid opgenomen (of het doel overgeslagen, zoals het foutbeleid zegt). Verbind PHD2 bij Apparatuur › Geleiden.	Not connected: frames are taken unguided (or the target is skipped, as the failure policy says). Connect PHD2 under Equipment › Guiding.
+Niet verbonden; het plan geleidt niet.	Not connected; the plan does not guide.
+Niet verbonden; het plan richt niet.	Not connected; the plan does not slew.
+Niets gevonden: het plan kan zo de nacht in.	Nothing found: the plan is ready for the night.
+Nieuw	New
+Nieuw plan	New plan
+Nieuw plan gemaakt.	New plan created.
+Nieuwe naam	New name
+Nog geen doelen. Kies er een uit Doelen, de zoekcatalogus, een kadrering of met coördinaten.	No targets yet. Pick one from Targets, the catalogue search, a framing or by coordinates.
+Nog geen kadreringen. Bewaar er een op het tabblad Kadreren (met camerahoek en mozaïek).	No framings yet. Save one on the Framing tab (with camera angle and mosaic).
+Nog geen opname	No frame yet
+Nog geen plannen.	No plans yet.
+Nog niets	Nothing yet
+Notitie bij dit plan (optioneel)	Note for this plan (optional)
+Nu	Now
+Nu stoppen	Stop now
+Nu stoppen?	Stop now?
+Nu stoppen…	Stop now…
+Onbemand	Unattended
+Ontbreekt: er wordt niet gecentreerd (ook niet na de flip). Download hem bij Apparatuur › Plate solving.	Missing: no centring (not after the flip either). Download it under Equipment › Plate solving.
+Ontbreekt; het plan centreert niet.	Missing; the plan does not centre.
+Opnieuw beginnen?	Start over?
+Opnieuw beginnen…	Start over…
+Opnieuw proefdraaien	Dry run again
+Opties	Options
+Opties aanpassen	Adjust options
+Opties van het plan	Plan options
+Overslaan	Skip
+Overslaan is veilig: darks met licht erin zijn erger dan geen darks	Skipping is safe: darks with light in them are worse than no darks
+Overzicht	Overview
+PHD2 draait de kalibratie zelf om	PHD2 flips the calibration itself
+Pauzeren na deze opname	Pause after this frame
+Per doel	Per target
+Plan geïmporteerd.	Plan imported.
+Plan in orde	Plan OK
+Plan verwijderd.	Plan removed.
+Plan verwijderen?	Remove plan?
+Plannen	Plans
+Plate solve van de laatste opname; opnieuw centreren als het doel te ver verschoven is	Plate solve the last frame; centre again if the target has drifted too far
+Proefdraaien	Dry run
+Proefdraaien mislukt: {e}	Dry run failed: {e}
+RA (J2000)	RA (J2000)
+Schijf	Disk
+Sequencer: niet centreren ({e})	Sequencer: not centring ({e})
+Sequentie	Sequence
+Sequentie {a}: {b}. Klik voor het tabblad Sequentie.	Sequence {a}: {b}. Click for the Sequence tab.
+Set verwijderen	Remove set
+Slechte opnames	Bad frames
+Start: alles moet gelden	Start: all must hold
+Stop: zodra één niet meer geldt	Stop: as soon as one no longer holds
+Stoppen en afsluiten	Stop and close
+Stoppen na deze opname	Stop after this frame
+Terug naar de controle vooraf; het logboek staat in de nachtmap.	Back to the pre-flight check; the log is in the night folder.
+Tijdzone	Time zone
+Toch afsluiten	Close anyway
+Tot het volgende doel kan	Until the next target can start
+Totaal	Total
+Typ minstens twee letters.	Type at least two letters.
+Uit: dit doel slaat de sequencer over, zonder het te wissen	Off: the sequencer skips this target without deleting it
+Uitdempen	Settle
+Uitvoermap	Output folder
+Uren van de meridiaan; negatief = nog oost (voor de meridiaan)	Hours from the meridian; negative = still east (before the meridian)
+Vanaf	From
+Veilig stoppen…	Stopping safely…
+Veiligheid	Safety
+Verbind eerst de camera en montering bij Apparatuur.	First connect the camera and mount under Equipment.
+Verloop van de lights	Lights over time
+Verloop van de proefnacht	Course of the dry run
+Verwerken	Processing
+Verwijderen…	Remove…
+Volgen gestopt	Tracking stopped
+Volgorde	Order
+Volgorde aangepast.	Order changed.
+Voorgestelde volgorde	Suggested order
+Voorwaarden aanpassen	Adjust conditions
+Waarschuwingen	Warnings
+Wachten op het begin	Waiting for the start
+Wijzigingen worden vanzelf bewaard.	Changes are saved automatically.
+Winter: Orion en Rozet	Winter: Orion and Rosette
+Zonder antwoord wordt dit over {m}:{s} overgeslagen.	Without an answer this is skipped in {m}:{s}.
+alleen melden	only report
+antwoord binnen	answer within
+begin	start
+bezig	busy
+bias per ISO	bias per ISO
+boven de balkonhorizon	above the balcony horizon
+boven de horizon	above the horizon
+camerahoek {a}°	camera angle {a}°
+controleren	check
+controleren…	checking…
+daarboven telt een opname als slecht geleid	above this a frame counts as badly guided
+daarna opnieuw centreren	then centre again
+de klok van deze computer	this computer's clock
+de sets blijven rondgaan tot een stopvoorwaarde	the sets keep cycling until a stop condition
+dither	dither
+dither elke {n}	dither every {n}
+dither elke {n} (Apparatuur)	dither every {n} (Equipment)
+dither over {n} opname(n)	dither in {n} frame(s)
+doorgang (streepje)	transit (tick)
+drift elke {n}	drift every {n}
+echt donker	truly dark
+eerst vragen om de telescoop af te dekken	first ask to cover the telescope
+eerst zelf weer aanzetten	switch back on yourself first
+eigen aantal	own count
+einde	end
+einde van het doel	end of the target
+elke	every
+flip	flip
+geleiden	guiding
+gepland	planned
+grens	limit
+grens (horizon, minimale hoogte)	limit (horizon, minimum altitude)
+herhalen	repeat
+het plan kan starten	the plan can start
+hoogstens	at most
+hoogte ≥ {a}°	altitude ≥ {a}°
+in orde	OK
+ingrijpen onder	act below
+kadrering {a}	framing {a}
+koeling uit	cooling off
+leeg = de map van Automatisch	empty = the Automatic folder
+lights	lights
+lights en darks samen	lights and darks together
+maakt niet uit	any
+maan onder	moon down
+maan op	moon up
+maan {n}%	moon {n}%
+maan ≥ {a}° weg	moon ≥ {a}° away
+melden onder	report below
+mozaïek van {n} panelen	mosaic of {n} panels
+na de flip centreren	centre after the flip
+na de sequencer	after the sequencer
+niet ditheren	no dithering
+niet ditheren (Apparatuur)	no dithering (Equipment)
+niets (DSLR)	nothing (DSLR)
+nog 	still 
+nooit	never
+om de beurt (HDR, filters)	alternating (HDR, filters)
+onbemand	unattended
+onder de horizon	below the horizon
+op afstand	at a distance
+opname {i} van {n}	frame {i} of {n}
+opnames, verder dan	frames, further than
+overdoen	retake
+overslaan	skip
+per belichting en ISO van vannacht	per exposure and ISO from tonight
+per doel	per target
+per ronde {n} lights · {d}, herhaald tot een stopvoorwaarde	per round {n} lights · {d}, repeated until a stop condition
+pierzijde controleren	check pier side
+plan in orde	plan OK
+proefnacht om {t}	dry run at {t}
+set na set	set after set
+sets om de beurt	sets in turn
+standaard onbemand (vragen worden overgeslagen)	unattended by default (questions are skipped)
+stoppen en parkeren	stop and park
+toch maken	take anyway
+tot	until
+tot de sets klaar zijn of het doel te laag staat	until the sets are done or the target is too low
+tot het volgende doel kan	until the next target can start
+tot hoever de montering na de meridiaan doorvolgt	how far the mount tracks past the meridian
+tot {a}	until {a}
+uurhoek {a} tot {b} u	hour angle {a} to {b} h
+vanaf {a}	from {a}
+vast	fixed
+venster	window
+voor doelen zonder eigen grens; de veiligheidsgrens van Apparatuur geldt altijd	for targets without their own limit; the safety limit from Equipment always applies
+wachten als je het plan eerder start; langer: niet starten	wait if you start the plan earlier; longer: do not start
+zo kan het plan niet starten	the plan cannot start like this
+zoals bij Apparatuur ({n})	as in Equipment ({n})
+zoals de camera	as the camera
+zodra het donker is	as soon as it is dark
+{a} (kopie)	{a} (copy)
+{a} integratie	{a} integration
+{a} s van {b} s	{a} s of {b} s
+{a} van {b} aan	{a} of {b} on
+{a} van {b} lights	{a} of {b} lights
+{a} verbonden	{a} connected
+{a} wordt van schijf verwijderd. Opnames en voortgang van eerdere nachten blijven staan.	{a} is deleted from disk. Frames and progress of earlier nights stay.
+{a}° (plan)	{a}° (plan)
+{h} u bruikbaar, hoogst {a}°	{h} h usable, highest {a}°
+{h} uur echt donker	{h} hours truly dark
+{n} doel(en) · de sequencer wacht zelf op het begin van de nacht	{n} target(s) · the sequencer waits for the start of the night itself
+{n} doelen	{n} targets
+{n} fout(en)	{n} error(s)
+{n} lights · {d}	{n} lights · {d}
+{n} lights · {t}	{n} lights · {t}
+{n} opnames bewaard (met darks), {r} overgedaan · gerekend in {s} s	{n} frames saved (with darks), {r} retaken · computed in {s} s
+{n} opnames bewaard, {r} overgedaan	{n} frames saved, {r} retaken
+{n} opnames, {t} belichting op de doelen, {r} overgedaan	{n} frames, {t} exposure on the targets, {r} retaken
+{n} per combinatie	{n} per combination
+{n} ronde(s)	{n} round(s)
+{n} waarschuwing(en)	{n} warning(s)
+{n} × {s}	{n} × {s}
+{n} × {s} ({t})	{n} × {s} ({t})
+{t} overslaan?	Skip {t}?
+{t}, {s} s{x}	{t}, {s} s{x}
+{t}: alleen CR2 bewaren. In een CR2 staat geen doel, dus de automatische verwerking kan de doelen van vannacht niet uit elkaar houden. Kies FITS of CR2 en FITS.	{t}: saving CR2 only. A CR2 holds no target, so automatic processing cannot tell tonight's targets apart. Choose FITS or CR2 and FITS.
+{w} na {n} opname(n)	{w} after {n} frame(s)
+{w} om {t}	{w} at {t}
+± 0 min	± 0 min
+· van de sequencer (plan {a})	· from the sequencer (plan {a})
+Controle en tijdlijn bekijken	View check and timeline
+kopie	copy
+{h} u {m}	{h} h {m}
+{n} × let op	{n} × note

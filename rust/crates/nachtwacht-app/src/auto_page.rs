@@ -22,11 +22,13 @@ pub struct AutoReport {
     pub failed: Vec<(String, String)>,
     /// `None` = niet gemaild; anders het resultaat.
     pub mail: Option<Result<String, String>>,
+    pub subject: String,
     pub body: String,
 }
 
-/// Gevonden nachtmap, aantal opnames en of hij al verwerkt is.
-pub type Found = (PathBuf, usize, bool);
+/// Gevonden nachtmap, aantal opnames, of hij al verwerkt is en (als hij van de sequencer
+/// komt) de naam van het plan.
+pub type Found = (PathBuf, usize, bool, Option<String>);
 
 #[derive(Default)]
 pub struct AutoState {
@@ -77,18 +79,6 @@ impl Shared {
                 a = cfg.workflow.clone()
             ));
         }
-        let mailcfg = if cfg.mail {
-            MailConfig::from_settings(&self.settings.data["mail"])
-        } else {
-            None
-        };
-        let opts = NightOptions {
-            workflow: wf,
-            finish: cfg.finish,
-            force,
-            stack: crate::stack_page::stack_options(&self.settings),
-            cancel: None,
-        };
         let st = &mut self.auto;
         st.running = true;
         st.error = None;
@@ -96,7 +86,7 @@ impl Shared {
             .push(format!("▶ {} · {}", Local::now().format("%H:%M"), why));
         let tx = self.tx.clone();
         let c = ctx.clone();
-        let want_mail = cfg.mail;
+        let settings = self.settings.clone();
         self.spawn(ctx, move || {
             let say = |m: &str| {
                 let _ = tx.send(Msg::AutoLine(m.to_string()));
@@ -108,48 +98,7 @@ impl Shared {
                     a = root.display().to_string()
                 )));
             };
-            let mut lib = crate::stack_page::library();
-            let res = match night::run(&dir, &mut lib, &opts, say) {
-                Ok(r) => r,
-                Err(e) => return Msg::AutoDone(Err(e)),
-            };
-            let (subject, body) = night::summary(&res);
-            let mail = if !want_mail {
-                None
-            } else if let Some(mc) = mailcfg {
-                say(&tr!("E-mail versturen naar {a}…", a = mc.to.join(", ")));
-                let mut att = vec![];
-                for t in &res.targets {
-                    if let Some(a) = t
-                        .mail_jpg
-                        .as_deref()
-                        .and_then(|p| mail::Attach::file(p).ok())
-                    {
-                        if (a.data.len() as u64) < mail::MAX_ATTACHMENT {
-                            att.push(a);
-                        }
-                    }
-                }
-                Some(
-                    mail::send(&mc, &subject, &body, att)
-                        .map(|_| tr!("Verstuurd naar {a}", a = mc.to.join(", "))),
-                )
-            } else {
-                Some(Err(
-                    tr!("Niet gemaild: vul de mailserver en ontvanger in.").into()
-                ))
-            };
-            Msg::AutoDone(Ok(Box::new(AutoReport {
-                folder: res.folder.clone(),
-                targets: res
-                    .targets
-                    .into_iter()
-                    .map(|t| (t.object, t.outcome, t.jpg))
-                    .collect(),
-                failed: res.failed,
-                mail,
-                body,
-            })))
+            Msg::AutoDone(process_folder(&dir, &settings, force, say).map(Box::new))
         });
     }
 
@@ -256,10 +205,82 @@ impl Shared {
         }
     }
 
-    fn mark_started(&mut self) {
+    pub(crate) fn mark_started(&mut self) {
         self.settings.section_mut("nacht")["laatste"] = json!(today());
         let _ = self.settings.save();
     }
+}
+
+/// De verwerking van één nachtmap zoals *Automatisch* hem doet: per doel stapelen en
+/// afwerken met de instellingen van *Automatisch* en *Stapelen*, masters uit de bibliotheek,
+/// en mailen als dat aan staat. Ook de eindactie *verwerken* van de sequencer gebruikt dit
+/// (zie [`crate::sequence::AppHooks`]). Draait in een werkthread.
+pub fn process_folder(
+    dir: &Path,
+    settings: &nachtwacht_core::settings::Settings,
+    force: bool,
+    say: impl Fn(&str),
+) -> Result<AutoReport, String> {
+    let cfg = NightConfig::from_settings(&settings.data["nacht"]);
+    let opts = NightOptions {
+        workflow: cfg.workflow(&settings.data["bewerken"]),
+        finish: cfg.finish,
+        force,
+        stack: crate::stack_page::stack_options(settings),
+        cancel: None,
+    };
+    let mailcfg = if cfg.mail {
+        MailConfig::from_settings(&settings.data["mail"])
+    } else {
+        None
+    };
+    let mut lib = crate::stack_page::library();
+    let res = night::run(dir, &mut lib, &opts, &say)?;
+    let (subject, body) = night::summary(&res);
+    let mail = if !cfg.mail {
+        None
+    } else if let Some(mc) = mailcfg {
+        say(&tr!("E-mail versturen naar {a}…", a = mc.to.join(", ")));
+        let mut att = vec![];
+        for t in &res.targets {
+            if let Some(a) = t
+                .mail_jpg
+                .as_deref()
+                .and_then(|p| mail::Attach::file(p).ok())
+            {
+                if (a.data.len() as u64) < mail::MAX_ATTACHMENT {
+                    att.push(a);
+                }
+            }
+        }
+        Some(
+            mail::send(&mc, &subject, &body, att)
+                .map(|_| tr!("Verstuurd naar {a}", a = mc.to.join(", "))),
+        )
+    } else {
+        Some(Err(
+            tr!("Niet gemaild: vul de mailserver en ontvanger in.").into()
+        ))
+    };
+    Ok(AutoReport {
+        folder: res.folder.clone(),
+        targets: res
+            .targets
+            .into_iter()
+            .map(|t| (t.object, t.outcome, t.jpg))
+            .collect(),
+        failed: res.failed,
+        mail,
+        subject,
+        body,
+    })
+}
+
+/// Komt deze nachtmap van de sequencer (er staat een voortgangsbestand in)? Geeft de naam van
+/// het plan.
+pub fn from_sequencer(dir: &Path) -> Option<String> {
+    let cp = nachtwacht_sequence::checkpoint::Checkpoint::load(dir)?;
+    Some(cp.plan_name)
 }
 
 fn load_preview(ctx: &egui::Context, path: &Path) -> Option<egui::TextureHandle> {
@@ -320,7 +341,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .map(|d| {
                 let n = night::newest_frame(&d).1;
                 let done = night::already_done(&d);
-                (d, n, done)
+                let seq = from_sequencer(&d);
+                (d, n, done, seq)
             });
         sh.auto.found = Some((cfg.folder.clone(), f));
         sh.auto.found_at = Some(std::time::Instant::now());
@@ -364,7 +386,7 @@ fn right_column(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig, ct
             {
                 sh.auto_run(&ctx, true, tr!("opnieuw, met de hand gestart"));
             }
-            if let Some((_, Some((d, _, _)))) = &sh.auto.found {
+            if let Some((_, Some((d, ..)))) = &sh.auto.found {
                 if ui.button(tr!("Map openen")).clicked() {
                     crate::stack_page::open_folder(d);
                 }
@@ -442,9 +464,9 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             }
         });
         match &sh.auto.found {
-            Some((_, Some((d, n, done)))) => {
+            Some((_, Some((d, n, done, seq)))) => {
                 let name = d.file_name().unwrap_or_default().to_string_lossy();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     dot(ui, if *done { p.good } else { p.accent });
                     ui.label(
                         RichText::new(if *done {
@@ -462,6 +484,13 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
                         })
                         .size(12.0),
                     );
+                    if let Some(plan) = seq {
+                        ui.label(
+                            RichText::new(tr!("· van de sequencer (plan {a})", a = plan.clone()))
+                                .size(12.0)
+                                .color(p.muted),
+                        );
+                    }
                 });
             }
             Some((f, None)) if !f.is_empty() => {
@@ -849,6 +878,22 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         section(ui, p, tr!("LAATSTE RESULTAAT"));
+        if let Some(plan) = from_sequencer(&r.folder) {
+            ui.label(
+                RichText::new(tr!(
+                    "Nacht {a}, opgenomen door de sequencer (plan {b})",
+                    a = r
+                        .folder
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string(),
+                    b = plan
+                ))
+                .size(12.0)
+                .color(p.muted),
+            );
+        }
         if let Some((_, tex)) = &sh.auto.preview {
             ui.add(
                 egui::Image::new(tex)

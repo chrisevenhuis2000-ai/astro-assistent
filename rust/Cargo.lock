@@ -2044,7 +2044,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-app"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "eframe",
@@ -2054,6 +2054,7 @@ dependencies = [
  "nachtwacht-devices",
  "nachtwacht-i18n",
  "nachtwacht-imaging",
+ "nachtwacht-sequence",
  "nachtwacht-solve",
  "nachtwacht-update",
  "rfd",
@@ -2065,7 +2066,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-cli"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "image",
@@ -2080,7 +2081,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-core"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "lettre",
@@ -2096,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-devices"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "nachtwacht-core",
@@ -2115,11 +2116,11 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-i18n"
-version = "0.27.0"
+version = "0.28.0"
 
 [[package]]
 name = "nachtwacht-imaging"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "image",
  "nachtwacht-i18n",
@@ -2131,7 +2132,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-sequence"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "libc",
@@ -2148,7 +2149,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-solve"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "nachtwacht-core",
@@ -2163,7 +2164,7 @@ dependencies = [
 
 [[package]]
 name = "nachtwacht-update"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "nachtwacht-core",
  "serde",

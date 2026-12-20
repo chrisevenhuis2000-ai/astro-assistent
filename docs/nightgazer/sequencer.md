@@ -108,7 +108,7 @@ sequencer na het centreren hoeveel je zou moeten draaien) en `panelen` (een moza
 | `aantal` | 20 | per ronde |
 | `binning` | 1 | |
 | `filter` | – | voor later (filterwiel) |
-| `opslaan` | `fits` | `fits`, `cr2` of `beide`. FITS omdat alleen daarin het doel (`OBJECT`) staat en de automatische verwerking per doel stapelt |
+| `opslaan` | `fits` | `fits`, `cr2` of `beide`. FITS omdat alleen daarin het doel (`OBJECT`) staat en de automatische verwerking per doel stapelt. Bij `beide` staat het FITS in de map van de set en het originele CR2 in de submap `.origineel/` (die slaat het stapelen over, zodat elke opname één keer telt). Een nieuwe set in de app of met `sequentie nieuw` krijgt bij een Canon `beide`, anders `fits`; alleen `cr2` geeft bij meer doelen met *verwerken* een waarschuwing in de controle |
 | `aan` | true | |
 
 De map van een set is `<nachtmap>/<doel>/<label>/`, bijvoorbeeld

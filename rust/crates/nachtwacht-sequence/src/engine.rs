@@ -2973,8 +2973,20 @@ fn number_in(label: &str) -> Option<i64> {
     digits.parse().ok()
 }
 
-/// Bewaar een opname in `dir`. Flats krijgen IMAGETYP = FLAT in de FITS (de camera weet niet
-/// dat het een flat is); de rest zoals `capture::save_as`.
+/// Submap van een set voor de originele camerabestanden (CR2) bij [`SaveFormat::Both`]. Met
+/// een punt ervoor, zodat de stapelaar en de automatische verwerking hem overslaan: zij lezen
+/// de FITS ernaast (met het doel in `OBJECT`) en zien zo elke opname één keer.
+pub const ORIGINALS_DIR: &str = ".origineel";
+
+/// Bewaar een opname in `dir`.
+///
+/// - [`SaveFormat::Fits`]: een 16-bit FITS met de volledige header.
+/// - [`SaveFormat::Raw`]: alleen het originele bestand (CR2); zonder origineel een FITS.
+/// - [`SaveFormat::Both`]: de FITS in `dir`, het origineel met dezelfde naam in
+///   `dir/.origineel/` ([`ORIGINALS_DIR`]).
+///
+/// Flats krijgen IMAGETYP = FLAT in de FITS (de camera weet niet dat het een flat is). Het
+/// eerste pad is altijd het bestand dat de verwerking leest (de FITS als die er is).
 pub fn save_frame(
     f: &Frame,
     info: &CaptureInfo,
@@ -2982,28 +2994,60 @@ pub fn save_frame(
     fmt: SaveFormat,
     kind: FrameKind,
 ) -> Result<Vec<PathBuf>, String> {
-    if kind != FrameKind::Flat {
-        return capture::save_as(f, info, dir, fmt);
+    let n = f.width as usize * f.height as usize * f.channels.max(1) as usize;
+    if f.data.len() != n {
+        return Err(tr!("Het beeld is onvolledig").to_string());
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let raw_ext = f.raw_file.as_ref().map(|r| {
+        let e: String = r
+            .extension
+            .trim()
+            .trim_start_matches('.')
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if e.is_empty() {
+            "raw".to_string()
+        } else {
+            e
+        }
+    });
+    let want_raw = raw_ext.is_some() && fmt != SaveFormat::Fits;
+    let want_fits = fmt != SaveFormat::Raw || raw_ext.is_none();
+    let raw_dir = if fmt == SaveFormat::Both {
+        dir.join(ORIGINALS_DIR)
+    } else {
+        dir.to_path_buf()
+    };
     let base = capture::file_name(f, info);
-    let stem = format!("flat_{}", base.strip_suffix(".fits").unwrap_or(&base));
-    let raw = f.raw_file.is_some() && fmt != SaveFormat::Fits;
-    let mut exts = vec!["fits"];
-    if raw {
-        exts.push("cr2");
+    let base = base.strip_suffix(".fits").unwrap_or(&base).to_string();
+    let base = if kind == FrameKind::Flat {
+        format!("flat_{base}")
+    } else {
+        base
+    };
+    // een naam die in beide mappen nog vrij is
+    let ext = raw_ext.clone().unwrap_or_default();
+    let mut stem = base.clone();
+    let mut n = 1;
+    loop {
+        let taken = (want_fits && dir.join(format!("{stem}.fits")).exists())
+            || (want_raw && raw_dir.join(format!("{stem}.{ext}")).exists());
+        if !taken {
+            break;
+        }
+        n += 1;
+        stem = format!("{base}_{n}");
     }
-    let stem = capture::unique_stem(dir, &stem, &exts);
     let mut out = Vec::new();
-    if raw {
-        let p = dir.join(format!("{stem}.cr2"));
-        capture::write_raw(&p, f)?;
-        out.push(p);
-    }
-    if fmt != SaveFormat::Raw || f.raw_file.is_none() {
+    if want_fits {
         let p = dir.join(format!("{stem}.fits"));
         let mut h = capture::header(f, info);
-        h.set("IMAGETYP", "FLAT".to_string());
+        if kind == FrameKind::Flat {
+            h.set("IMAGETYP", "FLAT".to_string());
+        }
         nachtwacht_imaging::fits::write_u16(
             &p,
             (
@@ -3015,6 +3059,12 @@ pub fn save_frame(
             Some(&h),
         )
         .map_err(|e| format!("{}: {e}", p.display()))?;
+        out.push(p);
+    }
+    if want_raw {
+        std::fs::create_dir_all(&raw_dir).map_err(|e| format!("{}: {e}", raw_dir.display()))?;
+        let p = raw_dir.join(format!("{stem}.{ext}"));
+        capture::write_raw(&p, f)?;
         out.push(p);
     }
     Ok(out)
