@@ -5,16 +5,19 @@ use crate::widgets::*;
 use crate::Shared;
 use chrono::Local;
 use eframe::egui::{self, RichText, Ui};
-use nachtwacht_core::checklist::{night_key, total, ITEMS};
+use nachtwacht_core::checklist::{items as list_for, night_key, total_for};
 use nachtwacht_i18n::tr;
 use serde_json::{json, Map, Value};
 
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let key = night_key(Local::now());
+    // zonder NINA-koppeling: de lijst voor je eigen aansturing
+    let nina = sh.settings.nina_enabled();
+    let list = list_for(nina);
+    let total = total_for(nina);
     let done = {
         let st = &sh.settings.data["checklist"][&key];
-        ITEMS
-            .iter()
+        list.iter()
             .flat_map(|g| g.1.iter())
             .filter(|t| st[**t].as_bool().unwrap_or(false))
             .count()
@@ -37,12 +40,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let _ = sh.settings.save();
             }
             ui.label(
-                RichText::new(tr!("{done} van {a} klaar", done = done, a = total()))
-                    .color(if done == total() {
-                        p.good_text
-                    } else {
-                        p.accent
-                    })
+                RichText::new(tr!("{done} van {a} klaar", done = done, a = total))
+                    .color(if done == total { p.good_text } else { p.accent })
                     .strong(),
             );
         });
@@ -67,7 +66,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let night = obj.entry(key.clone()).or_insert_with(|| json!({}));
         // twee kolommen; een groep die af is klapt dicht
         ui.columns(2, |cols| {
-            for (gi, (group, items)) in ITEMS.iter().enumerate() {
+            for (gi, (group, items)) in list.iter().enumerate() {
                 let ui = &mut cols[if gi < 2 { 0 } else { 1 }];
                 let n_done = items
                     .iter()

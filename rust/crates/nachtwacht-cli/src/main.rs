@@ -12,6 +12,7 @@ use nachtwacht_imaging::{
 use std::process::ExitCode;
 
 mod devices_cmd;
+mod flats_cmd;
 mod focus_cmd;
 mod guiding_cmd;
 mod sequence_cmd;
@@ -483,11 +484,13 @@ fn run(args: &[String]) -> Result<(), String> {
         Some(c) if devices_cmd::COMMANDS.contains(&c) => devices_cmd::run(c, &args[1..], &s)?,
         Some(c) if focus_cmd::COMMANDS.contains(&c) => focus_cmd::run(c, &args[1..], &s)?,
         Some(c) if solve_cmd::COMMANDS.contains(&c) => solve_cmd::run(c, &args[1..], &s)?,
+        Some(c) if flats_cmd::COMMANDS.contains(&c) => flats_cmd::run(c, &args[1..], &s)?,
         _ => {
             return Err(format!(
-                "{HELP}\n{}{}{}{}{}",
+                "{HELP}\n{}{}{}{}{}{}",
                 devices_cmd::HELP,
                 focus_cmd::HELP,
+                flats_cmd::HELP,
                 guiding_cmd::HELP,
                 solve_cmd::HELP,
                 sequence_cmd::HELP

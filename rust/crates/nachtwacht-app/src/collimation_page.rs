@@ -42,7 +42,7 @@ const GUIDE: [(&str, &str, &str); 6] = [
     ),
     (
         nachtwacht_i18n::n_("Meten"),
-        nachtwacht_i18n::n_("Opname via NINA, of Live."),
+        nachtwacht_i18n::n_("Opname (met je eigen camera of via NINA), of Live."),
         nachtwacht_i18n::n_("De app tekent de rand (blauw) en het gat (oranje) en toont hoe ver het gat uit het midden zit."),
     ),
     (
@@ -124,7 +124,37 @@ pub fn to_gray(bytes: &[u8]) -> Result<Gray, String> {
 
 /// Analyseer en maak een schermbeeld (1%-99.8% uitgerekt, wortel), hoogstens ~2000 pixels breed.
 pub fn analyse_bytes(bytes: &[u8]) -> Result<Analysed, String> {
-    let g = to_gray(bytes)?;
+    analyse_gray(to_gray(bytes)?)
+}
+
+/// Opname van de eigen camera als grijsbeeld; een kleurenmatrix wordt per 2×2 opgeteld,
+/// zodat het matrixpatroon de ring niet verstoort.
+pub fn frame_gray(f: &nachtwacht_devices::Frame) -> Gray {
+    use nachtwacht_devices::SensorType;
+    let (w, h) = (f.width as usize, f.height as usize);
+    if f.channels == 3 && f.data.len() >= 3 * w * h {
+        let n = w * h;
+        let data = (0..n)
+            .map(|i| (f.data[i] as f32 + f.data[n + i] as f32 + f.data[2 * n + i] as f32) / 3.0)
+            .collect();
+        return Gray::new(w, h, data);
+    }
+    if f.sensor == SensorType::Rggb && w >= 2 && h >= 2 {
+        let (w2, h2) = (w / 2, h / 2);
+        let px = |x: usize, y: usize| f.data[y * w + x] as f32;
+        let data = (0..w2 * h2)
+            .map(|i| {
+                let (x, y) = (2 * (i % w2), 2 * (i / w2));
+                px(x, y) + px(x + 1, y) + px(x, y + 1) + px(x + 1, y + 1)
+            })
+            .collect();
+        return Gray::new(w2, h2, data);
+    }
+    Gray::new(w, h, f.data.iter().map(|v| *v as f32).collect())
+}
+
+/// Analyseer een grijsbeeld en maak het schermbeeld.
+pub fn analyse_gray(g: Gray) -> Result<Analysed, String> {
     let result = col::analyse(&g, 900);
     let mut d = g;
     let mut disp_scale = 1.0;
@@ -175,10 +205,44 @@ impl Shared {
         if self.coll.busy {
             return;
         }
-        self.coll.message = Some((tr!("Opname loopt…").into(), false));
-        let cli = self.nina_client();
         let secs = self.coll.exposure;
-        self.analyse_job(ctx, move || cli.capture_jpg(secs, 90).map_err(|e| e.0));
+        if self.settings.nina_enabled() {
+            self.coll.message = Some((tr!("Opname loopt…").into(), false));
+            let cli = self.nina_client();
+            self.analyse_job(ctx, move || cli.capture_jpg(secs, 90).map_err(|e| e.0));
+            return;
+        }
+        // eigen aansturing: opname met de verbonden camera
+        let hub = self
+            .devices
+            .hub()
+            .filter(|_| {
+                self.devices
+                    .connected(nachtwacht_devices::DeviceKind::Camera)
+            })
+            .cloned();
+        let Some(hub) = hub else {
+            self.coll.message = Some((
+                tr!("Verbind eerst je camera op het tabblad Apparatuur.").into(),
+                true,
+            ));
+            self.coll.live = false;
+            return;
+        };
+        self.coll.message = Some((tr!("Opname loopt…").into(), false));
+        self.coll.busy = true;
+        self.spawn(ctx, move || {
+            let e = nachtwacht_devices::Exposure {
+                seconds: secs,
+                ..Default::default()
+            };
+            let cancel = nachtwacht_devices::manager::CancelToken::new();
+            Msg::Donut(
+                hub.expose_and_wait(e, &cancel)
+                    .map_err(|e| e.to_string())
+                    .and_then(|f| analyse_gray(frame_gray(&f))),
+            )
+        });
     }
 
     pub fn coll_done(&mut self, ctx: &egui::Context, res: Result<Analysed, String>) {
@@ -260,10 +324,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             );
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let nina_on = sh.settings.nina_enabled();
             let b = egui::Button::new(
-                RichText::new(tr!("Opname via NINA"))
-                    .strong()
-                    .color(egui::Color32::from_rgb(11, 11, 20)),
+                RichText::new(if nina_on {
+                    tr!("Opname via NINA")
+                } else {
+                    tr!("Opname")
+                })
+                .strong()
+                .color(egui::Color32::from_rgb(11, 11, 20)),
             )
             .fill(p.accent);
             if ui.add_enabled(!sh.coll.busy, b).clicked() {
@@ -281,9 +350,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 sh.coll.live = !live;
                 sh.coll.next = None;
             }
-            if ui
-                .add_enabled(!sh.coll.busy, egui::Button::new(tr!("Laatste NINA-beeld")))
-                .clicked()
+            if nina_on
+                && ui
+                    .add_enabled(!sh.coll.busy, egui::Button::new(tr!("Laatste NINA-beeld")))
+                    .clicked()
             {
                 let cli = sh.nina_client();
                 sh.coll.message = Some((tr!("Laatste beeld ophalen…").into(), false));
@@ -358,7 +428,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let vh = (h - 330.0).max(300.0);
-                donut_view(ui, p, &sh.coll, vh);
+                donut_view(ui, p, &sh.coll, vh, sh.settings.nina_enabled());
                 if let Some((m, warn)) = &sh.coll.message {
                     ui.label(RichText::new(m).color(if *warn { p.warning } else { p.muted }));
                 }
@@ -412,7 +482,7 @@ pub fn open_path(sh: &mut Shared, ctx: &egui::Context) {
     });
 }
 
-fn donut_view(ui: &mut Ui, p: &Palette, c: &CollState, height: f32) {
+fn donut_view(ui: &mut Ui, p: &Palette, c: &CollState, height: f32, sh_nina: bool) {
     let (rect, _) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
     let painter = ui.painter_at(rect);
@@ -421,7 +491,11 @@ fn donut_view(ui: &mut Ui, p: &Palette, c: &CollState, height: f32) {
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
-            tr!("Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname via NINA"),
+            if sh_nina {
+                tr!("Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname via NINA")
+            } else {
+                tr!("Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname")
+            },
             FontId::proportional(14.0),
             p.muted,
         );

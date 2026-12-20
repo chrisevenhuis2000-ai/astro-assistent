@@ -13,31 +13,43 @@ onder *Instellingen*.
 - **Horizon**: klik in de grafiek per richting hoe hoog muren, daken en bomen komen. Heb je al
   een horizon in NINA, importeer dan het `.hrz`-bestand.
 
-## 2. NINA koppelen (eenmalig)
+## 2. Je apparatuur verbinden
 
-Nightgazer bestuurt NINA via de plugin **Advanced API**.
+Nightgazer stuurt je montering, camera, focuser en PHD2 zelf aan, zonder NINA. Kies op het
+tabblad **Apparatuur** per apparaat een driver (de CEM25P via *iOptron* en de seriële poort, de
+6D via *Canon EOS* over USB, of ASCOM/Alpaca) en klik *Verbinden*. Probeer het eerst binnen met
+de *Simulator*. De volledige eerste nacht met deze opstelling staat in
+[De eerste nacht](eerste-nacht.md).
+
+## 3. Een avond met Nightgazer
+
+1. **Vannacht**: is het de moeite? De meter combineert bewolking, maan, dauw en wind tot
+   *Goede nacht*, *Wisselend* of *Geen goede nacht*.
+2. **Doelen**: kies wat vannacht het langst hoog genoeg boven je horizon staat en bekijk het
+   beeldveld van je camera op een echte opname.
+3. **Checklist**: loop opbouw, uitlijnen en sequentie af. Wordt per nacht bewaard.
+4. **Apparatuur**: montering, camera (en focuser, PHD2) verbinden, montering ontparkeren.
+5. **Pooluitlijning**: grof met Polaris in de poolzoeker, dan fijn met de meethulp (drie
+   opgeloste opnames, bijstellen tot onder 1′).
+6. **Scherpstellen** (op *Apparatuur*): met de HFR of een Bahtinov-masker.
+7. **Kadreren**: het doel in beeld zetten en centreren met plate solving.
+8. **Sequentie**: het nachtplan maken, controleren en starten.
+9. **Automatisch**: stapelen, afwerken en het eindbeeld mailen zodra de sequencer klaar is.
+   Flats maak je na de nacht met *Apparatuur › Flats*.
+
+`Ctrl+R` zet de rode nachtmodus aan en uit, zodat je ogen aan het donker gewend blijven.
+
+## Liever met NINA?
+
+Wil je opnemen met NINA, zet dan bij *Instellingen* > *NINA* de **NINA-koppeling** aan. Dan
+verschijnen het tabblad *NINA*, de NINA-chip bovenin, de knoppen om doelen naar NINA te sturen
+en de start *Zodra NINA klaar is* bij *Automatisch*. Nightgazer bestuurt NINA via de plugin
+**Advanced API**:
 
 1. NINA > *Plugins* > *Available* > **Advanced API** installeren en NINA herstarten.
 2. *Plugins* > *Installed* > *Advanced API*: zet **API enabled** aan (poort 1888).
 3. Draait Nightgazer op dezelfde laptop als NINA, dan laat je in *Instellingen* > *NINA*
    `localhost` staan. Anders vul je het IP-adres van de laptop in.
 
-Op het tabblad **NINA** zie je meteen of de verbinding werkt.
-
-## 3. Een avond met Nightgazer
-
-1. **Vannacht**: is het de moeite? De meter combineert bewolking, maan, dauw en wind tot
-   *Goede nacht*, *Wisselend* of *Geen goede nacht*.
-2. **Doelen**: kies wat vannacht het langst hoog genoeg boven je horizon staat. Bekijk het
-   beeldveld van je camera op een echte opname, versleep en draai het kader, en stuur het doel
-   met één knop naar NINA.
-3. **Checklist**: loop opbouw, uitlijnen en sequence af. Wordt per nacht bewaard.
-4. **Pooluitlijning**: zet Polaris op de juiste klokstand in de poolzoeker, daarna verfijnen
-   met TPPA in NINA.
-5. **Collimatie** (als het nodig is): meet een onscherpe ster en draai tot de schaduw in het
-   midden zit.
-6. **NINA**: start de sequence en volg camera, montering en guiding.
-7. De volgende ochtend: **Beeld** en **Bewerken** voor je opnames, of laat **Automatisch** het
-   doen: stapelen, afwerken en het eindbeeld mailen zodra NINA klaar is.
-
-`Ctrl+R` zet de rode nachtmodus aan en uit, zodat je ogen aan het donker gewend blijven.
+Op het tabblad **NINA** zie je meteen of de verbinding werkt. De fijne pooluitlijning kan dan
+ook met TPPA in NINA.

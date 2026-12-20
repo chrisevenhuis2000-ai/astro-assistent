@@ -336,6 +336,10 @@ pub struct CaptureSet {
     pub save: SaveFormat,
     #[serde(rename = "aan")]
     pub enabled: bool,
+    /// Flats: de belichting zelf zoeken (flats-assistent, histogram op ≈ 45 %) na het
+    /// bevestigen van het paneel. Uit = de vaste `belichting_s`, zoals vroeger.
+    #[serde(rename = "automatisch", skip_serializing_if = "std::ops::Not::not")]
+    pub auto_exposure: bool,
 }
 
 impl Default for CaptureSet {
@@ -351,6 +355,7 @@ impl Default for CaptureSet {
             filter: None,
             save: SaveFormat::Fits,
             enabled: true,
+            auto_exposure: false,
         }
     }
 }
@@ -384,14 +389,24 @@ impl CaptureSet {
         self
     }
 
-    /// Kort label, ook de mapnaam: `LIGHT_300s_ISO800`, `DARK_300s_ISO800_Ha`.
+    /// Flats met een zelf gezochte belichting.
+    pub fn auto_flat(&self) -> bool {
+        self.kind == FrameKind::Flat && self.auto_exposure
+    }
+
+    /// Kort label, ook de mapnaam: `LIGHT_300s_ISO800`, `DARK_300s_ISO800_Ha`,
+    /// `FLAT_auto_ISO800` (flats met een gezochte belichting).
     pub fn label(&self) -> String {
         let exp = if (self.exposure_s - self.exposure_s.round()).abs() < 1e-9 {
             format!("{:.0}", self.exposure_s)
         } else {
             format!("{}", self.exposure_s)
         };
-        let mut s = format!("{}_{exp}s", self.kind.key());
+        let mut s = if self.auto_flat() {
+            format!("{}_auto", self.kind.key())
+        } else {
+            format!("{}_{exp}s", self.kind.key())
+        };
         if let Some(i) = self.iso {
             s.push_str(&format!("_ISO{i}"));
         } else if let Some(g) = self.gain {

@@ -8,6 +8,12 @@ Scanners met cloudanalyse (zoals ESET LiveGuard) houden een nieuw `.exe` een paa
 vast. Wacht tot de analyse klaar is en probeer opnieuw. Elke update is een nieuw `.exe`, dus dit
 kan bij updates ook gebeuren.
 
+**Waar is het tabblad NINA (en de NINA-chip)?**
+Sinds Nightgazer zelf montering, camera en focuser aanstuurt, is de NINA-koppeling optioneel.
+Een nieuwe installatie begint zonder; een installatie die al een NINA-adres had, houdt hem aan.
+Zet hem aan of uit bij *Instellingen* > *NINA* > *NINA-koppeling gebruiken*. Uitzetten wist
+niets: adres en poort blijven bewaard.
+
 **"Geen status. Draait NINA met de Advanced API aan?"**
 Controleer in NINA dat de plugin Advanced API geïnstalleerd is en *API enabled* aan staat
 (poort 1888). Draait NINA op een andere computer, vul dan in *Instellingen* > *NINA* het
@@ -31,9 +37,11 @@ Controleer de positie en schaal: staan RA/DEC en FOCALLEN/XPIXSZ niet in de FITS
 dan mee met `--ra`, `--dec` en `--schaal`. Werkt hij op een stapel, niet op één sub.
 
 **De automatische nacht start niet.**
-Staat *Elke nacht vanzelf verwerken* aan en is de map van NINA ingevuld? Bij *Zodra NINA klaar
-is* moet de sequence eindigen met *Park Scope* en moet de Advanced API van NINA bereikbaar zijn;
-anders start hij op de vaste tijd. Is Nightgazer 's ochtends dicht, zet dan de taak in de
+Staat *Elke nacht vanzelf verwerken* aan en is de map met opnames ingevuld? *Zodra de sequencer
+klaar is* start alleen na een echte nacht van het tabblad *Sequentie* (geen demo) waarvan de
+eindactie *verwerken* uit staat; staat die aan, dan verwerkt de sequencer zelf. Met de
+NINA-koppeling aan moet een NINA-sequence eindigen met *Park Scope* en moet de Advanced API van
+NINA bereikbaar zijn. Anders start hij op de vaste tijd. Is Nightgazer 's ochtends dicht, zet dan de taak in de
 Taakplanner (*Automatisch* > *Taak aanmaken*). Een nacht die al verwerkt is, wordt overgeslagen;
 kies *Opnieuw* om hem toch te draaien.
 
@@ -331,3 +339,66 @@ dan. Zet de knop op M (tot 30 s regelt de camera de tijd, langer wordt bulb) of 
 **Waar meld ik een fout?**
 Op [GitHub Issues](https://github.com/chrisevenhuis2000-ai/astro-assistent/issues). Vermeld de
 versie (*Instellingen* > *Updates*), je Windows-versie en wat je deed.
+
+## Pooluitlijning
+
+**"Plate solving kan nog niet".**
+De meethulp lost op met de sterrencatalogus van *Apparatuur › Plate solving*. Download die eerst
+(eenmalig ≈ 26 MB).
+
+**"Punt 2 komt over de meridiaan" / "voorbij uurhoek ±6 uur" / "staat te laag".**
+De drie punten worden vooraf gecontroleerd en er beweegt niets. Kies de andere richting (*naar
+het westen* in plaats van oosten, of andersom), een kleinere stap, of een ander beginpunt
+(*kies*: een uurhoek tussen −3 en +3 uur en een declinatie rond 0 tot +30° werkt op de meeste
+balkons). Ligt je vrije hemel aan één kant, begin dan aan die kant en draai naar de meridiaan
+toe.
+
+**"De telescoop staat te dicht bij de pool".**
+Bij een declinatie boven 60° verschuift het beeld nauwelijks als de uuras draait, dus is de as
+niet te meten. Begin lager.
+
+**Een punt wordt overgeslagen of "Te weinig punten opgelost".**
+Wolken, of de opname is te kort of onscherp. Verleng de belichting (de 6D op ISO 1600: 2 tot
+4 s), stel eerst scherp, en wacht op een opening. Met twee punten komt er een uitkomst zonder
+controle.
+
+**De getallen springen tijdens het bijstellen.**
+Draai rustig en wacht na elke draai één opname: een opname die tijdens het draaien begon, is
+uitgesmeerd of lukt niet. Staat er dat hoogte en azimut slecht uit elkaar te houden zijn, meet
+dan opnieuw met een beginpunt dichter bij de meridiaan. Seeing en wind geven ook wat spreiding;
+kijk naar het gemiddelde van een paar metingen.
+
+**Na het vastzetten is de fout weer groter.**
+Borgschroeven trekken de kop vaak een fractie mee. Draai ze om en om een beetje aan, en meet
+dan met *Opnieuw drie punten meten, zonder bijstellen*.
+
+**Links en rechts lijken verkeerd om.**
+Links en rechts zijn gezien van **achter** de montering, kijkend naar de pool (op het
+noordelijk halfrond is rechts oost). Welke kant een knop op moet om de kop te laten draaien,
+verschilt per montering; kijk na een kleine draai of de stip naar het midden loopt.
+
+## Flats
+
+**"Te veel licht" of "Te weinig licht".**
+De 6D kan niet korter dan 1/4000 s en voor flats zoekt de assistent niet langer dan 30 s. Te veel
+licht: dim het paneel, leg er wit papier of een tweede laag T-shirt over, of wacht (schemer).
+Te weinig: paneel feller of een hogere ISO (wel dezelfde als de lights is het mooist).
+
+**Het zoeken springt heen en weer.**
+De sluitertijden van de camera gaan in 1/3-stops; valt 45 % ertussen, dan kiest de assistent de
+beste stand binnen 30–62 % en gaat door. Blijft het niveau veranderen (een flikkerend paneel,
+een wolk bij schemerflats), dan stopt hij na tien pogingen met een melding.
+
+**Veel flats afgekeurd.**
+Het licht verandert te snel (schemer) of flikkert. Bij een paneel: kijk of het op batterij of
+netstroom anders doet. Bij schemer: begin wat eerder, als de lucht nog licht is.
+
+**"Scheef licht".**
+Het paneel ligt niet vlak of de hemel is niet egaal (bij schemer: te dicht bij de zon). Leg het
+paneel recht op de tubus, of richt hoger en verder van de zon.
+
+**Stapelen vindt de flats niet.**
+Flats en bias moeten in dezelfde nachtmap staan als de lights (de kaart *Flats* schrijft naar
+`<nachtmap>/<doel>/FLAT_auto_ISO…` en `<nachtmap>/bias/…`). Dark-flats staan in de verborgen map
+`.darkflats` en worden door Nightgazer niet gebruikt.
+

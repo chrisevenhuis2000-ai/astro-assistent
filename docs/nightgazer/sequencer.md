@@ -104,6 +104,7 @@ sequencer na het centreren hoeveel je zou moeten draaien) en `panelen` (een moza
 |---|---|---|
 | `soort` | `light` | `light`, `dark`, `bias`, `flat` (bij flats vraagt hij eerst om het flatpaneel) |
 | `belichting_s` | 120 | langer dan 30 s op een Canon: bulb (`controleer` herinnert aan de modusknop) |
+| `automatisch` | false | alleen bij `flat`: na de vraag om het flatpaneel zoekt de flats-assistent zelf de belichting (helderste kanaal ≈ 45 %); de gevonden tijd geldt voor de rest van de nacht voor deze set. De map heet dan `FLAT_auto_ISO800`. Uit (of weggelaten): de vaste `belichting_s`, zoals vroeger |
 | `iso` / `gain` / `offset` | ISO 800 | ISO wordt de juiste stand van de camera; `gain` voor astrocamera's |
 | `aantal` | 20 | per ronde |
 | `binning` | 1 | |

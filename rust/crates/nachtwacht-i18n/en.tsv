@@ -3377,3 +3377,224 @@ overschieten	overshoot
 vaste correctie	fixed correction
 naar buiten	outward
 naar binnen	inward
+Kies eerst de map waarin de opnames staan.	Choose the folder with your frames first.
+De sequencer is klaar	The sequencer has finished
+Kies eerst de map met opnames	Choose the folder with frames first
+Map met je opnames (de opnamemap van de sequencer)	Folder with your frames (the sequencer's capture folder)
+Zodra NINA of de sequencer klaar is, anders op de vaste tijd	As soon as NINA or the sequencer has finished, otherwise at the fixed time
+Alleen zodra NINA (montering geparkeerd) of de sequencer klaar is	Only as soon as NINA (mount parked) or the sequencer has finished
+Zodra de sequencer klaar is, anders op de vaste tijd	As soon as the sequencer has finished, otherwise at the fixed time
+Alleen zodra de sequencer klaar is	Only as soon as the sequencer has finished
+Start zodra een nacht van het tabblad Sequentie afgelopen is. Staat in het plan de eindactie 'verwerken' aan, dan verwerkt de sequencer zelf en wacht dit tabblad niet nog een keer.	Starts as soon as a night from the Sequence tab has ended. If the plan's end action 'process' is on, the sequencer processes by itself and this tab does not do it again.
+Fijn met plate solving	Fine with plate solving
+Bovenaan deze pagina: drie punten meten, dan bijstellen.	At the top of this page: measure three points, then adjust.
+Nightgazer meet de werkelijke as van de montering uit drie opgeloste opnames en laat zien welke kant de knoppen op moeten. Werk je met NINA, dan kan TPPA daar ook.	Nightgazer measures the mount's real axis from three solved frames and shows which way the knobs have to go. If you work with NINA, TPPA can do this there too.
+Drie punten	Three points
+Uitkomst	Result
+Geschiedenis niet bewaard: {e}	History not saved: {e}
+Plate solving kan nog niet: {e}. Haal de sterrencatalogus op bij Apparatuur › Plate solving.	Plate solving is not possible yet: {e}. Download the star catalogue under Equipment › Plate solving.
+Apparatuur controleren…	Checking equipment…
+Naar punt {n}…	To point {n}…
+Punt {n}: belichten…	Point {n}: exposing…
+Punt {n}: oplossen…	Point {n}: solving…
+Wacht op jou	Waiting for you
+Gemeten	Measured
+Hoogte goed	Altitude good
+{a}′ te hoog: hoogteknop zo draaien dat de as omlaag gaat	{a}′ too high: turn the altitude knob so the axis goes down
+{a}′ te laag: hoogteknop zo draaien dat de as omhoog gaat	{a}′ too low: turn the altitude knob so the axis goes up
+Azimut goed	Azimuth good
+{a}′ te ver naar rechts: met de azimutknoppen de kop naar links draaien	{a}′ too far right: use the azimuth knobs to turn the head to the left
+{a}′ te ver naar links: met de azimutknoppen de kop naar rechts draaien	{a}′ too far left: use the azimuth knobs to turn the head to the right
+{a} · meten met plate solving (drie punten), bijstellen tot binnen de tolerantie	{a} · measure with plate solving (three points), adjust until within tolerance
+Handmatig: Polaris in de poolzoeker	Manual: Polaris in the polar scope
+Meten met plate solving	Measure with plate solving
+Camera verbonden	Camera connected
+Camera niet verbonden (Apparatuur)	Camera not connected (Equipment)
+Uuras met de hand draaien: de montering hoeft niet verbonden	Turn the RA axis by hand: the mount does not need to be connected
+Montering niet verbonden (of kies: met de hand draaien)	Mount not connected (or choose: turn by hand)
+Montering geparkeerd: ontparkeer hem eerst	Mount parked: unpark it first
+Montering verbonden	Mount connected
+Sterrencatalogus voor plate solving aanwezig	Star catalogue for plate solving present
+Sterrencatalogus ontbreekt (Apparatuur › Plate solving)	Star catalogue missing (Equipment › Plate solving)
+Stap tussen de punten	Step between the points
+Groter is nauwkeuriger (bij 20° ongeveer twee keer zo nauwkeurig als bij 15°), maar vraagt meer vrije hemel.	Larger is more accurate (at 20° about twice as accurate as at 15°), but needs more open sky.
+Beginpunt	Start position
+waar hij nu staat	where it is now
+kies	choose
+uurhoek	hour angle
+declinatie	declination
+1′ is ruim genoeg op 731 mm met guiding: de declinatie loopt dan hooguit een kwart boogseconde per minuut weg en veldrotatie is niet te zien. Onder 2′ is ook prima.	1′ is plenty at 731 mm with guiding: declination then drifts at most a quarter arcsecond per minute and field rotation is invisible. Below 2′ is fine too.
+Rekening houden met refractie (de pool staat hoger dan hij is)	Take refraction into account (the pole looks higher than it is)
+Door de lucht zie je de pool een fractie hoger dan hij werkelijk staat: op 52° ongeveer 0,75′. De as hoort naar de werkelijke pool te wijzen; met dit vinkje rekent Nightgazer dat verschil mee (luchtdruk uit je hoogte, 10 °C).	Through the air you see the pole slightly higher than it really is: at 52° about 0.75′. The axis should point at the true pole; with this box ticked Nightgazer includes that difference (air pressure from your elevation, 10 °C).
+Uuras met de hand draaien (koppeling los)	Turn the RA axis by hand (clutch loose)
+De drie punten ({d}): {a}	The three points ({d}): {a}
+Hoogte van elk punt / de grens daar (horizon of minimum).	Altitude of each point / the limit there (horizon or minimum).
+Meten starten	Start measuring
+Alleen controleren	Check only
+Drie punten meten zonder bijstellen: hoe goed staat hij nu?	Measure three points without adjusting: how well is it aligned now?
+richten…	slewing…
+belichten {p} %	exposing {p} %
+belichten…	exposing…
+oplossen…	solving…
+ (poging {n})	 (attempt {n})
+opgelost: {a} {b}	solved: {a} {b}
+overgeslagen (niet op te lossen)	skipped (could not be solved)
+ · {a}° hoog	 · {a}° high
+Punt {n}: {t}	Point {n}: {t}
+Verder	Continue
+Lees rechts de fout en de richting van de knoppen. Klik dan op Bijstellen: Nightgazer blijft opnames maken op het laatste punt en laat de fout live zien terwijl jij draait.	Read the error and the knob directions on the right. Then click Adjust: Nightgazer keeps taking frames at the last point and shows the error live while you turn.
+Klaar zonder bijstellen	Done without adjusting
+Binnen de tolerantie. Zet de knoppen voorzichtig vast (kijk of het getal blijft staan) en klik op Klaar.	Within tolerance. Tighten the knobs carefully (check that the number stays put) and click Done.
+Draai aan de knoppen in de richting van de pijlen; elke paar seconden komt er een nieuwe meting. Draai rustig: na elke draai één opname afwachten.	Turn the knobs in the direction of the arrows; a new measurement arrives every few seconds. Turn calmly: wait for one frame after each turn.
+Hoogte en azimut zijn op dit punt slecht te scheiden ({c}): de getallen springen meer. Een punt dichter bij de meridiaan is beter.	Altitude and azimuth are hard to separate at this point ({c}): the numbers jump more. A point closer to the meridian is better.
+{n} opnames, {f} niet opgelost	{n} frames, {f} not solved
+Belichting en beweging stoppen; het volgen gaat terug zoals het was.	Stop exposing and moving; tracking goes back to how it was.
+Van {b}′ naar {a}′	From {b}′ to {a}′
+Gemeten: {b}′	Measured: {b}′
+Zet de knoppen vast. Wil je zeker weten dat het zo blijft, meet dan nog een keer (de as opnieuw, zonder bijstellen).	Tighten the knobs. To be sure it stays that way, measure once more (the axis again, without adjusting).
+Het volgen staat weer zoals het was.	Tracking is back to how it was.
+Opnieuw drie punten meten, zonder bijstellen	Measure three points again, without adjusting
+Opnieuw meten en bijstellen	Measure and adjust again
+Hoe het werkt	How it works
+Nightgazer maakt drie opnames, telkens na een draai van de uuras, en lost ze op. Uit de drie standen volgt de werkelijke draaias van de montering, en daaruit hoeveel hij te hoog of te laag en te ver naar links of rechts wijst ten opzichte van de pool.	Nightgazer takes three frames, each after turning the RA axis, and solves them. The three positions give the mount's real rotation axis, and from that how far it points too high or too low and too far left or right of the pole.
+Daarna blijft hij opnames maken op het laatste punt: terwijl jij aan de knoppen draait, schuift het beeld en ziet de roos hiernaast de stip naar het midden lopen. Links en rechts zijn gezien van achter de montering, kijkend naar de pool.	Then it keeps taking frames at the last point: while you turn the knobs, the image shifts and the target next to this shows the dot moving to the centre. Left and right are seen from behind the mount, looking at the pole.
+Fout nu	Error now
+Gemeten fout	Measured error
+± {a}′ · {n} punten	± {a}′ · {n} points
+Nog geen meting	No measurement yet
+binnen de tolerantie van {t}′	within the tolerance of {t}′
+totaal · doel {t}′	total · goal {t}′
+HOOGTE	ALTITUDE
+AZIMUT	AZIMUTH
+Gezien van achter de montering, kijkend naar de pool. CEM25P: de hoogte met de grote knop achter onder de kop; het azimut met de twee knoppen tegen het pennetje (de ene losdraaien, de andere aandraaien). Zet eventuele borgschroeven eerst een fractie los en daarna weer vast.	Seen from behind the mount, looking at the pole. CEM25P: altitude with the large knob at the back under the head; azimuth with the two knobs against the pin (loosen one, tighten the other). Loosen any locking screws slightly first and tighten them again afterwards.
+te hoog	too high
+te laag	too low
+links	left
+rechts	right
+Geschiedenis	History
+Datum	Date
+Onzekerheid	Uncertainty
+controle	check
+meting	measurement
+Geen apparaatstatus.	No device status.
+Een nacht opnemen gaat zo:	Recording a night goes like this:
+Apparatuur (verbinden) → Pooluitlijning → Scherpstellen → Kadreren → Sequentie → Automatisch. Nightgazer stuurt je montering en camera zelf aan; de Checklist loopt dezelfde volgorde af.	Equipment (connect) → Polar alignment → Focusing → Framing → Sequence → Automatic. Nightgazer controls your mount and camera itself; the Checklist follows the same order.
+Neem je liever op met NINA? Zet dan in Instellingen de NINA-koppeling aan.	Prefer to capture with NINA? Then turn on the NINA link in Settings.
+NINA-koppeling gebruiken	Use the NINA link
+Uit: Nightgazer stuurt je apparatuur zelf aan en het tabblad NINA verdwijnt. Je instellingen hieronder blijven bewaard.	Off: Nightgazer controls your equipment itself and the NINA tab disappears. Your settings below are kept.
+Nightgazer stuurt montering, camera en focuser zelf aan (tabbladen Apparatuur en Sequentie). NINA is alleen nodig als je liever met NINA opneemt; zet de koppeling dan aan. Bestaande installaties die NINA al gebruikten, houden hem aan.	Nightgazer controls mount, camera and focuser itself (Equipment and Sequence tabs). NINA is only needed if you prefer to capture with NINA; then turn the link on. Existing installations that already used NINA keep it on.
+Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbalk. De bewaking van opnames werkt via NINA; je eigen sequencer meldt zelf problemen op het tabblad Sequentie.	When there is an alert a bar appears at the top and Nightgazer flashes in the taskbar. Frame monitoring works via NINA; your own sequencer reports problems itself on the Sequence tab.
+Weer vernieuwen	Refresh weather
+Opname (met je eigen camera of via NINA), of Live.	Capture (with your own camera or via NINA), or Live.
+Verbind eerst je camera op het tabblad Apparatuur.	Connect your camera on the Equipment tab first.
+Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname	No image yet\n\nPut a bright star in the centre, defocus\nand click Capture
+De montering flipt rond {a}: laat de kabels genoeg speling.	The mount flips around {a}: leave the cables enough slack.
+{p} % afgekapt	{p} % clipped
+met dezelfde focus en camerastand als de lights · histogram op ≈ 45 %	with the same focus and camera orientation as the lights · histogram at ≈ 45 %
+lights van vannacht: ISO {i}	tonight's lights: ISO {i}
+zelfde ISO als je lights	same ISO as your lights
+Bias is aanbevolen bij een Canon: flats duren een fractie van een seconde, dus donkerstroom speelt geen rol, en de verwerking van Nightgazer kalibreert flats met de master-bias. Dark-flats (zelfde tijd, afgedekt) komen in een aparte map voor een ander stapelprogramma.	Bias is recommended with a Canon: flats take a fraction of a second, so dark current plays no role, and Nightgazer's processing calibrates flats with the master bias. Dark flats (same time, covered) go into a separate folder for another stacking program.
+Paneel recht op de tubus, op een vaste helderheid. Nightgazer zoekt de sluitertijd uit de tabel van de camera (stand M).	Panel straight on the tube, at a fixed brightness. Nightgazer picks the shutter speed from the camera's table (mode M).
+Wit T-shirt strak over de opening (twee lagen), tegen een egaal lichte hemel of een lamp. Niet in de zon.	White T-shirt pulled tight over the aperture (two layers), against an evenly bright sky or a lamp. Not in the sun.
+Schemerflats: telescoop hoog aan de hemel, weg van de zon, volgen uit. De belichting wordt per opname bijgestuurd terwijl het licht verandert; te licht = even wachten, te donker = stoppen.	Twilight flats: telescope high in the sky, away from the sun, tracking off. The exposure is adjusted for every frame while the light changes; too bright = wait a little, too dark = stop.
+Map: {d}	Folder: {d}
+Flats maken	Take flats
+Verbind de camera en stop het continu belichten.	Connect the camera and stop continuous exposing.
+Belichting zoeken	Find exposure
+Belichting zoeken…	Finding exposure…
+Nog te licht: even wachten…	Still too bright: waiting a little…
+Flats maken: {i} van {n} · {t}	Taking flats: {i} of {n} · {t}
+Kalibratie: {i} van {n}	Calibration: {i} of {n}
+Afgedekt, verder	Covered, continue
+{n} flats bij {t}	{n} flats at {t}
+en {n} kalibratieopnames	and {n} calibration frames
+Gestopt na {n} flats.	Stopped after {n} flats.
+Hoeken t.o.v. midden	Corners vs centre
+Scheef licht	Uneven light
+Stofvlekken	Dust spots
+Afgekapt	Clipped
+{n} opnames afgekeurd (buiten 30–62 %)	{n} frames rejected (outside 30–62 %)
+Nieuwe reeks	New series
+De flats-assistent zoekt de belichting tot de pixels ongeveer half vol zijn.	The flats assistant searches for the exposure until the pixels are about half full.
+Belichting automatisch zoeken (flats-assistent)	Find exposure automatically (flats assistant)
+Aan: de sequencer zoekt zelf de belichting voor ongeveer 45% vulling. Uit: de vaste belichting hierboven, zoals vroeger.	On: the sequencer finds the exposure itself for about 45% fill. Off: the fixed exposure above, as before.
+naar het westen	to the west
+naar het oosten	to the east
+De telescoop staat te dicht bij de pool (declinatie {a}°): draaien om de uuras verschuift het beeld dan bijna niet. Begin tussen −60° en +60° declinatie, bijvoorbeeld rond de meridiaan.	The telescope is too close to the pole (declination {a}°): turning the RA axis then hardly moves the image. Start between −60° and +60° declination, for example near the meridian.
+Kies een stap tussen 3° en 40°.	Choose a step between 3° and 40°.
+Punt {n} komt over de meridiaan (uurhoek {a}°): dan zou de montering omslaan.	Point {n} crosses the meridian (hour angle {a}°): the mount would flip.
+Punt {n} ligt voorbij uurhoek ±6 uur: het contragewicht zou boven de telescoop komen.	Point {n} lies beyond hour angle ±6 hours: the counterweight would come above the telescope.
+Punt {n} staat te laag: {a}° hoog bij azimut {b}°, de grens is daar {c}°.	Point {n} is too low: {a}° high at azimuth {b}°, the limit there is {c}°.
+Pooluitlijning:	Polar alignment:
+Volgen weer aan, zoals het was.	Tracking back on, as it was.
+Volgen weer uit, zoals het was.	Tracking back off, as it was.
+Verbind eerst de camera.	Connect the camera first.
+Verbind eerst de montering (of kies: uuras met de hand draaien).	Connect the mount first (or choose: turn the RA axis by hand).
+De montering is geparkeerd. Ontparkeer hem eerst.	The mount is parked. Unpark it first.
+Deze montering kan niet richten: kies 'uuras met de hand draaien'.	This mount cannot slew: choose 'turn the RA axis by hand'.
+Volgen aangezet.	Tracking turned on.
+Naar het beginpunt: uurhoek {a} u, declinatie {b}°.	To the start position: hour angle {a} h, declination {b}°.
+Drie punten, steeds {a}° {b}.	Three points, each {a}° {b}.
+Draai de uuras ongeveer {a}° {b} (koppeling los, de declinatie niet aanraken), zet de koppeling vast en klik op Verder.	Turn the RA axis about {a}° {b} (clutch loose, do not touch declination), lock the clutch and click Continue.
+Het beeld is maar {a}° verschoven; draai verder.	The image only moved {a}°; turn further.
+Punt {n} overgeslagen: niet op te lossen (wolken?).	Point {n} skipped: could not be solved (clouds?).
+Te weinig punten opgelost om de as te bepalen. Wacht op een opening in de wolken en probeer het opnieuw.	Too few points solved to determine the axis. Wait for a gap in the clouds and try again.
+Maar twee punten: de uitkomst heeft geen controle en is minder zeker.	Only two points: the result has no check and is less certain.
+Fout: hoogte {a}′, azimut {b}′, totaal {c}′ (onzekerheid ≈ {d}′, rest {e}″).	Error: altitude {a}′, azimuth {b}′, total {c}′ (uncertainty ≈ {d}′, residual {e}″).
+Bijstellen: draai aan de knoppen en kijk naar de getallen. Klik op Klaar als de fout klein genoeg is.	Adjust: turn the knobs and watch the numbers. Click Done when the error is small enough.
+Hoogte en azimut zijn hier slecht uit elkaar te houden (bijna in het oost-westvlak). Meet liever dichter bij de meridiaan.	Altitude and azimuth are hard to tell apart here (almost in the east-west plane). Better measure closer to the meridian.
+Drie opnames op rij niet opgelost (wolken, of te ver gedraaid?).	Three frames in a row not solved (clouds, or turned too far?).
+Klaar: fout nu {a}′ (was {b}′).	Done: error now {a}′ (was {b}′).
+Richten naar het meetpunt lukte niet (onder de grens of geweigerd). Kies een ander beginpunt of de andere richting.	Slewing to the measuring point failed (below the limit or refused). Choose another start position or the other direction.
+Punt {n} opgelost: {a} {b}.	Point {n} solved: {a} {b}.
+Opname mislukt: {e}	Capture failed: {e}
+Minstens twee opgeloste opnames nodig	At least two solved frames needed
+De opnames liggen maar {a}° uit elkaar; draai de RA-as verder	The frames are only {a}° apart; turn the RA axis further
+De draaias is niet te bepalen	The rotation axis cannot be determined
+omhoog	up
+omlaag	down
+naar links	to the left
+naar rechts	to the right
+Flats voor {t}: belichting zoeken…	Flats for {t}: finding exposure…
+Proef {t}: {l}	Test {t}: {l}
+Belichting gevonden: {t} ({l}).	Exposure found: {t} ({l}).
+lichtpaneel	light panel
+T-shirt	T-shirt
+schemerhemel	twilight sky
+dark-flats	dark flats
+ · {p} % afgekapt	 · {p} % clipped
+Niveau {p} %: wat laag (doel {a}–{b} %).	Level {p} %: a bit low (goal {a}–{b} %).
+Niveau {p} %: wat hoog (doel {a}–{b} %).	Level {p} %: a bit high (goal {a}–{b} %).
+{p} % van de pixels is afgekapt: korter belichten of minder licht.	{p} % of the pixels is clipped: expose shorter or use less light.
+Eén kleurkanaal krijgt erg weinig licht ({p} %): een warmer of witter paneel helpt tegen ruis in de flat.	One colour channel gets very little light ({p} %): a warmer or whiter panel helps against noise in the flat.
+Sterke vignettering: de hoeken krijgen {p} % van het licht in het midden. Dat is wat de flat moet corrigeren, maar controleer de coma-corrector en de afstand tot de sensor.	Strong vignetting: the corners get {p} % of the light in the centre. That is what the flat has to correct, but check the coma corrector and the distance to the sensor.
+Het licht is scheef ({p} % verschil tussen tegenoverliggende randen): leg het paneel vlak, of neem schemerflats hoog aan de hemel, weg van de zon.	The light is uneven ({p} % difference between opposite edges): lay the panel flat, or take twilight flats high in the sky, away from the sun.
+{n} stofvlek(ken) gezien: de flat haalt ze weg, zolang er tussen lights en flats niets verschuift.	{n} dust spot(s) seen: the flat removes them, as long as nothing shifts between lights and flats.
+Te veel licht: ook bij {t} is het niveau {p} %. Dim het paneel, leg er een extra laag wit papier of T-shirt over, of wacht (schemer) tot het donkerder is.	Too much light: even at {t} the level is {p} %. Dim the panel, add an extra layer of white paper or T-shirt, or wait (twilight) until it is darker.
+Te weinig licht: ook bij {t} is het niveau maar {p} %. Zet het paneel feller, of neem een hogere ISO.	Too little light: even at {t} the level is only {p} %. Make the panel brighter, or use a higher ISO.
+Geen goede belichting gevonden na {n} pogingen (verandert het licht?).	No good exposure found after {n} attempts (is the light changing?).
+Flats:	Flats:
+{n} flats met {s}, doel {p} % van het bereik in het helderste kanaal.	{n} flats at {s}, goal {p} % of the range in the brightest channel.
+Nog te licht voor schemerflats; even wachten.	Still too bright for twilight flats; waiting a little.
+Te veel opnames afgekeurd: het licht verandert te snel of is te onrustig.	Too many frames rejected: the light changes too fast or is too unsteady.
+Te donker geworden voor schemerflats; gestopt na {n} flats.	Too dark for twilight flats now; stopped after {n} flats.
+Te licht geworden (dageraad); gestopt na {n} flats.	Too bright now (dawn); stopped after {n} flats.
+Flat bij {t} afgekeurd: {l}	Flat at {t} rejected: {l}
+Flat {i}/{n} ({t}): {l} → {f}	Flat {i}/{n} ({t}): {l} → {f}
+Geen enkele flat bewaard.	Not a single flat saved.
+Dek de telescoop af (dop erop, paneel uit) voor de {w}, en bevestig.	Cover the telescope (cap on, panel off) for the {w}, and confirm.
+Kalibratieopnames overgeslagen.	Calibration frames skipped.
+{n} {w} bewaard in {d}.	{n} {w} saved in {d}.
+Klaar: {n} flats in {d}.	Done: {n} flats in {d}.
+Laptop geladen, Nightgazer en PHD2 bijgewerkt	Laptop charged, Nightgazer and PHD2 updated
+Nachtplan gemaakt op Sequentie (en proefgedraaid)	Night plan made on Sequence (and dry-run)
+Apparatuur: montering, camera en PHD2 verbonden, montering ontparkeerd	Equipment: mount, camera and PHD2 connected, mount unparked
+Pooluitlijning grof (poolzoeker) en fijn (tabblad Pooluitlijning, < 1′)	Polar alignment rough (polar scope) and fine (Polar alignment tab, < 1′)
+Scherpgesteld (tabblad Scherpstellen of Bahtinov-masker)	Focused (Focusing tab or Bahtinov mask)
+Kadreren: doel gecentreerd met plate solving	Framing: target centred with plate solving
+Nachtplan geladen, ISO en belichting goed, dithering aan	Night plan loaded, ISO and exposure right, dithering on
+Meridian flip aan in het plan	Meridian flip on in the plan
+Einde: montering parkeren en automatisch verwerken	End: park the mount and process automatically
+Sequentie gestart; Automatisch staat aan	Sequence started; Automatic is on
+Flats gemaakt met dezelfde focus en camerastand (Apparatuur → Flats)	Flats taken with the same focus and camera orientation (Equipment → Flats)
+bv. D:\Astro\opnames	e.g. D:\Astro\captures

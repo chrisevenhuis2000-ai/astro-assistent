@@ -43,7 +43,7 @@ pub fn defaults() -> Value {
                    "sensor_h_mm": 23.9, "pixel_um": 6.54},
         "equipment": {"telescope": "Explore Scientific 152 Mak-Newton", "camera": "Canon EOS 6D",
                       "mount": "iOptron CEM25P"},
-        "nina": {"host": "localhost", "port": 1888},
+        "nina": {"enabled": false, "host": "localhost", "port": 1888},
         "pipeline": {"folder": "", "python": "", "work_dir": ""},
         "update": {"repo": "chrisevenhuis2000-ai/astro-assistent", "check_on_start": true},
         "sky": {"survey": "dss"},
@@ -266,10 +266,28 @@ impl Settings {
         let mut data = defaults();
         if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(v @ Value::Object(_)) = serde_json::from_str::<Value>(&text) {
+                let had_nina = v.get("nina").is_some_and(Value::is_object);
+                let has_switch = v["nina"].get("enabled").is_some();
                 merge(&mut data, v);
+                if had_nina && !has_switch {
+                    // van voor de schakelaar: de app praatte altijd met NINA, dus aan laten
+                    data["nina"]["enabled"] = Value::Bool(true);
+                }
             }
         }
         Self { path, data }
+    }
+
+    /// NINA-koppeling gebruiken (tabblad NINA, de NINA-chip, NINA als begin van Automatisch).
+    /// Nieuwe installaties: uit (de eigen besturing is de standaard). Instellingen van voor
+    /// deze schakelaar met een NINA-adres: aan, zodat er voor bestaande gebruikers niets
+    /// verandert.
+    pub fn nina_enabled(&self) -> bool {
+        self.data["nina"]["enabled"].as_bool().unwrap_or(false)
+    }
+
+    pub fn set_nina_enabled(&mut self, on: bool) {
+        self.section_mut("nina")["enabled"] = Value::Bool(on);
     }
 
     pub fn save(&self) -> std::io::Result<()> {
@@ -408,6 +426,30 @@ mod tests {
         s.save().unwrap();
         let again = Settings::load(&p);
         assert_eq!(again.data, s.data);
+    }
+
+    #[test]
+    fn nina_switch_migration() {
+        let dir = tempfile::tempdir().unwrap();
+        // nieuw: geen bestand → uit
+        let fresh = Settings::load(dir.path().join("geen.json"));
+        assert!(!fresh.nina_enabled());
+        // bestaande instellingen (met NINA-adres, van voor de schakelaar) → aan
+        let p = dir.path().join("settings.json");
+        std::fs::write(&p, r#"{"nina": {"host": "192.168.1.20", "port": 1888}}"#).unwrap();
+        let mut s = Settings::load(&p);
+        assert!(s.nina_enabled());
+        assert_eq!(s.data["nina"]["host"], "192.168.1.20");
+        // uitzetten blijft uit, ook na opnieuw laden
+        s.set_nina_enabled(false);
+        s.save().unwrap();
+        assert!(!Settings::load(&p).nina_enabled());
+        s.set_nina_enabled(true);
+        s.save().unwrap();
+        assert!(Settings::load(&p).nina_enabled());
+        // bestand zonder NINA-deel (nooit opgeslagen met NINA) → uit
+        std::fs::write(&p, r#"{"location": {"lat": 51.5}}"#).unwrap();
+        assert!(!Settings::load(&p).nina_enabled());
     }
 
     #[test]

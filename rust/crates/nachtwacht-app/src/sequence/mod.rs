@@ -495,6 +495,11 @@ impl RunCtx {
     pub fn running(&self) -> bool {
         !self.engine.is_finished()
     }
+
+    /// Is dit een demo tegen de simulator (geen echte nacht)?
+    pub fn is_demo(&self) -> bool {
+        self.demo.is_some()
+    }
 }
 
 /// Een demo tegen de simulator: de opstelling en het tempo van de klok.

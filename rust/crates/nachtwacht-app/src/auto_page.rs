@@ -1,6 +1,7 @@
 //! Scherm "Automatisch": na de nacht vanzelf stapelen, afwerken en mailen, helemaal in
-//! Nightgazer (zonder Python of Siril). Start zodra NINA de montering parkeert of op een vaste
-//! tijd; met de Windows Taakplanner ook als de app dicht is.
+//! Nightgazer (zonder Python of Siril). Start zodra de eigen sequencer klaar is, NINA de
+//! montering parkeert (met de NINA-koppeling aan) of op een vaste tijd; met de Windows
+//! Taakplanner ook als de app dicht is.
 
 use crate::theme::Palette;
 use crate::widgets::*;
@@ -46,6 +47,8 @@ pub struct AutoState {
     pub found_at: Option<std::time::Instant>,
     /// Het einde van de sequence is al gezien (niet nog een keer starten).
     pub nina_seen: bool,
+    /// De sequencer-run waarvan het einde al gezien is (adres van de engine).
+    pub seq_seen: Option<usize>,
     pub task_msg: Option<(String, bool)>,
 }
 
@@ -69,7 +72,7 @@ impl Shared {
         let cfg = self.night_cfg();
         let root = PathBuf::from(crate::files::clean(&cfg.folder));
         if cfg.folder.trim().is_empty() {
-            self.auto.error = Some(tr!("Kies eerst de map waarin NINA de opnames bewaart.").into());
+            self.auto.error = Some(tr!("Kies eerst de map waarin de opnames staan.").into());
             return;
         }
         let wf = cfg.workflow(&self.settings.data["bewerken"]);
@@ -165,7 +168,9 @@ impl Shared {
             return;
         }
         ctx.request_repaint_after(std::time::Duration::from_secs(30));
-        if matches!(cfg.trigger, Trigger::Nina | Trigger::Both)
+        let nina_on = self.settings.nina_enabled();
+        if nina_on
+            && matches!(cfg.trigger, Trigger::Nina | Trigger::Both)
             && !self.nina.auto
             && !self.nina.busy
             && self.nina.last.is_none_or(|t| t.elapsed().as_secs() > 30)
@@ -177,7 +182,23 @@ impl Shared {
             return;
         }
         let done_today = self.settings.data["nacht"]["laatste"].as_str() == Some(&today());
-        let parked = self.nina.alerts.iter().any(|a| a.key == "klaar");
+        // "na de sequencer": een echte nacht van de eigen sequencer is net afgelopen (zonder
+        // eigen eindactie verwerken, anders doet die het al)
+        let seq_done = self
+            .seq
+            .run
+            .as_ref()
+            .filter(|r| !r.running() && !r.is_demo() && !r.plan.end.process)
+            .map(|r| std::sync::Arc::as_ptr(&r.engine) as usize);
+        if let Some(id) = seq_done.filter(|id| self.auto.seq_seen != Some(*id)) {
+            self.auto.seq_seen = Some(id);
+            if matches!(cfg.trigger, Trigger::Nina | Trigger::Both) && !done_today {
+                self.mark_started();
+                self.auto_run(ctx, false, tr!("De sequencer is klaar"));
+                return;
+            }
+        }
+        let parked = nina_on && self.nina.alerts.iter().any(|a| a.key == "klaar");
         if !parked {
             self.auto.nina_seen = false;
         }
@@ -374,7 +395,7 @@ fn right_column(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig, ct
             let can = !sh.auto.running && !cfg.folder.trim().is_empty();
             if ui
                 .add_enabled(can, primary(p, tr!("Nu verwerken")))
-                .on_disabled_hover_text(tr!("Kies eerst de map van NINA"))
+                .on_disabled_hover_text(tr!("Kies eerst de map met opnames"))
                 .clicked()
             {
                 sh.auto_run(&ctx, false, tr!("met de hand gestart"));
@@ -443,12 +464,22 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             set(sh, "nacht", "aan", json!(on));
         }
         ui.add_space(4.0);
-        ui.label(RichText::new(tr!("Map waarin NINA de opnames bewaart")).color(p.muted));
+        let folder_label = if sh.settings.nina_enabled() {
+            tr!("Map waarin NINA de opnames bewaart")
+        } else {
+            tr!("Map met je opnames (de opnamemap van de sequencer)")
+        };
+        ui.label(RichText::new(folder_label).color(p.muted));
+        let hint = if sh.settings.nina_enabled() {
+            tr!("bv. D:\\Astro\\NINA")
+        } else {
+            tr!("bv. D:\\Astro\\opnames")
+        };
         ui.horizontal(|ui| {
             let mut f = cfg.folder.clone();
             let r = ui.add(
                 egui::TextEdit::singleline(&mut f)
-                    .hint_text(tr!("bv. D:\\Astro\\NINA"))
+                    .hint_text(hint)
                     .desired_width(ui.available_width() - 90.0),
             );
             let mut changed = r.changed();
@@ -506,20 +537,21 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
         ui.label(RichText::new(tr!("Starten")).color(p.muted));
         let mut trig = cfg.trigger;
         let mut changed = false;
-        changed |= ui
-            .radio_value(
-                &mut trig,
-                Trigger::Both,
-                tr!("Zodra NINA klaar is, anders op de vaste tijd"),
+        // zonder NINA-koppeling betekenen dezelfde keuzes: na de eigen sequencer
+        let nina_on = sh.settings.nina_enabled();
+        let (both, only) = if nina_on {
+            (
+                tr!("Zodra NINA of de sequencer klaar is, anders op de vaste tijd"),
+                tr!("Alleen zodra NINA (montering geparkeerd) of de sequencer klaar is"),
             )
-            .changed();
-        changed |= ui
-            .radio_value(
-                &mut trig,
-                Trigger::Nina,
-                tr!("Alleen zodra NINA klaar is (montering geparkeerd)"),
+        } else {
+            (
+                tr!("Zodra de sequencer klaar is, anders op de vaste tijd"),
+                tr!("Alleen zodra de sequencer klaar is"),
             )
-            .changed();
+        };
+        changed |= ui.radio_value(&mut trig, Trigger::Both, both).changed();
+        changed |= ui.radio_value(&mut trig, Trigger::Nina, only).changed();
         changed |= ui
             .radio_value(&mut trig, Trigger::Time, tr!("Alleen op de vaste tijd"))
             .changed();
@@ -553,14 +585,19 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             );
         });
         if matches!(cfg.trigger, Trigger::Nina | Trigger::Both) {
-            ui.label(
-                RichText::new(tr!(
+            let text = if nina_on {
+                tr!(
                     "Nightgazer vraagt NINA elke halve minuut of de montering geparkeerd is. Zet \
                      aan het eind van je NINA-sequence dus 'Park Scope'."
-                ))
-                .size(11.5)
-                .color(p.muted),
-            );
+                )
+            } else {
+                tr!(
+                    "Start zodra een nacht van het tabblad Sequentie afgelopen is. Staat in het \
+                     plan de eindactie 'verwerken' aan, dan verwerkt de sequencer zelf en wacht \
+                     dit tabblad niet nog een keer."
+                )
+            };
+            ui.label(RichText::new(text).size(11.5).color(p.muted));
         }
         ui.add_space(6.0);
         task_row(ui, p, sh, cfg);

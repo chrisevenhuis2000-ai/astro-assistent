@@ -1,8 +1,8 @@
 # De app, tabblad voor tabblad
 
 Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
-(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, Kadreren, Sequentie, NINA) en
-*Verwerken* (Stapelen, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
+(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, Kadreren, Sequentie, en NINA
+als de NINA-koppeling aan staat) en *Verwerken* (Stapelen, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
 
@@ -10,16 +10,25 @@ Bovenin staat een balk zoals in een browser:
 
 - Links het **Nightgazer-logo**, boven de zijbalk. Klikken gaat naar *Vannacht*.
 - **‹ ›** gaan terug en vooruit door de tabbladen die je bekeek (ook `Alt+←` en `Alt+→`); de
-  draaiende pijl haalt het weer en de NINA-status opnieuw op.
+  draaiende pijl haalt het weer (en met de NINA-koppeling de NINA-status) opnieuw op.
 - De **adresbalk** laat zien waar je bent (*Plannen › Vannacht*). Klik erin of druk `Ctrl+K`
   (of `Ctrl+L`) en typ een tabblad of een doel: `M42`, `Rozetnevel`, `Instellingen`. Enter
   opent het eerste resultaat; een doel opent in *Doelen*.
-- **Chips** rechts: NINA (groen = verbonden), de score van vannacht en de maan. Klik erop om naar
-  dat tabblad te gaan. Loopt er een sequentie (of is hij net klaar), dan staat links van NINA
-  een chip met het doel en de opname (`M42 12/40`, oranje bij een vraag of pauze, turquoise
+- **Chips** rechts: NINA (groen = verbonden; alleen met de NINA-koppeling aan), de score van
+  vannacht en de maan. Klik erop om naar dat tabblad te gaan. Loopt er een sequentie (of is hij
+  net klaar), dan staat links daarvan een chip met het doel en de opname (`M42 12/40`, oranje bij een vraag of pauze, turquoise
   tijdens een flip); klikken gaat naar *Sequentie*. Het halve rondje zet de rode modus aan.
 - Daarnaast minimaliseren, maximaliseren en sluiten. Slepen in de balk verplaatst het venster,
   dubbelklikken maximaliseert; aan de randen maak je het venster groter of kleiner.
+
+**Eigen aansturing is de standaard.** Nightgazer stuurt montering, camera, focuser, filterwiel
+en PHD2 zelf aan (*Apparatuur*, *Sequentie*). Een nacht gaat dan zo: *Apparatuur* (verbinden) →
+*Pooluitlijning* → *Scherpstellen* (op *Apparatuur*) → *Kadreren* → *Sequentie* →
+*Automatisch*. Het welkomstvenster en de *Checklist* volgen dezelfde volgorde. Werk je liever met
+NINA, zet dan bij *Instellingen › NINA* de **NINA-koppeling** aan: dan verschijnen het tabblad
+*NINA*, de NINA-chip, de knoppen *Zet in NINA-sequence* en *Plan naar NINA* op *Doelen* en de
+NINA-start bij *Automatisch*. Installaties van vóór deze versie die al een NINA-adres hadden,
+houden de koppeling aan; nieuwe installaties beginnen zonder.
 
 Waar je een bestand opent, kun je het pad typen, op *Bladeren…* klikken, het op het venster
 slepen of het kiezen uit *Recent* (de laatste acht).
@@ -96,24 +105,64 @@ zonder internet.
 
 Opbouw, uitlijnen, sequence en afbouw om af te vinken. Per nacht bewaard; *Alles uitvinken*
 begint opnieuw. Elke groep toont hoeveel er af is; een groep die helemaal af is klapt dicht.
+Zonder NINA-koppeling volgt de lijst de eigen aansturing (Apparatuur → Pooluitlijning →
+Scherpstellen → Kadreren → Sequentie → Automatisch, met flats via *Apparatuur › Flats*); met de
+koppeling aan staat de oude NINA-lijst (met TPPA) er.
 
 ## Pooluitlijning
+
+Bovenaan staat de **meethulp met plate solving**: Nightgazer meet de werkelijke as van de
+montering uit drie opgeloste opnames en laat zien welke kant de knoppen op moeten. Een
+stappenbalk volgt de vijf stappen: *Apparatuur controleren → Drie punten → Uitkomst → Bijstellen
+→ Klaar*.
+
+1. **Apparatuur controleren.** Groen/rood: camera verbonden, montering verbonden en niet
+   geparkeerd (of *Uuras met de hand draaien* aangevinkt), sterrencatalogus aanwezig.
+   Instellingen (bewaard): **stap tussen de punten** (standaard 15°; 20° is ongeveer twee keer
+   zo nauwkeurig maar vraagt meer vrije hemel), **richting** (naar het westen of oosten),
+   **beginpunt** (*waar hij nu staat* of *kies* met uurhoek en declinatie), **belichting**,
+   **tolerantie** (standaard 1′; 1′ is ruim genoeg op 731 mm met guiding), **refractie**
+   (standaard aan, met luchtdruk uit je hoogte en 10 °C, of zelf in te vullen) en
+   **uuras met de hand draaien**. Onder de knoppen staan de drie punten vooraf, met de hoogte
+   van elk punt tegen de grens daar (je balkonhorizon of de minimumhoogte van de montering);
+   een punt achter de meridiaan, voorbij ±6 uur of onder de horizon wordt vooraf geweigerd,
+   zonder dat de montering beweegt.
+2. **Drie punten.** *Meten starten* richt (of vraagt je de uuras te draaien), belicht en lost
+   op; per punt staat de stand (*richten…*, *belichten 40 %*, *oplossen…*, *opgelost*). Lukt
+   een punt niet (wolken), dan probeert hij het nog twee keer en slaat het dan over; met twee
+   punten komt er een uitkomst met een waarschuwing, met minder stopt hij netjes.
+3. **Uitkomst.** Rechts een roos (doel) met de fout als stip, de getallen groot (*HOOGTE*,
+   *AZIMUT*, totaal en onzekerheid) en per as de richting, **gezien van achter de montering,
+   kijkend naar de pool**: *hoogteknop zo draaien dat de as omhoog/omlaag gaat* en *met de
+   azimutknoppen de kop naar links/rechts draaien*. Voor de CEM25P staat eronder welke knop dat
+   is. Kies *Bijstellen* of *Klaar zonder bijstellen*.
+4. **Bijstellen.** Nightgazer blijft op het derde punt opnames maken (elke paar seconden) en
+   rekent de fout opnieuw uit terwijl je draait; de stip laat een spoor achter. Binnen de
+   tolerantie wordt alles groen: zet de knoppen vast en klik *Klaar*.
+5. **Klaar.** *Van 12,3′ naar 0,6′*. Het volgen staat weer zoals het was. *Opnieuw drie punten
+   meten, zonder bijstellen* is de controle dat er niets verschoven is bij het vastzetten
+   (driftvrij); *Alleen controleren* doet hetzelfde zonder eerst bij te stellen.
+
+*Afbreken* kan altijd: de belichting en beweging stoppen en het volgen gaat terug. Onderaan
+staat het **logboek** van de meting en de **geschiedenis** (datum, fout, onzekerheid, controle of
+meting). De telefoonpagina toont tijdens het meten en bijstellen de roos en de getallen
+(alleen kijken). Hoe het rekenen werkt staat in [algoritmen](algoritmen.md#pooluitlijning).
+
+Daaronder, ingeklapt, staat de **handmatige hulp**:
 
 - **Stap 1, grof met de poolzoeker**: waar Polaris in de poolzoeker van de CEM25P moet staan,
   als live klokstand, met de echte sterren eromheen (omgekeerd, zoals door de zoeker).
 - **Zoekkaart voor het blote oog**: Grote Beer en Cassiopeia, om de pool te vinden.
-- **Stap 2, fijn met NINA (TPPA)**: de stappen voor Three Point Polar Alignment.
+- **Stap 2, fijn met plate solving** (de meethulp hierboven; met NINA kan TPPA ook).
 - **Stap 3, controleren.**
-
-Links staan de stappen kort onder elkaar. Klik op een stap voor de uitleg; *Volgende stap* gaat
-door.
 
 ## Collimatie
 
 Voor de Mak-Newton. Eerst grof met laser of Cheshire, dan de sterrentest:
 
 1. Zet een heldere ster in het midden en zet de focus flink uit (een "donut").
-2. *Opname via NINA* (of open een bestand, of sleep het op het venster).
+2. *Opname* (met je eigen camera als die op *Apparatuur* verbonden is; met de NINA-koppeling
+   aan heet de knop *Opname via NINA*), of open een bestand, of sleep het op het venster.
 3. Nightgazer meet hoe ver de schaduw van de vangspiegel uit het midden zit en in welke
    richting.
 4. Geef aan wat je deed (*Schroef 1 linksom*, enzovoort) en meet opnieuw. De lijst *Metingen*
@@ -924,6 +973,44 @@ De standaardwaarden passen bij 731 mm met een DSLR: met een kleine zoeker-geleid
 is 5 px ongeveer 20″, ruim 10 pixels op de 6D, genoeg om kleurruis en warme pixels van een
 ongekoelde camera uit te middelen.
 
+### Flats
+
+Onder de camera (als die verbonden is) staat de kaart **Flats**: de flats-assistent. Maak flats
+met dezelfde focus en camerastand als de lights, het liefst meteen na de nacht.
+
+- **Licht**: *lichtpaneel* (paneel recht op de tubus, vaste helderheid), *T-shirt* (wit, twee
+  lagen, strak over de opening, tegen een egaal lichte hemel of lamp, niet in de zon) of
+  *schemerhemel* (telescoop hoog, weg van de zon, volgen uit; de belichting wordt per opname
+  bijgestuurd terwijl het licht verandert).
+- **Aantal** (standaard 25), **ISO** (standaard dezelfde als je lights van vannacht: de kaart
+  leest de ISO en het filter uit de nachtmap en zegt dat erbij), filter en doel (de map).
+- **Daarna** (kalibratie): *bias* (aanbevolen bij een Canon), *dark-flats* of *geen*, met het
+  aantal.
+  Bias is aanbevolen: flats van een Canon duren een fractie van een seconde, dus donkerstroom
+  speelt geen rol, en de verwerking van Nightgazer kalibreert flats met de master-bias.
+  Dark-flats (zelfde tijd, afgedekt) komen in een verborgen map `.darkflats` die het stapelen
+  overslaat, voor wie een ander stapelprogramma gebruikt.
+
+**Belichting zoeken.** Nightgazer maakt korte proefopnames en zoekt de sluitertijd uit de tabel
+van de camera (stand M; bij een Canon de vaste stappen 1/4000 … 30 s) waarbij het helderste
+kleurkanaal op ongeveer 45 % van het bereik komt (tussen 40 en 50 %), zonder afgekapte pixels.
+Per proef staat het niveau per kanaal als balkjes, met de band 40–50 % erin. Te veel licht
+(zelfs bij de kortste tijd) of te weinig (bij 30 s) geeft een duidelijke uitleg wat je kunt doen.
+
+**Opnemen.** Daarna de flats, met een voortgangsbalk; elke flat wordt gecontroleerd en een flat
+buiten 30–62 % wordt afgekeurd (bij schemer wordt de tijd bijgestuurd). Dan vraagt hij om de
+telescoop af te dekken (*Afgedekt, verder*) voor de bias of dark-flats.
+
+**Klaar.** Aantal, tijd en de map, met de **controle** van de laatste flat: *Hoeken t.o.v.
+midden* (vignettering), *Scheef licht* (verschil tussen tegenoverliggende randen), *Stofvlekken*
+en *Afgekapt*, met een opmerking als iets opvalt. De flats komen in `<nachtmap>/<doel>/FLAT_auto_ISO800`
+en de bias in `<nachtmap>/bias/BIAS_0s_ISO800`, zodat *Stapelen* en *Automatisch* ze vanzelf
+vinden (zelfde nachtmap als de lights).
+
+Dezelfde assistent zit in de sequencer (vinkje bij een flat-set, zie [Sequentie](#plan)) en op de
+opdrachtregel (`nachtwacht-cli flats`, zie [cli](cli.md#flats)). Hoe het zoeken werkt staat in
+[algoritmen](algoritmen.md#flats).
+
 ## Kadreren
 
 Het beeldveld van je camera op de sterrenkaart, om een opname te plannen: waar komt het doel in
@@ -996,8 +1083,11 @@ de darks en de verwerking, en zegt of de controle iets vond.
   *Coördinaten*. *Voorgestelde volgorde* zet de doelen zo dat wat het eerst ondergaat, eerst
   gaat.
 - **Opnamesets** per doel als tabel: soort, belichting, ISO (of gain), aantal, opslaan en het
-  totaal. Onder *…* staan binning, filter, offset en de mapnaam. *+ Opnameset* voegt een set
-  toe. Meer sets (bijvoorbeeld kort en lang voor HDR) gaan set na set of om de beurt.
+  totaal. Onder *…* staan binning, filter, offset en de mapnaam; bij een flat-set ook
+  *Belichting automatisch zoeken (flats-assistent)*: dan zoekt de sequencer na de vraag om het
+  flatpaneel zelf de belichting (zoals de kaart *Flats*) en staat er *automatisch* in plaats van
+  de belichting. Uit is het oude gedrag: vragen en dan de vaste belichting. *+ Opnameset* voegt
+  een set toe. Meer sets (bijvoorbeeld kort en lang voor HDR) gaan set na set of om de beurt.
 - **Voorwaarden.** Een regel zegt wanneer het doel begint (*Start: alles moet gelden*:
   hoogte, horizon, vanaf, maan, uurhoek) en stopt (*Stop: zodra één niet meer geldt*: tot,
   integratie, hoogte). *Voorwaarden aanpassen* klapt de velden open.
@@ -1100,7 +1190,7 @@ logboek en het resultaat ook toont en zegt dat de nacht van de sequencer kwam.
 
 ## NINA
 
-Live status via de Advanced API-plugin: camera, montering, guiding en focuser, elke 5 seconden
+Alleen zichtbaar met de NINA-koppeling aan (*Instellingen › NINA*). Live status via de Advanced API-plugin: camera, montering, guiding en focuser, elke 5 seconden
 ververst. Bediening: sequence starten en stoppen, montering parkeren, guiding aan en uit. De
 knoppen werken alleen als NINA verbonden is. Zolang dat niet zo is, staat eronder hoe je de
 plugin eenmalig instelt.
@@ -1147,15 +1237,18 @@ pagina rood (onthouden op de telefoon). Windows vraagt de eerste keer om netwerk
 Na de nacht vanzelf stapelen, afwerken en mailen, helemaal in Nightgazer (geen Python of Siril
 nodig). 's Ochtends staat het eindbeeld in je mail.
 
-**Automatische nacht.** Vink *Elke nacht vanzelf verwerken* aan en kies de map waarin NINA de
-opnames bewaart. Nightgazer pakt daarin de submap met de nieuwste opnames (NINA maakt standaard
-een map per datum) en laat zien of die al verwerkt is. Kies wanneer hij start:
+**Automatische nacht.** Vink *Elke nacht vanzelf verwerken* aan en kies de map met je opnames
+(de opnamemap van de sequencer, of de map waarin NINA de opnames bewaart). Nightgazer pakt daarin
+de submap met de nieuwste opnames (een map per datum) en laat zien of die al verwerkt is. Kies
+wanneer hij start:
 
-- *Zodra NINA klaar is, anders op de vaste tijd* (standaard): start als NINA de montering
-  parkeert; lukt dat niet (NINA dicht, geen park), dan op de vaste tijd. Zet dus *Park Scope*
-  aan het eind van je sequence. Nightgazer vraagt NINA elke halve minuut naar de status.
-- *Alleen zodra NINA klaar is* of *Alleen op de vaste tijd*. Een vaste tijd wordt tot vier uur
-  later ingehaald, bijvoorbeeld als de laptop sliep.
+- *Zodra de sequencer klaar is, anders op de vaste tijd* (standaard): start als een echte nacht
+  van het tabblad *Sequentie* afgelopen is (geen demo, en zonder de eindactie *verwerken*: die
+  verwerkt dan al zelf); anders op de vaste tijd. Met de NINA-koppeling aan telt ook het moment
+  dat NINA de montering parkeert (*Zodra NINA of de sequencer klaar is…*); zet dan *Park Scope*
+  aan het eind van je NINA-sequence. Nightgazer vraagt NINA elke halve minuut naar de status.
+- *Alleen zodra de sequencer (of NINA) klaar is* of *Alleen op de vaste tijd*. Een vaste tijd
+  wordt tot vier uur later ingehaald, bijvoorbeeld als de laptop sliep.
 
 Een nacht wordt één keer verwerkt (Nightgazer zet een merk `nightgazer\nacht.json` in de map).
 Met **Nu verwerken** start je hem met de hand, met **Opnieuw** ook als hij al verwerkt is.
@@ -1218,7 +1311,9 @@ pipeline staat (*Bladeren…* opent een mapkiezer).
 - **Horizon**: klik of sleep in de grafiek om per richting (elke 22,5°) in te stellen vanaf welke
   hoogte de lucht vrij is. *Overal op* zet alles op één hoogte; *Importeer NINA-horizon…* leest
   een `.hrz`-bestand (per regel azimut en hoogte).
-- **NINA**: adres van de laptop met NINA (`localhost` als het dezelfde is).
+- **NINA**: *NINA-koppeling gebruiken* (zie boven; standaard uit bij een nieuwe installatie,
+  aan als je instellingen al een NINA-adres hadden) en het adres van de laptop met NINA
+  (`localhost` als het dezelfde is). Uitzetten wist niets: adres en poort blijven bewaard.
 - **Bewaking**: grenzen voor de meldingen (guiding-RMS, dikkere sterren, dauwmarge, bewolking)
   en de telefoonpagina met poort (standaard 8642).
 - **Rode modus**: helderheid van 20 tot 100%.

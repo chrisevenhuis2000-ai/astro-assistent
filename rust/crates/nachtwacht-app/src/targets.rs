@@ -142,8 +142,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             );
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = egui::Button::new(RichText::new(tr!("Zet in NINA-sequence")).strong().color(egui::Color32::from_rgb(11, 11, 20))).fill(p.accent);
-            send = ui.add(b).on_hover_text(tr!("Zet het gekozen doel (met je uitsnede) in de eerste target-container van de geladen sequence")).clicked();
+            // alleen met de NINA-koppeling aan
+            if sh.settings.nina_enabled() {
+                let b = egui::Button::new(RichText::new(tr!("Zet in NINA-sequence")).strong().color(egui::Color32::from_rgb(11, 11, 20))).fill(p.accent);
+                send = ui.add(b).on_hover_text(tr!("Zet het gekozen doel (met je uitsnede) in de eerste target-container van de geladen sequence")).clicked();
+            }
             let sel = sh.selected.clone();
             let ready = sh.devices.connected(nachtwacht_devices::DeviceKind::Mount)
                 && sh.devices.connected(nachtwacht_devices::DeviceKind::Camera);
@@ -507,6 +510,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let n = sh.night.clone();
     let horizon = sh.settings.horizon();
     let h = (ui.available_height() - 40.0).max(260.0);
+    let nina_on = sh.settings.nina_enabled();
     ui.horizontal_top(|ui| {
         let w = ui.available_width();
         let td = egui::Layout::top_down(egui::Align::Min);
@@ -515,13 +519,18 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 section(ui, p, tr!("HOOGTE DOOR DE NACHT"));
                 altitude_chart(ui, p, &n, &plan, &horizon, h - 70.0);
                 if let Some(tr) = plan.transit.filter(|x| *x >= n.sunset && *x <= n.sunrise) {
-                    ui.label(
-                        RichText::new(tr!(
+                    let flip = if nina_on {
+                        tr!(
                             "NINA flipt rond {a}: laat de kabels genoeg speling.",
                             a = local(tr)
-                        ))
-                        .color(p.muted),
-                    );
+                        )
+                    } else {
+                        tr!(
+                            "De montering flipt rond {a}: laat de kabels genoeg speling.",
+                            a = local(tr)
+                        )
+                    };
+                    ui.label(RichText::new(flip).color(p.muted));
                 }
             });
         });
@@ -1060,10 +1069,12 @@ fn plan_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             section(ui, p, tr!("NACHTPLAN"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 clear = ui.small_button(tr!("Plan wissen")).clicked();
-                send = ui
-                    .add_enabled(!order.is_empty(), egui::Button::new(tr!("Plan naar NINA")))
-                    .on_hover_text(tr!("Doel 1 in de eerste target-container van de sequence, doel 2 in de tweede, enz."))
-                    .clicked();
+                if sh.settings.nina_enabled() {
+                    send = ui
+                        .add_enabled(!order.is_empty(), egui::Button::new(tr!("Plan naar NINA")))
+                        .on_hover_text(tr!("Doel 1 in de eerste target-container van de sequence, doel 2 in de tweede, enz."))
+                        .clicked();
+                }
             });
         });
         plan_chart(ui, p, &n, &rows);

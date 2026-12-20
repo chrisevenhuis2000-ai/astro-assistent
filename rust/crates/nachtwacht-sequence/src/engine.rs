@@ -19,7 +19,7 @@
 //! Paused en WaitingForUser kunnen tussen opnames en bij wachtstappen.
 //! ```
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -804,6 +804,8 @@ struct Runner<'a> {
     tracking_expected: bool,
     frames_saved: u32,
     frames_retaken: u32,
+    /// Gevonden belichting van sets met automatische flats ("blok/veld/set").
+    flat_exposures: HashMap<String, f64>,
 }
 
 impl<'a> Runner<'a> {
@@ -825,6 +827,7 @@ impl<'a> Runner<'a> {
             tracking_expected: false,
             frames_saved: 0,
             frames_retaken: 0,
+            flat_exposures: HashMap::new(),
         }
     }
 
@@ -2363,15 +2366,6 @@ impl<'a> Runner<'a> {
             Ok(g) => g,
             Err(e) => return Err(Halt::Skip(e)),
         };
-        let seconds = self.exposure_seconds(set);
-        let e = Exposure {
-            seconds,
-            light: set.kind.light_path(),
-            bin: set.bin.max(1),
-            gain,
-            offset: set.offset,
-            subframe: None,
-        };
         let (done, total) = {
             let sp = &self.cp.blocks[bi].fields[fi].sets[si];
             (sp.done, set.count)
@@ -2395,6 +2389,32 @@ impl<'a> Runner<'a> {
             self.warn(tr!("Flats voor {t} overgeslagen", t = label.clone()));
             return self.save_checkpoint();
         }
+        let key = format!("{bi}/{fi}/{si}");
+        if set.auto_flat() && !self.flat_exposures.contains_key(&key) {
+            // de flats-assistent zoekt de belichting (ook na een herstart midden in de set)
+            match self.find_flat_exposure(set, &label) {
+                Some(t) => {
+                    self.flat_exposures.insert(key.clone(), t);
+                }
+                None => {
+                    self.cp.blocks[bi].fields[fi].sets[si].done = total;
+                    self.warn(tr!("Flats voor {t} overgeslagen", t = label.clone()));
+                    return self.save_checkpoint();
+                }
+            }
+        }
+        let seconds = match self.flat_exposures.get(&key) {
+            Some(t) if set.auto_flat() => *t,
+            _ => self.exposure_seconds(set),
+        };
+        let e = Exposure {
+            seconds,
+            light: set.kind.light_path(),
+            bin: set.bin.max(1),
+            gain,
+            offset: set.offset,
+            subframe: None,
+        };
         // belichten, met het foutbeleid
         self.set_state(RunState::Exposing);
         let gw = self.guide_window();
@@ -2516,6 +2536,54 @@ impl<'a> Runner<'a> {
         self.snap(|s| s.last_frame = Some(rec.clone()));
         self.say(level, EventKind::FrameSaved(Box::new(rec)), text);
         Ok(())
+    }
+
+    /// Automatische flats: zoek de belichting met de flats-assistent. `None` = niet gelukt
+    /// (staat in het logboek).
+    fn find_flat_exposure(&mut self, set: &CaptureSet, label: &str) -> Option<f64> {
+        let o = crate::flats::FlatOptions {
+            iso: set.iso,
+            gain: set.gain,
+            bin: set.bin.max(1),
+            filter: set.filter.clone(),
+            ..crate::flats::FlatOptions::default()
+        };
+        let start = if set.exposure_s > 0.0 {
+            set.exposure_s
+        } else {
+            crate::flats::FlatSource::Panel.first_exposure_s()
+        };
+        self.info(tr!(
+            "Flats voor {t}: belichting zoeken…",
+            t = label.to_string()
+        ));
+        let hub = self.rig.hub.clone();
+        let tries: Mutex<Vec<crate::flats::FlatTry>> = Mutex::new(vec![]);
+        let r = self.blocking(
+            |_| 0.5,
+            |c| crate::flats::find_exposure(&hub, &o, start, c, |t| lock(&tries).push(t.clone())),
+        );
+        for t in lock(&tries).iter() {
+            self.info(tr!(
+                "Proef {t}: {l}",
+                t = crate::flats::exposure_text(t.exposure_s),
+                l = t.levels.text()
+            ));
+        }
+        match r {
+            Ok(t) => {
+                self.info(tr!(
+                    "Belichting gevonden: {t} ({l}).",
+                    t = crate::flats::exposure_text(t.exposure_s),
+                    l = t.levels.text()
+                ));
+                Some(t.exposure_s)
+            }
+            Err(e) => {
+                self.warn(e.to_string());
+                None
+            }
+        }
     }
 
     /// Belicht en wacht; de klok springt mee (proefdraaien) tot het eind van de belichting.
