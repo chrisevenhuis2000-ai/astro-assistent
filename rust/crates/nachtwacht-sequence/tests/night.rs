@@ -194,18 +194,26 @@ fn lost_guiding_is_recovered_and_the_frame_retaken() {
     let fake = run.sim.phd2.as_ref().unwrap();
     let end = std::time::Instant::now() + Duration::from_secs(60);
     let mut lost = false;
+    let mut back = false;
     while !e.is_finished() && std::time::Instant::now() < end {
         let sn = e.snapshot();
         if !lost && sn.state == nachtwacht_sequence::RunState::Exposing && sn.frame == Some((3, 5))
         {
-            fake.lose_star(60);
+            // kwijt tot de sequencer zelf aan het herstellen begint: zo hangt de test niet af
+            // van hoe snel de machine is (anders vindt PHD2 de ster soms vanzelf terug voordat
+            // de opname klaar is, en is er geen herstelstap)
+            fake.lose_star(u32::MAX);
             lost = true;
+        }
+        if lost && !back && sn.state == nachtwacht_sequence::RunState::Recovering {
+            fake.lose_star(0);
+            back = true;
         }
         std::thread::sleep(Duration::from_millis(1));
     }
     let (out, ev) = finish(&e, 30);
     let log = dump(&ev);
-    assert!(lost);
+    assert!(lost && back, "{log}");
     assert_eq!(out, Outcome::Completed, "{log}");
     let fr = frames(&ev);
     let bad: Vec<_> = fr.iter().filter(|f| f.retaken).collect();

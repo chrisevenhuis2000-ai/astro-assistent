@@ -515,7 +515,13 @@ fn connected(fake: &FakePhd2) -> Arc<Phd2Client> {
     let c = Arc::new(Phd2Client::connect(opts(fake.port())));
     wait_for("verbonden", || {
         let s = c.status();
-        s.connected() && s.state_known && s.profile.is_some()
+        // de client vraagt deze gegevens na het verbinden een voor een op: wacht op allemaal
+        s.connected()
+            && s.state_known
+            && s.profile.is_some()
+            && s.equipment_connected.is_some()
+            && s.pixel_scale.is_some()
+            && s.exposure_ms.is_some()
     });
     c
 }
