@@ -121,6 +121,23 @@ fn slew_is_non_blocking_and_arrives() {
         .any(|e| e.text.contains("geparkeerd")));
 }
 
+/// Na `slew_and_wait` mag de momentopname niet meer "richten" tonen: het antwoord komt pas
+/// als de toestand is bijgewerkt (anders weigert een sync direct na het richten).
+#[test]
+fn snapshot_is_idle_as_soon_as_slew_and_wait_returns() {
+    let w = world(600.0);
+    let hub = mount_hub(&w);
+    let cancel = CancelToken::new();
+    hub.unpark();
+    hub.wait_idle(DeviceKind::Mount, T, &cancel).unwrap();
+    for i in 0..40 {
+        let (ra, dec) = j2000_at(if i % 2 == 0 { 1.0 } else { 1.4 }, 45.0);
+        hub.slew_and_wait(ra, dec, T, &cancel).unwrap();
+        let m = hub.snapshot().mount.unwrap();
+        assert_eq!(m.state.activity, Activity::Idle, "ronde {i}");
+    }
+}
+
 #[test]
 fn slew_refused_when_parked_or_below_limit() {
     let w = world(20.0);

@@ -37,14 +37,17 @@ pub(super) struct MountDriver {
 
 impl MountDriver {
     fn finish(&mut self, r: Result<()>, cx: &Ctx) {
-        if let Some(j) = self.job.take() {
-            answer(j.reply, r.map(|_| None));
-        }
+        // eerst de toestand, dan pas het antwoord: wie op het antwoord wacht en meteen de
+        // momentopname leest, mag daar geen "bezig" meer zien
+        let job = self.job.take();
         cx.activity(if self.nudging {
             Activity::MovingAxis
         } else {
             Activity::Idle
         });
+        if let Some(j) = job {
+            answer(j.reply, r.map(|_| None));
+        }
     }
 
     fn fresh_status(&mut self, cx: &Ctx) -> Result<MountStatus> {
@@ -401,10 +404,11 @@ impl Driver for MountDriver {
 
     fn cancel(&mut self, err: DeviceError, cx: &Ctx) {
         self.nudging = false;
-        if let Some(j) = self.job.take() {
+        let job = self.job.take();
+        cx.activity(Activity::Idle);
+        if let Some(j) = job {
             answer(j.reply, Err(err));
         }
-        cx.activity(Activity::Idle);
     }
 
     fn shutdown(&mut self, cx: &Ctx) {
@@ -526,6 +530,7 @@ impl Driver for CameraDriver {
                         w = frame.width,
                         h = frame.height
                     ));
+                    cx.activity(Activity::Idle);
                     answer(job.reply, Ok(Some(frame)));
                 }
                 Err(e) => {
@@ -533,10 +538,10 @@ impl Driver for CameraDriver {
                         EventLevel::Error,
                         tr!("Ophalen van het beeld mislukt: {err}", err = e),
                     );
+                    cx.activity(Activity::Idle);
                     answer(job.reply, Err(e));
                 }
             }
-            cx.activity(Activity::Idle);
             if let Ok(st) = self.dev.status() {
                 self.store(&st, cx);
             }
@@ -549,8 +554,8 @@ impl Driver for CameraDriver {
                 message: tr!("De camera meldt een fout tijdens de belichting").to_string(),
             };
             cx.fail(EventLevel::Error, e.to_string());
-            answer(job.reply, Err(e));
             cx.activity(Activity::Idle);
+            answer(job.reply, Err(e));
             return Ok(());
         }
         let el = job.started.elapsed();
@@ -564,8 +569,8 @@ impl Driver for CameraDriver {
             let e =
                 DeviceError::Timeout(tr!("De belichting duurt te lang; afgebroken").to_string());
             cx.fail(EventLevel::Error, e.to_string());
-            answer(job.reply, Err(e));
             cx.activity(Activity::Idle);
+            answer(job.reply, Err(e));
         } else {
             cx.activity(Activity::Exposing {
                 progress,
@@ -601,10 +606,11 @@ impl Driver for CameraDriver {
     }
 
     fn cancel(&mut self, err: DeviceError, cx: &Ctx) {
-        if let Some(j) = self.job.take() {
+        let job = self.job.take();
+        cx.activity(Activity::Idle);
+        if let Some(j) = job {
             answer(j.reply, Err(err));
         }
-        cx.activity(Activity::Idle);
     }
 
     fn shutdown(&mut self, cx: &Ctx) {
@@ -724,8 +730,8 @@ impl Driver for FocuserDriver {
             if !st.moving && (job.seen_moving || el >= SETTLE || st.position == job.what) {
                 let job = self.job.take().expect("job");
                 cx.info(tr!("Focuser staat op {p}", p = st.position));
-                answer(job.reply, Ok(None));
                 cx.activity(Activity::Idle);
+                answer(job.reply, Ok(None));
             } else if el > cx.sh.opts.move_timeout {
                 let job = self.job.take().expect("job");
                 let _ = self.dev.halt();
@@ -733,8 +739,8 @@ impl Driver for FocuserDriver {
                     tr!("De focuser kwam niet op tijd aan; gestopt").to_string(),
                 );
                 cx.fail(EventLevel::Error, e.to_string());
-                answer(job.reply, Err(e));
                 cx.activity(Activity::Idle);
+                answer(job.reply, Err(e));
             }
         }
         Ok(())
@@ -766,10 +772,11 @@ impl Driver for FocuserDriver {
     }
 
     fn cancel(&mut self, err: DeviceError, cx: &Ctx) {
-        if let Some(j) = self.job.take() {
+        let job = self.job.take();
+        cx.activity(Activity::Idle);
+        if let Some(j) = job {
             answer(j.reply, Err(err));
         }
-        cx.activity(Activity::Idle);
     }
 
     fn shutdown(&mut self, cx: &Ctx) {
@@ -835,15 +842,15 @@ impl Driver for WheelDriver {
                     "Filter {name} staat ervoor",
                     name = self.name(job.what)
                 ));
-                answer(job.reply, Ok(None));
                 cx.activity(Activity::Idle);
+                answer(job.reply, Ok(None));
             } else if job.started.elapsed() > cx.sh.opts.move_timeout {
                 let job = self.job.take().expect("job");
                 let e =
                     DeviceError::Timeout(tr!("Het filterwiel kwam niet op tijd aan").to_string());
                 cx.fail(EventLevel::Error, e.to_string());
-                answer(job.reply, Err(e));
                 cx.activity(Activity::Idle);
+                answer(job.reply, Err(e));
             }
         }
         Ok(())
@@ -886,10 +893,11 @@ impl Driver for WheelDriver {
     }
 
     fn cancel(&mut self, err: DeviceError, cx: &Ctx) {
-        if let Some(j) = self.job.take() {
+        let job = self.job.take();
+        cx.activity(Activity::Idle);
+        if let Some(j) = job {
             answer(j.reply, Err(err));
         }
-        cx.activity(Activity::Idle);
     }
 
     fn shutdown(&mut self, cx: &Ctx) {
