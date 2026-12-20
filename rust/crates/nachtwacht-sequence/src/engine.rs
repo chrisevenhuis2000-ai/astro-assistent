@@ -60,6 +60,9 @@ const MAX_EVENTS: usize = 5000;
 const DEFAULT_OVERHEAD_S: f64 = 10.0;
 /// Marge voor ophalen en opslaan na een belichting bij het plannen rond flip en dageraad.
 const DOWNLOAD_MARGIN_S: f64 = 15.0;
+/// Duurde het werk tussen twee opnames (herstellen, ditheren, centreren) langer dan dit, dan
+/// worden het einde van de nacht en de stopvoorwaarden opnieuw bekeken.
+const RECHECK_AFTER_S: f64 = 10.0;
 
 // ───────────────────────────── Uitrusting ─────────────────────────────
 
@@ -1689,6 +1692,18 @@ impl<'a> Runner<'a> {
             }
             self.dither_if_due(b, fs)?;
             self.drift_if_due(b, f, fs)?;
+            // herstellen, ditheren of opnieuw centreren kan minuten duren: daarna opnieuw
+            // kijken of de opname nog voor het einde van de nacht en binnen de voorwaarden past
+            let later = self.now();
+            if later - now > secs(RECHECK_AFTER_S) {
+                if later + secs(exp + DOWNLOAD_MARGIN_S) > self.night_end {
+                    return Err(Halt::NightOver(tr!(
+                        "de volgende opname zou na het einde van de nacht ({t}) eindigen",
+                        t = self.night().local_hm(self.night_end)
+                    )));
+                }
+                self.stop_conditions(b, bi, f, exp, next)?;
+            }
         }
         self.update_eta(b, bi, fi, exp, fs);
         Ok(())

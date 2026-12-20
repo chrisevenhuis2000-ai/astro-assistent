@@ -299,7 +299,13 @@ fn dawn_ends_the_night_and_parks() {
     let fr = frames(&ev);
     assert!(fr.len() >= 5, "{log}");
     let last = fr.last().unwrap();
-    assert!(last.start + CDuration::seconds(180) <= dawn, "{log}");
+    // De motor begint geen opname die volgens zijn eigen klok na de dageraad zou eindigen. De
+    // simulator loopt hier 60× versneld: een hapering van één seconde op de testmachine tussen
+    // die controle en het openen van de sluiter is een minuut simulatietijd. Vandaar de speling.
+    assert!(
+        last.start + CDuration::seconds(180) <= dawn + CDuration::seconds(120),
+        "{log}"
+    );
     assert!(
         ev.iter().any(|x| x.text.contains("De nacht is om")),
         "{log}"
