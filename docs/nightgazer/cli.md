@@ -429,9 +429,59 @@ zoeken, uitlijnen en stapelen. De kolom *controle* in de JSON is een vingerafdru
 uitkomst: die moet na een optimalisatie gelijk blijven, en is ook gelijk met `--kernen 1` en
 `--kernen 8`.
 
+## Flats
+
+`flats` is de flats-assistent van *Apparatuur › Flats* op de opdrachtregel: met de camera uit
+de app (of `--sim`) zoekt hij de belichting (helderste kleurkanaal op ≈ 45 %, niets afgekapt;
+bij een DSLR alleen sluitertijden uit de tabel van de camera), maakt de flats met controle, en
+daarna bias (standaard) of dark-flats. Een vraag (paneel aan, telescoop afdekken) beantwoord je
+met Enter. De ISO is standaard die van de lights van vannacht in de nachtmap (anders 800). De
+exit-code is 1 als het niet lukt (te veel of te weinig licht, gestopt).
+
+```text
+  nachtwacht flats                     zoekt de belichting (helderste kleurkanaal op ≈ 45 %,
+                                       niets afgekapt; bij een DSLR alleen sluitertijden uit
+                                       de tabel), maakt de flats en daarna bias, en controleert
+                                       ze. Bewaart in <nachtmap>/<doel>/FLAT_auto_ISO…
+      [--bron paneel|tshirt|hemel]     lichtbron (standaard paneel; hemel = schemerflats,
+                                       de belichting wordt per opname bijgestuurd)
+      [--aantal N]                     aantal flats (standaard 25)
+      [--iso N]                        ISO (standaard die van de lights van vannacht, anders 800)
+      [--filter NAAM] [--doel NAAM]    filter en doel (map en OBJECT; standaard 'flats')
+      [--kalibratie bias|darkflats|geen]  wat erna komt (standaard bias)
+      [--kalibratie-aantal N]          aantal bias of dark-flats (standaard 25)
+      [--niveau PCT]                   doelniveau in procent (standaard 45)
+      [--map MAP] [--nacht JJJJ-MM-DD] waar de nachtmap staat (standaard die van Automatisch)
+      [--sim]                          met de ingebouwde simulator (een lichtpaneel)
+```
+
+```powershell
+nachtwacht-cli flats --sim --aantal 5 --kalibratie-aantal 3 --map D:\Astro --nacht 2026-12-20 --doel M42
+```
+
+```text
+Flats (lichtpaneel, 5 stuks, ISO 800) naar D:\Astro\2026-12-20\M42\FLAT_auto_ISO800
+5 flats met lichtpaneel, doel 45 % van het bereik in het helderste kanaal.
+Proef 1/10 s: R 40 % · G 54 % · B 32 %
+Proef 1/13 s: R 31 % · G 41 % · B 25 %
+Belichting gevonden: 1/13 s (R 31 % · G 41 % · B 25 %).
+Flat 1/5 (1/13 s): R 31 % · G 41 % · B 25 % → flat_M42_2026-12-20_06-17-07_0.077s_ISO800.fits
+…
+4 stofvlek(ken) gezien: de flat haalt ze weg, zolang er tussen lights en flats niets verschuift.
+3 bias bewaard in D:\Astro\2026-12-20\bias\BIAS_0s_ISO800.
+Klaar: 5 flats in D:\Astro\2026-12-20\M42\FLAT_auto_ISO800.
+Controle: R 31 % · G 41 % · B 25 % · hoeken 77 % van het midden · scheef 0.3 % · stof 4 · goed
+Belichting: 1/13 s
+```
+
+In de simulator springt de zoektocht tussen 1/10 s (54 %, te hoog) en 1/13 s (41 %): de tabel
+van de camera heeft niets ertussen, dus kiest hij de beste die in de band past. Stapelen en
+`sessie` vinden flats en bias vanzelf (zelfde nachtmap als de lights). Hoe het zoeken werkt:
+[algoritmen](algoritmen.md#flats).
+
 ## Alle commando's
 
-Dit is de hulptekst van versie 0.22.0 (`nachtwacht-cli --help`):
+Dit is de hulptekst van versie 0.28.0 (`nachtwacht-cli --help`):
 
 ```
 Nightgazer
@@ -617,6 +667,16 @@ Gebruik:
                                        Haalt hij sterren weg zonder ze terug te zetten, dan
                                        komt de sterrenlaag in UIT.sterren.fits.
 
+  Snelheid meten (synthetische beelden, niets van jou nodig):
+  nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
+      [--mp 20]                        grootte van het testbeeld in megapixels
+      [--stappen stap:ruis,scherm,...] alleen metingen die zo beginnen
+      [--frames 6]                     frames voor de kleine stapel (van mp/4 elk)
+      [--kernen N]                     aantal threads (standaard alle kernen)
+      [--json UIT.json]                ook als JSON opslaan
+  Per meting: seconden, megapixels per seconde en (Linux) het extra geheugen op het
+  hoogtepunt van die stap.
+
   Apparaten (eigen aansturing zoals het tabblad Apparatuur; drivers uit de app):
   nachtwacht apparaten                 verbinden en per apparaat info, mogelijkheden en status
   nachtwacht apparaten zoek            Alpaca-servers en hun apparaten op het netwerk zoeken
@@ -645,6 +705,21 @@ Gebruik:
                                        (V-curve, passing, controle; terug naar het begin als
                                        het mislukt). Instellingen: apparatuur.scherpstellen
       [--sim]                          met de ingebouwde simulator
+  Flats (zoals Apparatuur › Flats):
+  nachtwacht flats                     zoekt de belichting (helderste kleurkanaal op ≈ 45 %,
+                                       niets afgekapt; bij een DSLR alleen sluitertijden uit
+                                       de tabel), maakt de flats en daarna bias, en controleert
+                                       ze. Bewaart in <nachtmap>/<doel>/FLAT_auto_ISO…
+      [--bron paneel|tshirt|hemel]     lichtbron (standaard paneel; hemel = schemerflats,
+                                       de belichting wordt per opname bijgestuurd)
+      [--aantal N]                     aantal flats (standaard 25)
+      [--iso N]                        ISO (standaard die van de lights van vannacht, anders 800)
+      [--filter NAAM] [--doel NAAM]    filter en doel (map en OBJECT; standaard 'flats')
+      [--kalibratie bias|darkflats|geen]  wat erna komt (standaard bias)
+      [--kalibratie-aantal N]          aantal bias of dark-flats (standaard 25)
+      [--niveau PCT]                   doelniveau in procent (standaard 45)
+      [--map MAP] [--nacht JJJJ-MM-DD] waar de nachtmap staat (standaard die van Automatisch)
+      [--sim]                          met de ingebouwde simulator (een lichtpaneel)
   Geleiden met PHD2 (PHD2 moet draaien met Tools › Enable Server):
   nachtwacht guiding                   toestand, profiel, pixelschaal, ster en RMS
   nachtwacht guiding start             geleiden starten (zo nodig ster kiezen en kalibreren) en
@@ -654,6 +729,29 @@ Gebruik:
   nachtwacht guiding pauze | hervat    geleiden pauzeren of hervatten
   nachtwacht guiding profielen         profielen van PHD2 (* = gekozen)
   Opties: [--host NAAM] [--poort 4400 | --instantie N]; anders zoals in de app
+  Plate solving (eigen solver, sterrencatalogus van ≈ 26 MB; zie `catalogus`):
+  nachtwacht oplossen BESTAND          FITS of Canon .CR2: waar aan de hemel is dit?
+      [ra=05:35:17 dec=-05:23:28]      geschatte positie (J2000); anders uit de header
+      [straal=5]                       zo ver (graden) mag het echte midden ernaast liggen
+      [schaal=1.85] [tolerantie=0.05]  boogsec/px; anders uit FOCALLEN/XPIXSZ of de app
+      [blind]                          geen positie gebruiken: de hele hemel afzoeken
+      [geen-blind]                     niet terugvallen op de hele hemel
+      [tijd=60]                        hoogstens zoveel seconden
+      [uit=KOPIE.fits]                 kopie met de WCS in de header (CR2: als 16-bit FITS)
+      [sim]                            de hemel van de simulator in plaats van de catalogus
+  nachtwacht catalogus                 waar de sterrencatalogus staat en of hij compleet is
+  nachtwacht catalogus download        downloaden (hervat een onderbroken download)
+  nachtwacht catalogus controleer      het controlegetal (SHA-256) nagaan
+  nachtwacht catalogus pad             alleen het pad
+  nachtwacht centreer DOEL | ra=… dec=…  richten, opname, oplossen en bijsturen tot het doel
+                                       in het midden staat (montering en camera uit de app)
+      [tolerantie=30]                  klaar binnen zoveel boogseconden
+      [pogingen=5]                     hoogstens zoveel opnames
+      [belichting=5] [bin=1]           oplosopname (seconden)
+      [methode=sync|verschuiven]       sync en opnieuw richten (standaard), of verschoven
+                                       richten zonder sync
+      [wachttijd=2]                    seconden wachten na richten
+      [--sim]                          de ingebouwde simulator (met wijsfout) en zijn hemel
   Sequencer (een hele nacht onbemand; plannen in <gegevensmap>/sequenties of een eigen pad):
   nachtwacht sequentie nieuw PLAN --doel NAAM [--doel NAAM ...]
                                        nieuw plan: per doel een blok lights (naam uit de
@@ -672,13 +770,4 @@ Gebruik:
       Tijdens het draaien (letter + Enter): p pauze, h hervat, s stop na deze opname,
       n nu stoppen, o doel overslaan, j / nee antwoord op een vraag.
   nachtwacht sequentie hervat PLAN     een onderbroken nacht verder (zelfde opties als start)
-  Snelheid meten (synthetische beelden, niets van jou nodig):
-  nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
-      [--mp 20]                        grootte van het testbeeld in megapixels
-      [--stappen stap:ruis,scherm,...] alleen metingen die zo beginnen
-      [--frames 6]                     frames voor de kleine stapel (van mp/4 elk)
-      [--kernen N]                     aantal threads (standaard alle kernen)
-      [--json UIT.json]                ook als JSON opslaan
-  Per meting: seconden, megapixels per seconde en (Linux) het extra geheugen op het
-  hoogtepunt van die stap.
 ```

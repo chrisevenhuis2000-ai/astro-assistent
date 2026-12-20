@@ -430,6 +430,12 @@ impl DeviceHub {
         }
     }
 
+    /// De klok van de hub ([`HubOptions::clock`]): de systeemklok, of in tests die van de
+    /// simulator.
+    pub fn now(&self) -> DateTime<Utc> {
+        (self.shared.opts.clock)()
+    }
+
     // ── koppelen ──
 
     pub fn attach_mount(&self, dev: Box<dyn Mount>) {

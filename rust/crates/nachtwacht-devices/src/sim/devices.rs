@@ -531,11 +531,13 @@ impl Camera for SimCamera {
                 cfg: g.cfg.clone(),
                 hot: g.hot.clone(),
             };
+            let flat_e_per_s = g.flat_brightness_at((e.start_t + e.end_t) / 2.0);
             let job = JobInput {
                 e: *e,
                 t_mid,
                 filter_name,
                 best_focus: best,
+                flat_e_per_s,
             };
             (job, meta)
         };

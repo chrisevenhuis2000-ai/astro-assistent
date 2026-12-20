@@ -150,9 +150,17 @@ pub fn show(
         if icon_button(ui, p, "›", !bar.fwd.is_empty(), tr!("Vooruit (Alt+→)")) {
             bar.go_fwd(page, now);
         }
-        if icon_button(ui, p, "⟳", true, tr!("Weer en NINA vernieuwen")) {
+        let nina_on = sh.settings.nina_enabled();
+        let tip = if nina_on {
+            tr!("Weer en NINA vernieuwen")
+        } else {
+            tr!("Weer vernieuwen")
+        };
+        if icon_button(ui, p, "⟳", true, tip) {
             sh.refresh_weather(&ctx);
-            sh.refresh_nina(&ctx);
+            if nina_on {
+                sh.refresh_nina(&ctx);
+            }
         }
         ui.add_space(10.0);
 
@@ -190,15 +198,17 @@ pub fn show(
             ) {
                 *page = Page::Tonight;
             }
-            // NINA
-            let (col, tip) = if sh.nina.status.is_some() {
+            // NINA (alleen met de NINA-koppeling aan)
+            let (col, tip) = if !nina_on {
+                (p.faint, "")
+            } else if sh.nina.status.is_some() {
                 (p.good, tr!("NINA verbonden"))
             } else if sh.nina.error.is_some() {
                 (p.critical, tr!("NINA niet bereikbaar"))
             } else {
                 (p.faint, tr!("NINA nog niet verbonden"))
             };
-            if chip(ui, p, "NINA", ChipIcon::Dot(col), tip) {
+            if nina_on && chip(ui, p, "NINA", ChipIcon::Dot(col), tip) {
                 *page = Page::Nina;
             }
             // sequentie (alleen als er een nacht loopt of net klaar is)
@@ -576,6 +586,7 @@ fn address_bar(
     let mut hits: Vec<Hit> = crate::PAGES
         .iter()
         .filter(|(_, n)| t(n).to_lowercase().contains(&ql) || n.to_lowercase().contains(&ql))
+        .filter(|(pg, _)| *pg != Page::Nina || sh.settings.nina_enabled())
         .map(|(pg, _)| Hit::Page(*pg))
         .take(4)
         .collect();

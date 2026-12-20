@@ -48,6 +48,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         card(p).show(&mut cols[0], |ui| {
             ui.set_width(ui.available_width());
             section(ui, p, "NINA");
+            let mut on = sh.settings.nina_enabled();
+            if ui
+                .checkbox(&mut on, tr!("NINA-koppeling gebruiken"))
+                .on_hover_text(tr!("Uit: Nightgazer stuurt je apparatuur zelf aan en het tabblad NINA verdwijnt. Je instellingen hieronder blijven bewaard."))
+                .changed()
+            {
+                sh.settings.set_nina_enabled(on);
+                let _ = sh.settings.save();
+                if !on {
+                    sh.nina.status = None;
+                    sh.nina.error = None;
+                }
+            }
+            ui.label(RichText::new(tr!("Nightgazer stuurt montering, camera en focuser zelf aan (tabbladen Apparatuur en Sequentie). NINA is alleen nodig als je liever met NINA opneemt; zet de koppeling dan aan. Bestaande installaties die NINA al gebruikten, houden hem aan.")).size(11.5).color(p.muted));
+            ui.add_space(4.0);
+            ui.add_enabled_ui(on, |ui| {
             let mut host = sh.settings.data["nina"]["host"].as_str().unwrap_or("localhost").to_string();
             let mut port = sh.settings.data["nina"]["port"].as_u64().unwrap_or(1888) as u32;
             let mut nc = false;
@@ -65,6 +81,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let _ = sh.settings.save();
             }
             ui.label(RichText::new(tr!("localhost als NINA op deze laptop draait, anders het IP-adres van de laptop.")).size(11.5).color(p.muted));
+            });
         });
         cols[0].add_space(8.0);
         card(p).show(&mut cols[0], |ui| {
@@ -405,7 +422,12 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         w["cloud_max"] = json!(l.cloud_max);
         let _ = sh.settings.save();
     }
-    ui.label(RichText::new(tr!("Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbalk. Bewaken loopt zolang \"Nacht bewaken\" op het tabblad NINA aan staat.")).size(11.5).color(p.muted));
+    let watch_text = if sh.settings.nina_enabled() {
+        tr!("Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbalk. Bewaken loopt zolang \"Nacht bewaken\" op het tabblad NINA aan staat.")
+    } else {
+        tr!("Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbalk. De bewaking van opnames werkt via NINA; je eigen sequencer meldt zelf problemen op het tabblad Sequentie.")
+    };
+    ui.label(RichText::new(watch_text).size(11.5).color(p.muted));
     ui.add_space(10.0);
     section(ui, p, tr!("TELEFOONPAGINA"));
     let mut on = sh.settings.data["phone"]["enabled"]

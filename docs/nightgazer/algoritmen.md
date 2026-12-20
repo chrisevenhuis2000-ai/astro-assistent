@@ -58,6 +58,9 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 | Kritieke focuszone | `devices::focus::settings` | CFZ = 4,88 · λ · N² (de gangbare vuistregel uit het kwartgolfcriterium van Rayleigh: ±2,44 λN² rond focus; zie M. Born & E. Wolf, *Principles of Optics*, §8.8). |
 | Bahtinov-masker | `devices::focus::bahtinov` | Masker van P. Bahtinov (2005). Strepen vinden met een Radon-transformatie (J. Radon, 1917; als lijnzoeker bekend van de Hough-transformatie, R. O. Duda & P. E. Hart, CACM 15, 1972). De omrekening naar micrometer is een eigen afleiding met geometrische optiek, zie hieronder. Geen code of formule van andere Bahtinov-programma's gebruikt. |
 | Temperatuurhelling | `devices::focus::settings` | Theil–Sen-schatter (H. Theil 1950; P. K. Sen, JASA 63, 1968): mediaan van de paarhellingen. |
+| Pooluitlijning (drie punten) | `solve::polar::math`, `solve::polar::run` | Eigen afleiding uit de meetkunde van starre rotaties, zie *Pooluitlijning* hieronder. Rodrigues-formule (O. Rodrigues, 1840) en Gauss–Newton met demping (Levenberg 1944; Marquardt 1963); onzekerheid uit (JᵀJ)⁻¹. Geen code, formule of werkwijze-detail van NINA (TPPA), SharpCap, PHD2 of andere uitlijnprogramma's gebruikt of bekeken; alleen het algemene idee "drie opnames om de uuras" is gangbaar. |
+| Refractie | `core::ephem` | G. G. Bennett, *The calculation of astronomical refraction in marine navigation* (J. Navigation 35, 1982) bij een schijnbare hoogte, met de verbetering en de druk- en temperatuurfactor uit Meeus hfst. 16; waar → schijnbaar door vaste-puntiteratie. Druk op hoogte: barometrische formule met een schaalhoogte van ≈ 8,4 km (gemiddelde, geen weerdata). Getest tegen de tabelwaarden in Meeus. |
+| Flats-assistent | `sequence::flats` | Eigen ontwerp, zie *Flats* hieronder. Mediaan per Bayer-kanaal; stofvlekken met een mediaanfilter (zoals in Howell, *Handbook of CCD Astronomy*, hfst. 4 over flat-fielding); sluitertijden uit de vaste reeks van de camera (1/3-stops). |
 
 Heb je een bron die beter of preciezer is, of zie je een fout in een formule, open dan een
 issue.
@@ -218,3 +221,132 @@ metingen gelijk doordat de normaal van de vorige meting wordt meegegeven.
 **Kwaliteit.** *Goed*: alle drie de strepen minstens 6 × boven de ruis, de buitenste symmetrisch
 om de middelste (verschil van de hoeken onder 3°) en de hoek tussen 5° en 45°. Anders *zwak*:
 het getal staat er dan wel, maar is onzeker.
+
+## Pooluitlijning
+
+**Wat er gemeten wordt.** De montering draait om de uuras; die moet naar de pool wijzen. Wijkt de
+as af, dan draait een opname bij het draaien van de uuras niet om de pool maar om de as. Drie
+opgeloste opnames, telkens na een draai van de uuras (standaard 15°), leggen die as vast.
+
+**Stelsels.** Alles is een eenheidsvector. *Equatoriaal van de plek*: x naar uurhoek 0 en
+declinatie 0, y naar uurhoek 90° (west), z naar de ware noordpool van de datum. *Lokaal*:
+noord, oost, zenit; daarin liggen de knoppen (azimut om het zenit, hoogte om een horizontale
+as) en de refractie. Een J2000-positie uit de oplossing wordt met precessie, nutatie en
+aberratie naar de datum gebracht (`solve::coords`), met de plaatselijke sterrentijd naar
+uurhoek en dan naar lokaal; met refractie aan wordt de hoogte daarna verhoogd tot de schijnbare
+hoogte (Bennett, met de druk- en temperatuurfactor).
+
+**Een opname als stand.** Van elke oplossing gebruiken we niet alleen het midden *c* maar ook
+een punt recht "boven" in het beeld; samen geven ze een stand F = [c, u, c×u] (drie
+vrijheidsgraden: twee voor de plaats, één voor de draaiing van het veld). De oplossing is op
+het moment van de opname omgezet, dus de draaiing van de hemel tussen de opnames zit er niet
+meer in: wat overblijft is alleen de draaiing van de montering.
+
+**Passen.** Draaien om de uuras *a* over hoek θ is een starre rotatie R(a, θ) (Rodrigues).
+Dus moet gelden Fᵢ = R(a, θᵢ)·F₀ voor elke opname i. Onbekenden: de as (2 hoeken), F₀ (3) en
+de hoeken θᵢ (n − 1, de eerste is 0). Waarnemingen: per opname twee plaatscomponenten en de
+draaiing om de kijkrichting, elk gedeeld door de onzekerheid van de oplossing (plaats ≈ 0,3–1″,
+veldhoek ≈ 15–30″ voor een 6D op 731 mm). Met drie opnames zijn er 9 waarnemingen voor 7
+onbekenden; met twee is het precies bepaald (dan geen controle; Nightgazer zegt dat). Opgelost
+met Gauss–Newton met een kleine demping (Levenberg–Marquardt), beginnend bij de som van de
+draaivectoren log(Fⱼ·Fᵢᵀ) tussen alle paren, gericht naar de pool. De onzekerheid van de as
+volgt uit (JᵀJ)⁻¹, de rest (in boogseconden) zegt of de opnames bij elkaar passen.
+
+Waarom de veldhoek erbij: met alleen de drie middens ligt de as vast via de cirkel door drie
+punten; bij een kleine stap (15°) is die cirkel kort en de as slecht bepaald in de richting
+langs de boog. De veldhoek (de draaiing van het beeld) geeft precies daar extra informatie.
+De nauwkeurigheid wordt bepaald door de meetkunde: de fout schaalt ruwweg met
+σ / stap² en met de ruis van de oplossing, niet met de rekenmethode.
+
+**De fout.** Doel is de ware pool van de datum (lokaal: hoogte = breedte, azimut 0 of 180°),
+met refractie aan op de plek waar hij te zien is: de pool staat door de lucht een fractie
+hoger (op 52° ongeveer 0,75′; met de luchtdruk uit je hoogte via de standaardatmosfeer en 10 °C,
+of zelf ingevuld). De as van een gewone montering wijst naar die *schijnbare* pool omdat de
+sterren die je volgt ook door de lucht gezien worden; zonder refractie wijst hij naar de ware
+pool en is het verschil op deze brandpuntsafstand verwaarloosbaar (het is een keuze, geen
+fout). Fout in hoogte = hoogte(as) − hoogte(pool); fout in azimut = de hoek aan de hemel langs
+oost (dus al met cos(hoogte)). Links en rechts zijn **gezien van achter de montering, kijkend
+naar de pool**: op het noordelijk halfrond is rechts oost, op het zuidelijk west. *Te hoog* →
+hoogteknop omlaag; *te ver naar rechts* → de kop met de azimutknoppen naar links. Welke
+draairichting van een knop dat is, verschilt per montering; alleen voor de CEM25P staat er een
+aanwijzing bij (grote knop achter onder de kop; twee azimutknoppen tegen het pennetje).
+
+**Bijstellen.** Na de meting blijft de montering op het derde punt staan en volgt. Zonder
+ingrijpen staat het referentiebeeld op tijdstip t op R(a, ω·Δt)·F₃ (ω = siderische snelheid,
+om de gemeten as). Draait iemand aan de knoppen, dan draait de hele kop (as én telescoop) mee:
+Q = Rz(β)·R_h(α), met R_h een draaiing om de as van de hoogteknop (horizontaal, loodrecht op de
+uuras; hij zit op het azimutblok en draait mee) en Rz om het zenit. Elke nieuwe opname geeft
+F = Q·R(a, ω·Δt)·F₃; daaruit volgen α en β met dezelfde gewogen kleinste kwadraten (2
+onbekenden, 3 waarnemingen), en de nieuwe as is Q·a. De *conditie* zegt hoe goed α en β in
+deze opname uit elkaar te houden zijn: vlak bij het oost-westvlak kijken beide knoppen bijna
+dezelfde kant op (Nightgazer waarschuwt dan en raadt een punt dichter bij de meridiaan aan).
+
+**Veiligheid.** Vooraf berekent Nightgazer de drie punten (uurhoek en declinatie) en weigert
+een plan met een punt over de meridiaan (de montering zou omslaan), voorbij ±6 uur
+(contragewicht boven), te dicht bij de pool (|declinatie| > 60°: draaien om de uuras
+verplaatst het beeld dan nauwelijks) of onder de horizon of minimumhoogte van de montering. Dan
+beweegt er niets. Afbreken stopt belichting en beweging; het volgen gaat terug naar hoe het was.
+
+**Gemeten nauwkeurigheid** (synthetische hemel, `solve/tests/polar_math.rs`: 420 gevallen per
+stap: breedte 52° N, 30° N, 5° N en 35° Z, fouten tot enkele graden, beginpunten oost en west,
+volgen aan; ruis per oplossing zoals aangegeven):
+
+| ruis (plaats / veldhoek) | stap | rms | 95 % | max |
+|---|---|---|---|---|
+| 0,3″ / 30″ | 10° | 0,37′ | 0,73′ | 0,93′ |
+| 0,3″ / 30″ | 15° | 0,20′ | 0,35′ | 0,52′ |
+| 0,3″ / 30″ | 20° | 0,10′ | 0,23′ | 0,27′ |
+| 1″ / 15″ | 10° | 0,76′ | 1,57′ | 1,96′ |
+| 1″ / 15″ | 15° | 0,40′ | 0,72′ | 1,07′ |
+| 1″ / 15″ | 20° | 0,27′ | 0,55′ | 0,70′ |
+
+De opgegeven onzekerheid klopt: 95 % van de fouten ligt binnen 1,7–2,2 keer de gemelde σ. In de
+simulator met de hele keten (renderen, sterren vinden, oplossen, richten) meet Nightgazer een
+fout van 39,3′ hoogte en −18,0′ azimut tegen ingesteld 39,26′ en −18,32′ (`polar_run.rs`).
+Een echte 6D-opname kan meer ruis hebben (seeing, wind); dat is nog niet aan de telescoop
+gecontroleerd (zie [proef-pooluitlijning](proef-pooluitlijning.md)).
+
+**Waarom 1′ genoeg is.** Met guiding is de declinatiedrift door een poolfout δ ongeveer
+δ · ω · cos(…) ≈ δ × 0,26″ per minuut per boogminuut fout; bij 1′ dus hooguit ≈ 0,26″/min,
+ruim binnen wat PHD2 bijstuurt. Veldrotatie aan de rand van een 6D-beeld op 731 mm na een uur
+bij 1′ is ver onder een pixel (7,5 µm ≈ 2,1″). Onder 2′ is dus ook prima; 5′ is voor korte
+belichtingen met guiding nog bruikbaar.
+
+## Flats
+
+**Niveau.** Een proefopname wordt per kleurkanaal (R, G, B van de Bayer-matrix, of L bij mono)
+gemeten met de mediaan over het hele beeld (bij grote beelden een regelmatige steekproef van
+≈ 1 miljoen pixels in hele 2×2-blokken). Niveau = (mediaan − zwart) / (max − zwart), met *zwart* het
+zwartniveau van de camera (bij een 14-bits Canon 2048 ADU, 12-bits 256, anders 0: een
+aanname: 2048 is de gangbare waarde bij 14-bits Canons, niet aan de eigen 6D gemeten) en *max* het bereik.
+Doel: het helderste kanaal op 45 % (band 40–50 %), zodat geen kanaal in het niet-lineaire deel
+van de sensor komt en de zwakste kanalen toch genoeg signaal hebben. Afgekapt = aandeel pixels
+op ≥ 98 % van het bereik.
+
+**Zoeken.** De sensor is lineair: bij niveau L op tijd t is de nieuwe tijd t·0,45/L (met
+het zwartniveau eraf), begrensd tot een factor 8 per stap, en dan naar de dichtstbijzijnde
+stand uit de sluitertijdentabel van de camera (Canon: 1/4000 … 30 s in 1/3-stops; langer is
+bulb en niet nodig voor flats). Springt de zoektocht tussen twee buren van de tabel heen en
+weer (het doel valt ertussen), dan wordt de beste gekozen binnen de bruikbare band (30–62 %).
+Te veel licht bij de kortste tijd of te weinig bij 30 s geeft een uitleg in plaats van
+eindeloos zoeken.
+
+**Schemerflats.** De hemel wordt na zonsondergang ongeveer exponentieel donkerder. Uit de
+laatste opnames (tijd van de hubklok, dus ook in de simulator) volgt de helling van
+ln(helderheid) per seconde; de volgende belichting wordt daarmee voorspeld voor het moment dat
+hij start. Te licht → wachten (tot de ingestelde maximale wachttijd), te donker → stoppen met
+wat er is.
+
+**Controle** (op de laatste flat, in blokjes van ≈ 1/64 van de breedte): de mediaan van de
+donkerste hoek gedeeld door die van het midden (vignettering), het grootste verschil tussen
+tegenoverliggende randen gedeeld door het midden (scheef licht), stofvlekken als groepjes
+blokjes die meer dan 1,5 % donkerder zijn dan de mediaan van hun omgeving (9×9 blokjes), en
+het afgekapte deel. Een flat buiten
+30–62 % wordt afgekeurd.
+
+**Bias of dark-flats.** De verwerking van Nightgazer trekt van flats de master-bias af. Bij een
+Canon duren flats een fractie van een seconde: de donkerstroom (bij kamertemperatuur grofweg
+0,1 e⁻/s per pixel) is dan te verwaarlozen tegen het bias-niveau, dus bias is genoeg. Dark-flats
+(zelfde tijd en ISO, afgedekt) worden alleen voor een ander stapelprogramma gemaakt en staan
+in de verborgen map `.darkflats`, die het sorteren van de nacht overslaat (anders zouden ze als
+darks voor de lights tellen).

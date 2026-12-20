@@ -2156,6 +2156,7 @@ dependencies = [
  "nachtwacht-devices",
  "nachtwacht-i18n",
  "nachtwacht-imaging",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",

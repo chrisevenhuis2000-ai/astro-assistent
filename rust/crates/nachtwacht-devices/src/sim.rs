@@ -228,6 +228,46 @@ pub struct SimConfig {
     /// Een Bahtinov-masker voor de opening: de helderste sterren krijgen drie
     /// diffractiestrepen.
     pub bahtinov: Option<SimBahtinov>,
+    /// Pooluitlijnfout van de montering in boogminuten: (hoogte, azimut) van het uiteinde van
+    /// de uuras dat naar de zichtbare pool wijst. Hoogte positief = de as wijst te hoog;
+    /// azimut positief = de as wijst ten oosten van de pool (op beide halfronden). De
+    /// montering weet hier niets van: richten en volgen gaan om de scheve as, dus de wijsfout
+    /// hangt van de plek af en het beeld draait mee. Standaard (0, 0).
+    pub polar_error_arcmin: (f64, f64),
+    /// Atmosferische refractie: de sterren in het beeldmidden staan lager dan waar de buis
+    /// heen wijst (alleen het midden, als verschuiving van het hele veld). Standaard uit.
+    pub refraction: bool,
+    /// Flat-field: in plaats van de hemel een gelijkmatig verlicht vlak (paneel, T-shirt of
+    /// schemerhemel) met vignettering en stofdonuts. `None` = gewone hemel.
+    pub flat: Option<SimFlat>,
+}
+
+/// Een gelijkmatig verlicht vlak voor de telescoop (flats maken in de simulator).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SimFlat {
+    /// Elektronen per seconde per pixel in het midden, groen kanaal, zonder filter.
+    pub e_per_s: f64,
+    /// Kleur van het licht (R, G, B) ten opzichte van groen.
+    pub tint: [f64; 3],
+    /// Vignettering: zoveel minder licht in de hoek (0,3 = hoek op 70 %).
+    pub vignetting: f64,
+    /// Aantal stofdonuts.
+    pub dust: usize,
+    /// Verandering van de helderheid per seconde (exponentieel, op de klok van de wereld):
+    /// negatief in de avondschemering, positief bij dageraad, 0 voor een paneel.
+    pub change_per_s: f64,
+}
+
+impl Default for SimFlat {
+    fn default() -> Self {
+        Self {
+            e_per_s: 60_000.0,
+            tint: [0.75, 1.0, 0.6],
+            vignetting: 0.3,
+            dust: 4,
+            change_per_s: 0.0,
+        }
+    }
 }
 
 /// Een Bahtinov-masker in de simulator.
@@ -303,6 +343,9 @@ impl Default for SimConfig {
             realistic_defocus: false,
             obstruction: 0.0,
             bahtinov: None,
+            polar_error_arcmin: (0.0, 0.0),
+            refraction: false,
+            flat: None,
         }
     }
 }
@@ -335,6 +378,73 @@ impl SimConfig {
     /// Hoek van één (ongebinde) pixel aan de hemel, boogseconden.
     pub fn pixel_scale_arcsec(&self) -> f64 {
         self.pixel_um / self.focal_length_mm * 1e-3 * ARCSEC_PER_RAD
+    }
+}
+
+// ───────────────────────────── Pooluitlijnfout ─────────────────────────────
+
+/// Rekenwerk voor de scheve uuras: vectoren in het stelsel (uurhoek, declinatie) met x naar
+/// (H = 0, δ = 0), y naar het westen (H = 90°) en z naar de noordpool, en in het
+/// horizonstelsel (noord, oost, zenit).
+mod polar {
+    use nachtwacht_core::ephem::{self, DEG};
+
+    pub fn hadec_vec(ha: f64, dec: f64) -> [f64; 3] {
+        let (h, d) = (ha * DEG, dec * DEG);
+        [d.cos() * h.cos(), d.cos() * h.sin(), d.sin()]
+    }
+
+    pub fn vec_hadec(v: [f64; 3]) -> (f64, f64) {
+        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        (
+            v[1].atan2(v[0]) / DEG,
+            (v[2] / n).clamp(-1.0, 1.0).asin() / DEG,
+        )
+    }
+
+    /// Eenheidsvector naar het noorden (toenemende declinatie) in (H, δ).
+    pub fn north_tangent(ha: f64, dec: f64) -> [f64; 3] {
+        let (h, d) = (ha * DEG, dec * DEG);
+        [-d.sin() * h.cos(), -d.sin() * h.sin(), d.cos()]
+    }
+
+    /// Positiehoek (van noord via oost, graden) van `u` gezien vanaf `v`.
+    pub fn position_angle(v: [f64; 3], u: [f64; 3]) -> f64 {
+        let (ha, dec) = vec_hadec(v);
+        let n = north_tangent(ha, dec);
+        let h = ha * DEG;
+        // oost = toenemende rechte klimming = afnemende uurhoek
+        let e = [h.sin(), -h.cos(), 0.0];
+        let w = [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        dot(w, e).atan2(dot(w, n)) / DEG
+    }
+
+    pub fn eq_to_neu(v: [f64; 3], lat: f64) -> [f64; 3] {
+        let (s, c) = (lat * DEG).sin_cos();
+        [-s * v[0] + c * v[2], -v[1], c * v[0] + s * v[2]]
+    }
+
+    pub fn neu_to_eq(h: [f64; 3], lat: f64) -> [f64; 3] {
+        let (s, c) = (lat * DEG).sin_cos();
+        [-s * h[0] + c * h[2], -h[1], c * h[0] + s * h[2]]
+    }
+
+    /// Draai om het zenit over `d` graden van noord naar oost.
+    pub fn rot_az(h: [f64; 3], d: f64) -> [f64; 3] {
+        let (s, c) = (d * DEG).sin_cos();
+        [h[0] * c - h[1] * s, h[0] * s + h[1] * c, h[2]]
+    }
+
+    /// De ster die in deze (schijnbare) richting te zien is, staat de refractie lager.
+    pub fn lower_by_refraction(h: [f64; 3]) -> [f64; 3] {
+        let n = (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt();
+        let alt = (h[2] / n).clamp(-1.0, 1.0).asin() / DEG;
+        let (p, t) = ephem::REFRACTION_STANDARD;
+        let true_alt = ephem::true_altitude(alt, p, t);
+        let az = h[1].atan2(h[0]);
+        let (sa, ca) = (true_alt * DEG).sin_cos();
+        [ca * az.cos(), ca * az.sin(), sa]
     }
 }
 
@@ -445,6 +555,8 @@ struct WorldState {
     limit_stops: u64,
     /// Accu van de camera zoals de status hem meldt (`None`: geen accu, zoals voorheen).
     battery_pct: Option<u8>,
+    /// Wereldtijd (s sinds `epoch`) waarop het flat-field zijn helderheid `e_per_s` had.
+    flat_t0: f64,
 }
 
 /// De gedeelde gesimuleerde wereld. Goedkoop te klonen (een `Arc`); alle apparaten die dezelfde
@@ -525,6 +637,7 @@ impl World {
             hot: Arc::new(hot),
             limit_stops: 0,
             battery_pct: None,
+            flat_t0: 0.0,
             cfg,
             epoch,
             t: 0.0,
@@ -613,6 +726,36 @@ impl World {
     /// Accu van de camera in de status (zoals een Canon hem meldt); `None` = geen accu.
     pub fn set_battery_pct(&self, pct: Option<u8>) {
         self.state().battery_pct = pct;
+    }
+
+    /// Nieuwe pooluitlijnfout (boogminuten, zie [`SimConfig::polar_error_arcmin`]): alsof
+    /// iemand aan de hoogte- en azimutknoppen draait. De hele kop draait mee, dus het beeld
+    /// verschuift.
+    pub fn set_polar_error_arcmin(&self, alt: f64, az: f64) {
+        self.state().cfg.polar_error_arcmin = (alt, az);
+    }
+
+    /// De pooluitlijnfout van dit moment (hoogte, azimut) in boogminuten.
+    pub fn polar_error_arcmin(&self) -> (f64, f64) {
+        lock(&self.0).cfg.polar_error_arcmin
+    }
+
+    /// Refractie aan of uit (zie [`SimConfig::refraction`]).
+    pub fn set_refraction(&self, on: bool) {
+        self.state().cfg.refraction = on;
+    }
+
+    /// Flat-field aan (met deze helderheid vanaf nu) of uit.
+    pub fn set_flat(&self, flat: Option<SimFlat>) {
+        let mut g = self.state();
+        g.flat_t0 = g.t;
+        g.cfg.flat = flat;
+    }
+
+    /// Helderheid van het flat-field nu (elektronen per seconde per pixel, midden, groen).
+    pub fn flat_brightness(&self) -> Option<f64> {
+        let g = self.state();
+        g.flat_brightness_at(g.t)
     }
 
     /// Hoe vaak de montering gestopt is omdat hij te ver voorbij de meridiaan volgde.
@@ -726,11 +869,54 @@ impl WorldState {
         let (e0, e1) = self.pe();
         let (ha, dec, side) = mech_to_hadec(self.mount.theta + e0, self.mount.delta + e1);
         let rot = self.cfg.rotation_deg + if side == PierSide::West { 180.0 } else { 0.0 };
+        let (ha, dec, drot) = self.sky_from_mount(ha, dec);
         Pointing {
             ra: norm360(self.world_lst(t) - ha),
             dec,
-            rot: norm360(rot),
+            rot: norm360(rot + drot),
         }
+    }
+
+    /// Van (uurhoek, declinatie) in het stelsel van de montering naar de hemel: de scheve uuras
+    /// ([`SimConfig::polar_error_arcmin`]) en refractie. Geeft (uurhoek, declinatie, extra
+    /// draaiing van het beeld) in graden.
+    fn sky_from_mount(&self, ha: f64, dec: f64) -> (f64, f64, f64) {
+        let (alt_e, az_e) = self.cfg.polar_error_arcmin;
+        if alt_e == 0.0 && az_e == 0.0 && !self.cfg.refraction {
+            return (ha, dec, 0.0);
+        }
+        let lat = self.cfg.lat_deg;
+        let north = lat >= 0.0;
+        // de montering staat alsof hij op breedte lat' en met de kop een hoek d gedraaid staat
+        let (lat_m, d) = if north {
+            (lat + alt_e / 60.0, az_e / 60.0)
+        } else {
+            (lat - alt_e / 60.0, -az_e / 60.0)
+        };
+        let v = polar::hadec_vec(ha, dec);
+        // "boven" van de montering: een klein stukje naar zijn noorden
+        let eps = 1e-4;
+        let n = polar::north_tangent(ha, dec);
+        let u = [v[0] + eps * n[0], v[1] + eps * n[1], v[2] + eps * n[2]];
+        let refr = self.cfg.refraction;
+        let map = |w: [f64; 3]| {
+            let mut h = polar::rot_az(polar::eq_to_neu(w, lat_m), d);
+            if refr {
+                h = polar::lower_by_refraction(h);
+            }
+            polar::neu_to_eq(h, lat)
+        };
+        let (vt, ut) = (map(v), map(u));
+        let (ha_t, dec_t) = polar::vec_hadec(vt);
+        let pa = polar::position_angle(vt, ut);
+        (ha_t, dec_t, pa)
+    }
+
+    fn flat_brightness_at(&self, t: f64) -> Option<f64> {
+        self.cfg
+            .flat
+            .as_ref()
+            .map(|f| f.e_per_s * (f.change_per_s * (t - self.flat_t0)).exp())
     }
 
     /// Wat de montering denkt: (ra graden, dec graden), in JNow.

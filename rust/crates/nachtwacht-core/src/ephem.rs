@@ -410,10 +410,79 @@ pub fn separation(a: Equatorial, b: Equatorial) -> f64 {
     2.0 * h.sqrt().min(1.0).asin() / DEG
 }
 
+// --- Refractie -----------------------------------------------------------------------------
+
+/// Standaarddruk (hPa) en -temperatuur (°C) van de refractieformules hieronder.
+pub const REFRACTION_STANDARD: (f64, f64) = (1010.0, 10.0);
+
+/// Factor voor andere druk en temperatuur (Meeus, *Astronomical Algorithms*, h. 16).
+fn refraction_scale(pressure_hpa: f64, temp_c: f64) -> f64 {
+    (pressure_hpa / 1010.0) * (283.0 / (273.0 + temp_c))
+}
+
+/// Refractie in graden bij een **schijnbare** hoogte (graden): hoeveel een ster hoger staat dan
+/// zonder atmosfeer. Formule van Bennett met de verbetering uit Meeus (16.3 en de opmerking
+/// erbij, nauwkeurig tot ≈ 1″ boven 15°), geschaald naar druk en temperatuur. Onder −1° (onder
+/// de horizon) 0.
+pub fn refraction_deg(apparent_alt_deg: f64, pressure_hpa: f64, temp_c: f64) -> f64 {
+    let h = apparent_alt_deg.min(90.0);
+    if h < -1.0 {
+        return 0.0;
+    }
+    let r = 1.0 / ((h + 7.31 / (h + 4.4)) * DEG).tan();
+    let r = r - 0.06 * ((14.7 * r + 13.0) * DEG).sin();
+    (r.max(0.0) / 60.0) * refraction_scale(pressure_hpa, temp_c)
+}
+
+/// Schijnbare hoogte bij een ware (geometrische) hoogte, graden.
+pub fn apparent_altitude(true_alt_deg: f64, pressure_hpa: f64, temp_c: f64) -> f64 {
+    // vaste punt: h_app = h_true + R(h_app); convergeert snel (R verandert langzaam)
+    let mut h = true_alt_deg;
+    for _ in 0..8 {
+        h = true_alt_deg + refraction_deg(h, pressure_hpa, temp_c);
+    }
+    h
+}
+
+/// Ware hoogte bij een schijnbare hoogte, graden.
+pub fn true_altitude(apparent_alt_deg: f64, pressure_hpa: f64, temp_c: f64) -> f64 {
+    apparent_alt_deg - refraction_deg(apparent_alt_deg, pressure_hpa, temp_c)
+}
+
+/// Gemiddelde luchtdruk op een hoogte boven zeeniveau (barometrische formule, schaalhoogte
+/// ≈ 8,4 km), hPa.
+pub fn pressure_at_elevation(elevation_m: f64) -> f64 {
+    1013.25 * (-elevation_m.max(-400.0) / 8_400.0).exp()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono::TimeZone;
+
+    #[test]
+    fn refraction_against_published_values() {
+        let (p, t) = REFRACTION_STANDARD;
+        // klassieke formule R = 58,3″ tan z − 0,067″ tan³ z (Smart, *Textbook on Spherical
+        // Astronomy*): op 45° hoogte 58,2″
+        let r45 = refraction_deg(45.0, p, t) * 3600.0;
+        assert!((r45 - 58.2).abs() < 1.0, "45°: {r45}″");
+        // de bekende horizontale refractie van ongeveer 34′
+        let r0 = refraction_deg(0.0, p, t) * 60.0;
+        assert!((r0 - 34.0).abs() < 1.0, "horizon: {r0}′");
+        // 30°: klassiek 58,3 tan 60° − 0,067 tan³ 60° = 100,6″
+        let r30 = refraction_deg(30.0, p, t) * 3600.0;
+        assert!((r30 - 100.6).abs() < 1.5, "30°: {r30}″");
+        // heen en terug
+        for h in [5.0, 20.0, 52.37, 80.0] {
+            let app = apparent_altitude(h, p, t);
+            assert!((true_altitude(app, p, t) - h).abs() * 3600.0 < 0.05);
+        }
+        // kouder en hogere druk: meer refractie
+        assert!(refraction_deg(45.0, 1030.0, -10.0) > refraction_deg(45.0, p, t));
+        assert!((pressure_at_elevation(0.0) - 1013.25).abs() < 1e-9);
+        assert!((pressure_at_elevation(840.0) - 916.8).abs() < 0.5);
+    }
 
     #[test]
     fn meeus_example_moon_47a() {

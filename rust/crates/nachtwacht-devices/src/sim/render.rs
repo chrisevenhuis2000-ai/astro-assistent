@@ -86,6 +86,40 @@ pub(crate) struct RenderJob {
     /// Bayer-patroon RGGB met deze verschuiving (x, y); `None` is mono.
     pub bayer: Option<(u8, u8)>,
     pub seed: u64,
+    /// Flat-field in plaats van (naast) de achtergrond.
+    pub flat: Option<FlatJob>,
+}
+
+/// Een gelijkmatig verlicht vlak met vignettering en stofdonuts (uitvoercoördinaten).
+#[derive(Debug, Clone)]
+pub(crate) struct FlatJob {
+    /// Elektronen per pixel in het midden, per kanaal.
+    pub e: [f64; 3],
+    pub centre: (f64, f64),
+    /// Afstand midden–hoek in pixels.
+    pub radius: f64,
+    /// Zoveel minder licht in de hoek.
+    pub vignetting: f64,
+    /// (x, y, buitenstraal, binnenstraal, diepte) van de stofdonuts.
+    pub dust: Vec<(f64, f64, f64, f64, f64)>,
+}
+
+impl FlatJob {
+    /// Doorlaat op een plek (vignettering keer stof).
+    fn gain(&self, x: f64, y: f64) -> f64 {
+        let r2 = ((x - self.centre.0).powi(2) + (y - self.centre.1).powi(2))
+            / (self.radius * self.radius).max(1.0);
+        let mut g = 1.0 - self.vignetting * r2.min(1.5);
+        for &(dx, dy, ro, ri, depth) in &self.dust {
+            let r = (x - dx).hypot(y - dy);
+            if r < ro && r > ri {
+                g *= 1.0 - depth;
+            } else if r <= ri {
+                g *= 1.0 - 0.3 * depth;
+            }
+        }
+        g.max(0.0)
+    }
 }
 
 impl RenderJob {
@@ -312,7 +346,10 @@ fn render_band(
                 bits = rng.next_u64();
             }
             let g = table[((bits >> ((i & 3) * 16)) & 0xffff) as usize];
-            let mean = s + if i & 1 == 0 { b_even } else { b_odd };
+            let mut mean = s + if i & 1 == 0 { b_even } else { b_odd };
+            if let Some(f) = &job.flat {
+                mean += (f.e[job.channel(i, y)] * f.gain(i as f64, y as f64)) as f32;
+            }
             let e = mean + (mean.max(0.0) + rn2).sqrt() * g;
             let adu = bias + e * inv_gain;
             *d = adu.round().clamp(0.0, max) as u16;

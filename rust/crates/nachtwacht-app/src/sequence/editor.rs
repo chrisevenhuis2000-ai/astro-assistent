@@ -724,13 +724,20 @@ fn sets_table(ui: &mut Ui, p: &Palette, bi: usize, b: &mut TargetBlock, equip: &
                             ui.selectable_value(&mut s.kind, k, k.label());
                         }
                     });
-                ui.add(
-                    egui::DragValue::new(&mut s.exposure_s)
-                        .range(0.0..=3600.0)
-                        .speed(1.0)
-                        .max_decimals(3)
-                        .suffix(" s"),
-                );
+                if s.kind == FrameKind::Flat && s.auto_exposure {
+                    ui.label(RichText::new(tr!("automatisch")).color(p.muted))
+                        .on_hover_text(tr!(
+                            "De flats-assistent zoekt de belichting tot de pixels ongeveer half vol zijn."
+                        ));
+                } else {
+                    ui.add(
+                        egui::DragValue::new(&mut s.exposure_s)
+                            .range(0.0..=3600.0)
+                            .speed(1.0)
+                            .max_decimals(3)
+                            .suffix(" s"),
+                    );
+                }
                 if gain_mode {
                     let mut g = s.gain.unwrap_or(0);
                     if ui
@@ -807,6 +814,15 @@ fn sets_table(ui: &mut Ui, p: &Palette, bi: usize, b: &mut TargetBlock, equip: &
                                     s.offset = Some(o);
                                 }
                             });
+                        }
+                        if s.kind == FrameKind::Flat {
+                            ui.checkbox(
+                                &mut s.auto_exposure,
+                                tr!("Belichting automatisch zoeken (flats-assistent)"),
+                            )
+                            .on_hover_text(tr!(
+                                "Aan: de sequencer zoekt zelf de belichting voor ongeveer 45% vulling. Uit: de vaste belichting hierboven, zoals vroeger."
+                            ));
                         }
                         ui.label(
                             RichText::new(tr!("Map: {a}", a = s.label()))

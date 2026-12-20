@@ -23,6 +23,8 @@ pub(super) struct JobInput {
     pub(super) t_mid: DateTime<Utc>,
     pub(super) filter_name: Option<String>,
     pub(super) best_focus: f64,
+    /// Helderheid van het flat-field midden in de belichting (zie [`super::SimFlat`]).
+    pub(super) flat_e_per_s: Option<f64>,
 }
 
 /// Doorlaat van een filter per kleurkanaal (R, G, B).
@@ -127,7 +129,32 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
     let mut spots = Vec::new();
     let mut disks = Vec::new();
     let mut sky_e = [0.0; 3];
-    if e.light {
+    let mut flat = None;
+    if let (true, Some(f), Some(rate)) = (e.light, cfg.flat.as_ref(), job.flat_e_per_s) {
+        // een paneel (of T-shirt, of de schemerhemel) voor de opening: geen sterren
+        let wv = weights(f.tint, filt, bayer);
+        let k = rate * e.seconds * bf * bf;
+        let mut rng = sky::Rng::new(sky::mix(cfg.seed ^ 0xD057));
+        let dust = (0..f.dust)
+            .map(|_| {
+                let (x, y) = (
+                    rng.f64() * cfg.sensor_width as f64,
+                    rng.f64() * cfg.sensor_height as f64,
+                );
+                let r = 18.0 + 30.0 * rng.f64();
+                let (ox, oy) = to_out(x, y);
+                (ox, oy, r / bf, 0.45 * r / bf, 0.03 + 0.05 * rng.f64())
+            })
+            .collect();
+        let (ocx, ocy) = to_out(cx, cy);
+        flat = Some(render::FlatJob {
+            e: [k * wv[0] as f64, k * wv[1] as f64, k * wv[2] as f64],
+            centre: (ocx, ocy),
+            radius: cx.hypot(cy) / bf,
+            vignetting: f.vignetting.clamp(0.0, 0.95),
+            dust,
+        });
+    } else if e.light {
         // hemelachtergrond: licht van lichtvervuiling, oranje getint; wolken kaatsen het terug
         let sky_px = photons_mag0
             * 10f64.powf(-0.4 * e.sky_mag)
@@ -267,6 +294,7 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
         max_adu: cfg.max_adu,
         bayer: bayer.then_some(((ox & 1) as u8, (oy & 1) as u8)),
         seed: sky::mix(cfg.seed.wrapping_mul(0x1000_0000_01B3) ^ e.frame_no),
+        flat,
     };
     let data = render::render(&job_r);
     Frame {

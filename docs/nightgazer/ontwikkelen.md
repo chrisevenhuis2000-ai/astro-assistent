@@ -43,6 +43,19 @@ centreert met sync en met verschuiven vanaf een wijsfout, stopt een geleidende `
 breekt af, weigert een te verre of onveilige sync en meldt wolken; de simulator loopt daar 60
 tot 250 keer sneller dan echt.
 
+De pooluitlijning heeft twee lagen tests. `nachtwacht-solve/tests/polar_math.rs` rekent zonder
+beelden: standen van een synthetische hemel met een bekende poolfout (breedte 52° N, 30° N,
+5° N en 35° Z, fouten tot enkele graden, beginpunt oost en west, stap 10°, 15° en 20°) met
+gauss-ruis uit een vaste seed op de oplossingen; de tests eisen grenzen aan de rms en het 95e
+percentiel van de fout en dat de gemelde onzekerheid klopt. `polar_run.rs` draait de hele keten
+tegen de simulator (renderen, sterren, oplossen, richten) met een klok die op een vast tijdstip
+begint (`SimClock::running_from`) en 60× sneller loopt: meten, bijstellen terwijl de test de
+poolfout van de simulator verandert, wolken, afbreken, geparkeerd, te laag, met de hand draaien.
+De flats-assistent wordt getest in `nachtwacht-sequence/tests/flats.rs` (paneel, dark-flats,
+schemer met een versnelde klok, te veel licht, afbreken) en `flats_engine.rs` (een flat-set met
+`automatisch` in een nacht). Geen van deze tests wacht op de wandklok: ze kijken naar de
+toestand van de run, met ruime grenzen, zodat ze ook op een drukke CI-machine slagen.
+
 ### Snelheid meten
 
 Meet vóór en na elke optimalisatie, in release en met niets anders dat rekent:
@@ -144,6 +157,8 @@ toestand zonder klikken:
 | `NACHTWACHT_FOCUS_DEMO` | *Apparatuur* met alle vier de apparaten op de simulator, realistische defocus (donuts), richten op M42 (of het beste doel), en dan scherpstellen. `handmatig`: de kaart *Scherpstellen* meet opnames van 0,5 s terwijl de focuser in 13 stappen van ver buiten naar scherp draait, alsof iemand aan de knop zit (trend, beter/slechter); `bahtinov`: hetzelfde met het Bahtinov-masker van de simulator, opnames van 4 s, de richting alvast geijkt (fout in µm, strepen over de ster); `autofocus`: een autofocusrun vanaf 380 stappen naast scherp (V-curve live, daarna het resultaat), de kaart *Autofocus* in beeld; `historie`: idem, met een verzonnen geschiedenis van 16 runs (3 … 13 °C, −8 stappen per °C) en de helling. Niets wordt bewaard, ook de run niet in de geschiedenis. Gaat voor alle andere apparatuurdemo's |
 | `NACHTWACHT_FOCUS_SCROLL` | met `NACHTWACHT_FOCUS_DEMO`: `nee` scrolt niet zelf naar de kaart (dan kun je zelf scrollen, bijvoorbeeld met `xdotool`); `focuser` scrolt naar de focuser in plaats van naar *Scherpstellen* (standaard bij `autofocus` en `historie`) |
 | `NACHTWACHT_SEQ_DEMO` | *Sequentie* met een demoplan (*Winter: Orion en Rozet*: M42 kort en lang, daarna de Rozetnevel tot drie uur, darks, verwerken) en een nep-lijstje plannen; de controle rekent met een camera en montering op de simulator en een ruime schijf. `plan`: het deel *Plan*; `controle`: *Controle en tijdlijn*; `proef`: daar meteen *Proefdraaien*; `loopt`: een nacht tegen de simulator (eerst snel tot de grafieken vol zijn, dan rustig); `flip`: begint 40 minuten voor de meridiaan van M42 en vertraagt tijdens de flip; `prompt`: een paar korte opnames en dan de vraag voor de darks (die blijft staan); `klaar`: een korte nacht die meteen afloopt (samenvatting). `autofocus`: een nacht met een motorfocuser, autofocus elke 8 opnames en temperatuurcompensatie, terwijl de simulator 1,5 °C per uur afkoelt; de nacht blijft even op elke run staan, zodat de V-curve in *Nacht* in beeld komt; `scherpstellen`: het deel *Plan* met de opties *Scherpstellen* open. Combineer met `NACHTWACHT_PAGE=sequentie`. Niets wordt bewaard; de opnames van de demo komen in `<tmp>/nightgazer-demo-<pid>` |
+| `NACHTWACHT_POLAR_DEMO` | *Pooluitlijning* tegen de simulator (montering en camera, de simulatorhemel als catalogus) met een poolfout van 38′ × −24′ en refractie aan, beginpunt uurhoek −1,5 u en declinatie +20°, 15° naar het oosten, opnames van 4 s. `meten`: in echte tijd (tempo 1×), zodat de drie punten één voor één in beeld komen (na ≈ 25 s staat punt 1); de andere waarden lopen 20× sneller. `resultaat`: na het meten wacht hij op *Bijstellen* (na ≈ 45 s de uitkomst met de knoprichtingen); `bijstellen`: meteen bijstellen en de fout in de simulator per twee opnames kleiner maken (×0,75 hoogte, ×0,8 azimut), zodat de stip met een spoor naar het midden loopt (na ≈ 27 s halverwege, na ≈ 40 s binnen de tolerantie); `klaar`: hetzelfde en daarna *Klaar* (na ≈ 75 s). Een opname die begon terwijl de demo "aan de knoppen draaide" kan mislukken (*niet opgelost*), net als aan de echte knoppen. Combineer met `NACHTWACHT_PAGE=pool`. Niets komt in de geschiedenis |
+| `NACHTWACHT_FLATS_DEMO` | *Apparatuur* met de camera op de simulator in flat-stand (een lichtpaneel met kleur, vignettering en vier stofvlekken) en de kaart *Flats* bovenaan in beeld. `zoeken`: weinig licht en een trage klok (0,05×), zodat de zoektocht naar de belichting te zien is (na ≈ 13 s de eerste proef); `klaar`: tien flats en vijf bias, daarna de controle (na ≈ 40 s); `schemer`: twintig schemerflats terwijl de simulatorhemel donkerder wordt. Opnames in `<tmp>/nightgazer-flats-demo-<pid>/2026-10-03/`. `NACHTWACHT_FLATS_SCROLL=nee` laat het scrollen achterwege. Combineer met `NACHTWACHT_PAGE=apparatuur` |
 | `NACHTWACHT_STERRENCATALOGUS` | pad naar een eigen sterrencatalogus (`.ngsc`) in plaats van die in de gegevensmap; de app downloadt dan niets. Handig voor schermafbeeldingen van *Kadreren* met een kopie van de echte catalogus (ook `nachtwacht-cli oplossen` en `centreer`) |
 | camera-id `nep` of `sim` | verborgen id's van de Canon-driver (`canon::DEMO_IDS`): in `settings.json` (`"camera": {"driver": "canon", "id": "nep"}`, ook voor `nachtwacht-cli apparaten` en `belicht`) praat de driver met één gedeelde `FakeEos` per proces in plaats van een camera. Niet voor gebruikers gedocumenteerd |
 | `NACHTWACHT_ASCOM_DEMO` | doe alsof dit Windows met het ASCOM Platform 7.0 is en zet alle vier de kaarten op ASCOM met voorbeelddrivers (de lijst komt uit de app, niet uit het register; verbinden mislukt buiten Windows). `venster`: het instellingenvenster van de montering-driver staat 20 s "open"; `leeg`: platform zonder drivers; `geen`: platform niet geïnstalleerd. Niets wordt bewaard |
@@ -195,6 +210,21 @@ DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=combin
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=combineren \
   NACHTWACHT_COMBINE_OSC=/tmp/demo/dualband_osc.fits ./target/release/nachtwacht
 ```
+
+Pooluitlijning en flats (de wachttijden gelden voor een debug-build op een rustige machine;
+een release-build is sneller, kijk dus naar het beeld):
+
+```bash
+DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=pool \
+  NACHTWACHT_POLAR_DEMO=resultaat ./target/debug/nachtwacht &
+sleep 45; DISPLAY=:99 xdotool mousemove 5 855; DISPLAY=:99 import -window root pool.png
+DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=apparatuur \
+  NACHTWACHT_FLATS_DEMO=klaar ./target/debug/nachtwacht &
+sleep 40; DISPLAY=:99 import -window root flats.png
+```
+
+Een verse `ASTROASSIST_HOME` heeft de NINA-koppeling uit (zo zie je de zijbalk zonder NINA); zet
+in `settings.json` `"nina": {"enabled": true}` voor de schermen met NINA.
 
 Het venster is 1320×860; zonder windowmanager kun je het groter maken met
 `xdotool search --pid <pid>` en `windowsize`.

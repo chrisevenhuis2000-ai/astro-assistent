@@ -294,6 +294,18 @@ solve bestuurt apparaten alleen via de openbare API van `DeviceHub` (`slew_and_w
   noord boven, oost links) met `to_screen`/`to_sky`; `drag_frame`, `rotate_frame`,
   `rotation_advice` (kortste draaiing, 180° is hetzelfde kader) en `known_position_angle`
   (positiehoeken van een handvol grote stelsels; OpenNGC heeft die niet).
+- `polar`: de pooluitlijning in drie punten. `math` is het rekenwerk zonder apparaten
+  (`PolarSite` met de refractie, `PolarFrame`/`Attitude` voor een opgeloste opname als stand,
+  `fit_axis` met onzekerheid, `PolarError` met `alt_turn`/`az_turn`, `LiveRef::update` voor het
+  bijstellen, de stelsels en de passing); `run` heeft `plan_points` (de drie punten vooraf, met de veiligheidscontrole) en `PolarRun::start(hub, service,
+  PolarOptions)`, één thread met de fasen *controleren → richten/vragen → belichten → oplossen*
+  (per punt), *meten*, (met `pause_after_measure` wachten op *Bijstellen* of *Klaar*), *bijstellen*
+  en *klaar*; `snapshot()`, `answer()`, `adjust()`, `finish()`, `cancel()`. Afbreken stopt
+  belichting en beweging en zet het volgen terug. `history` bewaart de uitkomsten in
+  `<gegevensmap>/pooluitlijning-historie.json` (laatste 200). Tests: `tests/polar_math.rs` (synthetische
+  hemel, nauwkeurigheid) en `tests/polar_run.rs` (hele keten tegen de simulator met een vaste
+  klok). De simulator kan een poolfout en refractie nabootsen (`World::set_polar_error_arcmin`,
+  `set_refraction`).
 
 Foutmeldingen (`SolveError`) zijn Nederlands met `tr!`. De crate wordt in de dev-build met
 `opt-level = 2` gebouwd (zie `rust/Cargo.toml`), anders duren de tests minuten.
@@ -379,6 +391,15 @@ springende klok (een nacht in een paar seconden): flip, dither, geleiden kwijt, 
 dageraad, pauze/stoppen, hervatten na een crash, accu, schijfruimte en het foutbeleid.
 `tests/plan.rs` test het bestand, de migratie, het checkpoint en de hemelberekeningen.
 
+**Flats-assistent** (`flats.rs`): `find_exposure(hub, opts, start, cancel, on_try)` zoekt de
+belichting (niveau per kanaal, sluitertijdentabel van de camera); `FlatRun::start(hub,
+FlatOptions)` is de hele reeks in één thread (zoeken, flats met controle, vraag om af te
+dekken, bias of dark-flats) met `snapshot()`, `answer()`, `cancel()`. De app (kaart *Flats*),
+de CLI (`flats`) en de engine (een flat-set met `automatisch`) gebruiken hem; de engine bewaart
+de gevonden tijd per set voor de rest van de nacht. De simulator heeft een flat-veld
+(`SimFlat`: helderheid, kleur, vignettering, stof, verandering per seconde voor de schemering).
+Tests: `tests/flats.rs` en `tests/flats_engine.rs`.
+
 ## nachtwacht-update
 
 1. `check()` vraagt de GitHub-releases op en kiest de nieuwste `rust-v*` met een asset voor dit
@@ -420,6 +441,14 @@ de autofocus de camera gebruikt, bewaart de camerakaart geen opnames en start hi
 belichting. `vcurve_plot` wordt ook door de nachtweergave van de sequentie gebruikt. Wat er
 gemeten wordt, gaat ook naar de telefoonpagina (`phone::FocusView`).
 
+Het tabblad *Pooluitlijning* is `polar_page.rs` (de stappen, de roos, de geschiedenis en de
+handmatige hulp); de meting draait als `PolarRun` uit `nachtwacht-solve` en `polar_tick` leest
+elke frame de `snapshot()`. De kaart *Flats* is `devices/flats.rs` (een `FlatRun` uit
+`nachtwacht-sequence`). De NINA-koppeling is optioneel: `Settings::nina_enabled()` (sleutel
+`nina.enabled`; bij een bestaand `settings.json` met een `nina`-sectie zonder die sleutel wordt
+hij bij het laden op `true` gezet, anders standaard `false`) verbergt het tabblad, de chip, de
+knoppen op *Doelen* en het bevragen van NINA.
+
 Het tabblad *Sequentie* is `sequence/`: `mod.rs` (toestand, de engine starten en volgen via
 `snapshot()` en `events_since`, plannen laden en bewaren, de demo's), `editor.rs` (het plan:
 doelen, sets, voorwaarden, eindacties en de opties, ook *Scherpstellen*), `check.rs` (controle,
@@ -435,5 +464,5 @@ rode modus.
 
 ## nachtwacht-cli
 
-Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`, de sequencer in `sequence_cmd.rs`, scherpte meten en autofocus in `focus_cmd.rs`). Geen
+Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`, de sequencer in `sequence_cmd.rs`, scherpte meten en autofocus in `focus_cmd.rs`, de flats-assistent in `flats_cmd.rs`). Geen
 venster, dus ook bruikbaar op een server of vanuit NINA's *External Script*.

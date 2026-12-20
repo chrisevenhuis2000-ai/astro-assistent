@@ -29,6 +29,83 @@ pub struct View {
     pub jpg: Option<Arc<Vec<u8>>>,
     /// Scherpstellen (hulp of autofocus) loopt: de cijfers om van een afstand te lezen.
     pub focus: Option<FocusView>,
+    /// Pooluitlijning loopt: de fout en de richting van de knoppen.
+    pub polar: Option<PolarView>,
+    /// De NINA-koppeling staat aan (anders geen NINA-meldingen op de pagina).
+    pub nina: bool,
+}
+
+/// Wat de telefoonpagina over de pooluitlijning toont (alleen lezen).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PolarView {
+    pub phase: String,
+    pub total: Option<f64>,
+    pub alt: Option<f64>,
+    /// Links-rechts gezien van achter de montering (positief = te ver naar rechts).
+    pub right: Option<f64>,
+    pub alt_advice: String,
+    pub az_advice: String,
+    pub tolerance: f64,
+    /// Vorige standen (rechts, hoogte), boogminuten.
+    pub trail: Vec<(f64, f64)>,
+}
+
+impl PolarView {
+    /// De roos als SVG: midden = de pool, de stip = waar de as nu wijst.
+    pub fn svg(&self) -> String {
+        let max = self
+            .trail
+            .iter()
+            .map(|(x, y)| x.hypot(*y))
+            .chain(self.total)
+            .fold(self.tolerance * 4.0, f64::max)
+            * 1.1;
+        let k = |m: f64| (m / max).sqrt().min(1.0) * 120.0;
+        let to = |x: f64, y: f64| {
+            let m = x.hypot(y);
+            if m < 1e-9 {
+                return (150.0, 150.0);
+            }
+            (150.0 + x / m * k(m), 150.0 - y / m * k(m))
+        };
+        let mut s = String::from(
+            r#"<svg viewBox="0 0 300 300" width="100%" style="max-width:340px;display:block;margin:auto">"#,
+        );
+        s.push_str(r#"<rect width="300" height="300" rx="12" fill="var(--g)"/>"#);
+        s.push_str(r#"<line x1="30" y1="150" x2="270" y2="150" stroke="var(--r)"/><line x1="150" y1="30" x2="150" y2="270" stroke="var(--r)"/>"#);
+        s.push_str(&format!(
+            r#"<circle cx="150" cy="150" r="{:.1}" fill="none" stroke="var(--ok)" stroke-width="2"/>"#,
+            k(self.tolerance)
+        ));
+        for f in [2.0, 5.0, 10.0, 20.0, 50.0, 100.0] {
+            if self.tolerance * f < max {
+                s.push_str(&format!(
+                    r#"<circle cx="150" cy="150" r="{:.1}" fill="none" stroke="var(--r)"/>"#,
+                    k(self.tolerance * f)
+                ));
+            }
+        }
+        let mut pts: Vec<(f64, f64)> = self.trail.iter().map(|(x, y)| to(*x, *y)).collect();
+        if let (Some(r), Some(a)) = (self.right, self.alt) {
+            pts.push(to(r, a));
+        }
+        if pts.len() > 1 {
+            let d: Vec<String> = pts.iter().map(|(x, y)| format!("{x:.1},{y:.1}")).collect();
+            s.push_str(&format!(
+                r#"<polyline points="{}" fill="none" stroke="var(--a)" stroke-opacity=".5" stroke-width="2"/>"#,
+                d.join(" ")
+            ));
+        }
+        if let Some((x, y)) = pts.last().filter(|_| self.right.is_some()) {
+            let ok = self.total.is_some_and(|t| t <= self.tolerance);
+            s.push_str(&format!(
+                r#"<circle cx="{x:.1}" cy="{y:.1}" r="9" fill="var(--{})"/>"#,
+                if ok { "ok" } else { "a" }
+            ));
+        }
+        s.push_str("</svg>");
+        s
+    }
 }
 
 /// Wat de telefoonpagina over het scherpstellen toont (alleen lezen).
@@ -180,6 +257,15 @@ fn json(v: &View) -> String {
             "trend": f.trend,
             "bahtinov": f.bahtinov,
         })),
+        "polar": v.polar.as_ref().map(|p| serde_json::json!({
+            "phase": p.phase,
+            "total": p.total,
+            "alt": p.alt,
+            "right": p.right,
+            "alt_advice": p.alt_advice,
+            "az_advice": p.az_advice,
+            "tolerance": p.tolerance,
+        })),
     })
     .to_string()
 }
@@ -209,11 +295,12 @@ html.red img{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightn
 </style><script>if(localStorage.red==='1')document.documentElement.classList.add('red')</script></head><body>
 <div class="top"><div><h1>Nightgazer</h1>"#);
     // tijdens het scherpstellen vaker verversen
-    let h = h.replace("REFRESH", if v.focus.is_some() { "3" } else { "15" });
+    let fast = v.focus.is_some() || v.polar.is_some();
+    let h = h.replace("REFRESH", if fast { "3" } else { "15" });
     let mut h = h;
     h.push_str(&format!(
         r#"<div class="sub">{}</div></div><button onclick="localStorage.red=localStorage.red==='1'?'0':'1';location.reload()">{}</button></div>"#,
-        if v.connected {
+        if v.connected || !v.nina {
             tr!("Bijgewerkt {a}", a = esc(&v.updated))
         } else {
             tr!("NINA niet verbonden").into()
@@ -232,6 +319,17 @@ html.red img{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightn
         x.map(|x| format!("{x:.d$}{unit}"))
             .unwrap_or_else(|| "–".into())
     };
+    if let Some(pv) = &v.polar {
+        h.push_str(&format!(
+            r#"<div class="card kpi focus"><span class="sub">{} · {}</span><b>{}</b>{}<div style="font-size:20px;margin-top:6px">{}<br>{}</div></div>"#,
+            tr!("Pooluitlijning"),
+            esc(&pv.phase),
+            f(pv.total, 1, "′"),
+            pv.svg(),
+            esc(&pv.alt_advice),
+            esc(&pv.az_advice)
+        ));
+    }
     if let Some(fc) = &v.focus {
         h.push_str(&format!(
             r#"<div class="card kpi focus"><span class="sub">{} · HFR</span><b>{}</b><span class="sub">{}</span>"#,
@@ -269,7 +367,11 @@ html.red img{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightn
     if v.rows.is_empty() {
         h.push_str(&format!(
             r#"<span class="sub">{}</span>"#,
-            tr!("Geen status van NINA.")
+            if v.nina {
+                tr!("Geen status van NINA.")
+            } else {
+                tr!("Geen apparaatstatus.")
+            }
         ));
     }
     for (n, t, ok) in &v.rows {
@@ -332,6 +434,23 @@ mod tests {
         let h2 = page(&v2);
         assert!(h2.contains("2.35") && h2.contains("draai naar binnen"));
         assert!(h2.contains(r#"content="3""#));
+        let mut v3 = v.clone();
+        v3.polar = Some(PolarView {
+            phase: "Bijstellen".into(),
+            total: Some(3.25),
+            alt: Some(3.0),
+            right: Some(-1.25),
+            alt_advice: "3,0′ te hoog".into(),
+            az_advice: "1,3′ te ver naar links".into(),
+            tolerance: 1.0,
+            trail: vec![(-10.0, 20.0), (-5.0, 8.0)],
+        });
+        let h3 = page(&v3);
+        assert!(h3.contains("3.2′") || h3.contains("3.3′"), "{h3}");
+        assert!(h3.contains("<svg") && h3.contains("polyline") && h3.contains("te ver naar links"));
+        assert!(h3.contains(r#"content="3""#));
+        let j3: serde_json::Value = serde_json::from_str(&json(&v3)).unwrap();
+        assert_eq!(j3["polar"]["tolerance"], 1.0);
         let j2: serde_json::Value = serde_json::from_str(&json(&v2)).unwrap();
         assert_eq!(j2["focus"]["best"], 2.1);
         let j: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();

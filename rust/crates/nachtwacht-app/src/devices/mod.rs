@@ -19,12 +19,14 @@
 //! - `focus.rs`: scherpstellen (hulp met HFR en Bahtinov-masker) en autofocus.
 //! - `guiding.rs` en `guide_graph.rs`: geleiden met PHD2 (de kaart Geleiden en de grafiek).
 //! - `platesolve.rs`: plate solving, sync en centreren (kaart en overlay op het camerabeeld).
+//! - `flats.rs`: de flats-assistent (belichting zoeken, flats, bias of dark-flats, controle).
 //! - `coords.rs`: rekenwerk zonder venster (getest).
 
 mod camera;
 mod canon_panel;
 mod connect;
 pub mod coords;
+pub mod flats;
 pub mod focus;
 mod guide_graph;
 mod guiding;
@@ -81,6 +83,8 @@ pub enum DevMsg {
     DemoCentre,
     /// Demo plate solving: vraag om een sync (met een te kleine grens: de bevestiging).
     DemoSync,
+    /// Demo flats: de camera is er, start de assistent met deze opties.
+    FlatsDemo(Box<nachtwacht_sequence::flats::FlatOptions>),
     /// Gevonden seriële poorten.
     Ports(Vec<nachtwacht_devices::ioptron::PortInfo>),
     /// ASCOM-profiel gelezen: versie van het platform en de drivers van deze soort.
@@ -142,6 +146,8 @@ pub struct DevicesState {
     pub guide: guiding::GuidingUi,
     /// Plate solving, sync en centreren.
     pub solve: platesolve::SolveUi,
+    /// De flats-assistent.
+    pub flats: flats::FlatsUi,
     tx: Sender<DevMsg>,
     rx: Receiver<DevMsg>,
     /// Snapshot van dit beeld (goedkope kopie).
@@ -194,6 +200,7 @@ impl Default for DevicesState {
             canon: Default::default(),
             guide: Default::default(),
             solve: Default::default(),
+            flats: Default::default(),
             tx,
             rx,
             snap: HubSnapshot::default(),
@@ -553,6 +560,7 @@ impl Shared {
                 DevMsg::DemoExpose => self.cam_expose(),
                 DevMsg::DemoSolve => self.solve_last_frame(ctx),
                 DevMsg::DemoSync => self.solve_sync(ctx, false),
+                DevMsg::FlatsDemo(o) => self.flats_start(*o),
                 DevMsg::DemoCentre => {
                     if let Some(t) = self.devices.mount.target.clone() {
                         self.solve_centre(
@@ -704,9 +712,13 @@ impl Shared {
     /// Testhaken voor schermafbeeldingen en proeven zonder apparatuur (zie
     /// `docs/nightgazer/ontwikkelen.md`): `NACHTWACHT_DEVICES_DEMO`, `NACHTWACHT_IOPTRON_DEMO`,
     /// `NACHTWACHT_ASCOM_DEMO`, `NACHTWACHT_CANON_DEMO`, `NACHTWACHT_PHD2_DEMO`,
-    /// `NACHTWACHT_SOLVE_DEMO` en `NACHTWACHT_FOCUS_DEMO`.
+    /// `NACHTWACHT_SOLVE_DEMO`, `NACHTWACHT_FOCUS_DEMO` en `NACHTWACHT_FLATS_DEMO`.
     pub fn dev_env_hooks(&mut self, ctx: &egui::Context) {
-        if let Ok(v) = std::env::var("NACHTWACHT_FOCUS_DEMO") {
+        if let Ok(v) = std::env::var("NACHTWACHT_FLATS_DEMO") {
+            self.dev_load();
+            self.devices.demo = true;
+            self.dev_flats_demo(ctx, &v);
+        } else if let Ok(v) = std::env::var("NACHTWACHT_FOCUS_DEMO") {
             self.dev_focus_demo(ctx, &v);
         } else if let Ok(v) = std::env::var("NACHTWACHT_PHD2_DEMO") {
             self.dev_phd2_demo(ctx, &v);
@@ -1133,6 +1145,8 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.add_space(10.0);
             }
             focus::aid_card(ui, p, sh);
+            ui.add_space(10.0);
+            flats::card_ui(ui, p, sh);
             ui.add_space(10.0);
         }
         if sh.devices.connected(DeviceKind::Camera) || sh.devices.connected(DeviceKind::Mount) {

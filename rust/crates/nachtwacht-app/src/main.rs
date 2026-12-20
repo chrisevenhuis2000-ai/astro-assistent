@@ -298,6 +298,8 @@ pub enum Msg {
     AutoLine(String),
     AutoDone(Result<Box<auto_page::AutoReport>, String>),
     MailTested(Result<String, String>),
+    /// De pooluitlijning van de demo (NACHTWACHT_POLAR_DEMO) is gestart.
+    PolarRun(std::sync::Arc<nachtwacht_solve::polar::PolarRun>),
 }
 
 #[derive(Default)]
@@ -349,6 +351,8 @@ pub struct Shared {
     pub img_mode: u8,
     /// Pooluitlijning: 0 = poolzoeker, 1 = zoekkaart
     pub polar_view: u8,
+    /// Pooluitlijning met plate solving.
+    pub polar: polar_page::PolarUi,
     pub coll: collimation_page::CollState,
     pub image: image_page::ImageState,
     pub edit: edit::EditState,
@@ -480,15 +484,13 @@ impl Shared {
     fn watch_tick(&mut self, ctx: &egui::Context) {
         let due =
             |t: Option<std::time::Instant>, s: f32| t.is_none_or(|t| t.elapsed().as_secs_f32() > s);
-        if self.nina.auto && !self.nina.busy && due(self.nina.last, 5.0) {
+        // zonder NINA-koppeling wordt NINA niet bevraagd
+        let auto = self.nina.auto && self.settings.nina_enabled();
+        if auto && !self.nina.busy && due(self.nina.last, 5.0) {
             self.refresh_nina(ctx);
         }
         let connected = self.nina.status.is_some();
-        if self.nina.auto
-            && connected
-            && !self.nina.history_busy
-            && due(self.nina.history_last, 30.0)
-        {
+        if auto && connected && !self.nina.history_busy && due(self.nina.history_last, 30.0) {
             self.refresh_history(ctx);
         }
         let n = self.nina.monitor.frames.len();
@@ -524,7 +526,7 @@ impl Shared {
         if self.nina.phone.running() {
             self.update_phone_view();
         }
-        if self.nina.auto {
+        if auto {
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
         }
     }
@@ -563,6 +565,8 @@ impl Shared {
                 .collect(),
             jpg: self.nina.thumb.as_ref().map(|t| t.2.clone()),
             focus: self.focus_phone(),
+            polar: self.polar_phone(),
+            nina: self.settings.nina_enabled(),
         };
         if let Ok(mut v) = self.nina.phone.view.lock() {
             *v = view;
@@ -777,6 +781,7 @@ impl App {
             tg: Default::default(),
             img_mode: 0,
             polar_view: 0,
+            polar: Default::default(),
             coll: Default::default(),
             image: Default::default(),
             edit: Default::default(),
@@ -835,6 +840,7 @@ impl App {
             sh.stack_scan(&cc.egui_ctx);
         }
         sh.dev_env_hooks(&cc.egui_ctx);
+        sh.polar_env_hook(&cc.egui_ctx);
         sh.framing_env_hook();
         combine_page::env_hooks(&mut sh);
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
@@ -955,6 +961,22 @@ impl App {
                 a = eq.telescope,
                 a2 = eq.camera
             ));
+            ui.add_space(8.0);
+            ui.label(RichText::new(tr!("Een nacht opnemen gaat zo:")).strong());
+            ui.label(tr!(
+                "Apparatuur (verbinden) → Pooluitlijning → Scherpstellen → Kadreren → \
+                 Sequentie → Automatisch. Nightgazer stuurt je montering en camera zelf aan; \
+                 de Checklist loopt dezelfde volgorde af."
+            ));
+            if !self.sh.settings.nina_enabled() {
+                ui.label(
+                    RichText::new(tr!(
+                        "Neem je liever op met NINA? Zet dan in Instellingen de NINA-koppeling aan."
+                    ))
+                    .size(11.5)
+                    .color(p.muted),
+                );
+            }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 let b = egui::Button::new(
@@ -1144,6 +1166,7 @@ impl eframe::App for App {
                         self.sh.stack_scan(ctx);
                     }
                 }
+                Msg::PolarRun(run) => self.sh.polar.set_run(run),
                 Msg::AutoBegin(why) => {
                     self.sh.auto.running = true;
                     self.sh.auto.error = None;
@@ -1181,6 +1204,7 @@ impl eframe::App for App {
         self.sh.watch_tick(ctx);
         self.sh.auto_tick(ctx);
         self.sh.dev_tick(ctx, self.page == Page::Devices);
+        self.sh.polar_tick(ctx);
         self.sh.seq_tick(ctx, self.page == Page::Sequence);
         // afsluiten terwijl de sequencer loopt: eerst vragen, dan veilig stoppen
         if ctx.input(|i| i.viewport().close_requested())
@@ -1271,6 +1295,10 @@ impl eframe::App for App {
                 }
                 ui.add_space(18.0);
                 let mut go: Option<Page> = None;
+                let nina_on = self.sh.settings.nina_enabled();
+                if self.page == Page::Nina && !nina_on {
+                    self.page = Page::Sequence;
+                }
                 for (gi, (group, pages)) in GROUPS.iter().enumerate() {
                     if gi > 0 {
                         ui.add_space(10.0);
@@ -1283,6 +1311,10 @@ impl eframe::App for App {
                     );
                     ui.add_space(2.0);
                     for pg in pages.iter() {
+                        // zonder NINA-koppeling verdwijnt het NINA-tabblad uit de zijbalk
+                        if *pg == Page::Nina && !nina_on {
+                            continue;
+                        }
                         if nav_button(ui, &p, *pg, self.page == *pg) {
                             go = Some(*pg);
                         }
@@ -1361,7 +1393,11 @@ impl eframe::App for App {
                     self.restart_for_update(ui.ctx());
                 }
                 if alert_banner(ui, &p, &mut self.sh) {
-                    self.page = Page::Nina;
+                    self.page = if self.sh.settings.nina_enabled() {
+                        Page::Nina
+                    } else {
+                        Page::Sequence
+                    };
                 }
                 egui::ScrollArea::vertical()
                     .id_salt(self.page.key())

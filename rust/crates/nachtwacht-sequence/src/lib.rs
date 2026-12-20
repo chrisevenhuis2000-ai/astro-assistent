@@ -12,6 +12,7 @@
 //! - [`clock`]: de klok van de engine (echt of gesimuleerd) en vrije schijfruimte.
 //! - [`hooks`]: de automatische verwerking en de meldingsmail aan het eind.
 //! - [`simulate`]: proefdraaien tegen de simulator.
+//! - [`flats`]: de flats-assistent (belichting zoeken, flats, bias of dark-flats, controle).
 //!
 //! # Voorbeeld
 //!
@@ -35,6 +36,7 @@
 pub mod checkpoint;
 pub mod clock;
 pub mod engine;
+pub mod flats;
 pub mod hooks;
 pub mod model;
 pub mod planner;
