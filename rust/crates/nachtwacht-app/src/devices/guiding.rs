@@ -552,12 +552,19 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context) {
             {
                 sh.devices.guide.show_settings = !open;
             }
+            // de hoofdactie van het scherm is eerst "Probeer met de simulator"; zodra er een
+            // apparaat verbonden is, is verbinden met PHD2 de hoofdactie van deze kaart
+            let devices_on = DeviceKind::ALL.iter().any(|k| sh.devices.connected(*k));
+            let kind = if devices_on {
+                BtnKind::Primary
+            } else {
+                BtnKind::Normal
+            };
             if sh.devices.guide.guider.is_some() {
-                if ui.button(tr!("Verbreken")).clicked() {
+                if normal(ui, p, tr!("Verbreken")).clicked() {
                     sh.guide_disconnect();
                 }
-            } else if ui
-                .add(primary(p, tr!("Verbinden")))
+            } else if btn(ui, p, kind, true, tr!("Verbinden"))
                 .on_hover_text(tr!("Verbinden met de PHD2-server"))
                 .clicked()
             {
@@ -570,18 +577,16 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context) {
 fn not_connected(ui: &mut Ui, p: &Palette, sh: &mut Shared, _ctx: &egui::Context) {
     let s = &sh.devices.guide.settings;
     ui.add_space(2.0);
-    ui.add(
-        egui::Label::new(
-            RichText::new(tr!(
-                "PHD2 blijft het geleiden doen; Nightgazer bestuurt het via de server van PHD2: \
-                 geleiden starten en stoppen, ditheren tussen opnames, pauzeren bij een \
-                 meridiaanwissel en herstellen als de ster wegraakt."
-            ))
-            .color(p.ink),
-        )
-        .wrap(),
+    help_text(
+        ui,
+        p,
+        tr!(
+            "PHD2 blijft het geleiden doen; Nightgazer bestuurt het via de server van PHD2: \
+             geleiden starten en stoppen, ditheren tussen opnames, pauzeren bij een \
+             meridiaanwissel en herstellen als de ster wegraakt."
+        ),
     );
-    ui.add_space(4.0);
+    ui.add_space(6.0);
     let items = [
         Pair::new(tr!("Adres"), format!("{}:{}", s.host, s.port)),
         Pair::new(tr!("Instantie"), s.instance().to_string()),
@@ -600,16 +605,14 @@ fn not_connected(ui: &mut Ui, p: &Palette, sh: &mut Shared, _ctx: &egui::Context
     ];
     pairs_grid(ui, p, "phd2-adres", &items);
     ui.add_space(2.0);
-    ui.add(
-        egui::Label::new(
-            RichText::new(tr!(
-                "In PHD2 moet Tools › Enable Server aan staan (standaard aan). De eerste PHD2 \
-                 luistert op poort 4400, een tweede (phd2 -i 2) op 4401."
-            ))
-            .size(11.5)
-            .color(p.faint),
-        )
-        .wrap(),
+    more_help(
+        ui,
+        p,
+        "phd2-server",
+        tr!(
+            "In PHD2 moet Tools › Enable Server aan staan (standaard aan). De eerste PHD2 \
+             luistert op poort 4400, een tweede (phd2 -i 2) op 4401."
+        ),
     );
     result_lines(ui, p, sh);
 }
@@ -620,7 +623,7 @@ fn connecting(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.add_space(2.0);
     match &u.status.link {
         Link::Lost { error, retry_in_s } => {
-            ui.add(egui::Label::new(RichText::new(error).color(p.critical)).wrap());
+            notice(ui, p, NoticeKind::Error, error, None);
             ui.label(
                 RichText::new(tr!(
                     "Nightgazer probeert het steeds opnieuw (volgende poging binnen {s} s).",
@@ -632,7 +635,7 @@ fn connecting(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
         _ => {
             ui.horizontal(|ui| {
-                ui.spinner();
+                crate::fx::orbit_spinner(ui, p, 18.0);
                 ui.label(
                     RichText::new(tr!("Verbinden met {h}:{p}…", h = o.0, p = o.1)).color(p.muted),
                 );
@@ -646,7 +649,7 @@ fn result_lines(ui: &mut Ui, p: &Palette, sh: &Shared) {
     let u = &sh.devices.guide;
     if u.setup_busy {
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(
                 RichText::new(tr!("PHD2 klaarzetten…"))
                     .size(11.5)
@@ -655,12 +658,19 @@ fn result_lines(ui: &mut Ui, p: &Palette, sh: &Shared) {
         });
     }
     for (t, err) in [&u.setup, &u.result].into_iter().flatten() {
-        let (mark, col) = if *err {
-            ("✕", p.critical)
+        if *err {
+            ui.add_space(4.0);
+            notice(ui, p, NoticeKind::Error, t, None);
         } else {
-            ("✓", p.good_text)
-        };
-        ui.add(egui::Label::new(RichText::new(format!("{mark} {t}")).size(12.0).color(col)).wrap());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("✓ {t}"))
+                        .size(12.0)
+                        .color(p.good_text),
+                )
+                .wrap(),
+            );
+        }
     }
 }
 
@@ -833,8 +843,7 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context, st: &
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let can = !busy && eq;
-        if ui
-            .add_enabled(can && !s.is_capturing(), egui::Button::new(tr!("Lus")))
+        if btn(ui, p, BtnKind::Normal, can && !s.is_capturing(), tr!("Lus"))
             .on_hover_text(tr!(
                 "Opnames van de geleidecamera in een lus, zonder te geleiden"
             ))
@@ -864,24 +873,25 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context, st: &
                 })
             });
         }
-        if ui
-            .add_enabled(
-                can && !guiding && s != AppState::Calibrating && s != AppState::Paused,
-                primary(p, tr!("Geleiden")),
-            )
-            .on_hover_text(tr!(
-                "Geleiden starten: PHD2 kiest zo nodig een ster en kalibreert eerst; klaar als \
+        if btn(
+            ui,
+            p,
+            BtnKind::Primary,
+            can && !guiding && s != AppState::Calibrating && s != AppState::Paused,
+            tr!("Geleiden"),
+        )
+        .on_hover_text(tr!(
+            "Geleiden starten: PHD2 kiest zo nodig een ster en kalibreert eerst; klaar als \
                  het geleiden tot rust is"
-            ))
-            .clicked()
+        ))
+        .clicked()
         {
             sh.guide_run(ctx, tr!("Geleiden"), |g, c| {
                 g.start_with_settings(c).map(|r| settle_text(&r))
             });
         }
         let stop_on = s.is_capturing() || s == AppState::Paused || busy;
-        if ui
-            .add_enabled(stop_on, stop_button(p, tr!("Stop"), false))
+        if btn(ui, p, BtnKind::Danger, stop_on, tr!("Stop"))
             .on_hover_text(tr!(
                 "Geleiden en opnames van PHD2 stoppen (ook een herstel)"
             ))
@@ -894,16 +904,12 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context, st: &
             });
         }
         if s == AppState::Paused {
-            if ui
-                .add_enabled(!busy, egui::Button::new(tr!("Hervatten")))
-                .clicked()
-            {
+            if btn(ui, p, BtnKind::Normal, !busy, tr!("Hervatten")).clicked() {
                 sh.guide_run(ctx, tr!("Hervatten"), |g, _| {
                     g.resume().map(|_| String::new())
                 });
             }
-        } else if ui
-            .add_enabled(!busy && guiding, egui::Button::new(tr!("Pauzeren")))
+        } else if btn(ui, p, BtnKind::Normal, !busy && guiding, tr!("Pauzeren"))
             .on_hover_text(tr!(
                 "Geen correcties meer, de opnames lopen door (bijvoorbeeld tijdens richten of \
                  een meridiaanwissel)"
@@ -956,7 +962,7 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context, st: &
         .or_else(|| u.op.map(|o| op_text(o).to_string()));
     if let Some(w) = running {
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(
                 RichText::new(tr!("Bezig: {w}", w = w))
                     .size(12.0)
@@ -987,14 +993,19 @@ fn progress(ui: &mut Ui, p: &Palette, sh: &Shared, st: &GuiderStatus) {
             ),
             None => tr!("Kalibreren begint…").to_string(),
         };
-        ui.label(RichText::new(t).size(12.0).color(p.accent));
+        ui.horizontal(|ui| {
+            crate::fx::orbit_spinner(ui, p, 18.0);
+            ui.label(RichText::new(t).size(12.0).color(p.accent));
+        });
     }
     if let Some(e) = &st.last_calibration_error {
         if st.state != AppState::Guiding {
-            ui.label(
-                RichText::new(tr!("Kalibratie mislukt: {e}", e = e))
-                    .size(12.0)
-                    .color(p.critical),
+            notice(
+                ui,
+                p,
+                NoticeKind::Error,
+                &tr!("Kalibratie mislukt: {e}", e = e),
+                None,
             );
         }
     }
@@ -1006,26 +1017,10 @@ fn progress(ui: &mut Ui, p: &Palette, sh: &Shared, st: &GuiderStatus) {
         } else {
             0.0
         };
-        ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(tr!("Tot rust komen"))
-                    .size(12.0)
-                    .strong()
-                    .color(p.ink),
-            );
-            ui.add(
-                egui::ProgressBar::new(frac)
-                    .desired_width(220.0)
-                    .desired_height(12.0)
-                    .fill(p.accent),
-            );
-            ui.label(
-                RichText::new(format!("{:.0}%", frac * 100.0))
-                    .size(12.0)
-                    .family(egui::FontFamily::Monospace)
-                    .color(p.muted),
-            );
+        ui.add_space(4.0);
+        ui.scope(|ui| {
+            ui.set_max_width(360.0);
+            crate::fx::progress_bar(ui, p, Some(frac), tr!("Tot rust komen"));
         });
         {
             let mut t = tr!(
@@ -1074,8 +1069,11 @@ fn progress(ui: &mut Ui, p: &Palette, sh: &Shared, st: &GuiderStatus) {
     match &u.recovery {
         Some(RecoveryPhase::Waiting { until, .. }) => {
             let left = until.saturating_duration_since(std::time::Instant::now());
-            ui.label(
-                RichText::new(tr!(
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                &tr!(
                     "Geleidester kwijt · wachten tot PHD2 hem terugvindt (nog {s} s), daarna {then}",
                     s = format!("{:.0}", left.as_secs_f64()),
                     then = if u.settings.recovery.restart {
@@ -1083,20 +1081,21 @@ fn progress(ui: &mut Ui, p: &Palette, sh: &Shared, st: &GuiderStatus) {
                     } else {
                         tr!("opgeven")
                     }
-                ))
-                .size(12.0)
-                .color(p.warning),
+                ),
+                None,
             );
         }
         Some(RecoveryPhase::Restarting { attempt, max }) => {
-            ui.label(
-                RichText::new(tr!(
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                &tr!(
                     "Geleidester kwijt · opnieuw starten (lus, ster kiezen, geleiden), poging {a} van {m}",
                     a = attempt,
                     m = max
-                ))
-                .size(12.0)
-                .color(p.warning),
+                ),
+                None,
             );
         }
         Some(RecoveryPhase::Done(o)) => {
@@ -1111,10 +1110,12 @@ fn progress(ui: &mut Ui, p: &Palette, sh: &Shared, st: &GuiderStatus) {
             ui.label(RichText::new(t).size(12.0).color(p.good_text));
         }
         Some(RecoveryPhase::Failed(e)) => {
-            ui.label(
-                RichText::new(tr!("Herstel opgegeven: {e}", e = e))
-                    .size(12.0)
-                    .color(p.critical),
+            notice(
+                ui,
+                p,
+                NoticeKind::Error,
+                &tr!("Herstel opgegeven: {e}", e = e),
+                None,
             );
         }
         None => {}
@@ -1127,29 +1128,31 @@ fn progress(ui: &mut Ui, p: &Palette, sh: &Shared, st: &GuiderStatus) {
         } else {
             tr!("herstel start zo")
         };
-        ui.label(
-            RichText::new(tr!("Geleidester kwijt ({w})", w = why))
-                .size(12.0)
-                .color(p.critical),
+        notice(
+            ui,
+            p,
+            NoticeKind::Error,
+            &tr!("Geleidester kwijt ({w})", w = why),
+            None,
         );
     }
     // melding
     if let Some(a) = &st.last_alert {
-        let col = match a.kind {
-            AlertKind::Error => p.critical,
-            AlertKind::Warning => p.warning,
-            _ => p.muted,
+        let kind = match a.kind {
+            AlertKind::Error => NoticeKind::Error,
+            AlertKind::Warning => NoticeKind::Warning,
+            _ => NoticeKind::Info,
         };
         let when = chrono::DateTime::from_timestamp_millis((a.t * 1000.0) as i64)
             .map(hms)
             .unwrap_or_default();
-        ui.add(
-            egui::Label::new(
-                RichText::new(tr!("Melding van PHD2 ({t}): {m}", t = when, m = a.msg))
-                    .size(12.0)
-                    .color(col),
-            )
-            .wrap(),
+        ui.add_space(4.0);
+        notice(
+            ui,
+            p,
+            kind,
+            &tr!("Melding van PHD2 ({t}): {m}", t = when, m = a.msg),
+            None,
         );
     }
 }
@@ -1553,22 +1556,20 @@ fn flip_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context) {
             ))
             .color(p.ink),
         );
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr!(
-                "Twijfel je, wis dan liever de kalibratie in PHD2 en laat hem opnieuw kalibreren."
-            ))
-            .color(p.warning),
+        ui.add_space(8.0);
+        notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            tr!("Twijfel je, wis dan liever de kalibratie in PHD2 en laat hem opnieuw kalibreren."),
+            None,
         );
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(primary(p, tr!("Ja, omdraaien")).min_size(egui::vec2(150.0, 32.0)))
-                .clicked()
-            {
+            if primary(ui, p, tr!("Ja, omdraaien")).clicked() {
                 go = true;
             }
-            if ui.button(tr!("Annuleren")).clicked() {
+            if normal(ui, p, tr!("Annuleren")).clicked() {
                 cancel = true;
             }
         });

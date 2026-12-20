@@ -133,25 +133,39 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     );
     let legacy = sh.settings.data["nacht"]["modus"].as_str() == Some("siril");
     let mut sel = legacy;
+    // rustige keuze: de oude Siril-pipeline blijft bereikbaar, maar valt niet op
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut sel, false, tr!("Nightgazer (ingebouwd)"));
-        ui.selectable_value(&mut sel, true, tr!("astro-pipeline (Python + Siril)"));
+        ui.label(
+            RichText::new(tr!("Verwerken met"))
+                .size(12.5)
+                .color(p.muted),
+        );
+        segmented(
+            ui,
+            p,
+            &mut sel,
+            &[
+                (false, tr!("Nightgazer (ingebouwd)")),
+                (true, tr!("astro-pipeline (Python + Siril)")),
+            ],
+        );
     });
     if sel != legacy {
         sh.settings.section_mut("nacht")["modus"] = json!(if sel { "siril" } else { "ingebouwd" });
         let _ = sh.settings.save();
     }
-    ui.add_space(6.0);
+    ui.add_space(12.0);
     if sel {
-        ui.label(
-            RichText::new(tr!(
+        help_text(
+            ui,
+            p,
+            tr!(
                 "De oude pipeline uit oktober: sorteert, kalibreert en stapelt met Siril en mailt het \
                  resultaat. De ingebouwde versie doet hetzelfde zonder Python en Siril, met HDR en je \
                  eigen werkstroom."
-            ))
-            .size(12.0)
-            .color(p.muted),
+            ),
         );
+        ui.add_space(8.0);
         legacy_body(ui, p, sh);
     } else {
         crate::auto_page::show(ui, p, sh);
@@ -171,7 +185,7 @@ fn legacy_body(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 .desired_width(ui.available_width() - 110.0),
         );
         let mut changed = r.changed();
-        if ui.button(tr!("Bladeren…")).clicked() {
+        if normal(ui, p, tr!("Bladeren…")).clicked() {
             if let Some(d) = crate::files::pick_folder(&folder) {
                 folder = d;
                 changed = true;
@@ -190,41 +204,43 @@ fn legacy_body(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .join("config.yaml")
             .exists();
     if !folder.trim().is_empty() && !has_config {
-        ui.label(
-            RichText::new(tr!(
-                "In deze map staat geen config.yaml. Kies de map van astro-pipeline."
-            ))
-            .color(p.warning),
+        ui.add_space(4.0);
+        notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            tr!("In deze map staat geen config.yaml. Kies de map van astro-pipeline."),
+            None,
         );
     }
+    ui.add_space(8.0);
     ui.horizontal(|ui| {
         let can = !running && has_config;
-        let why = tr!("Kies eerst de map van astro-pipeline (waar config.yaml staat)");
-        let b = egui::Button::new(
-            RichText::new(tr!("Pipeline nu draaien"))
-                .strong()
-                .color(egui::Color32::from_rgb(11, 11, 20)),
-        )
-        .fill(p.accent);
-        if ui.add_enabled(can, b).on_disabled_hover_text(why).clicked() {
+        let why = if running {
+            tr!("De pipeline draait al")
+        } else {
+            tr!("Kies eerst de map van astro-pipeline (waar config.yaml staat)")
+        };
+        if btn(ui, p, BtnKind::Primary, can, tr!("Pipeline nu draaien"))
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
             start(sh, ui.ctx(), folder.trim(), "run");
         }
-        if ui
-            .add_enabled(can, egui::Button::new(tr!("Alleen sorteren")))
+        if btn(ui, p, BtnKind::Normal, can, tr!("Alleen sorteren"))
             .on_disabled_hover_text(why)
             .clicked()
         {
             start(sh, ui.ctx(), folder.trim(), "sort");
         }
-        if ui
-            .add_enabled(can, egui::Button::new(tr!("Testmail")))
+        if btn(ui, p, BtnKind::Normal, can, tr!("Testmail"))
             .on_disabled_hover_text(why)
             .clicked()
         {
             start(sh, ui.ctx(), folder.trim(), "test-email");
         }
-        if ui
-            .add_enabled(running, egui::Button::new(tr!("Stoppen")))
+        if btn(ui, p, BtnKind::Danger, running, tr!("Stoppen"))
+            .on_disabled_hover_text(tr!("Er draait niets"))
             .clicked()
         {
             if let Some(c) = &sh.pipeline.child {
@@ -233,7 +249,7 @@ fn legacy_body(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
         check(ui, p, &mut sh.pipeline.no_mail, tr!("Geen e-mail sturen"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tr!("Resultatenmap openen")).clicked() {
+            if normal(ui, p, tr!("Resultatenmap openen")).clicked() {
                 if let Some(wd) = work_dir(sh, folder.trim()).filter(|w| w.exists()) {
                     let opener = if cfg!(windows) {
                         "explorer"
@@ -255,6 +271,11 @@ fn legacy_body(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         }
     }
+    if running {
+        ui.add_space(8.0);
+        crate::fx::progress_bar(ui, p, None, tr!("De pipeline draait…"));
+    }
+    ui.add_space(8.0);
     let h = (ui.available_height() - 10.0).max(360.0);
     ui.horizontal_top(|ui| {
         let w = ui.available_width();
@@ -296,7 +317,7 @@ fn legacy_body(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         );
                     }
                     None => {
-                        ui.label(RichText::new(tr!("Nog geen resultaat gevonden")).color(p.muted));
+                        help_text(ui, p, tr!("Nog geen resultaat gevonden"));
                     }
                 }
             });

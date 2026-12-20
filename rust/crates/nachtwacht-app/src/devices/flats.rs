@@ -210,12 +210,12 @@ fn levels_block(ui: &mut Ui, p: &Palette, l: &FlatLevels) {
         level_bar(ui, p, c.name, c.level, channel_color(p, c.name));
     }
     if l.clipped > 1e-4 {
-        ui.label(
-            RichText::new(tr!(
-                "{p} % afgekapt",
-                p = format!("{:.2}", l.clipped * 100.0)
-            ))
-            .color(p.critical),
+        notice(
+            ui,
+            p,
+            NoticeKind::Error,
+            &tr!("{p} % afgekapt", p = format!("{:.2}", l.clipped * 100.0)),
+            None,
         );
     }
 }
@@ -228,7 +228,7 @@ pub fn card_ui(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     }
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr!("Flats")).size(15.0).strong().color(p.ink));
             ui.label(
                 RichText::new(tr!(
@@ -261,7 +261,7 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         .show(ui, |ui| {
             ui.label(tr!("Licht"));
             let mut src = o.source;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for s in [FlatSource::Panel, FlatSource::Shirt, FlatSource::Sky] {
                     if ui.radio_value(&mut src, s, s.label()).changed() {
                         set(sh, "bron", json!(s.key()));
@@ -346,7 +346,7 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.label(tr!("Daarna"));
             let mut c = o.calibration;
             ui.vertical(|ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     for k in [
                         FlatCalibration::Bias,
                         FlatCalibration::DarkFlats,
@@ -357,35 +357,34 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         }
                     }
                 });
-                ui.label(
-                    RichText::new(tr!(
+                more_help(
+                    ui,
+                    p,
+                    "flats-kalibratie",
+                    tr!(
                         "Bias is aanbevolen bij een Canon: flats duren een fractie van een seconde, dus donkerstroom speelt geen rol, en de verwerking van Nightgazer kalibreert flats met de master-bias. Dark-flats (zelfde tijd, afgedekt) komen in een aparte map voor een ander stapelprogramma."
-                    ))
-                    .size(11.0)
-                    .color(p.muted),
+                    ),
                 );
             });
             ui.end_row();
         });
-    ui.label(
-        RichText::new(match o.source {
+    help_text(
+        ui,
+        p,
+        match o.source {
             FlatSource::Panel => tr!("Paneel recht op de tubus, op een vaste helderheid. Nightgazer zoekt de sluitertijd uit de tabel van de camera (stand M)."),
             FlatSource::Shirt => tr!("Wit T-shirt strak over de opening (twee lagen), tegen een egaal lichte hemel of een lamp. Niet in de zon."),
             FlatSource::Sky => tr!("Schemerflats: telescoop hoog aan de hemel, weg van de zon, volgen uit. De belichting wordt per opname bijgestuurd terwijl het licht verandert; te licht = even wachten, te donker = stoppen."),
-        })
-        .size(11.5)
-        .color(p.muted),
+        },
     );
-    ui.label(
-        RichText::new(tr!("Map: {d}", d = o.flat_dir().display().to_string()))
-            .size(11.0)
-            .color(p.faint),
-    );
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr!("Map")).size(12.0).color(p.muted));
+        path_label(ui, p, &o.flat_dir().display().to_string(), 60);
+    });
     ui.add_space(6.0);
     let cam = sh.devices.connected(DeviceKind::Camera);
     let busy = sh.devices.cam.looping;
-    if ui
-        .add_enabled(cam && !busy, crate::devices::primary(p, tr!("Flats maken")))
+    if btn(ui, p, BtnKind::Primary, cam && !busy, tr!("Flats maken"))
         .on_disabled_hover_text(tr!("Verbind de camera en stop het continu belichten."))
         .clicked()
     {
@@ -432,15 +431,29 @@ fn running_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &FlatSnapshot) {
         ),
         _ => String::new(),
     };
-    ui.label(RichText::new(phase).strong().color(p.ink));
-    if s.phase == FlatPhase::Capturing {
-        ui.add(egui::ProgressBar::new(s.done as f32 / s.total.max(1) as f32).desired_height(8.0));
-    }
-    if s.phase == FlatPhase::Calibration {
-        ui.add(
-            egui::ProgressBar::new(s.calib_done as f32 / s.calib_total.max(1) as f32)
-                .desired_height(8.0),
-        );
+    flats_stepper(ui, p, s, true);
+    ui.add_space(8.0);
+    match s.phase {
+        FlatPhase::Capturing => {
+            crate::fx::progress_bar(ui, p, Some(s.done as f32 / s.total.max(1) as f32), &phase);
+        }
+        FlatPhase::Calibration => {
+            crate::fx::progress_bar(
+                ui,
+                p,
+                Some(s.calib_done as f32 / s.calib_total.max(1) as f32),
+                &phase,
+            );
+        }
+        FlatPhase::WaitingForUser => {
+            ui.label(RichText::new(phase).strong().color(p.ink));
+        }
+        _ => {
+            ui.horizontal(|ui| {
+                crate::fx::orbit_spinner(ui, p, 18.0);
+                ui.label(RichText::new(phase).strong().color(p.ink));
+            });
+        }
     }
     ui.add_space(4.0);
     ui.horizontal_top(|ui| {
@@ -462,30 +475,46 @@ fn running_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &FlatSnapshot) {
             .show(ui, |ui| {
                 ui.label(RichText::new(q).color(p.ink));
                 ui.horizontal(|ui| {
-                    if ui
-                        .add(crate::devices::primary(p, tr!("Afgedekt, verder")))
-                        .clicked()
-                    {
+                    if primary(ui, p, tr!("Afgedekt, verder")).clicked() {
                         run.answer(true);
                     }
-                    if ui.button(tr!("Overslaan")).clicked() {
+                    if normal(ui, p, tr!("Overslaan")).clicked() {
                         run.answer(false);
                     }
                 });
             });
     }
     ui.add_space(6.0);
-    if ui
-        .add(crate::devices::stop_button(p, tr!("Stoppen"), false))
-        .clicked()
-    {
+    if danger(ui, p, tr!("Stoppen")).clicked() {
         run.cancel();
     }
+}
+
+/// Stappenbalk van de assistent: belichting zoeken, flats, kalibratie (als die gevraagd is) en
+/// de controle. De huidige stap pulseert zolang de assistent bezig is.
+fn flats_stepper(ui: &mut Ui, p: &Palette, s: &FlatSnapshot, busy: bool) {
+    let calib = s.calib_total > 0;
+    let mut steps = vec![tr!("Belichting zoeken"), tr!("Flats")];
+    if calib {
+        steps.push(tr!("Kalibratie"));
+    }
+    steps.push(tr!("Controle"));
+    let active = match s.phase {
+        FlatPhase::Starting | FlatPhase::Finding | FlatPhase::WaitingForSky => 0,
+        FlatPhase::Capturing => 1,
+        FlatPhase::WaitingForUser | FlatPhase::Calibration if calib => 2,
+        FlatPhase::WaitingForUser | FlatPhase::Calibration => 1,
+        FlatPhase::Done => steps.len(),
+        _ => steps.len() - 1,
+    };
+    stepper(ui, p, &steps, active, busy);
 }
 
 fn done_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &FlatSnapshot) {
     match &s.phase {
         FlatPhase::Done => {
+            flats_stepper(ui, p, s, false);
+            ui.add_space(8.0);
             ui.label(
                 RichText::new(tr!(
                     "{n} flats bij {t}",
@@ -502,10 +531,16 @@ fn done_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &FlatSnapshot) {
             }
         }
         FlatPhase::Cancelled => {
-            ui.label(RichText::new(tr!("Gestopt na {n} flats.", n = s.done)).color(p.warning));
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                &tr!("Gestopt na {n} flats.", n = s.done),
+                None,
+            );
         }
         FlatPhase::Failed(e) => {
-            ui.label(RichText::new(e).color(p.critical));
+            notice(ui, p, NoticeKind::Error, e, None);
         }
         _ => {}
     }
@@ -561,16 +596,16 @@ fn done_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &FlatSnapshot) {
             .color(p.muted),
         );
     }
-    ui.label(
-        RichText::new(tr!("Map: {d}", d = s.dir.display().to_string()))
-            .size(11.0)
-            .color(p.faint),
-    );
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr!("Map")).size(12.0).color(p.muted));
+        path_label(ui, p, &s.dir.display().to_string(), 60);
+    });
     if let Some(l) = s.log.iter().rev().find(|l| l.level == EventLevel::Warn) {
-        ui.label(RichText::new(&l.text).size(11.5).color(p.warning));
+        ui.add_space(4.0);
+        notice(ui, p, NoticeKind::Warning, &l.text, None);
     }
     ui.add_space(6.0);
-    if ui.button(tr!("Nieuwe reeks")).clicked() {
+    if normal(ui, p, tr!("Nieuwe reeks")).clicked() {
         sh.devices.flats.run = None;
         sh.devices.flats.snap = None;
         sh.devices.flats.lights = None;

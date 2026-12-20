@@ -148,8 +148,7 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add(stop_button(p, tr!("Stop montering"), false))
+                if danger(ui, p, tr!("Stop montering"))
                     .on_hover_text(tr!("Richten en handmatig bewegen stoppen"))
                     .clicked()
                 {
@@ -374,7 +373,7 @@ fn slew_panel(
         );
         let enter =
             (a.lost_focus() || b.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if ui.button(tr!("Gebruik")).clicked() || enter {
+        if normal(ui, p, tr!("Gebruik")).clicked() || enter {
             use_coords = true;
         }
     });
@@ -400,7 +399,7 @@ fn slew_panel(
         }
     }
     if let Some(e) = &sh.devices.mount.coord_error {
-        ui.label(RichText::new(e).size(12.0).color(p.warning));
+        notice(ui, p, NoticeKind::Warning, e, None);
     }
     if let Some(t) = chosen {
         sh.devices.mount.query.clear();
@@ -447,7 +446,7 @@ fn slew_panel(
         None
     };
     ui.horizontal(|ui| {
-        let r = ui.add_enabled(reason.is_none(), primary(p, tr!("Richten…")));
+        let r = btn(ui, p, BtnKind::Primary, reason.is_none(), tr!("Richten…"));
         let r = match reason {
             Some(why) => r.on_disabled_hover_text(why),
             None => r,
@@ -473,8 +472,7 @@ fn slew_panel(
             sh.devices.mount.confirm = Some(Confirm::Centre(t.clone()));
         }
         if caps.can_sync
-            && ui
-                .add_enabled(!parked, egui::Button::new(tr!("Sync…")))
+            && btn(ui, p, BtnKind::Normal, !parked, tr!("Sync…"))
                 .on_hover_text(tr!(
                     "Vertel de montering dat hij nu precies op dit doel staat"
                 ))
@@ -484,7 +482,7 @@ fn slew_panel(
         }
     });
     if let Some(why) = reason {
-        ui.label(RichText::new(why).size(12.0).color(p.warning));
+        notice(ui, p, NoticeKind::Warning, why, None);
     }
 }
 
@@ -512,12 +510,12 @@ fn target_lines(ui: &mut Ui, p: &Palette, t: &Target, pv: &Preview, st: Option<&
     pairs_grid(ui, p, &format!("doel-info-{}", t.name), &items);
     if let Some(cur) = st.map(|s| s.pier_side) {
         if cur != PierSide::Unknown && cur != pv.pier && !st.is_some_and(|s| s.parked) {
-            ui.label(
-                RichText::new(tr!(
-                    "De telescoop gaat naar de andere kant van de pier (meridian flip)."
-                ))
-                .size(12.0)
-                .color(p.warning),
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                tr!("De telescoop gaat naar de andere kant van de pier (meridian flip)."),
+                None,
             );
         }
     }
@@ -557,7 +555,7 @@ fn manual(
             .num_columns(3)
             .spacing([4.0, 4.0])
             .show(ui, |ui| {
-                let mut btn = |ui: &mut Ui, sh: &mut Shared, d: Dir, label: &str, tip: &str| {
+                let mut dir_btn = |ui: &mut Ui, sh: &mut Shared, d: Dir, label: &str, tip: &str| {
                     let active = sh.devices.mount.nudging == Some(d);
                     let mut b = egui::Button::new(RichText::new(label).strong()).min_size(size);
                     if active {
@@ -574,7 +572,7 @@ fn manual(
                     }
                 };
                 ui.label("");
-                btn(
+                dir_btn(
                     ui,
                     sh,
                     Dir::N,
@@ -583,7 +581,7 @@ fn manual(
                 );
                 ui.label("");
                 ui.end_row();
-                btn(
+                dir_btn(
                     ui,
                     sh,
                     Dir::E,
@@ -591,7 +589,7 @@ fn manual(
                     tr!("Naar het oosten (ingedrukt houden)"),
                 );
                 if ui
-                    .add(stop_button(p, "■", false).min_size(size))
+                    .add(button_of(ui, p, BtnKind::Danger, true, "■").min_size(size))
                     .on_hover_text(tr!("Stop"))
                     .clicked()
                 {
@@ -600,7 +598,7 @@ fn manual(
                         h.stop();
                     }
                 }
-                btn(
+                dir_btn(
                     ui,
                     sh,
                     Dir::W,
@@ -609,7 +607,7 @@ fn manual(
                 );
                 ui.end_row();
                 ui.label("");
-                btn(
+                dir_btn(
                     ui,
                     sh,
                     Dir::S,
@@ -643,26 +641,17 @@ fn manual(
     let right = |ui: &mut Ui, sh: &mut Shared| {
         section(ui, p, tr!("PARKEREN EN THUISSTAND"));
         ui.horizontal_wrapped(|ui| {
-            if caps.can_park
-                && ui
-                    .add_enabled(!parked, egui::Button::new(tr!("Parkeren…")))
-                    .clicked()
-            {
+            if caps.can_park && btn(ui, p, BtnKind::Normal, !parked, tr!("Parkeren…")).clicked() {
                 sh.devices.mount.confirm = Some(Confirm::Park);
             }
-            if caps.can_unpark
-                && ui
-                    .add_enabled(parked, egui::Button::new(tr!("Ontparkeren")))
-                    .clicked()
+            if caps.can_unpark && btn(ui, p, BtnKind::Normal, parked, tr!("Ontparkeren")).clicked()
             {
                 if let Some(h) = sh.devices.hub() {
                     h.unpark();
                 }
             }
             if caps.can_find_home
-                && ui
-                    .add_enabled(!parked, egui::Button::new(tr!("Thuisstand…")))
-                    .clicked()
+                && btn(ui, p, BtnKind::Normal, !parked, tr!("Thuisstand…")).clicked()
             {
                 sh.devices.mount.confirm = Some(Confirm::Home);
             }
@@ -672,7 +661,7 @@ fn manual(
     };
     if wide {
         let w = ui.available_width();
-        let col = (w - 24.0) / 2.0;
+        let col = (w - 12.0 - 2.0 * ui.spacing().item_spacing.x) / 2.0;
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(col);
@@ -759,12 +748,12 @@ fn time_site(ui: &mut Ui, p: &Palette, sh: &mut Shared, st: Option<&MountStatus>
         }
     }
     if warn {
-        ui.label(
-            RichText::new(tr!(
-                "Tijd of plaats wijkt af: de montering richt dan naast het doel."
-            ))
-            .size(12.0)
-            .color(p.warning),
+        notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            tr!("Tijd of plaats wijkt af: de montering richt dan naast het doel."),
+            None,
         );
     }
     if ui
@@ -881,13 +870,10 @@ pub fn dialogs(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     }
                     ui.add_space(4.0);
                 }
-                ui.label(
-                    RichText::new(tr!(
+                notice(ui, p, NoticeKind::Warning, tr!(
                         "De montering draait nu echt. Kijk of er niets in de weg zit: \
                          kabels, de dauwkap, de balkonrand of de muur."
-                    ))
-                    .color(p.warning),
-                );
+                    ), None);
             }
             Confirm::Sync(t) => {
                 ui.label(
@@ -902,24 +888,20 @@ pub fn dialogs(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 );
             }
             Confirm::Park | Confirm::Home => {
-                ui.label(
-                    RichText::new(tr!(
+                notice(ui, p, NoticeKind::Warning, tr!(
                         "De montering draait naar zijn vaste stand. Kijk of er niets in de \
                          weg zit: kabels, de dauwkap, de balkonrand of de muur."
-                    ))
-                    .color(p.warning),
-                );
+                    ), None);
             }
         }
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(primary(p, action).min_size(egui::vec2(150.0, 32.0)))
+            if primary(ui, p, action)
                 .clicked()
             {
                 go = true;
             }
-            if ui.button(tr!("Annuleren")).clicked() {
+            if normal(ui, p, tr!("Annuleren")).clicked() {
                 cancel = true;
             }
         });

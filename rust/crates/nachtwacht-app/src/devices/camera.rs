@@ -407,7 +407,7 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     controls(ui, p, sh, &view, &caps, &status);
                 });
                 ui.add_space(14.0);
-                let rest = ui.available_width();
+                let rest = ui.available_width() - ui.spacing().item_spacing.x;
                 ui.vertical(|ui| {
                     ui.set_width(rest);
                     frame_stats(ui, p, sh);
@@ -562,15 +562,12 @@ fn controls(
     );
     let c = &mut sh.devices.cam;
     if canon && !c.light {
-        ui.add(
-            egui::Label::new(
-                RichText::new(tr!(
-                    "Dek de telescoop en de zoeker af: licht komt anders via de tubus binnen."
-                ))
-                .size(11.5)
-                .color(p.warning),
-            )
-            .wrap(),
+        notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            tr!("Dek de telescoop en de zoeker af: licht komt anders via de tubus binnen."),
+            None,
         );
     }
     ui.horizontal(|ui| {
@@ -610,13 +607,7 @@ fn controls(
     let mut expose = false;
     let mut abort = false;
     ui.horizontal(|ui| {
-        if ui
-            .add_enabled(
-                !exposing,
-                primary(p, tr!("Opname")).min_size(egui::vec2(86.0, 30.0)),
-            )
-            .clicked()
-        {
+        if btn(ui, p, BtnKind::Primary, !exposing, tr!("Opname")).clicked() {
             expose = true;
         }
         let mut lp = c.looping;
@@ -631,12 +622,14 @@ fn controls(
             }
             c.looping = lp;
         }
-        if ui
-            .add_enabled(
-                exposing || c.looping,
-                stop_button(p, tr!("Afbreken"), false),
-            )
-            .clicked()
+        if btn(
+            ui,
+            p,
+            BtnKind::Danger,
+            exposing || c.looping,
+            tr!("Afbreken"),
+        )
+        .clicked()
         {
             abort = true;
         }
@@ -645,34 +638,23 @@ fn controls(
     match &view.state.activity {
         Activity::Exposing { progress, seconds } => {
             let left = (1.0 - progress) * seconds;
-            ui.add(
-                egui::ProgressBar::new(*progress as f32)
-                    .desired_height(8.0)
-                    .fill(p.accent),
-            );
-            ui.label(
-                RichText::new(tr!(
+            ui.add_space(4.0);
+            crate::fx::progress_bar(
+                ui,
+                p,
+                Some(*progress as f32),
+                &tr!(
                     "Nog {a} s van {b} s",
                     a = format!("{left:.1}"),
                     b = format!("{seconds:.1}")
-                ))
-                .size(12.0)
-                .color(p.muted),
+                ),
             );
         }
         Activity::Downloading => match sh.devices.canon.download() {
             Some((done, total)) => super::canon_panel::download_bar(ui, p, done, total),
             None => {
-                ui.add(
-                    egui::ProgressBar::new(1.0)
-                        .desired_height(8.0)
-                        .fill(p.accent),
-                );
-                ui.label(
-                    RichText::new(tr!("Beeld ophalen…"))
-                        .size(12.0)
-                        .color(p.muted),
-                );
+                ui.add_space(4.0);
+                crate::fx::progress_bar(ui, p, None, tr!("Beeld ophalen…"));
             }
         },
         _ => {}
@@ -739,10 +721,12 @@ fn controls(
             .on_hover_text(path.as_str());
         }
         Some(Err(e)) => {
-            ui.label(
-                RichText::new(tr!("Bewaren mislukt: {e}", e = e))
-                    .size(11.5)
-                    .color(p.critical),
+            notice(
+                ui,
+                p,
+                NoticeKind::Error,
+                &tr!("Bewaren mislukt: {e}", e = e),
+                None,
             );
         }
         None => {}
@@ -811,6 +795,10 @@ fn frame_image(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             egui::Sense::hover(),
         );
         ui.painter().rect_filled(rect, 4.0, p.surface2);
+        if c.waiting {
+            // een zachte glans zolang de eerste opname onderweg is
+            crate::fx::shimmer(ui, p, rect);
+        }
         let text = if c.waiting {
             tr!("De eerste opname komt eraan…")
         } else {
@@ -827,6 +815,10 @@ fn frame_image(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     };
     let s = tex.resolution_vec2();
     let k = (ui.available_width() / s.x).min(460.0 / s.y);
+    if let Some(pr) = &c.processed {
+        // een nieuwe opname vaagt zacht in
+        crate::fx::fade_in(ui, egui::Id::unique(("apparatuur-opname", pr.start)));
+    }
     let (rect, resp) = ui.allocate_exact_size(s * k, egui::Sense::click_and_drag());
     c.zoom.handle(ui, &resp, rect, true);
     if c.zoom.level > 1.0 && resp.hovered() {
@@ -853,14 +845,19 @@ fn frame_stats(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     section(ui, p, tr!("LAATSTE OPNAME"));
     let c = &sh.devices.cam;
     let Some(pr) = &c.processed else {
-        ui.label(
-            RichText::new(if c.processing {
-                tr!("Beeld verwerken…")
-            } else {
-                tr!("Nog geen opname.")
-            })
-            .color(p.muted),
-        );
+        ui.horizontal(|ui| {
+            if c.processing {
+                crate::fx::orbit_spinner(ui, p, 18.0);
+            }
+            ui.label(
+                RichText::new(if c.processing {
+                    tr!("Beeld verwerken…")
+                } else {
+                    tr!("Nog geen opname.")
+                })
+                .color(p.muted),
+            );
+        });
         return;
     };
     let mut line = vec![
@@ -912,12 +909,13 @@ fn frame_stats(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.add_space(2.0);
     pairs_grid(ui, p, "opname-cijfers", &items);
     if pr.light && st.stars == 0 {
-        ui.label(
-            RichText::new(tr!(
-                "Geen sterren gevonden: bewolkt, te kort belicht of ver uit focus?"
-            ))
-            .size(12.0)
-            .color(p.warning),
+        ui.add_space(4.0);
+        notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            tr!("Geen sterren gevonden: bewolkt, te kort belicht of ver uit focus?"),
+            None,
         );
     }
     ui.label(

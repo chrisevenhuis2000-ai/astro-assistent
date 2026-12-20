@@ -432,8 +432,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     crate::widgets::stepper(ui, p, &names, step, sh.polar.running());
     ui.add_space(10.0);
     if let Some((m, err)) = sh.polar.message.clone() {
-        ui.label(RichText::new(m).color(if err { p.critical } else { p.muted }));
-        ui.add_space(6.0);
+        let kind = if err {
+            NoticeKind::Error
+        } else {
+            NoticeKind::Info
+        };
+        notice(ui, p, kind, &m, None);
+        ui.add_space(8.0);
     }
     let w = ui.available_width();
     let td = egui::Layout::top_down(egui::Align::Min);
@@ -471,14 +476,64 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
 }
 
 fn status_row(ui: &mut Ui, p: &Palette, ok: Option<bool>, text: &str) {
+    status_row_action(ui, p, ok, text, None);
+}
+
+/// Een regel van de apparatuurcontrole: bolletje, tekst en rechts eventueel een knop die het
+/// probleem oplost. Geeft `true` als op de knop geklikt is.
+fn status_row_action(
+    ui: &mut Ui,
+    p: &Palette,
+    ok: Option<bool>,
+    text: &str,
+    action: Option<&str>,
+) -> bool {
+    let mut clicked = false;
     ui.horizontal(|ui| {
+        ui.set_min_height(26.0);
         let col = match ok {
             Some(true) => p.good,
             Some(false) => p.critical,
             None => p.faint,
         };
         dot(ui, col);
-        ui.label(RichText::new(text).color(if ok == Some(false) { p.ink } else { p.muted }));
+        // ruimte voor de knop rechts vrijhouden; een lange tekst wordt ingekort (hover = alles)
+        let btn_w = action.map_or(0.0, |a| {
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            ui.painter()
+                .layout_no_wrap(a.to_string(), font, p.ink)
+                .size()
+                .x
+                + 2.0 * ui.spacing().button_padding.x
+                + 2.0 * ui.spacing().item_spacing.x
+        });
+        let w = (ui.available_width() - btn_w).max(60.0);
+        ui.scope(|ui| {
+            ui.set_max_width(w);
+            ui.add(
+                egui::Label::new(RichText::new(text).color(if ok == Some(false) {
+                    p.ink
+                } else {
+                    p.muted
+                }))
+                .truncate(),
+            );
+        });
+        if let Some(a) = action {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                clicked = compact(ui, a).clicked();
+            });
+        }
+    });
+    clicked
+}
+
+/// Regel met een draaiende stip voor iets dat nog bezig is (catalogus nakijken of downloaden).
+fn busy_row(ui: &mut Ui, p: &Palette, text: &str) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(26.0);
+        crate::fx::orbit_spinner(ui, p, 14.0);
+        ui.label(RichText::new(text).color(p.muted));
     });
 }
 
@@ -506,23 +561,32 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         .as_ref()
         .and_then(|m| m.status.clone());
     let parked = status.as_ref().is_some_and(|s| s.parked);
-    let catalog = sh.solve_uses_sim()
+    let sim = sh.solve_uses_sim();
+    // de catalogus op schijf nakijken als dat nog niet gebeurd is (zoals op Apparatuur)
+    if !sim && sh.devices.solve.catalog.is_none() {
+        sh.solve_refresh_catalog(ui.ctx());
+    }
+    let catalog = sim
         || sh
             .devices
             .solve
             .catalog
             .as_ref()
             .is_some_and(|c| c.stars.is_some());
-    status_row(
+    let to_devices = tr!("Naar Apparatuur");
+    if status_row_action(
         ui,
         p,
         Some(cam),
-        &if cam {
-            tr!("Camera verbonden").to_string()
+        if cam {
+            tr!("Camera verbonden")
         } else {
-            tr!("Camera niet verbonden (Apparatuur)").to_string()
+            tr!("Camera niet verbonden")
         },
-    );
+        (!cam).then_some(to_devices),
+    ) {
+        sh.goto = Some(crate::Page::Devices);
+    }
     if manual {
         status_row(
             ui,
@@ -530,30 +594,70 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             None,
             tr!("Uuras met de hand draaien: de montering hoeft niet verbonden"),
         );
+    } else if !mount {
+        if status_row_action(
+            ui,
+            p,
+            Some(false),
+            tr!("Montering niet verbonden"),
+            Some(to_devices),
+        ) {
+            sh.goto = Some(crate::Page::Devices);
+        }
+    } else if parked {
+        if status_row_action(
+            ui,
+            p,
+            Some(false),
+            tr!("Montering geparkeerd"),
+            Some(tr!("Ontparkeren")),
+        ) {
+            if let Some(hub) = sh.devices.hub() {
+                hub.unpark();
+            }
+        }
     } else {
+        status_row(ui, p, Some(true), tr!("Montering verbonden"));
+    }
+    if catalog {
         status_row(
             ui,
             p,
-            Some(mount && !parked),
-            &if !mount {
-                tr!("Montering niet verbonden (of kies: met de hand draaien)").to_string()
-            } else if parked {
-                tr!("Montering geparkeerd: ontparkeer hem eerst").to_string()
-            } else {
-                tr!("Montering verbonden").to_string()
-            },
+            Some(true),
+            tr!("Sterrencatalogus voor plate solving aanwezig"),
         );
+    } else if let Some((bytes, _)) = &sh.devices.solve.download {
+        let mb = bytes.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6;
+        busy_row(
+            ui,
+            p,
+            &tr!(
+                "Sterrencatalogus downloaden… {a} MB",
+                a = format!("{mb:.0}")
+            ),
+        );
+    } else if sh.devices.solve.catalog.is_none() {
+        busy_row(ui, p, tr!("Sterrencatalogus nakijken…"));
+    } else {
+        if status_row_action(
+            ui,
+            p,
+            Some(false),
+            tr!("Sterrencatalogus voor plate solving ontbreekt"),
+            Some(tr!("Downloaden")),
+        ) {
+            sh.solve_download(ui.ctx());
+        }
+        if let Some(e) = sh.devices.solve.download_error.clone() {
+            notice(
+                ui,
+                p,
+                NoticeKind::Error,
+                &crate::files::friendly(tr!("Downloaden"), &e),
+                None,
+            );
+        }
     }
-    status_row(
-        ui,
-        p,
-        Some(catalog),
-        &if catalog {
-            tr!("Sterrencatalogus voor plate solving aanwezig").to_string()
-        } else {
-            tr!("Sterrencatalogus ontbreekt (Apparatuur › Plate solving)").to_string()
-        },
-    );
     ui.add_space(8.0);
     egui::Grid::new("pool-keuzes")
         .num_columns(2)
@@ -694,30 +798,35 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ));
             }
             Err(e) => {
-                ui.label(RichText::new(e).size(12.0).color(p.warning));
+                notice(ui, p, NoticeKind::Warning, &e, None);
             }
         }
     }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         let can = cam && (man || (mount && !parked));
-        if ui
-            .add_enabled(can, crate::devices::primary(p, tr!("Meten starten")))
+        // waarom de knoppen uit staan, bij hover
+        let why = if !cam {
+            tr!("Verbind eerst een camera op het tabblad Apparatuur")
+        } else if !mount {
+            tr!("Verbind eerst de montering, of kies: uuras met de hand draaien")
+        } else {
+            tr!("Ontparkeer eerst de montering")
+        };
+        if btn(ui, p, BtnKind::Primary, can, tr!("Meten starten"))
+            .on_disabled_hover_text(why)
             .clicked()
         {
             sh.polar_start(Purpose::Measure);
         }
-        if ui
-            .add_enabled(can, egui::Button::new(tr!("Alleen controleren")))
+        if btn(ui, p, BtnKind::Normal, can, tr!("Alleen controleren"))
             .on_hover_text(tr!(
                 "Drie punten meten zonder bijstellen: hoe goed staat hij nu?"
             ))
+            .on_disabled_hover_text(why)
             .clicked()
         {
             sh.polar_start(Purpose::Verify);
-        }
-        if !cam && ui.button(tr!("Naar Apparatuur")).clicked() {
-            sh.goto = Some(crate::Page::Devices);
         }
     });
 }
@@ -764,6 +873,118 @@ fn point_text(s: &PolarSnapshot, i: usize) -> (Option<bool>, String) {
     (None, format!("{}{plan}", tr!("wacht")))
 }
 
+/// Eén punt van de meting: nummer of vinkje, de drie deelstappen (draaien, belichten,
+/// oplossen) met een draaiende stip bij de stap die nu loopt, en rechts de uitkomst.
+fn point_row(ui: &mut Ui, p: &Palette, s: &PolarSnapshot, i: usize) {
+    let pt = &s.points[i];
+    // huidige deelstap van dit punt: 0 draaien, 1 belichten, 2 oplossen
+    let current = match s.phase {
+        Phase::Moving(n) if n == i => Some(0),
+        Phase::Exposing(n) if n == i => Some(1),
+        Phase::Solving(n) if n == i => Some(2),
+        _ => None,
+    };
+    let done = pt.solved.is_some();
+    let (_, detail) = point_text(s, i);
+    ui.horizontal(|ui| {
+        ui.set_min_height(28.0);
+        // nummer, vinkje of kruis
+        let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+        let c = r.center();
+        if done {
+            ui.painter().circle_filled(c, 10.0, p.surface3);
+            crate::icons::paint(
+                ui.painter(),
+                egui::Rect::from_center_size(c, vec2(12.0, 12.0)),
+                crate::icons::Icon::Check,
+                p.good_text,
+            );
+        } else if pt.failed {
+            ui.painter()
+                .circle_filled(c, 10.0, p.critical.gamma_multiply(0.18));
+            crate::icons::paint(
+                ui.painter(),
+                egui::Rect::from_center_size(c, vec2(12.0, 12.0)),
+                crate::icons::Icon::Close,
+                p.critical,
+            );
+        } else {
+            let on = current.is_some();
+            ui.painter()
+                .circle_filled(c, 10.0, if on { p.accent } else { p.surface });
+            if !on {
+                ui.painter()
+                    .circle_stroke(c, 10.0, Stroke::new(1.0, p.border));
+            }
+            ui.painter().text(
+                c,
+                Align2::CENTER_CENTER,
+                format!("{}", i + 1),
+                FontId::monospace(11.5),
+                if on { ON_ACCENT } else { p.muted },
+            );
+        }
+        ui.add_space(4.0);
+        for (k, name) in [tr!("draaien"), tr!("belichten"), tr!("oplossen")]
+            .into_iter()
+            .enumerate()
+        {
+            if k > 0 {
+                let (r, _) = ui.allocate_exact_size(vec2(14.0, 10.0), Sense::hover());
+                let past = done || current.is_some_and(|c| c >= k);
+                ui.painter().line_segment(
+                    [r.left_center(), r.right_center()],
+                    Stroke::new(1.0, if past { p.accent } else { p.border }),
+                );
+            }
+            let state = if done || current.is_some_and(|c| c > k) {
+                0 // klaar
+            } else if current == Some(k) {
+                1 // bezig
+            } else {
+                2 // nog niet
+            };
+            match state {
+                0 => {
+                    crate::icons::icon(ui, crate::icons::Icon::Check, 12.0, p.good_text);
+                    ui.label(RichText::new(name).size(12.0).color(p.muted));
+                }
+                1 => {
+                    crate::fx::orbit_spinner(ui, p, 14.0);
+                    ui.label(RichText::new(name).size(12.0).color(p.ink));
+                }
+                _ => {
+                    ui.label(RichText::new(name).size(12.0).color(p.faint));
+                }
+            }
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if done || pt.failed {
+                ui.add(
+                    egui::Label::new(RichText::new(detail).size(11.5).color(if pt.failed {
+                        p.critical
+                    } else {
+                        p.muted
+                    }))
+                    .truncate(),
+                );
+            } else if pt.attempts > 1 {
+                ui.label(
+                    RichText::new(tr!("poging {n}", n = pt.attempts))
+                        .size(11.5)
+                        .color(p.warning),
+                );
+            } else if let Some(q) = pt.planned.filter(|_| current.is_none()) {
+                ui.label(
+                    RichText::new(tr!("{a}° hoog", a = format!("{:.0}", q.alt_deg)))
+                        .size(11.5)
+                        .color(p.faint),
+                );
+            }
+        });
+    });
+}
+
 fn log_list(ui: &mut Ui, p: &Palette, s: &PolarSnapshot, rows: usize) {
     egui::ScrollArea::vertical()
         .id_salt("pool-log")
@@ -793,72 +1014,103 @@ fn log_list(ui: &mut Ui, p: &Palette, s: &PolarSnapshot, rows: usize) {
 fn progress_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &PolarSnapshot) {
     let run = sh.polar.run.clone().expect("run");
     section(ui, p, &phase_text(s));
-    ui.add_space(4.0);
-    for i in 0..s.points.len() {
-        let (ok, t) = point_text(s, i);
-        status_row(ui, p, ok, &tr!("Punt {n}: {t}", n = i + 1, t = t));
-    }
-    if let Some(f) = s.exposure_progress {
-        ui.add(egui::ProgressBar::new(f as f32).desired_height(6.0));
+    ui.add_space(6.0);
+    if s.measured.is_none() {
+        if s.points.is_empty() {
+            busy_row(ui, p, tr!("Naar het beginpunt…"));
+        }
+        for i in 0..s.points.len() {
+            point_row(ui, p, s, i);
+        }
+        if let Some(f) = s.exposure_progress {
+            ui.add_space(4.0);
+            crate::fx::progress_bar(ui, p, Some(f as f32), tr!("Belichten"));
+        }
+    } else {
+        // na de meting: de drie punten in één regel, zodat het bijstellen bovenaan staat
+        let solved = s.points.iter().filter(|pt| pt.solved.is_some()).count();
+        status_row(
+            ui,
+            p,
+            Some(true),
+            &tr!(
+                "{n} van {m} punten opgelost",
+                n = solved,
+                m = s.points.len()
+            ),
+        );
     }
     if let Some(q) = &s.prompt {
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         egui::Frame::new()
             .fill(p.accent_soft)
+            .stroke(Stroke::new(1.0, p.accent.gamma_multiply(0.45)))
             .corner_radius(6)
-            .inner_margin(egui::Margin::symmetric(10, 8))
+            .inner_margin(egui::Margin::symmetric(12, 10))
             .show(ui, |ui| {
-                ui.label(RichText::new(q).color(p.ink));
-                ui.horizontal(|ui| {
-                    if ui.add(crate::devices::primary(p, tr!("Verder"))).clicked() {
-                        run.answer(true);
-                    }
-                });
+                ui.set_width(ui.available_width());
+                ui.add(egui::Label::new(RichText::new(q).color(p.ink)).wrap());
+                ui.add_space(6.0);
+                if primary(ui, p, tr!("Verder")).clicked() {
+                    run.answer(true);
+                }
             });
     }
     if s.phase == Phase::Measured {
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new(tr!(
-                "Lees rechts de fout en de richting van de knoppen. Klik dan op Bijstellen: Nightgazer blijft opnames maken op het laatste punt en laat de fout live zien terwijl jij draait."
-            ))
-            .color(p.muted),
+        ui.add_space(8.0);
+        help_text(
+            ui,
+            p,
+            tr!("Lees rechts de fout en de richting van de knoppen. Klik dan op Bijstellen: Nightgazer blijft opnames maken op het laatste punt en laat de fout live zien terwijl jij draait."),
         );
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(crate::devices::primary(p, tr!("Bijstellen")))
-                .clicked()
-            {
+            if primary(ui, p, tr!("Bijstellen")).clicked() {
                 run.adjust();
             }
-            if ui.button(tr!("Klaar zonder bijstellen")).clicked() {
+            if normal(ui, p, tr!("Klaar zonder bijstellen")).clicked() {
                 run.finish();
             }
         });
     }
     if s.phase == Phase::Adjusting {
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         let within = s.current.is_some_and(|e| e.within(s.tolerance_arcmin));
-        ui.label(
-            RichText::new(if within {
-                tr!("Binnen de tolerantie. Zet de knoppen voorzichtig vast (kijk of het getal blijft staan) en klik op Klaar.")
-            } else {
-                tr!("Draai aan de knoppen in de richting van de pijlen; elke paar seconden komt er een nieuwe meting. Draai rustig: na elke draai één opname afwachten.")
-            })
-            .color(if within { p.good_text } else { p.muted }),
-        );
-        if let Some(c) = s.conditioning.filter(|c| *c < 0.2) {
-            ui.label(
-                RichText::new(tr!(
-                    "Hoogte en azimut zijn op dit punt slecht te scheiden ({c}): de getallen springen meer. Een punt dichter bij de meridiaan is beter.",
-                    c = format!("{c:.2}")
-                ))
-                .size(11.5)
-                .color(p.warning),
+        if within {
+            notice(
+                ui,
+                p,
+                NoticeKind::Good,
+                tr!("Binnen de tolerantie. Zet de knoppen voorzichtig vast (kijk of het getal blijft staan) en klik op Klaar."),
+                None,
+            );
+        } else {
+            ui.horizontal(|ui| {
+                crate::fx::orbit_spinner(ui, p, 16.0);
+                ui.label(RichText::new(tr!("Live meten")).color(p.ink));
+            });
+            help_text(
+                ui,
+                p,
+                tr!("Draai aan de knoppen in de richting van de pijlen; elke paar seconden komt er een nieuwe meting. Draai rustig: na elke draai één opname afwachten."),
             );
         }
+        if let Some(c) = s.conditioning.filter(|c| *c < 0.2) {
+            ui.add_space(4.0);
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                &tr!(
+                    "Hoogte en azimut zijn op dit punt slecht te scheiden ({c}): de getallen springen meer. Een punt dichter bij de meridiaan is beter.",
+                    c = format!("{c:.2}")
+                ),
+                None,
+            );
+        }
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if ui.add(crate::devices::primary(p, tr!("Klaar"))).clicked() {
+            if primary(ui, p, tr!("Klaar")).clicked() {
                 run.finish();
             }
             ui.label(
@@ -872,9 +1124,8 @@ fn progress_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &PolarSnapshot) {
             );
         });
     }
-    ui.add_space(6.0);
-    if ui
-        .add(crate::devices::stop_button(p, tr!("Afbreken"), false))
+    ui.add_space(8.0);
+    if danger(ui, p, tr!("Afbreken"))
         .on_hover_text(tr!(
             "Belichting en beweging stoppen; het volgen gaat terug zoals het was."
         ))
@@ -896,60 +1147,67 @@ fn finished_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &PolarSnapshot) {
             let after = s.current;
             match (before, after) {
                 (Some(b), Some(a)) => {
-                    ui.label(
-                        RichText::new(tr!(
-                            "Van {b}′ naar {a}′",
-                            b = fmt1(b.total_arcmin),
-                            a = fmt1(a.total_arcmin)
-                        ))
-                        .size(20.0)
-                        .strong()
-                        .color(if a.within(s.tolerance_arcmin) {
-                            p.good_text
-                        } else {
-                            p.ink
-                        }),
-                    );
+                    let ok = a.within(s.tolerance_arcmin);
+                    ui.horizontal(|ui| {
+                        if ok {
+                            crate::icons::icon(ui, crate::icons::Icon::Good, 22.0, p.good_text);
+                        }
+                        ui.label(
+                            RichText::new(tr!(
+                                "Van {b}′ naar {a}′",
+                                b = fmt1(b.total_arcmin),
+                                a = fmt1(a.total_arcmin)
+                            ))
+                            .size(22.0)
+                            .family(crate::theme::semibold())
+                            .color(if ok {
+                                p.good_text
+                            } else {
+                                p.ink
+                            }),
+                        );
+                    });
                 }
                 (Some(b), None) => {
                     ui.label(
                         RichText::new(tr!("Gemeten: {b}′", b = fmt1(b.total_arcmin)))
-                            .size(20.0)
-                            .strong(),
+                            .size(22.0)
+                            .family(crate::theme::semibold())
+                            .color(p.ink),
                     );
                 }
                 _ => {}
             }
-            ui.label(
-                RichText::new(tr!(
-                    "Zet de knoppen vast. Wil je zeker weten dat het zo blijft, meet dan nog een keer (de as opnieuw, zonder bijstellen)."
-                ))
-                .color(p.muted),
+            ui.add_space(6.0);
+            help_text(
+                ui,
+                p,
+                tr!("Zet de knoppen vast. Wil je zeker weten dat het zo blijft, meet dan nog een keer (de as opnieuw, zonder bijstellen)."),
             );
         }
         Phase::Cancelled => {
             section(ui, p, tr!("Afgebroken"));
-            ui.label(RichText::new(tr!("Het volgen staat weer zoals het was.")).color(p.muted));
+            help_text(ui, p, tr!("Het volgen staat weer zoals het was."));
         }
         Phase::Failed(e) => {
             section(ui, p, tr!("Mislukt"));
-            ui.label(RichText::new(e).color(p.critical));
+            ui.add_space(4.0);
+            notice(ui, p, NoticeKind::Error, e, None);
         }
         _ => {}
     }
-    ui.add_space(8.0);
+    ui.add_space(12.0);
     ui.horizontal(|ui| {
-        if ui
-            .add(crate::devices::primary(p, tr!("Controleren")))
+        if primary(ui, p, tr!("Controleren"))
             .on_hover_text(tr!("Opnieuw drie punten meten, zonder bijstellen"))
             .clicked()
         {
             sh.polar_start(Purpose::Verify);
         }
-        if ui.button(tr!("Opnieuw meten en bijstellen")).clicked() {
+        if normal(ui, p, tr!("Opnieuw meten en bijstellen")).clicked() {
             sh.polar_start(Purpose::Measure);
         }
-        if ui.button(tr!("Instellingen")).clicked() {
+        if normal(ui, p, tr!("Instellingen")).clicked() {
             sh.polar.run = None;
             sh.polar.snap = None;
         }
@@ -963,13 +1221,12 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let Some(s) = sh.polar.snap.clone() else {
         section(ui, p, tr!("Hoe het werkt"));
         ui.add_space(4.0);
-        ui.label(RichText::new(tr!(
+        help_text(ui, p, tr!(
             "Nightgazer maakt drie opnames, telkens na een draai van de uuras, en lost ze op. Uit de drie standen volgt de werkelijke draaias van de montering, en daaruit hoeveel hij te hoog of te laag en te ver naar links of rechts wijst ten opzichte van de pool."
-        )).color(p.muted));
-        ui.add_space(4.0);
-        ui.label(RichText::new(tr!(
+        ));
+        more_help(ui, p, "pool-hoe", tr!(
             "Daarna blijft hij opnames maken op het laatste punt: terwijl jij aan de knoppen draait, schuift het beeld en ziet de roos hiernaast de stip naar het midden lopen. Links en rechts zijn gezien van achter de montering, kijkend naar de pool."
-        )).color(p.muted));
+        ));
         ui.add_space(8.0);
         let side = ui.available_width().min(300.0);
         ui.vertical_centered(|ui| bullseye(ui, p, None, &[], 1.0, side));
@@ -1050,17 +1307,18 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.add_space(8.0);
         // binnen de tolerantie hoeft er niets meer te draaien
         if !e.within(tol) {
-            ui.label(RichText::new(alt_advice(&e)).color(p.ink));
-            ui.label(RichText::new(az_advice(&e)).color(p.ink));
+            ui.add(egui::Label::new(RichText::new(alt_advice(&e)).color(p.ink)).wrap());
+            ui.add(egui::Label::new(RichText::new(az_advice(&e)).color(p.ink)).wrap());
+            ui.add_space(4.0);
         }
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr!(
-                "Gezien van achter de montering, kijkend naar de pool. CEM25P: de hoogte met de grote knop achter onder de kop; het azimut met de twee knoppen tegen het pennetje (de ene losdraaien, de andere aandraaien). Zet eventuele borgschroeven eerst een fractie los en daarna weer vast."
-            ))
-            .size(11.5)
-            .color(p.muted),
+        help_text(
+            ui,
+            p,
+            tr!("Gezien van achter de montering, kijkend naar de pool."),
         );
+        more_help(ui, p, "pool-knoppen", tr!(
+            "CEM25P: de hoogte met de grote knop achter onder de kop; het azimut met de twee knoppen tegen het pennetje (de ene losdraaien, de andere aandraaien). Zet eventuele borgschroeven eerst een fractie los en daarna weer vast."
+        ));
     }
 }
 
@@ -1080,12 +1338,16 @@ fn big_turn(ui: &mut Ui, p: &Palette, label: &str, v: f64, arrow: &str, word: &s
             );
         });
         ui.add_space(8.0);
-        let (txt, col) = if ok {
-            ("✓".to_string(), p.good_text)
+        if ok {
+            crate::icons::icon(ui, crate::icons::Icon::Check, 20.0, p.good_text);
         } else {
-            (format!("{arrow} {word}"), p.accent)
-        };
-        ui.label(RichText::new(txt).size(20.0).strong().color(col));
+            ui.label(
+                RichText::new(format!("{arrow} {word}"))
+                    .size(18.0)
+                    .family(crate::theme::semibold())
+                    .color(p.accent),
+            );
+        }
     });
 }
 
@@ -1307,7 +1569,7 @@ fn manual_section(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     for (i, name) in [(0u8, tr!("Poolzoeker")), (1u8, tr!("Zoekkaart (blote oog)"))] {
-                        if ui.add(egui::Button::new(name).selected(sh.polar_view == i)).clicked() {
+                        if ui.add(egui::Button::new(name).selected(sh.polar_view == i).min_size(vec2(0.0, 24.0))).clicked() {
                             sh.polar_view = i;
                         }
                     }
@@ -1317,7 +1579,9 @@ fn manual_section(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 } else {
                     tr!("Kijk naar het noorden. Volg vanaf de Grote Beer de lijn Merak - Dubhe ongeveer vijf keer zo ver door, dan kom je bij Polaris. Cassiopeia staat aan de andere kant.")
                 };
-                ui.label(RichText::new(hint).color(p.muted));
+                ui.add_space(4.0);
+                help_text(ui, p, hint);
+                ui.add_space(4.0);
                 let side = ui.available_width().min(h - 230.0).max(260.0);
                 let key = if sh.polar_view == 0 { "poolzoeker" } else { "zoekkaart" };
                 let img = match sh.sky.images.get(key) {
@@ -1337,7 +1601,7 @@ fn manual_section(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     }
                     (None, Some(Entry::Failed(_))) => {}
                     _ => {
-                        ui.label(RichText::new(tr!("Sterrenbeeld wordt online opgehaald (één keer, daarna bewaard)…")).size(11.5).color(p.muted));
+                        busy_row(ui, p, tr!("Sterrenbeeld wordt online opgehaald (één keer, daarna bewaard)…"));
                     }
                 }
             });

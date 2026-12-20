@@ -1065,6 +1065,7 @@ impl App {
 
 impl App {
     fn show_welcome(&mut self, ctx: &egui::Context, p: &theme::Palette) {
+        use egui::{pos2, vec2, Align2, FontId, Rect, Sense, Stroke};
         let loc = self.sh.settings.location();
         let eq = self.sh.settings.equipment();
         let mut close: Option<Option<Page>> = None;
@@ -1080,66 +1081,241 @@ impl App {
             p.night.gamma_multiply(0.86),
         );
         fx::starfield(&bg, p, screen, 2026);
+
+        /// Een stap van het welkom: icoon in een rondje, titel, de huidige waarde en een zin uitleg.
+        fn step(
+            ui: &mut egui::Ui,
+            p: &theme::Palette,
+            n: usize,
+            icon: Option<icons::Icon>,
+            title: &str,
+            value: &str,
+            why: &str,
+        ) {
+            ui.horizontal_top(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
+                let c = r.center();
+                ui.painter().circle_filled(c, 18.0, p.accent_soft);
+                ui.painter()
+                    .circle_stroke(c, 18.0, Stroke::new(1.0, p.accent.gamma_multiply(0.5)));
+                let ir = Rect::from_center_size(c, vec2(18.0, 18.0));
+                match icon {
+                    Some(i) => icons::paint(ui.painter(), ir, i, p.accent),
+                    None => {
+                        // plaatspin: rondje met een punt eronder
+                        let top = c - vec2(0.0, 3.0);
+                        ui.painter().add(egui::Shape::convex_polygon(
+                            vec![
+                                top + vec2(-5.2, 1.8),
+                                top + vec2(5.2, 1.8),
+                                c + vec2(0.0, 8.5),
+                            ],
+                            p.accent,
+                            Stroke::NONE,
+                        ));
+                        ui.painter().circle_filled(top, 5.6, p.accent);
+                        ui.painter().circle_filled(top, 2.2, p.accent_soft);
+                    }
+                }
+                ui.add_space(6.0);
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!("{n}"))
+                                .family(egui::FontFamily::Monospace)
+                                .size(11.5)
+                                .color(p.faint),
+                        );
+                        ui.label(
+                            RichText::new(title)
+                                .family(theme::semibold())
+                                .size(14.5)
+                                .color(p.ink),
+                        );
+                    });
+                    if !value.is_empty() {
+                        ui.add(
+                            egui::Label::new(RichText::new(value).size(13.0).color(p.ink))
+                                .truncate(),
+                        );
+                    }
+                    ui.add(egui::Label::new(RichText::new(why).size(12.5).color(p.muted)).wrap());
+                });
+            });
+        }
+
+        /// De volgorde van een avond als stippen op een lijn; de stippen lichten bij het openen
+        /// één keer na elkaar op (rustig), daarna staat alles stil.
+        fn night_line(ui: &mut egui::Ui, p: &theme::Palette, names: &[&str]) {
+            let w = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(vec2(w, 54.0), Sense::hover());
+            if !ui.is_rect_visible(rect) || names.len() < 2 {
+                return;
+            }
+            let painter = ui.painter_at(rect);
+            let n = names.len();
+            let x0 = rect.left() + 40.0;
+            let x1 = rect.right() - 46.0;
+            let y = rect.center().y;
+            let xs: Vec<f32> = (0..n)
+                .map(|i| x0 + (x1 - x0) * i as f32 / (n - 1) as f32)
+                .collect();
+            // één keer oplichten, vanaf het eerste beeld van het welkom
+            let id = egui::Id::unique("welkom-lijn");
+            let now = ui.input(|i| i.time);
+            let start: f64 = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
+            let f = if fx::level() == fx::Level::Off {
+                1.0
+            } else {
+                fx::fade_progress(now, start + 0.3, 1.6)
+            };
+            if f < 1.0 {
+                ui.ctx().request_repaint();
+            }
+            let lit = fx::ease_in_out(f) * (n - 1) as f32;
+            painter.line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(1.5, p.border));
+            let xe = x0 + (x1 - x0) * lit / (n - 1) as f32;
+            painter.line_segment([pos2(x0, y), pos2(xe, y)], Stroke::new(1.5, p.accent));
+            for (i, (x, name)) in xs.iter().zip(names).enumerate() {
+                let on = lit + 0.01 >= i as f32;
+                let c = pos2(*x, y);
+                if on {
+                    painter.circle_filled(c, 7.5, p.accent.gamma_multiply(0.18));
+                    painter.circle_filled(c, 4.0, p.accent);
+                } else {
+                    painter.circle_filled(c, 4.0, p.surface);
+                    painter.circle_stroke(c, 4.0, Stroke::new(1.0, p.border));
+                }
+                // namen om en om boven en onder de lijn, zodat lange namen elkaar niet raken
+                let (pos, align) = if i % 2 == 0 {
+                    (c + vec2(0.0, -11.0), Align2::CENTER_BOTTOM)
+                } else {
+                    (c + vec2(0.0, 11.0), Align2::CENTER_TOP)
+                };
+                painter.text(
+                    pos,
+                    align,
+                    *name,
+                    FontId::proportional(11.5),
+                    if on { p.ink } else { p.muted },
+                );
+            }
+        }
+
         egui::Modal::new(egui::Id::unique("welkom"))
             .backdrop_color(egui::Color32::TRANSPARENT)
             .show(ctx, |ui| {
-                ui.set_width(460.0);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(tr!("Welkom bij Nightgazer"))
-                            .size(20.0)
-                            .strong(),
+                ui.set_width(500.0);
+                // kop: een stukje sterrenhemel met een planeet waar een maantje omheen draait
+                let (band, _) = ui.allocate_exact_size(vec2(500.0, 120.0), Sense::hover());
+                {
+                    let painter = ui.painter_at(band);
+                    painter.rect_filled(band, egui::CornerRadius::same(8), p.night);
+                    fx::starfield(&painter, p, band, 7);
+                    widgets::illustration(
+                        &painter,
+                        p,
+                        band.center() + vec2(120.0, 0.0),
+                        widgets::Illustration::Planet,
                     );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        for l in [nachtwacht_i18n::Lang::En, nachtwacht_i18n::Lang::Nl] {
-                            if ui
-                                .selectable_label(nachtwacht_i18n::lang() == l, l.name())
-                                .clicked()
-                            {
-                                nachtwacht_i18n::set_lang(l);
-                                self.sh.settings.section_mut("ui")["lang"] =
-                                    serde_json::json!(l.code());
-                            }
-                        }
-                    });
-                });
-                ui.add_space(6.0);
-                ui.label(tr!(
-                    "Nightgazer helpt je van planning tot eindbeeld: is het vannacht helder, welk \
-                 doel past in je beeld, en hoe maak je van je opnames een foto."
-                ));
-                ui.add_space(8.0);
-                ui.label(RichText::new(tr!("Controleer eerst deze twee dingen:")).strong());
-                ui.label(tr!(
-                    "• Je plek: nu {a}, {a2}° N {a3}° O. Hiermee rekent de app de nacht, de \
-                 maan en het weer uit.",
-                    a = loc.name,
-                    a2 = format!("{:.2}", loc.lat),
-                    a3 = format!("{:.2}", loc.lon)
-                ));
-                ui.label(tr!(
-                "• Je uitrusting en horizon: nu {a} met {a2}. Hiermee bepaalt de app wat in je \
-                 beeld past en wanneer een doel vrij staat.",
-                a = eq.telescope,
-                a2 = eq.camera
-            ));
-                ui.add_space(8.0);
-                ui.label(RichText::new(tr!("Een nacht opnemen gaat zo:")).strong());
-                ui.label(tr!(
-                    "Apparatuur (verbinden) → Pooluitlijning → Scherpstellen → Kadreren → \
-                 Sequentie → Automatisch. Nightgazer stuurt je montering en camera zelf aan; \
-                 de Checklist loopt dezelfde volgorde af."
-                ));
-                if !self.sh.settings.nina_enabled() {
-                    ui.label(
-                        RichText::new(tr!(
-                        "Neem je liever op met NINA? Zet dan in Instellingen de NINA-koppeling aan."
-                    ))
-                        .size(11.5)
-                        .color(p.muted),
+                    painter.text(
+                        band.left_center() + vec2(20.0, -12.0),
+                        Align2::LEFT_CENTER,
+                        tr!("Welkom bij Nightgazer"),
+                        FontId::new(21.0, theme::semibold()),
+                        p.ink,
+                    );
+                    painter.text(
+                        band.left_center() + vec2(20.0, 14.0),
+                        Align2::LEFT_CENTER,
+                        tr!("Van planning tot eindbeeld"),
+                        FontId::proportional(13.0),
+                        p.muted,
                     );
                 }
-                ui.add_space(10.0);
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    widgets::help_text(
+                        ui,
+                        p,
+                        tr!("Drie dingen en je kunt beginnen. Alles kun je later aanpassen in Instellingen."),
+                    );
+                });
+                let row = egui::Layout::left_to_right(egui::Align::Center);
+                ui.allocate_ui_with_layout(vec2(500.0, 32.0), row, |ui| {
+                    ui.label(RichText::new(tr!("Taal")).size(12.5).color(p.muted));
+                    let mut lang = nachtwacht_i18n::lang();
+                    let opts = [
+                        (nachtwacht_i18n::Lang::Nl, nachtwacht_i18n::Lang::Nl.name()),
+                        (nachtwacht_i18n::Lang::En, nachtwacht_i18n::Lang::En.name()),
+                    ];
+                    if widgets::segmented(ui, p, &mut lang, &opts) {
+                        nachtwacht_i18n::set_lang(lang);
+                        self.sh.settings.section_mut("ui")["lang"] = serde_json::json!(lang.code());
+                    }
+                });
+                ui.add_space(14.0);
+                step(
+                    ui,
+                    p,
+                    1,
+                    None,
+                    tr!("Je plek"),
+                    &format!(
+                        "{} · {:.2}° N {:.2}° {}",
+                        loc.name,
+                        loc.lat,
+                        loc.lon,
+                        tr!("O")
+                    ),
+                    tr!("Hiermee rekent de app de nacht, de maan en het weer uit."),
+                );
+                ui.add_space(12.0);
+                step(
+                    ui,
+                    p,
+                    2,
+                    Some(icons::Icon::Devices),
+                    tr!("Je uitrusting en horizon"),
+                    &tr!("{a} met {a2}", a = eq.telescope, a2 = eq.camera),
+                    tr!("Hiermee bepaalt de app wat in je beeld past en wanneer een doel vrij staat."),
+                );
+                ui.add_space(12.0);
+                step(
+                    ui,
+                    p,
+                    3,
+                    Some(icons::Icon::Moon),
+                    tr!("Je eerste nacht"),
+                    "",
+                    tr!("Een avond gaat in deze volgorde; de Checklist loopt hem met je af."),
+                );
+                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(42.0);
+                    let names = [
+                        tr!("Apparatuur"),
+                        tr!("Pooluitlijning"),
+                        tr!("Scherpstellen"),
+                        tr!("Kadreren"),
+                        tr!("Sequentie"),
+                        tr!("Automatisch"),
+                    ];
+                    ui.vertical(|ui| night_line(ui, p, &names));
+                });
+                if !self.sh.settings.nina_enabled() {
+                    ui.horizontal(|ui| {
+                        ui.add_space(42.0);
+                        widgets::help_text(
+                            ui,
+                            p,
+                            tr!(
+                                "Neem je liever op met NINA? Zet dan in Instellingen de NINA-koppeling aan."
+                            ),
+                        );
+                    });
+                }
+                ui.add_space(16.0);
                 ui.horizontal(|ui| {
                     if widgets::primary(ui, p, tr!("Naar Instellingen")).clicked() {
                         close = Some(Some(Page::Settings));

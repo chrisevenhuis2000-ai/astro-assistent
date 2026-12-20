@@ -325,24 +325,24 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let nina_on = sh.settings.nina_enabled();
-            let b = egui::Button::new(
-                RichText::new(if nina_on {
-                    tr!("Opname via NINA")
-                } else {
-                    tr!("Opname")
-                })
-                .strong()
-                .color(egui::Color32::from_rgb(11, 11, 20)),
-            )
-            .fill(p.accent);
-            if ui.add_enabled(!sh.coll.busy, b).clicked() {
+            let label = if nina_on {
+                tr!("Opname via NINA")
+            } else {
+                tr!("Opname")
+            };
+            if btn(ui, p, BtnKind::Primary, !sh.coll.busy, label)
+                .on_disabled_hover_text(tr!("Er loopt al een opname of meting"))
+                .clicked()
+            {
                 sh.coll_capture(&ctx);
             }
             let live = sh.coll.live;
             if ui
                 .add(
                     egui::Button::new(if live { tr!("Live: aan") } else { tr!("Live") })
-                        .selected(live),
+                        .selected(live)
+                        .min_size(vec2(0.0, BTN_H))
+                        .corner_radius(CornerRadius::same(RADIUS)),
                 )
                 .on_hover_text(tr!("Steeds opnieuw opnemen en meten, tot je hem uitzet"))
                 .clicked()
@@ -351,9 +351,14 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 sh.coll.next = None;
             }
             if nina_on
-                && ui
-                    .add_enabled(!sh.coll.busy, egui::Button::new(tr!("Laatste NINA-beeld")))
-                    .clicked()
+                && btn(
+                    ui,
+                    p,
+                    BtnKind::Normal,
+                    !sh.coll.busy,
+                    tr!("Laatste NINA-beeld"),
+                )
+                .clicked()
             {
                 let cli = sh.nina_client();
                 sh.coll.message = Some((tr!("Laatste beeld ophalen…").into(), false));
@@ -364,7 +369,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .range(0.1..=30.0)
                     .speed(0.1)
                     .suffix(tr!(" s belichting")),
-            );
+            )
+            .on_hover_text(tr!("Belichtingstijd van een opname; slepen of typen"));
+            if sh.coll.busy {
+                crate::fx::orbit_spinner(ui, p, 20.0).on_hover_text(tr!("Bezig…"));
+            }
         });
     });
 
@@ -379,17 +388,21 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.add_space(4.0);
                 step_list(ui, p, "collimatie", &GUIDE);
                 ui.add_space(4.0);
-                ui.label(RichText::new(tr!("Mak-Newton: bijna altijd alleen de hoofdspiegel (schroeven achterop). De richting in beeld hangt af van de camerastand, daarom meten en vergelijken.")).size(11.5).color(p.muted));
-                ui.add_space(10.0);
+                help_text(ui, p, tr!("Mak-Newton: bijna altijd alleen de hoofdspiegel (schroeven achterop)."));
+                more_help(ui, p, "collimatie-mak", tr!("De richting in beeld hangt af van de camerastand, daarom meten en vergelijken: draai een kwartslag aan één schroef, meet opnieuw en kijk in de tabel of het beter of slechter werd."));
+                ui.add_space(12.0);
                 section(ui, p, tr!("BEELD UIT EEN BESTAND"));
-                ui.horizontal(|ui| {
+                ui.add_space(2.0);
+                // het pad over de hele breedte; de knoppen (Bladeren, Recent, Openen) lopen door
+                // op de regel eronder, zodat er bij een smal venster niets uitsteekt
+                ui.horizontal_wrapped(|ui| {
                     let busy = sh.coll.busy;
-                    let w = ui.available_width() - 250.0;
+                    let w = ui.available_width() - 8.0;
                     if crate::files::file_bar(ui, &mut sh.settings, "collimatie", &mut sh.coll.path, busy, tr!("pad naar .fits, .jpg, .png of .tif"), crate::files::IMAGES, w.max(80.0)) {
                         open_path(sh, &ctx);
                     }
                 });
-                ui.label(RichText::new(tr!("Of sleep een bestand op dit venster.")).size(11.5).color(p.muted));
+                help_text(ui, p, tr!("Of sleep een bestand op dit venster."));
             });
         });
         ui.allocate_ui_with_layout(vec2(ui.available_width(), h), td, |ui| {
@@ -430,7 +443,17 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let vh = (h - 330.0).max(300.0);
                 donut_view(ui, p, &sh.coll, vh, sh.settings.nina_enabled());
                 if let Some((m, warn)) = &sh.coll.message {
-                    ui.label(RichText::new(m).color(if *warn { p.warning } else { p.muted }));
+                    ui.add_space(8.0);
+                    if *warn {
+                        notice(ui, p, NoticeKind::Warning, m, None);
+                    } else if sh.coll.busy {
+                        ui.horizontal(|ui| {
+                            crate::fx::orbit_spinner(ui, p, 16.0);
+                            ui.label(RichText::new(m).color(p.muted));
+                        });
+                    } else {
+                        help_text(ui, p, m);
+                    }
                 }
             });
             ui.add_space(6.0);
@@ -438,7 +461,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.set_width(ui.available_width());
                 section(ui, p, tr!("METINGEN"));
                 if sh.coll.history.is_empty() {
-                    ui.label(RichText::new(tr!("Nog geen metingen.")).color(p.muted));
+                    help_text(ui, p, tr!("Nog geen metingen. Elke meting komt hier, met wat je ervoor deed en of het hielp."));
+                    return;
                 }
                 egui::Grid::new("metingen").num_columns(5).striped(true).spacing(vec2(18.0, 6.0)).show(ui, |ui| {
                     for t in [tr!("Tijd"), tr!("Afwijking"), tr!("Richting"), tr!("Wat deed je ervoor?"), tr!("Effect")] {
@@ -488,15 +512,46 @@ fn donut_view(ui: &mut Ui, p: &Palette, c: &CollState, height: f32, sh_nina: boo
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::same(12), p.night);
     let Some((tex, red)) = &c.tex else {
+        // lege toestand: een rustig sterrenveld met de telescoop, of de laadstip als er al
+        // een opname loopt
+        let art = Rect::from_center_size(
+            rect.center() - vec2(0.0, 40.0),
+            vec2(rect.width().min(420.0), 150.0),
+        );
+        if c.busy {
+            ui.put(
+                Rect::from_center_size(art.center(), vec2(36.0, 36.0)),
+                |ui: &mut Ui| crate::fx::orbit_spinner(ui, p, 36.0),
+            );
+        } else {
+            crate::fx::starfield_oval(&painter, p, art, 31);
+            crate::widgets::illustration(
+                &painter,
+                p,
+                art.center(),
+                crate::widgets::Illustration::Telescope,
+            );
+        }
         painter.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            if sh_nina {
-                tr!("Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname via NINA")
+            pos2(rect.center().x, art.bottom() + 14.0),
+            Align2::CENTER_TOP,
+            if c.busy {
+                tr!("Opname loopt…")
             } else {
-                tr!("Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname")
+                tr!("Nog geen beeld")
             },
-            FontId::proportional(14.0),
+            FontId::new(16.0, crate::theme::semibold()),
+            p.ink,
+        );
+        painter.text(
+            pos2(rect.center().x, art.bottom() + 40.0),
+            Align2::CENTER_TOP,
+            if sh_nina {
+                tr!("Zet een heldere ster in het midden, draai de focus uit en klik op Opname via NINA.")
+            } else {
+                tr!("Zet een heldere ster in het midden, draai de focus uit en klik op Opname.")
+            },
+            FontId::proportional(13.0),
             p.muted,
         );
         return;
@@ -540,7 +595,7 @@ fn donut_view(ui: &mut Ui, p: &Palette, c: &CollState, height: f32, sh_nina: boo
     painter.text(
         lab + vec2(18.0, -10.0),
         Align2::LEFT_CENTER,
-        "buitenrand",
+        tr!("buitenrand"),
         FontId::proportional(12.0),
         p.ink,
     );
@@ -560,7 +615,7 @@ fn donut_view(ui: &mut Ui, p: &Palette, c: &CollState, height: f32, sh_nina: boo
         painter.text(
             to + vec2(-4.0, 4.0),
             Align2::RIGHT_CENTER,
-            "gat",
+            tr!("gat"),
             FontId::proportional(12.0),
             p.ink,
         );

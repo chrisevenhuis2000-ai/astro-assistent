@@ -752,7 +752,10 @@ fn catalog_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let s = &sh.devices.solve;
     let src = download::Source::official();
     let Some(info) = s.catalog.clone() else {
-        ui.label(RichText::new(tr!("Sterrencatalogus bekijken…")).color(p.muted));
+        ui.horizontal(|ui| {
+            crate::fx::orbit_spinner(ui, p, 18.0);
+            ui.label(RichText::new(tr!("Sterrencatalogus bekijken…")).color(p.muted));
+        });
         return;
     };
     let mut download = false;
@@ -786,7 +789,7 @@ fn catalog_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let have = info.stars.is_some();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if s.download.is_some() {
-                if ui.add(stop_button(p, tr!("Stoppen"), false)).clicked() {
+                if danger(ui, p, tr!("Stoppen")).clicked() {
                     cancel_dl = true;
                 }
             } else if !info.env && (!have || matches!(info.status, Status::Partial { .. })) {
@@ -795,8 +798,7 @@ fn catalog_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 } else {
                     tr!("Downloaden")
                 };
-                if ui
-                    .add(primary(p, label))
+                if primary(ui, p, label)
                     .on_hover_text(tr!(
                         "Eén keer ≈ 26 MB van GitHub; daarna lost Nightgazer zonder internet op."
                     ))
@@ -807,8 +809,7 @@ fn catalog_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
             if have
                 && !info.env
-                && ui
-                    .add_enabled(!s.verify_busy, egui::Button::new(tr!("Controleren")))
+                && btn(ui, p, BtnKind::Normal, !s.verify_busy, tr!("Controleren"))
                     .on_hover_text(tr!("Het controlegetal (SHA-256) van het bestand nagaan"))
                     .clicked()
             {
@@ -819,52 +820,38 @@ fn catalog_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if let Some((bytes, _)) = &s.download {
         let b = bytes.load(Ordering::Relaxed);
         let f = (b as f64 / src.size as f64).clamp(0.0, 1.0) as f32;
-        ui.add(egui::ProgressBar::new(f).desired_height(8.0).fill(p.accent));
-        ui.label(
-            RichText::new(tr!(
-                "Downloaden: {a} van {b} MB ({c}%)",
-                a = mb(b),
-                b = mb(src.size),
-                c = format!("{:.0}", f * 100.0)
-            ))
-            .size(12.0)
-            .color(p.muted),
+        ui.add_space(4.0);
+        crate::fx::progress_bar(
+            ui,
+            p,
+            Some(f),
+            &tr!("Downloaden: {a} van {b} MB", a = mb(b), b = mb(src.size)),
         );
     }
     if let Some(e) = &s.download_error {
-        ui.add(egui::Label::new(RichText::new(e).size(12.0).color(p.critical)).wrap());
+        notice(ui, p, NoticeKind::Error, e, None);
     }
-    let mut line = info.path.display().to_string();
-    if let Some((_, lo, hi)) = info.stars {
-        line = format!(
-            "{line} · {}",
-            tr!(
-                "magnitude {a} tot {b}",
-                a = format!("{lo:.1}"),
-                b = format!("{hi:.1}")
-            )
-        );
-    }
-    ui.add(
-        egui::Label::new(
-            RichText::new(line)
-                .size(11.0)
-                .family(egui::FontFamily::Monospace)
-                .color(p.faint),
-        )
-        .truncate(),
-    )
-    .on_hover_text(info.path.display().to_string());
-    if info.stars.is_none() && s.download.is_none() && !info.env {
-        ui.add(
-            egui::Label::new(
+    ui.horizontal(|ui| {
+        path_label(ui, p, &info.path.display().to_string(), 64);
+        if let Some((_, lo, hi)) = info.stars {
+            ui.label(
                 RichText::new(tr!(
-                    "Nodig om echte opnames op te lossen: één keer ≈ 26 MB van GitHub (2,6 miljoen sterren uit Hipparcos en Tycho-2). Daarna lost Nightgazer op zonder internet."
+                    "magnitude {a} tot {b}",
+                    a = format!("{lo:.1}"),
+                    b = format!("{hi:.1}")
                 ))
                 .size(12.0)
                 .color(p.muted),
-            )
-            .wrap(),
+            );
+        }
+    });
+    if info.stars.is_none() && s.download.is_none() && !info.env {
+        help_text(
+            ui,
+            p,
+            tr!(
+                "Nodig om echte opnames op te lossen: één keer ≈ 26 MB van GitHub (2,6 miljoen sterren uit Hipparcos en Tycho-2). Daarna lost Nightgazer op zonder internet."
+            ),
         );
     }
     if info.env {
@@ -875,7 +862,7 @@ fn catalog_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         );
     }
     if let Some(e) = &info.error {
-        ui.label(RichText::new(e).size(12.0).color(p.critical));
+        notice(ui, p, NoticeKind::Error, e, None);
     }
     match &s.verified {
         Some(Ok(true)) => {
@@ -886,19 +873,22 @@ fn catalog_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             );
         }
         Some(Ok(false)) => {
-            ui.label(
-                RichText::new(tr!(
-                    "Het controlegetal klopt niet. Verwijder het bestand en download opnieuw."
-                ))
-                .size(12.0)
-                .color(p.critical),
+            notice(
+                ui,
+                p,
+                NoticeKind::Error,
+                tr!("Het controlegetal klopt niet. Verwijder het bestand en download opnieuw."),
+                None,
             );
         }
         Some(Err(e)) => {
-            ui.label(RichText::new(e).size(12.0).color(p.critical));
+            notice(ui, p, NoticeKind::Error, e, None);
         }
         None if s.verify_busy => {
-            ui.label(RichText::new(tr!("Controleren…")).size(12.0).color(p.muted));
+            ui.horizontal(|ui| {
+                crate::fx::orbit_spinner(ui, p, 18.0);
+                ui.label(RichText::new(tr!("Controleren…")).size(12.0).color(p.muted));
+            });
         }
         None => {}
     }
@@ -975,10 +965,7 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let mut expose = false;
     let mut cancel = false;
     ui.horizontal_wrapped(|ui| {
-        let r = ui.add_enabled(
-            why.is_none() && !busy,
-            primary(p, tr!("Opname maken en oplossen")).min_size(egui::vec2(0.0, 30.0)),
-        );
+        let r = btn(ui, p, BtnKind::Primary, why.is_none() && !busy, tr!("Opname maken en oplossen"));
         let r = r.on_hover_text(tr!(
             "Belicht {s} s met de camera, zoekt de sterren en bepaalt waar de telescoop werkelijk staat",
             s = format!("{}", sh.devices.solve.settings.exposure_s)
@@ -993,8 +980,7 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         );
         solve_last = r.clicked();
         if busy
-            && ui
-                .add(stop_button(p, tr!("Afbreken"), false).min_size(egui::vec2(0.0, 30.0)))
+            && danger(ui, p, tr!("Afbreken"))
                 .clicked()
         {
             cancel = true;
@@ -1035,32 +1021,25 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             Job::Sync => tr!("Synchroniseren…").to_string(),
         };
         ui.horizontal(|ui| {
-            ui.add(egui::Spinner::new().size(14.0).color(p.accent));
+            crate::fx::orbit_spinner(ui, p, 16.0);
             ui.label(RichText::new(text).size(12.5).color(p.muted));
         });
         if let Some(pr) = *lockp(&s.progress) {
             if pr.blind {
-                ui.add(
-                    egui::ProgressBar::new(pr.fraction as f32)
-                        .desired_height(6.0)
-                        .fill(p.accent),
-                );
+                crate::fx::progress_bar(ui, p, Some(pr.fraction as f32), "");
             }
         }
         ctx.request_repaint_after(Duration::from_millis(200));
     }
     if let Some(e) = &s.error {
-        ui.add(egui::Label::new(RichText::new(e).size(12.5).color(p.critical)).wrap());
+        notice(ui, p, NoticeKind::Error, e, None);
     }
     if let Some((m, err)) = &s.message {
-        ui.add(
-            egui::Label::new(RichText::new(m).size(12.5).color(if *err {
-                p.warning
-            } else {
-                p.good_text
-            }))
-            .wrap(),
-        );
+        if *err {
+            notice(ui, p, NoticeKind::Warning, m, None);
+        } else {
+            ui.add(egui::Label::new(RichText::new(m).size(12.5).color(p.good_text)).wrap());
+        }
     }
     if expose {
         sh.solve_expose(&ctx);
@@ -1090,16 +1069,20 @@ fn solving_text(s: &SolveUi, el: f32) -> String {
 fn result_block(ui: &mut Ui, p: &Palette, sh: &mut Shared, r: &SolveRecord) {
     let ctx = ui.ctx().clone();
     let sol = &r.solution;
-    ui.horizontal(|ui| {
+    // Kop en catalogus mogen omlopen: de catalogusnaam kan lang zijn.
+    ui.horizontal_wrapped(|ui| {
         section(ui, p, tr!("RESULTAAT"));
-        ui.label(
-            RichText::new(format!(
-                "{} · {}",
-                hms(r.time),
-                tr!("catalogus: {c}", c = r.catalog)
-            ))
-            .size(11.5)
-            .color(p.faint),
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!(
+                    "{} · {}",
+                    hms(r.time),
+                    tr!("catalogus: {c}", c = r.catalog)
+                ))
+                .size(11.5)
+                .color(p.faint),
+            )
+            .wrap(),
         );
     });
     let (jra, jdec) = r.centre_jnow();
@@ -1197,19 +1180,12 @@ fn result_block(ui: &mut Ui, p: &Palette, sh: &mut Shared, r: &SolveRecord) {
     }
     pairs_grid(ui, p, "platesolve-uitkomst", &items);
     if let Some(m) = mismatch {
-        ui.add(
-            egui::Label::new(
-                RichText::new(tr!(
+        notice(ui, p, NoticeKind::Warning, &tr!(
                     "De gemeten brandpuntsafstand ({a} mm) wijkt {b}% af van de instelling ({c} mm). Pas hem aan in Instellingen › Uitrusting, dan klopt ook het beeldveld bij Doelen en Kadreren.",
                     a = format!("{:.0}", r.focal_implied_mm.unwrap_or(0.0)),
                     b = format!("{:+.1}", m * 100.0),
                     c = format!("{:.0}", r.focal_setting_mm)
-                ))
-                .size(12.0)
-                .color(p.warning),
-            )
-            .wrap(),
-        );
+                ), None);
     }
     ui.add_space(6.0);
     // sync en centreren
@@ -1219,8 +1195,7 @@ fn result_block(ui: &mut Ui, p: &Palette, sh: &mut Shared, r: &SolveRecord) {
     let mut sync = false;
     let mut centre = false;
     ui.horizontal_wrapped(|ui| {
-        let r = ui
-            .add_enabled(mount && !busy, egui::Button::new(tr!("Synchroniseer montering…")))
+        let r = btn(ui, p, BtnKind::Normal, mount && !busy, tr!("Synchroniseer montering…"))
             .on_hover_text(tr!(
                 "Vertel de montering dat hij op het opgeloste midden staat (J2000, omgerekend naar het stelsel van de montering)"
             ));
@@ -1230,14 +1205,12 @@ fn result_block(ui: &mut Ui, p: &Palette, sh: &mut Shared, r: &SolveRecord) {
             Some(_) => tr!("Centreer op het doel…").to_string(),
             None => tr!("Centreer…").to_string(),
         };
-        let r = ui
-            .add_enabled(
-                mount && !busy && target.is_some(),
-                egui::Button::new(label),
-            )
+        let r = btn(ui, p, BtnKind::Normal, mount && !busy && target.is_some(), &label)
             .on_disabled_hover_text(tr!("Kies eerst een doel bij Montering › Richten"));
         centre = r.clicked();
-        ui.separator();
+    });
+    // weergave-opties op een eigen regel
+    ui.horizontal_wrapped(|ui| {
         let mut ch = false;
         ch |= check(ui, p, &mut sh.devices.solve.show_stars, tr!("Sterren")).changed();
         ch |= check(ui, p, &mut sh.devices.solve.show_objects, tr!("Objecten")).changed();
@@ -1320,13 +1293,9 @@ fn centre_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         };
         ui.add(egui::Label::new(RichText::new(txt).color(col).strong()).wrap());
         if r.guiding_stopped {
-            ui.label(
-                RichText::new(tr!(
+            notice(ui, p, NoticeKind::Warning, tr!(
                     "Het geleiden is voor het centreren gestopt; start het opnieuw op de kaart Geleiden."
-                ))
-                .size(12.0)
-                .color(p.warning),
-            );
+                ), None);
         }
     }
     {
@@ -1677,7 +1646,7 @@ fn settings_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 });
         };
         if two {
-            let col = (ui.available_width() - 24.0) / 2.0;
+            let col = (ui.available_width() - 12.0 - 2.0 * ui.spacing().item_spacing.x) / 2.0;
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(col);
@@ -1720,7 +1689,7 @@ fn sync_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 .color(p.ink),
         );
         ui.add_space(6.0);
-        ui.label(RichText::new(text).color(p.warning));
+        notice(ui, p, NoticeKind::Warning, &text, None);
         ui.add_space(4.0);
         ui.label(
             RichText::new(tr!(
@@ -1730,13 +1699,12 @@ fn sync_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         );
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(primary(p, tr!("Ja, toch sync")).min_size(egui::vec2(150.0, 32.0)))
+            if primary(ui, p, tr!("Ja, toch sync"))
                 .clicked()
             {
                 go = true;
             }
-            if ui.button(tr!("Annuleren")).clicked() {
+            if normal(ui, p, tr!("Annuleren")).clicked() {
                 cancel = true;
             }
         });
@@ -1768,6 +1736,16 @@ pub fn overlay(
     start: DateTime<Utc>,
 ) {
     let s = &sh.devices.solve;
+    let cam_idle = sh
+        .devices
+        .snap
+        .camera
+        .as_ref()
+        .is_none_or(|c| c.state.activity == Activity::Idle);
+    if s.busy() && cam_idle {
+        // zolang er opgelost wordt: een radar die over het beeld zwaait
+        crate::fx::radar_sweep(&ui.painter_at(rect), p, rect);
+    }
     let Some(r) = &s.last else { return };
     if r.time != start || r.size != size {
         return;

@@ -692,6 +692,8 @@ pub(crate) fn path_row(ui: &mut Ui, p: &Palette, label: &str, path: &mut String)
 
 pub(crate) fn balance_ui(ui: &mut Ui, p: &Palette, balans: &mut Balance) -> bool {
     let mut ch = false;
+    // keuzeknoppen die doorlopen op een volgende regel: dit staat ook in het smalle
+    // procespaneel van Bewerken
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr!("Balans")).color(p.ink));
         for b in [Balance::Uit, Balance::Signaal, Balance::Stretch] {
@@ -970,7 +972,7 @@ fn curve_editor(ui: &mut Ui, p: &Palette, pts: &mut Vec<[f32; 2]>) -> bool {
 
 pub fn hint(ui: &mut Ui, p: &Palette, text: &str) {
     ui.add_space(2.0);
-    ui.label(RichText::new(text).size(11.5).color(p.muted));
+    help_text(ui, p, text);
 }
 
 /// Histogram van een beeld: per kanaal 256 vakjes (genormaliseerd op het hoogste vakje).

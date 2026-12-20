@@ -11,7 +11,6 @@ use nachtwacht_sequence::engine::Level;
 use nachtwacht_sequence::IssueLevel;
 
 use super::{condense, dur, gb, hm, Analysis, DryResult, View};
-use crate::devices::primary;
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
@@ -26,7 +25,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(tr!("Kies of maak eerst een plan.")).color(p.muted));
-            if ui.button(tr!("Naar het plan")).clicked() {
+            if normal(ui, p, tr!("Naar het plan")).clicked() {
                 sh.seq_set_view(View::Plan);
             }
         });
@@ -52,7 +51,7 @@ fn waiting(ui: &mut Ui, p: &Palette) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(RichText::new(tr!("De nacht wordt doorgerekend…")).color(p.muted));
         });
     });
@@ -67,7 +66,7 @@ fn body(ui: &mut Ui, p: &Palette, sh: &mut Shared, a: &Analysis) {
         ui.horizontal(|ui| {
             section(ui, p, tr!("De nacht"));
             if stale {
-                ui.spinner();
+                crate::fx::orbit_spinner(ui, p, 18.0);
             }
         });
         ui.add_space(4.0);
@@ -76,6 +75,16 @@ fn body(ui: &mut Ui, p: &Palette, sh: &mut Shared, a: &Analysis) {
     });
     ui.add_space(10.0);
     let full = ui.available_width();
+    // smal venster: controle, tabel en proefdraaien onder elkaar
+    if full < 900.0 {
+        issues_card(ui, p, a);
+        ui.add_space(10.0);
+        table_card(ui, p, a);
+        ui.add_space(10.0);
+        dry_card(ui, p, sh, a);
+        ui.add_space(20.0);
+        return;
+    }
     let right_w = (full * 0.38).clamp(330.0, 440.0);
     let left_w = full - right_w - 12.0 - 2.0 * ui.spacing().item_spacing.x;
     ui.horizontal_top(|ui| {
@@ -95,7 +104,8 @@ fn body(ui: &mut Ui, p: &Palette, sh: &mut Shared, a: &Analysis) {
 }
 
 fn date_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
-    ui.horizontal(|ui| {
+    // loopt om in een smal venster
+    ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr!("Nacht van")).color(p.muted));
         if crate::widgets::compact(ui, "◀").on_hover_text(tr!("Dag eerder")).clicked() {
             sh.seq.date -= Duration::days(1);
@@ -121,16 +131,19 @@ fn date_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             &nachtwacht_sequence::Site::from_settings(&sh.settings),
             Utc::now(),
         );
-        if sh.seq.date != today && ui.button(tr!("Vannacht")).clicked() {
+        if sh.seq.date != today && normal(ui, p, tr!("Vannacht")).clicked() {
             sh.seq.date = today;
         }
         ui.add_space(8.0);
-        ui.label(
-            RichText::new(tr!(
-                "De controle rekent met je locatie, horizon en apparatuur, en met de weersverwachting als die bewaard is."
-            ))
-            .size(12.0)
-            .color(p.faint),
+        ui.add(
+            egui::Label::new(
+                RichText::new(tr!(
+                    "De controle rekent met je locatie, horizon en apparatuur, en met de weersverwachting als die bewaard is."
+                ))
+                .size(12.0)
+                .color(p.faint),
+            )
+            .wrap(),
         );
     });
 }
@@ -148,12 +161,10 @@ fn kpis(ui: &mut Ui, p: &Palette, a: &Analysis) {
         .filter(|i| i.level == IssueLevel::Warning)
         .count();
     let flips = r.blocks.iter().filter(|b| b.flip_at.is_some()).count();
-    ui.columns(5, |c| {
-        kpi(
-            &mut c[0],
-            p,
+    let cards: [(&str, String, String, Option<Color32>); 5] = [
+        (
             tr!("Controle"),
-            &if errors > 0 {
+            if errors > 0 {
                 tr!("{n} fout(en)", n = errors)
             } else if warns > 0 {
                 tr!("{n} × let op", n = warns)
@@ -164,7 +175,8 @@ fn kpis(ui: &mut Ui, p: &Palette, a: &Analysis) {
                 tr!("zo kan het plan niet starten")
             } else {
                 tr!("het plan kan starten")
-            },
+            }
+            .to_string(),
             Some(if errors > 0 {
                 p.critical
             } else if warns > 0 {
@@ -172,44 +184,48 @@ fn kpis(ui: &mut Ui, p: &Palette, a: &Analysis) {
             } else {
                 p.good
             }),
-        );
-        kpi(
-            &mut c[1],
-            p,
+        ),
+        (
             tr!("Nacht"),
-            &format!("{}–{}", hm(r.start, o), hm(r.end, o)),
-            &tr!("{h} uur echt donker", h = format!("{:.1}", r.dark_hours)),
+            format!("{}–{}", hm(r.start, o), hm(r.end, o)),
+            tr!("{h} uur echt donker", h = format!("{:.1}", r.dark_hours)),
             None,
-        );
-        kpi(
-            &mut c[2],
-            p,
+        ),
+        (
             tr!("Belichting"),
-            &dur(integ),
-            &tr!("{a} van {b} lights", a = frames, b = req),
+            dur(integ),
+            tr!("{a} van {b} lights", a = frames, b = req),
             Some(if frames >= req { p.good } else { p.warning }),
-        );
-        kpi(
-            &mut c[3],
-            p,
+        ),
+        (
             tr!("Meridian flips"),
-            &flips.to_string(),
-            &r.blocks
+            flips.to_string(),
+            r.blocks
                 .iter()
                 .filter_map(|b| b.flip_at.map(|t| format!("{} {}", b.name, hm(t, o))))
                 .collect::<Vec<_>>()
                 .join(" · "),
             None,
-        );
-        kpi(
-            &mut c[4],
-            p,
+        ),
+        (
             tr!("Schijf"),
-            &gb(r.disk_bytes),
-            tr!("lights en darks samen"),
+            gb(r.disk_bytes),
+            tr!("lights en darks samen").to_string(),
             None,
-        );
-    });
+        ),
+    ];
+    // vijf naast elkaar; in een smal venster drie en twee
+    let per_row = if ui.available_width() < 900.0 { 3 } else { 5 };
+    for (ri, row) in cards.chunks(per_row).enumerate() {
+        if ri > 0 {
+            ui.add_space(8.0);
+        }
+        ui.columns(per_row, |c| {
+            for (i, (label, value, sub, dot)) in row.iter().enumerate() {
+                kpi(&mut c[i], p, label, value, sub, *dot);
+            }
+        });
+    }
 }
 
 // ───────────────────────────── Tijdlijn ─────────────────────────────
@@ -509,6 +525,19 @@ fn legend(ui: &mut Ui, p: &Palette, a: &Analysis) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 14.0;
         let item = |ui: &mut Ui, shape: u8, c: Color32, text: &str| {
+            // een geneste rij loopt niet vanzelf om: zelf meten en zo nodig een nieuwe regel
+            let w = 23.0
+                + ui.painter()
+                    .layout_no_wrap(
+                        text.to_string(),
+                        egui::TextStyle::Body.resolve(ui.style()),
+                        p.ink,
+                    )
+                    .size()
+                    .x;
+            if ui.available_size_before_wrap().x < w {
+                ui.end_row();
+            }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 let (r, _) = ui.allocate_exact_size(vec2(18.0, 12.0), Sense::hover());
@@ -578,17 +607,23 @@ fn issues_card(ui: &mut Ui, p: &Palette, a: &Analysis) {
         section(ui, p, tr!("Controle"));
         ui.add_space(4.0);
         if a.report.issues.is_empty() {
-            ui.horizontal(|ui| {
-                dot(ui, p.good);
-                ui.label(
-                    RichText::new(tr!("Niets gevonden: het plan kan zo de nacht in.")).color(p.ink),
-                );
-            });
+            notice(
+                ui,
+                p,
+                NoticeKind::Good,
+                tr!("Niets gevonden: het plan kan zo de nacht in."),
+                None,
+            );
             return;
         }
         let mut list: Vec<_> = a.report.issues.iter().collect();
         list.sort_by_key(|i| std::cmp::Reverse(i.level as u8));
         for i in list {
+            // fouten en waarschuwingen als (compacte) melding, opmerkingen als tekst
+            if i.level != IssueLevel::Info {
+                super::editor::compact_notice(ui, p, i.level == IssueLevel::Error, &i.text);
+                continue;
+            }
             let (icon, col) = issue_icon(p, i.level);
             ui.horizontal_top(|ui| {
                 ui.label(RichText::new(icon).strong().color(col).monospace());
@@ -693,25 +728,18 @@ fn dry_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, a: &Analysis) {
         ui.set_width(ui.available_width());
         section(ui, p, tr!("Proefdraaien"));
         ui.add_space(2.0);
-        ui.add(
-            egui::Label::new(
-                RichText::new(tr!(
+        help_text(ui, p, tr!(
                     "De hele nacht tegen de simulator, in versneld tempo: richten, centreren, geleiden, flips, darks. Er wordt niets bewaard en je apparatuur doet niets."
-                ))
-                .size(12.0)
-                .color(p.muted),
-            )
-            .wrap(),
-        );
+                ));
         ui.add_space(6.0);
         let running = sh.seq.dry_running;
         ui.horizontal(|ui| {
-            let b = ui.add_enabled(
-                !running && !sh.seq.running(),
-                primary(p, if sh.seq.dry.is_some() { tr!("Opnieuw proefdraaien") } else { tr!("Proefdraaien") }),
-            );
+            let b = btn(ui, p, BtnKind::Primary, !running && !sh.seq.running(), if sh.seq.dry.is_some() { tr!("Opnieuw proefdraaien") } else { tr!("Proefdraaien") });
             if b.clicked() {
                 sh.seq_dry_run(&ctx);
+            }
+            if running {
+                crate::fx::orbit_spinner(ui, p, 18.0);
             }
             if sh.seq.running() {
                 ui.label(RichText::new(tr!("Niet terwijl de nacht loopt.")).size(12.0).color(p.muted));
@@ -725,11 +753,7 @@ fn dry_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, a: &Analysis) {
             let f = ((now - start).num_seconds() as f32
                 / (end - start).num_seconds().max(1) as f32)
                 .clamp(0.0, 1.0);
-            ui.add(
-                egui::ProgressBar::new(f)
-                    .text(tr!("proefnacht om {t}", t = hm(now, o)))
-                    .desired_height(16.0),
-            );
+            crate::fx::progress_bar(ui, p, Some(f), &tr!("proefnacht om {t}", t = hm(now, o)));
             ui.add_space(4.0);
             let rows = condense(&sh.seq.dry_events);
             for row in rows.iter().rev().take(8).rev() {
@@ -739,7 +763,7 @@ fn dry_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, a: &Analysis) {
         }
         if let Some(e) = &sh.seq.dry_error {
             ui.add_space(6.0);
-            ui.label(RichText::new(tr!("Proefdraaien mislukt: {e}", e = e.clone())).color(p.critical));
+            notice(ui, p, NoticeKind::Error, &tr!("Proefdraaien mislukt: {e}", e = e.clone()), None);
         }
         let Some(d) = sh.seq.dry.as_ref() else {
             return;

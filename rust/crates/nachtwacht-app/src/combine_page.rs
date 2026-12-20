@@ -739,24 +739,42 @@ pub fn env_hooks(sh: &mut Shared) {
     }
 }
 
-fn mode_buttons(ui: &mut Ui, st: &mut CombineState) {
-    ui.horizontal_wrapped(|ui| {
-        for m in Mode::ALL {
-            if ui
-                .add(egui::Button::new(m.label()).selected(st.opts.mode == m))
-                .clicked()
-                && st.opts.mode != m
-            {
-                let dual_change = (m == Mode::Dualband) != (st.opts.mode == Mode::Dualband);
-                st.opts.mode = m;
-                if dual_change {
-                    st.want_load = true;
-                    st.inputs = None;
-                    st.preview = None;
-                }
-            }
-        }
+fn mode_buttons(ui: &mut Ui, p: &Palette, st: &mut CombineState) {
+    let options: Vec<(Mode, &str)> = Mode::ALL.into_iter().map(|m| (m, m.label())).collect();
+    let mut m = st.opts.mode;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr!("Soort")).size(12.5).color(p.muted));
+        segmented(ui, p, &mut m, &options);
     });
+    if m != st.opts.mode {
+        let dual_change = (m == Mode::Dualband) != (st.opts.mode == Mode::Dualband);
+        st.opts.mode = m;
+        if dual_change {
+            st.want_load = true;
+            st.inputs = None;
+            st.preview = None;
+        }
+    }
+}
+
+/// Masters per filter uit een gekozen map in de vakken zetten.
+fn pick_masters_dir(sh: &mut Shared) {
+    let st = &mut sh.combine;
+    let start = st
+        .paths
+        .iter()
+        .find(|x| !x.is_empty())
+        .cloned()
+        .unwrap_or_default();
+    if let Some(d) = crate::files::pick_folder(&start) {
+        let found = scan_dir(Path::new(&d));
+        if found.is_empty() {
+            st.error = Some(tr!("Geen masters per filter in deze map.").into());
+        } else {
+            st.error = None;
+            st.fill(&found, Some(d));
+        }
+    }
 }
 
 fn sources_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
@@ -803,27 +821,17 @@ fn sources_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 st.want_load = true;
             }
         }
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
             if sh.combine.opts.mode != Mode::Dualband
-                && ui
-                .button(tr!("Uit map…"))
+                && normal(ui, p, tr!("Uit map…"))
                 .on_hover_text(tr!("Masters per filter uit een map (…_uitgelijnd.fits of …_stapel.fits, filter uit de header)"))
                 .clicked()
             {
-                let st = &mut sh.combine;
-                let start = st.paths.iter().find(|x| !x.is_empty()).cloned().unwrap_or_default();
-                if let Some(d) = crate::files::pick_folder(&start) {
-                    let found = scan_dir(Path::new(&d));
-                    if found.is_empty() {
-                        st.error = Some(tr!("Geen masters per filter in deze map.").into());
-                    } else {
-                        st.fill(&found, Some(d));
-                    }
-                }
+                pick_masters_dir(sh);
             }
             if let Some(o) = sh.stack.outcome.clone().filter(|o| !o.filters.is_empty()) {
-                if ui
-                    .button(tr!("Laatste stapel"))
+                if normal(ui, p, tr!("Laatste stapel"))
                     .on_hover_text(tr!("De masters per filter van de laatste keer stapelen"))
                     .clicked()
                 {
@@ -832,20 +840,19 @@ fn sources_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
             }
             let st = &mut sh.combine;
-            if ui.button(tr!("Laden")).clicked() {
+            if btn(ui, p, BtnKind::Normal, !st.loading, tr!("Laden")).clicked() {
                 st.want_load = true;
             }
             if st.loading {
-                ui.spinner();
+                crate::fx::orbit_spinner(ui, p, 18.0);
+                ui.label(RichText::new(tr!("Bronnen laden…")).size(12.5).color(p.muted));
             }
         });
         let st = &sh.combine;
         if let Some(o) = &st.origin {
-            ui.label(
-                RichText::new(tr!("Uit: {a}", a = o))
-                    .size(11.5)
-                    .color(p.muted),
-            );
+            ui.add_space(4.0);
+            ui.label(RichText::new(tr!("Uit: {a}", a = short_path(o, 64))).size(12.0).color(p.muted))
+                .on_hover_text(o.as_str());
         }
         if let Some(i) = &st.inputs {
             ui.label(
@@ -876,17 +883,15 @@ fn palette_controls(
     sources: usize,
     choices: &[Pal],
 ) {
-    ui.horizontal_wrapped(|ui| {
+    let mut pal = o.palette;
+    let options: Vec<(Pal, &str)> = choices.iter().map(|c| (*c, c.label())).collect();
+    ui.horizontal(|ui| {
         ui.label(RichText::new(tr!("Palet")).color(p.ink));
-        for pal in choices {
-            if ui
-                .add(egui::Button::new(pal.label()).selected(o.palette == *pal))
-                .clicked()
-            {
-                set_palette(o, *pal);
-            }
-        }
+        segmented(ui, p, &mut pal, &options);
     });
+    if pal != o.palette {
+        set_palette(o, pal);
+    }
     if o.palette == Pal::Eigen {
         formula_ui(ui, p, &mut o.matrix, sources);
     } else {
@@ -941,30 +946,22 @@ fn options_card(ui: &mut Ui, p: &Palette, st: &mut CombineState) {
         let o = &mut st.opts;
         match o.mode {
             Mode::Rgb | Mode::Lrgb => {
-                ui.horizontal_wrapped(|ui| {
+                ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("Gelijktrekken")).color(p.ink));
-                    for e in [Equalize::Uit, Equalize::Achtergrond, Equalize::LineaireFit] {
-                        if ui
-                            .add(egui::Button::new(e.label()).selected(o.rgb.equalize == e))
-                            .clicked()
-                        {
-                            o.rgb.equalize = e;
-                        }
-                    }
+                    let opts: Vec<(Equalize, &str)> =
+                        [Equalize::Uit, Equalize::Achtergrond, Equalize::LineaireFit]
+                            .into_iter()
+                            .map(|e| (e, e.label()))
+                            .collect();
+                    segmented(ui, p, &mut o.rgb.equalize, &opts);
                 });
                 if o.rgb.equalize == Equalize::LineaireFit {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("Naar kanaal")).color(p.ink));
-                        for (i, n) in ["R", "G", "B"].iter().enumerate() {
-                            if ui
-                                .add(egui::Button::new(*n).selected(o.rgb.reference == i))
-                                .clicked()
-                            {
-                                o.rgb.reference = i;
-                            }
-                        }
+                        segmented(ui, p, &mut o.rgb.reference, &[(0, "R"), (1, "G"), (2, "B")]);
                     });
                 }
+                ui.add_space(4.0);
                 for (k, n) in ["R", "G", "B"].iter().enumerate() {
                     slider(ui, p, &tr!("Gewicht {a}", a = *n), &mut o.rgb.weights[k], 0.0..=3.0, false);
                 }
@@ -1028,7 +1025,7 @@ fn options_card(ui: &mut Ui, p: &Palette, st: &mut CombineState) {
                                 slider(ui, p, &tr!("Hα in {a}", a = *name), &mut o.db.matrix[c][0], 0.0..=1.5, false);
                                 slider(ui, p, &tr!("OIII in {a}", a = *name), &mut o.db.matrix[c][1], 0.0..=1.5, false);
                             }
-                            if ui.button(tr!("Standaard")).clicked() {
+                            if compact(ui, tr!("Standaard")).clicked() {
                                 o.db.matrix = dualband::DEFAULT_MATRIX;
                             }
                         });
@@ -1087,108 +1084,193 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             sh.combine_preview(&ctx);
         }
     }
-    mode_buttons(ui, &mut sh.combine);
-    ui.add_space(6.0);
+    mode_buttons(ui, p, &mut sh.combine);
+    ui.add_space(12.0);
+    let top = egui::Layout::top_down(egui::Align::Min);
+    let mut pick = false;
     ui.columns(2, |cols| {
         let (l, r) = cols.split_at_mut(1);
-        let ui = &mut l[0];
-        sources_card(ui, p, sh);
-        ui.add_space(8.0);
-        options_card(ui, p, &mut sh.combine);
-        let ui = &mut r[0];
-        card(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                section(ui, p, tr!("VOORBEELD"));
-                let st = &sh.combine;
-                if st.preview_busy || st.loading {
-                    ui.spinner();
-                }
-            });
-            let st = &sh.combine;
-            if let Some(e) = &st.error {
-                ui.label(RichText::new(e).color(p.critical));
-            }
-            match &st.preview {
-                Some(t) => {
-                    let size = t.resolution_vec2();
-                    let w = ui.available_width();
-                    let scale = (w / size.x).min(560.0 / size.y);
-                    ui.add(egui::Image::new(t).fit_to_exact_size(size * scale));
-                    ui.label(
-                        RichText::new(if st.preview_linear {
-                            tr!("Lineair resultaat, hier automatisch gestretcht (gekoppeld) om te bekijken.")
-                        } else {
-                            tr!("Niet-lineair resultaat (gestretcht).")
-                        })
-                        .size(11.5)
-                        .color(p.muted),
-                    );
-                    for n in &st.preview_notes {
-                        ui.label(RichText::new(n).size(11.5).color(p.muted));
-                    }
-                }
-                None if st.inputs.is_none() && !st.loading => {
-                    ui.label(
-                        RichText::new(tr!(
-                            "Kies de bronnen links, of stapel eerst een nacht met meerdere filters: de masters per filter komen hier dan vanzelf."
-                        ))
-                        .color(p.muted),
-                    );
-                }
-                None => {}
+        l[0].with_layout(top, |ui| {
+            sources_card(ui, p, sh);
+            ui.add_space(12.0);
+            options_card(ui, p, &mut sh.combine);
+        });
+        r[0].with_layout(top, |ui| {
+            pick = preview_card(ui, p, sh);
+            ui.add_space(12.0);
+            result_card(ui, p, sh, &ctx);
+        });
+    });
+    if pick {
+        pick_masters_dir(sh);
+    }
+}
+
+/// Nog niets gekozen: geen bronnen, niets aan het laden.
+fn nothing_chosen(st: &CombineState) -> bool {
+    st.inputs.is_none()
+        && !st.loading
+        && st.paths.iter().all(String::is_empty)
+        && st.osc.trim().is_empty()
+}
+
+/// Het voorbeeld. Geeft `true` als op "Map kiezen…" van de lege toestand geklikt is.
+fn preview_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
+    let mut pick = false;
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let st = &sh.combine;
+        let busy = st.preview_busy || st.loading;
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("VOORBEELD"));
+            if busy && st.preview.is_some() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(tr!("bijwerken…")).size(12.0).color(p.muted));
+                    crate::fx::orbit_spinner(ui, p, 16.0);
+                });
             }
         });
-        ui.add_space(8.0);
-        card(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            section(ui, p, tr!("RESULTAAT"));
-            let ready = sh.combine.inputs.is_some() && !sh.combine.busy_full;
-            let out = default_out(&sh.combine);
-            ui.horizontal(|ui| {
-                let b = egui::Button::new(
-                    RichText::new(tr!("Openen in Bewerken"))
-                        .strong()
-                        .color(egui::Color32::from_rgb(11, 11, 20)),
-                )
-                .fill(if ready { p.accent } else { p.surface3 });
-                if ui
-                    .add_enabled(ready, b)
-                    .on_hover_text(tr!("Op volle resolutie maken, als FITS naast de bronnen bewaren en openen in Bewerken"))
-                    .clicked()
-                {
-                    sh.combine_full(&ctx, out.clone(), true);
+        if let Some(e) = &st.error {
+            ui.add_space(4.0);
+            notice(ui, p, NoticeKind::Error, e, None);
+            ui.add_space(4.0);
+        }
+        match &st.preview {
+            Some(t) => {
+                let size = t.resolution_vec2();
+                let w = ui.available_width();
+                let scale = (w / size.x).min(560.0 / size.y);
+                crate::fx::fade_in(ui, egui::Id::unique(("combineren-voorbeeld", t.id())));
+                ui.add(
+                    egui::Image::new(t)
+                        .fit_to_exact_size(size * scale)
+                        .corner_radius(4.0),
+                );
+                ui.add_space(4.0);
+                help_text(
+                    ui,
+                    p,
+                    if st.preview_linear {
+                        tr!("Lineair resultaat, hier automatisch gestretcht (gekoppeld) om te bekijken.")
+                    } else {
+                        tr!("Niet-lineair resultaat (gestretcht).")
+                    },
+                );
+                for n in &st.preview_notes {
+                    help_text(ui, p, n);
                 }
-                if ui
-                    .add_enabled(ready, egui::Button::new(tr!("Opslaan als…")))
-                    .clicked()
-                {
-                    let mut d = rfd::FileDialog::new()
-                        .add_filter("FITS", &["fits"])
-                        .add_filter("TIFF (16 bit)", &["tif"])
-                        .add_filter("PNG", &["png"])
-                        .add_filter("JPG", &["jpg"])
-                        .set_file_name(out.file_name().unwrap_or_default().to_string_lossy());
-                    if let Some(dir) = out.parent().filter(|d| d.is_dir()) {
-                        d = d.set_directory(dir);
-                    }
-                    if let Some(f) = d.save_file() {
-                        sh.combine_full(&ctx, f, false);
-                    }
-                }
-                if sh.combine.busy_full {
-                    ui.spinner();
-                }
-            });
-            ui.label(
-                RichText::new(tr!("Bewaard als {a}", a = out.display()))
-                    .size(11.5)
+            }
+            None if busy => {
+                // laden of het eerste voorbeeld berekenen: plaatshouder met laadindicator
+                let w = ui.available_width();
+                let h = (w * 0.62).min(420.0);
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+                crate::fx::shimmer(ui, p, rect);
+                let c = rect.center();
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(egui::Rect::from_center_size(c, egui::vec2(260.0, 60.0)))
+                        .layout(egui::Layout::top_down(egui::Align::Center)),
+                );
+                crate::fx::orbit_spinner(&mut child, p, 26.0);
+                child.label(
+                    RichText::new(if st.loading {
+                        tr!("Bronnen laden…")
+                    } else {
+                        tr!("Voorbeeld berekenen…")
+                    })
                     .color(p.muted),
-            );
-            if let Some((m, err)) = &sh.combine.message {
-                ui.label(RichText::new(m).size(12.0).color(if *err { p.critical } else { p.good }));
+                );
+            }
+            None if nothing_chosen(st) && st.opts.mode != Mode::Dualband => {
+                pick = empty_state(
+                    ui,
+                    p,
+                    Illustration::Galaxy,
+                    tr!("Kies de masters per filter"),
+                    tr!("Kies een map met masters per filter, of stapel eerst een nacht met meerdere filters: de masters komen hier dan vanzelf."),
+                    Some(tr!("Map kiezen…")),
+                );
+            }
+            None if nothing_chosen(st) => {
+                empty_state(
+                    ui,
+                    p,
+                    Illustration::Frames,
+                    tr!("Kies een dualbandopname"),
+                    tr!("Eén lineaire stapel van een kleurencamera met dualbandfilter: vul links het pad in."),
+                    None,
+                );
+            }
+            None => {
+                help_text(
+                    ui,
+                    p,
+                    tr!("Kies de bronnen links, of stapel eerst een nacht met meerdere filters: de masters per filter komen hier dan vanzelf."),
+                );
+            }
+        }
+    });
+    pick
+}
+
+/// Op volle resolutie maken en bewaren, of openen in Bewerken.
+fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context) {
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("RESULTAAT"));
+        let busy_full = sh.combine.busy_full;
+        let ready = sh.combine.inputs.is_some() && !busy_full;
+        let why = if busy_full {
+            tr!("Bezig met de volle resolutie")
+        } else {
+            tr!("Kies en laad eerst de bronnen")
+        };
+        let out = default_out(&sh.combine);
+        ui.horizontal(|ui| {
+            if btn(ui, p, BtnKind::Primary, ready, tr!("Openen in Bewerken"))
+                .on_hover_text(tr!("Op volle resolutie maken, als FITS naast de bronnen bewaren en openen in Bewerken"))
+                .on_disabled_hover_text(why)
+                .clicked()
+            {
+                sh.combine_full(ctx, out.clone(), true);
+            }
+            if btn(ui, p, BtnKind::Normal, ready, tr!("Opslaan als…"))
+                .on_disabled_hover_text(why)
+                .clicked()
+            {
+                let mut d = rfd::FileDialog::new()
+                    .add_filter("FITS", &["fits"])
+                    .add_filter("TIFF (16 bit)", &["tif"])
+                    .add_filter("PNG", &["png"])
+                    .add_filter("JPG", &["jpg"])
+                    .set_file_name(out.file_name().unwrap_or_default().to_string_lossy());
+                if let Some(dir) = out.parent().filter(|d| d.is_dir()) {
+                    d = d.set_directory(dir);
+                }
+                if let Some(f) = d.save_file() {
+                    sh.combine_full(ctx, f, false);
+                }
             }
         });
+        if busy_full {
+            ui.add_space(8.0);
+            crate::fx::progress_bar(ui, p, None, tr!("Op volle resolutie combineren…"));
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr!("Bewaard als")).size(12.0).color(p.muted));
+            path_label(ui, p, &out.display().to_string(), 64);
+        });
+        if let Some((m, err)) = sh.combine.message.clone() {
+            ui.add_space(4.0);
+            let kind = if err {
+                NoticeKind::Error
+            } else {
+                NoticeKind::Good
+            };
+            notice(ui, p, kind, &m, None);
+        }
     });
 }
 

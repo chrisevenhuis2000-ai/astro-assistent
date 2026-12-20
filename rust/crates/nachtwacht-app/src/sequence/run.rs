@@ -11,7 +11,6 @@ use nachtwacht_sequence::{Outcome, ResumeMode, RunState};
 
 use super::check::{log_row, target_color};
 use super::{can_start, condense, dur, hm, log_match, log_text, preflight, PreState, RunCtx, View};
-use crate::devices::{primary, stop_button};
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
@@ -32,7 +31,7 @@ fn start_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(tr!("Kies of maak eerst een plan.")).color(p.muted));
-            if ui.button(tr!("Naar het plan")).clicked() {
+            if normal(ui, p, tr!("Naar het plan")).clicked() {
                 sh.seq_set_view(View::Plan);
             }
         });
@@ -153,29 +152,28 @@ fn start_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             );
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(ok, primary(p, tr!("Hervatten"))).clicked() {
+                                if btn(ui, p, BtnKind::Primary, ok, tr!("Hervatten")).clicked() {
                                     sh.seq_start(&ctx, ResumeMode::Auto);
                                 }
-                                if ui.add_enabled(ok, egui::Button::new(tr!("Opnieuw beginnen…"))).clicked() {
+                                if btn(ui, p, BtnKind::Normal, ok, tr!("Opnieuw beginnen…")).clicked() {
                                     sh.seq.run_fresh_ask = true;
                                 }
                             });
                         });
                 } else {
-                    let b = ui.add_enabled(
-                        ok,
-                        primary(p, tr!("Nacht starten")).min_size(vec2(160.0, 34.0)),
-                    );
+                    let b = btn(ui, p, BtnKind::Primary, ok, tr!("Nacht starten"));
                     if b.clicked() {
                         sh.seq_start(&ctx, ResumeMode::Auto);
                     }
                 }
                 if !ok {
-                    ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(tr!("Los eerst op wat hiernaast rood staat."))
-                            .size(12.0)
-                            .color(p.critical),
+                    ui.add_space(6.0);
+                    notice(
+                        ui,
+                        p,
+                        NoticeKind::Error,
+                        tr!("Los eerst op wat hiernaast rood staat."),
+                        None,
                     );
                 }
                 ui.add_space(8.0);
@@ -199,11 +197,11 @@ fn start_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui.add(stop_button(p, tr!("Opnieuw beginnen"), true)).clicked() {
+                if danger(ui, p, tr!("Opnieuw beginnen")).clicked() {
                     sh.seq.run_fresh_ask = false;
                     sh.seq_start(&ctx, ResumeMode::Fresh);
                 }
-                if ui.button(tr!("Annuleren")).clicked() {
+                if normal(ui, p, tr!("Annuleren")).clicked() {
                     sh.seq.run_fresh_ask = false;
                 }
             });
@@ -298,7 +296,18 @@ fn status_card(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
         });
         ui.horizontal(|ui| {
             let col = state_color(p, s.state, s.paused);
-            crate::devices::chip(ui, p, s.state.label(), col);
+            // een rustig pulserend bolletje zolang de sequencer echt iets doet
+            let active = !s.paused
+                && !matches!(
+                    s.state,
+                    RunState::WaitingForStart
+                        | RunState::WaitingForTarget
+                        | RunState::WaitingForUser
+                        | RunState::WaitingForFlip
+                        | RunState::Paused
+                        | RunState::Finished
+                );
+            status_pill(ui, p, s.state.label(), col, active);
             if let Some(why) = &s.pause_reason {
                 ui.label(RichText::new(why).size(12.5).color(p.warning));
             }
@@ -329,11 +338,17 @@ fn status_card(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
             } else {
                 1.0
             };
-            ui.add(egui::ProgressBar::new(f).desired_height(18.0).text(tr!(
-                "{a} s van {b} s",
-                a = format!("{:.0}", e.seconds - e.remaining_s),
-                b = format!("{:.0}", e.seconds)
-            )));
+            ui.add_space(4.0);
+            crate::fx::progress_bar(
+                ui,
+                p,
+                Some(f),
+                &tr!(
+                    "{a} s van {b} s",
+                    a = format!("{:.0}", e.seconds - e.remaining_s),
+                    b = format!("{:.0}", e.seconds)
+                ),
+            );
         }
         ui.add_space(8.0);
         let opt = |t: Option<DateTime<Utc>>| t.map(|t| hm(t, o)).unwrap_or_else(|| "—".into());
@@ -384,6 +399,35 @@ fn status_card(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
     });
 }
 
+/// Statuschip van de sequencer met een bolletje dat rustig pulseert zolang hij bezig is.
+/// Vraagt zelf geen extra beelden: het tabblad ververst tijdens de nacht al een paar keer per
+/// seconde, en op het animatieniveau "uit" staat het bolletje stil.
+fn status_pill(ui: &mut Ui, p: &Palette, text: &str, col: Color32, active: bool) {
+    egui::Frame::new()
+        .fill(p.surface2)
+        .stroke(egui::Stroke::new(1.0, p.border))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(10.0, 16.0), egui::Sense::hover());
+                let c = r.center();
+                if active && crate::fx::level() != crate::fx::Level::Off {
+                    let t = crate::fx::time(ui.ctx()) as f32;
+                    let f = crate::fx::phase(t, 2.6);
+                    ui.painter().circle_filled(
+                        c,
+                        3.5 + 4.5 * f,
+                        col.gamma_multiply(0.30 * (1.0 - f)),
+                    );
+                }
+                ui.painter().circle_filled(c, 3.5, col);
+                ui.label(RichText::new(text).size(12.0).color(p.ink));
+            });
+        });
+}
+
 fn mini(ui: &mut Ui, p: &Palette, label: &str, value: &str) {
     section(ui, p, label);
     ui.add(egui::Label::new(RichText::new(value).size(15.0).strong().color(p.ink)).truncate());
@@ -394,34 +438,41 @@ fn controls(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
     let busy_end = matches!(s.state, RunState::EndActions | RunState::Finished);
     ui.horizontal_wrapped(|ui| {
         if s.paused {
-            if ui.add(primary(p, tr!("Hervatten"))).clicked() {
+            if primary(ui, p, tr!("Hervatten")).clicked() {
                 run.engine.resume();
             }
-        } else if ui
-            .add_enabled(!busy_end, egui::Button::new(tr!("Pauzeren na deze opname")))
-            .on_hover_text(tr!(
-                "De opname loopt af; daarna wacht de sequencer (geleiden blijft aan)."
-            ))
-            .clicked()
+        } else if btn(
+            ui,
+            p,
+            BtnKind::Normal,
+            !busy_end,
+            tr!("Pauzeren na deze opname"),
+        )
+        .on_hover_text(tr!(
+            "De opname loopt af; daarna wacht de sequencer (geleiden blijft aan)."
+        ))
+        .clicked()
         {
             run.engine.pause();
         }
-        if ui
-            .add_enabled(!busy_end, egui::Button::new(tr!("Doel overslaan…")))
-            .clicked()
-        {
+        if btn(ui, p, BtnKind::Normal, !busy_end, tr!("Doel overslaan…")).clicked() {
             run.confirm_skip = true;
         }
-        if ui
-            .add_enabled(!busy_end, egui::Button::new(tr!("Stoppen na deze opname")))
-            .on_hover_text(tr!(
-                "Daarna de eindacties: geleiden stoppen, parkeren, darks, verwerken."
-            ))
-            .clicked()
+        if btn(
+            ui,
+            p,
+            BtnKind::Normal,
+            !busy_end,
+            tr!("Stoppen na deze opname"),
+        )
+        .on_hover_text(tr!(
+            "Daarna de eindacties: geleiden stoppen, parkeren, darks, verwerken."
+        ))
+        .clicked()
         {
             run.engine.stop_after_frame();
         }
-        if ui.add(stop_button(p, tr!("Nu stoppen…"), false)).clicked() {
+        if danger(ui, p, tr!("Nu stoppen…")).clicked() {
             run.confirm_stop = true;
         }
     });
@@ -436,11 +487,11 @@ fn controls(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
             ));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui.add(stop_button(p, tr!("Nu stoppen"), true)).clicked() {
+                if danger(ui, p, tr!("Nu stoppen")).clicked() {
                     run.engine.stop_now();
                     run.confirm_stop = false;
                 }
-                if ui.button(tr!("Doorgaan")).clicked() {
+                if normal(ui, p, tr!("Doorgaan")).clicked() {
                     run.confirm_stop = false;
                 }
             });
@@ -460,11 +511,11 @@ fn controls(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
             ));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui.add(primary(p, tr!("Overslaan"))).clicked() {
+                if primary(ui, p, tr!("Overslaan")).clicked() {
                     run.engine.skip_target();
                     run.confirm_skip = false;
                 }
-                if ui.button(tr!("Annuleren")).clicked() {
+                if normal(ui, p, tr!("Annuleren")).clicked() {
                     run.confirm_skip = false;
                 }
             });
@@ -483,7 +534,9 @@ fn frame_card(ui: &mut Ui, p: &Palette, run: &RunCtx) {
         ui.add_space(4.0);
         let w = ui.available_width();
         match &run.thumb {
-            Some((_, tex, (tw, th))) => {
+            Some((path, tex, (tw, th))) => {
+                // een nieuwe opname vaagt zacht in in plaats van te verspringen
+                crate::fx::fade_in(ui, egui::Id::unique(("seq-frame", path)));
                 let h = (w * *th as f32 / (*tw).max(1) as f32).min(300.0);
                 let wd = h * *tw as f32 / (*th).max(1) as f32;
                 let tint = if crate::theme::is_red(p) {
@@ -896,8 +949,18 @@ fn summary_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let dir = s.night_dir.clone();
     let mut close = false;
     let mut to_auto = false;
+    let dawn = matches!(s.outcome, Some(Outcome::Completed | Outcome::Stopped));
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        if dawn {
+            // rechtsboven een rustige zonsopkomst: de nacht is voorbij
+            let w = 220.0f32.min(ui.available_width() * 0.35);
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(ui.max_rect().right() - w, ui.max_rect().top()),
+                vec2(w, 84.0),
+            );
+            sunrise(ui, p, rect);
+        }
         section(ui, p, tr!("Afgelopen"));
         ui.horizontal(|ui| {
             dot(ui, col);
@@ -913,20 +976,16 @@ fn summary_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .color(p.muted),
         );
         if let Some(d) = &dir {
-            ui.label(
-                RichText::new(d.display().to_string())
-                    .size(12.0)
-                    .color(p.faint),
-            );
+            path_label(ui, p, &d.display().to_string(), 70);
         }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if let Some(d) = &dir {
-                if ui.button(tr!("Map openen")).clicked() {
+                if normal(ui, p, tr!("Map openen")).clicked() {
                     crate::stack_page::open_folder(d);
                 }
             }
-            if process && ui.button(tr!("Naar Automatisch (verwerken)")).clicked() {
+            if process && normal(ui, p, tr!("Naar Automatisch (verwerken)")).clicked() {
                 to_auto = true;
             }
             if ui
@@ -946,6 +1005,90 @@ fn summary_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if close {
         sh.seq.run = None;
         sh.seq.resume = None;
+    }
+}
+
+/// Zonsopkomst boven een horizon: de zon komt één keer rustig op (ongeveer 3 s, alleen op
+/// animatieniveau "volledig") en blijft dan stil staan. Vraagt daarna geen beelden meer.
+fn sunrise(ui: &Ui, p: &Palette, rect: egui::Rect) {
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let now = ctx.input(|i| i.time);
+    let id = egui::Id::unique("seq-zonsopkomst");
+    let start: f64 = ctx.data_mut(|d| *d.get_temp_mut_or(id, now));
+    let rise = if crate::fx::level() == crate::fx::Level::Full {
+        let f = crate::fx::fade_progress(now, start, 3.0);
+        if f < 1.0 {
+            ctx.request_repaint_after(std::time::Duration::from_millis(66));
+        }
+        crate::fx::ease_out_cubic(f)
+    } else {
+        1.0
+    };
+    let painter = ui.painter_at(rect);
+    let horizon = rect.bottom() - 18.0;
+    // zachte gloed aan de horizon
+    for i in 0..6 {
+        let f = i as f32 / 6.0;
+        let band =
+            egui::Rect::from_x_y_ranges(rect.x_range(), (horizon - 46.0 * (1.0 - f))..=horizon);
+        painter.rect_filled(band, 0.0, p.warning.gamma_multiply(0.018 * rise));
+    }
+    let c = egui::pos2(rect.center().x + 20.0, horizon + 14.0 - 30.0 * rise);
+    let sky = ui.painter_at(egui::Rect::from_x_y_ranges(
+        rect.x_range(),
+        rect.top()..=horizon,
+    ));
+    sky.circle_filled(c, 26.0, p.warning.gamma_multiply(0.10 * rise));
+    sky.circle_filled(c, 15.0, p.warning.gamma_multiply(0.35 + 0.55 * rise));
+    // stralen
+    for k in 0..7 {
+        let a = std::f32::consts::PI * (1.0 + (k as f32 + 0.5) / 7.0);
+        let dir = vec2(a.cos(), a.sin());
+        sky.line_segment(
+            [c + dir * 21.0, c + dir * (21.0 + 9.0 * rise)],
+            egui::Stroke::new(1.4, p.warning.gamma_multiply(0.55 * rise)),
+        );
+    }
+    // horizon met een paar heuvels
+    painter.line_segment(
+        [
+            egui::pos2(rect.left(), horizon),
+            egui::pos2(rect.right(), horizon),
+        ],
+        egui::Stroke::new(1.0, p.border),
+    );
+    let hills: Vec<egui::Pos2> = (0..=40)
+        .map(|i| {
+            let x = rect.left() + rect.width() * i as f32 / 40.0;
+            let y = horizon
+                - 5.0 * ((i as f32 * 0.37).sin() * 0.6 + (i as f32 * 0.13).cos() * 0.4).abs();
+            egui::pos2(x, y)
+        })
+        .collect();
+    painter.add(egui::Shape::line(
+        hills,
+        egui::Stroke::new(1.2, p.muted.gamma_multiply(0.6)),
+    ));
+    // de laatste sterren vervagen
+    for (i, (x, y)) in [
+        (0.08, 0.2),
+        (0.22, 0.45),
+        (0.86, 0.15),
+        (0.72, 0.38),
+        (0.4, 0.12),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let pos = egui::pos2(
+            rect.left() + rect.width() * x,
+            rect.top() + (horizon - rect.top()) * y,
+        );
+        let a = (0.7 - 0.5 * rise) * (0.6 + 0.1 * i as f32);
+        painter.circle_filled(pos, 1.1, p.ink.gamma_multiply(a));
     }
 }
 
@@ -986,10 +1129,10 @@ pub fn prompt_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
         );
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui.add(primary(p, tr!("Gedaan, ga door"))).clicked() {
+            if primary(ui, p, tr!("Gedaan, ga door")).clicked() {
                 engine.confirm(q.id, true);
             }
-            if ui.button(tr!("Overslaan")).clicked() {
+            if normal(ui, p, tr!("Overslaan")).clicked() {
                 engine.confirm(q.id, false);
             }
         });
@@ -1017,17 +1160,17 @@ pub fn close_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
                 ));
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    if ui.add(stop_button(p, tr!("Stoppen en afsluiten"), true)).clicked() {
+                    if danger(ui, p, tr!("Stoppen en afsluiten")).clicked() {
                         stop = true;
                     }
-                    if ui.add(primary(p, tr!("Doorgaan met de nacht"))).clicked() {
+                    if primary(ui, p, tr!("Doorgaan met de nacht")).clicked() {
                         cancel = true;
                     }
                 });
             }
             Some(t) => {
                 ui.horizontal(|ui| {
-                    ui.spinner();
+                    crate::fx::orbit_spinner(ui, p, 18.0);
                     ui.label(RichText::new(tr!("Veilig stoppen…")).size(17.0).strong());
                 });
                 ui.add_space(4.0);
@@ -1042,7 +1185,7 @@ pub fn close_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
                         ))
                         .color(p.warning),
                     );
-                    if ui.add(stop_button(p, tr!("Toch afsluiten"), false)).clicked() {
+                    if danger(ui, p, tr!("Toch afsluiten")).clicked() {
                         force = true;
                     }
                 }

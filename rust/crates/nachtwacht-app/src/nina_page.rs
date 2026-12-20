@@ -11,10 +11,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| page_header(ui, p, "NINA", tr!("Live status via de Advanced API-plugin")));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add_enabled(!sh.nina.busy, egui::Button::new(tr!("Nu verversen")))
-                .clicked()
-            {
+            if btn(ui, p, BtnKind::Normal, !sh.nina.busy, tr!("Nu verversen")).clicked() {
                 sh.refresh_nina(ui.ctx());
             }
             check(ui, p, &mut sh.nina.auto, tr!("Nacht bewaken (elke 5 s)"));
@@ -34,7 +31,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             } else {
                 crate::files::friendly("NINA", e)
             };
-            ui.label(RichText::new(text).color(p.warning))
+            // melding in plaats van losse oranje tekst; de ruwe fout bij aanwijzen
+            ui.scope(|ui| notice(ui, p, NoticeKind::Warning, &text, None))
+                .response
                 .on_hover_text(e.as_str());
         }
         (Some(_), None) => {
@@ -93,16 +92,14 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .spacing([10.0, 10.0])
             .show(ui, |ui| {
                 for (i, a) in Action::ALL.iter().enumerate() {
-                    let mut b = egui::Button::new(a.label()).min_size(egui::vec2(220.0, 34.0));
-                    if *a == Action::SequenceStart && connected {
-                        b = egui::Button::new(
-                            RichText::new(a.label())
-                                .strong()
-                                .color(egui::Color32::from_rgb(11, 11, 20)),
-                        )
-                        .fill(p.accent)
+                    // knoppensysteem: "Sequentie starten" is de primaire actie
+                    let kind = if *a == Action::SequenceStart && connected {
+                        BtnKind::Primary
+                    } else {
+                        BtnKind::Normal
+                    };
+                    let b = button_of(ui, p, kind, connected, a.label())
                         .min_size(egui::vec2(220.0, 34.0));
-                    }
                     if ui
                         .add_enabled(connected, b)
                         .on_disabled_hover_text(tr!("NINA is niet verbonden"))
@@ -129,11 +126,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.label(RichText::new(format!("{}?", a.label())).size(17.0).strong());
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button("Ja").clicked() {
+                if primary(ui, p, tr!("Ja")).clicked() {
                     sh.nina.confirm = None;
                     sh.nina_action(ui.ctx(), a);
                 }
-                if ui.button(tr!("Nee")).clicked() {
+                if normal(ui, p, tr!("Nee")).clicked() {
                     sh.nina.confirm = None;
                 }
             });
@@ -149,7 +146,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         section(ui, p, tr!("EENMALIG INSTELLEN"));
-        ui.label(tr!("Open NINA > Plugins > Available, installeer Advanced API, herstart NINA en zet in Plugins > Installed > Advanced API de schakelaar API enabled aan (poort 1888). Draait de app op een andere computer dan NINA, vul dan in Instellingen het IP-adres van de laptop in."));
+        help_text(ui, p, tr!("Open NINA > Plugins > Available, installeer Advanced API, herstart NINA en zet in Plugins > Installed > Advanced API de schakelaar API enabled aan (poort 1888). Draait de app op een andere computer dan NINA, vul dan in Instellingen het IP-adres van de laptop in."));
     });
 }
 

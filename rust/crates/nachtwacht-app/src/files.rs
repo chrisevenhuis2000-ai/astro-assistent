@@ -74,6 +74,13 @@ pub fn pick_folder(current: &str) -> Option<String> {
     d.pick_folder().map(|f| f.display().to_string())
 }
 
+/// Gewone knop met de hoogte en afronding van het knoppenstelsel (zie `widgets::normal`).
+fn normal_button(text: &str) -> egui::Button<'_> {
+    egui::Button::new(text)
+        .min_size(egui::vec2(0.0, crate::widgets::BTN_H))
+        .corner_radius(egui::CornerRadius::same(crate::widgets::RADIUS))
+}
+
 /// Padregel: tekstveld, *Bladeren…*, *Recent* en *Openen*. Geeft `true` als er nu geopend
 /// moet worden; het pad staat dan in `path` en is aan de recente bestanden toegevoegd.
 #[allow(clippy::too_many_arguments)]
@@ -97,7 +104,7 @@ pub fn file_bar(
         open = true;
     }
     if ui
-        .add_enabled(!busy, egui::Button::new(tr!("Bladeren…")))
+        .add_enabled(!busy, normal_button(tr!("Bladeren…")))
         .on_hover_text(tr!("Kies een bestand met het venster van je systeem"))
         .clicked()
     {
@@ -127,7 +134,7 @@ pub fn file_bar(
     if ui
         .add_enabled(
             !busy && !path.trim().is_empty(),
-            egui::Button::new(tr!("Openen")),
+            normal_button(tr!("Openen")),
         )
         .clicked()
     {

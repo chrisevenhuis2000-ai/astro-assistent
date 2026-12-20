@@ -300,30 +300,26 @@ pub fn time_scrubber(ui: &mut Ui, p: &Palette, n: &Night, t_sel: &mut f32) {
     if hot {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
-    painter.text(
-        pos2(track.left(), rect.bottom() - 2.0),
-        Align2::LEFT_BOTTOM,
-        local(n.sunset),
-        FontId::monospace(10.5),
-        p.faint,
-    );
-    painter.text(
-        pos2(track.right(), rect.bottom() - 2.0),
-        Align2::RIGHT_BOTTOM,
-        local(n.sunrise),
-        FontId::monospace(10.5),
-        p.faint,
-    );
-    painter.text(
-        pos2(
-            x.clamp(track.left() + 40.0, track.right() - 40.0),
-            rect.bottom() - 2.0,
-        ),
-        Align2::CENTER_BOTTOM,
-        local(t_at),
-        FontId::monospace(11.5),
-        p.ink,
-    );
+    // het gekozen tijdstip; de begin- en eindtijd wijken als het label ze zou raken
+    let sel = painter.layout_no_wrap(local(t_at), FontId::monospace(11.5), p.ink);
+    let half = sel.size().x / 2.0;
+    let cx = x.clamp(track.left() + half, track.right() - half);
+    let edge_font = FontId::monospace(10.5);
+    let start = painter.layout_no_wrap(local(n.sunset), edge_font.clone(), p.faint);
+    let end = painter.layout_no_wrap(local(n.sunrise), edge_font, p.faint);
+    let gap = 8.0;
+    let y = rect.bottom() - 2.0;
+    if cx - half > track.left() + start.size().x + gap {
+        painter.galley(pos2(track.left(), y - start.size().y), start, p.faint);
+    }
+    if cx + half < track.right() - end.size().x - gap {
+        painter.galley(
+            pos2(track.right() - end.size().x, y - end.size().y),
+            end,
+            p.faint,
+        );
+    }
+    painter.galley(pos2(cx - half, y - sel.size().y), sel, p.ink);
 }
 
 /// Maan als bolletje: donkere kant, verlichte kant met de juiste schijngestalte en een zachte

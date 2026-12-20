@@ -711,7 +711,7 @@ fn outcome(ui: &mut Ui, p: &Palette, sh: &Shared, row: Row) {
     let u = &sh.devices.canon;
     if u.busy[row as usize] {
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(RichText::new(tr!("Bezig…")).size(11.5).color(p.accent));
         });
     } else if let Some((t, err)) = &u.result[row as usize] {
@@ -791,10 +791,10 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         // kop
-        ui.horizontal(|ui| {
-            section(ui, p, tr!("Canon EOS-instellingen"));
+        // smal venster: de statuschips op een eigen regel onder de kop
+        let narrow = ui.available_width() < 640.0;
+        let chips = |ui: &mut Ui| {
             if let Some(s) = &st {
-                ui.label(RichText::new(&s.model).size(12.0).strong().color(p.ink));
                 if let Some(b) = s.battery_pct {
                     let col = if b <= 25 { p.warning } else { p.good_text };
                     chip(ui, p, &tr!("Batterij {b}%", b = b), col);
@@ -809,26 +809,37 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     None => {}
                 }
             }
+        };
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("Canon EOS-instellingen"));
+            if let Some(s) = &st {
+                ui.label(RichText::new(&s.model).size(12.0).strong().color(p.ink));
+            }
+            if !narrow {
+                chips(ui);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let manual = sh.devices.canon.manual;
-                if ui
-                    .add_enabled(!manual, egui::Button::new(tr!("Opnieuw lezen")))
+                if btn(ui, p, BtnKind::Normal, !manual, tr!("Opnieuw lezen"))
                     .on_hover_text(tr!("Lees alle instellingen opnieuw uit de camera"))
                     .clicked()
                 {
                     sh.canon_read(&ctx, true);
                 }
                 if manual {
-                    ui.spinner();
+                    crate::fx::orbit_spinner(ui, p, 18.0);
                 }
             });
         });
+        if narrow {
+            ui.horizontal_wrapped(chips);
+        }
         if let Some(e) = sh.devices.canon.read_error.clone() {
             note(ui, tr!("Lezen mislukt: {e}", e = e), p.critical);
         }
         let Some(s) = st else {
             ui.horizontal(|ui| {
-                ui.spinner();
+                crate::fx::orbit_spinner(ui, p, 18.0);
                 ui.label(RichText::new(tr!("Camera uitlezen…")).color(p.muted));
             });
             return;
@@ -1214,8 +1225,7 @@ fn clock_block(ui: &mut Ui, p: &Palette, sh: &mut Shared, s: &CanonState, ctx: &
         );
         if drive.is_some() && !single {
             let en = !busy && !sh.devices.canon.busy[Row::Drive as usize];
-            if ui
-                .add_enabled(en, egui::Button::new(tr!("Enkel beeld")))
+            if btn(ui, p, BtnKind::Normal, en, tr!("Enkel beeld"))
                 .on_hover_text(tr!("Zet de transportstand op enkel beeld"))
                 .clicked()
             {
@@ -1246,7 +1256,8 @@ fn live_view(
     let pending = u.busy[Row::LiveView as usize];
     let mut toggle = false;
     let mut zoom_pick = None;
-    ui.horizontal(|ui| {
+    // Loopt om in een smal venster.
+    ui.horizontal_wrapped(|ui| {
         section(ui, p, tr!("Live view"));
         ui.add_space(6.0);
         let label = if on {
@@ -1254,12 +1265,12 @@ fn live_view(
         } else {
             tr!("Live view starten")
         };
-        let b = if on {
-            egui::Button::new(label)
+        let kind = if on {
+            BtnKind::Normal
         } else {
-            primary(p, label)
+            BtnKind::Primary
         };
-        let r = ui.add_enabled(!busy && !pending, b);
+        let r = btn(ui, p, kind, !busy && !pending, label);
         let r = if busy {
             r.on_disabled_hover_text(tr!("Niet tijdens een opname"))
         } else {
@@ -1282,7 +1293,7 @@ fn live_view(
             }
         });
         if pending {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
         }
         if on {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

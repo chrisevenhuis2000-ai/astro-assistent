@@ -181,6 +181,7 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
+            kind_icon(ui, kind, p.accent);
             ui.label(
                 RichText::new(kind_name(kind))
                     .size(15.0)
@@ -195,6 +196,9 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
                     if let ConnState::Error(e) = &conn {
                         r.on_hover_text(e.as_str());
                     }
+                    if conn == ConnState::Connecting {
+                        crate::fx::orbit_spinner(ui, p, 18.0);
+                    }
                 }
             });
         });
@@ -202,65 +206,11 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
         // driver
         let conn_now = state.as_ref().map(|s| s.conn.clone()).unwrap_or_default();
         let locked = matches!(conn_now, ConnState::Connected | ConnState::Connecting);
-        let cur = Driver::of(&sh.devices.choices[i]);
-        let mut pick = cur;
         ui.add_enabled_ui(!locked, |ui| {
             super::native::field_row(ui, p, tr!("Verbinding"), |ui| {
-                egui::ComboBox::from_id_salt(("driver", i))
-                    .selected_text(cur.name())
-                    .width(ui.available_width())
-                    .show_ui(ui, |ui| {
-                        for d in Driver::for_kind(kind) {
-                            if *d == Driver::Ascom && !super::native::ascom_available() {
-                                ui.add_enabled(
-                                    false,
-                                    egui::Button::selectable(false, tr!("ASCOM (alleen Windows)")),
-                                )
-                                .on_disabled_hover_text(tr!(
-                                    "ASCOM-drivers bestaan alleen op Windows. Gebruik hier Alpaca, \
-                                     bijvoorbeeld via ASCOM Remote op de Windows-laptop."
-                                ));
-                                continue;
-                            }
-                            if ui
-                                .add(egui::Button::selectable(pick == *d, d.name()))
-                                .on_hover_text(d.hint())
-                                .clicked()
-                            {
-                                pick = *d;
-                            }
-                        }
-                    })
-                    .response
-                    .on_disabled_hover_text(tr!(
-                        "Verbreek eerst de verbinding om een andere driver te kiezen"
-                    ));
+                driver_combo(ui, sh, kind);
             });
         });
-        if pick != cur {
-            sh.devices.choices[i] = match pick {
-                Driver::Geen => DriverChoice::Geen,
-                Driver::Sim => DriverChoice::Sim,
-                Driver::Alpaca => {
-                    alpaca_choice(&sh.devices.alpaca[i]).unwrap_or(DriverChoice::Alpaca {
-                        host: "localhost".into(),
-                        poort: 11111,
-                        nummer: 0,
-                    })
-                }
-                Driver::Ioptron => DriverChoice::Ioptron {
-                    poort: sh.devices.ioptron.port.trim().to_string(),
-                    baud: sh.devices.ioptron.baud,
-                },
-                Driver::Ascom => DriverChoice::Ascom {
-                    progid: sh.devices.ascom[i].clone(),
-                },
-                Driver::Canon => DriverChoice::Canon {
-                    id: sh.devices.canon_id.trim().to_string(),
-                },
-            };
-            sh.dev_choice_changed(kind);
-        }
         match sh.devices.choices[i] {
             DriverChoice::Alpaca { .. } => alpaca_fields(ui, p, sh, kind, &ctx),
             DriverChoice::Ioptron { .. } => super::native::ioptron_fields(ui, p, sh, &ctx, locked),
@@ -290,7 +240,8 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
         }
         if let Some(s) = &state {
             if let ConnState::Error(e) = &s.conn {
-                ui.label(RichText::new(e).color(p.critical).size(12.0));
+                ui.add_space(4.0);
+                notice(ui, p, NoticeKind::Error, e, None);
                 if let Some(t) = s.next_reconnect {
                     ui.label(
                         RichText::new(tr!(
@@ -303,12 +254,9 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
                     );
                 }
             }
-            if let Some(a) = activity_text(&s.activity) {
-                ui.label(
-                    RichText::new(tr!("Bezig: {a}", a = a))
-                        .size(12.0)
-                        .color(p.accent),
-                );
+            if s.activity != Activity::Idle {
+                ui.add_space(4.0);
+                activity_line(ui, p, &sh.devices.snap, kind, &s.activity);
             }
         }
         ui.add_space(4.0);
@@ -317,15 +265,15 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
             let set = sh.devices.choices[i].is_set();
             match conn {
                 ConnState::Connected | ConnState::Connecting => {
-                    if ui.button(tr!("Verbreken")).clicked() {
+                    if normal(ui, p, tr!("Verbreken")).clicked() {
                         sh.dev_disconnect(kind);
                     }
                 }
                 ConnState::Error(_) => {
-                    if ui.add(primary(p, tr!("Opnieuw verbinden"))).clicked() {
+                    if primary(ui, p, tr!("Opnieuw verbinden")).clicked() {
                         sh.dev_connect(kind);
                     }
-                    if ui.button(tr!("Verbreken")).clicked() {
+                    if normal(ui, p, tr!("Verbreken")).clicked() {
                         sh.dev_disconnect(kind);
                     }
                 }
@@ -349,7 +297,20 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
                         }
                         _ => None,
                     };
-                    let r = ui.add_enabled(missing.is_none(), primary(p, tr!("Verbinden")));
+                    // één primaire knop per scherm: wachten er meer apparaten, dan is
+                    // "Alles verbinden" de hoofdactie en blijft deze knop gewoon
+                    let waiting = DeviceKind::ALL
+                        .iter()
+                        .filter(|k| {
+                            sh.devices.choices[idx(**k)].is_set() && !sh.devices.connected(**k)
+                        })
+                        .count();
+                    let look = if waiting > 1 {
+                        BtnKind::Normal
+                    } else {
+                        BtnKind::Primary
+                    };
+                    let r = btn(ui, p, look, missing.is_none(), tr!("Verbinden"));
                     let r = match missing {
                         Some(why) => r.on_disabled_hover_text(why),
                         None => r,
@@ -366,6 +327,170 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
                 .id_salt(("dev-details", i))
                 .show(ui, |ui| details(ui, p, sh, kind));
         }
+    });
+}
+
+/// Keuzelijst met de drivers van deze soort; een andere keuze koppelt het oude apparaat los.
+fn driver_combo(ui: &mut Ui, sh: &mut Shared, kind: DeviceKind) {
+    let i = idx(kind);
+    let cur = Driver::of(&sh.devices.choices[i]);
+    let mut pick = cur;
+    egui::ComboBox::from_id_salt(("driver", i))
+        .selected_text(cur.name())
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for d in Driver::for_kind(kind) {
+                if *d == Driver::Ascom && !super::native::ascom_available() {
+                    ui.add_enabled(
+                        false,
+                        egui::Button::selectable(false, tr!("ASCOM (alleen Windows)")),
+                    )
+                    .on_disabled_hover_text(tr!(
+                        "ASCOM-drivers bestaan alleen op Windows. Gebruik hier Alpaca, \
+                         bijvoorbeeld via ASCOM Remote op de Windows-laptop."
+                    ));
+                    continue;
+                }
+                if ui
+                    .add(egui::Button::selectable(pick == *d, d.name()))
+                    .on_hover_text(d.hint())
+                    .clicked()
+                {
+                    pick = *d;
+                }
+            }
+        })
+        .response
+        .on_disabled_hover_text(tr!(
+            "Verbreek eerst de verbinding om een andere driver te kiezen"
+        ));
+    if pick != cur {
+        sh.devices.choices[i] = match pick {
+            Driver::Geen => DriverChoice::Geen,
+            Driver::Sim => DriverChoice::Sim,
+            Driver::Alpaca => {
+                alpaca_choice(&sh.devices.alpaca[i]).unwrap_or(DriverChoice::Alpaca {
+                    host: "localhost".into(),
+                    poort: 11111,
+                    nummer: 0,
+                })
+            }
+            Driver::Ioptron => DriverChoice::Ioptron {
+                poort: sh.devices.ioptron.port.trim().to_string(),
+                baud: sh.devices.ioptron.baud,
+            },
+            Driver::Ascom => DriverChoice::Ascom {
+                progid: sh.devices.ascom[i].clone(),
+            },
+            Driver::Canon => DriverChoice::Canon {
+                id: sh.devices.canon_id.trim().to_string(),
+            },
+        };
+        sh.dev_choice_changed(kind);
+    }
+}
+
+/// Klein lijnicoon per soort apparaat (montering, camera, focuser, filterwiel).
+pub fn kind_icon(ui: &mut Ui, kind: DeviceKind, col: Color32) {
+    use egui::{pos2, vec2, Stroke};
+    let (rect, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
+    let painter = ui.painter();
+    let c = rect.center();
+    let st = Stroke::new(1.4, col);
+    match kind {
+        DeviceKind::Mount => {
+            // buis schuin omhoog op een statief
+            painter.line_segment(
+                [c + vec2(-6.0, 2.0), c + vec2(6.0, -6.0)],
+                Stroke::new(3.0, col),
+            );
+            painter.line_segment([c + vec2(0.0, -1.0), c + vec2(-5.0, 8.0)], st);
+            painter.line_segment([c + vec2(0.0, -1.0), c + vec2(5.0, 8.0)], st);
+        }
+        DeviceKind::Camera => {
+            let body = egui::Rect::from_center_size(c + vec2(0.0, 1.0), vec2(15.0, 10.0));
+            painter.rect_stroke(body, 2.0, st, egui::StrokeKind::Inside);
+            painter.line_segment(
+                [
+                    pos2(c.x - 3.0, body.top()),
+                    pos2(c.x - 1.5, body.top() - 2.5),
+                ],
+                st,
+            );
+            painter.line_segment(
+                [
+                    pos2(c.x - 1.5, body.top() - 2.5),
+                    pos2(c.x + 2.5, body.top() - 2.5),
+                ],
+                st,
+            );
+            painter.line_segment(
+                [
+                    pos2(c.x + 2.5, body.top() - 2.5),
+                    pos2(c.x + 4.0, body.top()),
+                ],
+                st,
+            );
+            painter.circle_stroke(c + vec2(0.0, 1.0), 2.8, st);
+        }
+        DeviceKind::Focuser => {
+            painter.circle_stroke(c, 7.0, st);
+            painter.circle_stroke(c, 3.0, st);
+            painter.line_segment([c + vec2(0.0, -7.0), c + vec2(0.0, -4.0)], st);
+        }
+        DeviceKind::FilterWheel => {
+            painter.circle_stroke(c, 7.5, st);
+            for k in 0..4 {
+                let a = std::f32::consts::FRAC_PI_2 * k as f32 + 0.4;
+                painter.circle_stroke(c + vec2(a.cos(), a.sin()) * 3.8, 1.8, st);
+            }
+        }
+    }
+}
+
+/// De apparaten zonder driver, compact in één kaart: icoon, naam en de keuzelijst. Zodra er een
+/// driver gekozen is, krijgt het apparaat zijn eigen kaart.
+pub fn unchosen_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let none = DeviceKind::ALL
+        .iter()
+        .all(|k| !sh.devices.choices[idx(*k)].is_set());
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(
+            ui,
+            p,
+            if none {
+                tr!("APPARATEN")
+            } else {
+                tr!("NOG NIET GEKOZEN")
+            },
+        );
+        ui.add_space(4.0);
+        for k in DeviceKind::ALL {
+            if sh.devices.choices[idx(k)].is_set() {
+                continue;
+            }
+            ui.horizontal(|ui| {
+                ui.set_min_height(30.0);
+                kind_icon(ui, k, p.muted);
+                ui.add_space(4.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(96.0, 28.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width(96.0);
+                        ui.label(RichText::new(kind_name(k)).color(p.ink));
+                    },
+                );
+                driver_combo(ui, sh, k);
+            });
+        }
+        ui.add_space(2.0);
+        help_text(
+            ui,
+            p,
+            tr!("Kies een driver; het apparaat krijgt dan zijn eigen kaart."),
+        );
     });
 }
 
@@ -400,16 +525,17 @@ fn alpaca_fields(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind, ct
         }
     }
     if valid.is_none() {
-        ui.label(
-            RichText::new(tr!("Vul een adres en een poort (1–65535) in"))
-                .size(11.5)
-                .color(p.warning),
+        notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            tr!("Vul een adres en een poort (1–65535) in"),
+            None,
         );
     }
     let busy = sh.devices.search[i].busy;
     ui.horizontal(|ui| {
-        if ui
-            .add_enabled(!busy, egui::Button::new(tr!("Zoeken")))
+        if btn(ui, p, BtnKind::Normal, !busy, tr!("Zoeken"))
             .on_hover_text(tr!(
                 "Zoek Alpaca-servers op je netwerk en op deze computer, plus het adres hierboven"
             ))
@@ -418,7 +544,7 @@ fn alpaca_fields(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind, ct
             sh.dev_search(ctx, kind);
         }
         if busy {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(RichText::new(tr!("Zoeken op het netwerk…")).color(p.muted));
         }
     });
@@ -428,14 +554,16 @@ fn alpaca_fields(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind, ct
     }
     let mut pick: Option<(String, u16, u32)> = None;
     if s.servers.is_empty() {
-        ui.label(
-            RichText::new(tr!(
+        notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            tr!(
                 "Geen Alpaca-servers gevonden. Staat de server aan (bv. ASCOM Remote of de \
                  Alpaca-simulators) en laat de firewall poort 32227 (UDP) door? Je kunt het \
                  adres ook hierboven invullen."
-            ))
-            .size(12.0)
-            .color(p.warning),
+            ),
+            None,
         );
     }
     for srv in &s.servers {

@@ -211,12 +211,10 @@ pub fn card_ui(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let flows = sh.edit_workflows();
     section(ui, p, tr!("SCRIPTS"));
     if flows.is_empty() {
-        ui.label(
-            RichText::new(tr!(
-                "Bewaar eerst een werkstroom (hierboven) of importeer er een."
-            ))
-            .size(11.5)
-            .color(p.muted),
+        help_text(
+            ui,
+            p,
+            tr!("Bewaar eerst een werkstroom (hierboven) of importeer er een."),
         );
     }
     let mut delete: Option<String> = None;
@@ -237,7 +235,13 @@ pub fn card_ui(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .color(p.faint),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::widgets::compact(ui, "×")
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new("×").color(p.critical))
+                            .small()
+                            .min_size(egui::vec2(24.0, 24.0))
+                            .corner_radius(egui::CornerRadius::same(RADIUS)),
+                    )
                     .on_hover_text(tr!("Verwijderen"))
                     .clicked()
                 {
@@ -262,9 +266,9 @@ pub fn card_ui(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .console
             .log(Level::Info, tr!("Werkstroom verwijderd: {a}", a = n));
     }
-    ui.add_space(4.0);
+    ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
-        if ui.button(tr!("Nieuw script")).clicked() {
+        if normal(ui, p, tr!("Nieuw script")).clicked() {
             let text = sh.edit.workflow().to_json();
             let st = &mut sh.edit.scripts;
             st.editor_open = true;
@@ -272,7 +276,7 @@ pub fn card_ui(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             st.editor_text = text;
             st.editor_err = None;
         }
-        if ui.button(tr!("Importeren…")).clicked() {
+        if normal(ui, p, tr!("Importeren…")).clicked() {
             if let Some(f) = crate::files::pick_file("", tr!("Werkstroom"), &["json"]) {
                 match std::fs::read_to_string(&f)
                     .map_err(|e| e.to_string())
@@ -294,36 +298,37 @@ pub fn card_ui(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         }
         let running = sh.edit.scripts.batch_running;
-        if ui
-            .add(egui::Button::new(if running {
+        if normal(
+            ui,
+            p,
+            if running {
                 tr!("Batch bezig…")
             } else {
                 tr!("Batch op een map…")
-            }))
-            .clicked()
+            },
+        )
+        .clicked()
         {
             sh.edit.scripts.batch_open = true;
         }
     });
     let st = &sh.edit.scripts;
     if st.batch_running {
-        ui.add(
-            egui::ProgressBar::new(st.batch_done as f32 / st.batch_total.max(1) as f32)
-                .desired_height(6.0)
-                .fill(p.accent),
+        ui.add_space(6.0);
+        let text = tr!(
+            "{a} van {a2}: {a3}",
+            a = st.batch_done,
+            a2 = st.batch_total,
+            a3 = Path::new(&st.batch_current)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default()
         );
-        ui.label(
-            RichText::new(tr!(
-                "{a} van {a2}: {a3}",
-                a = st.batch_done,
-                a2 = st.batch_total,
-                a3 = Path::new(&st.batch_current)
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default()
-            ))
-            .size(11.0)
-            .color(p.muted),
+        crate::fx::progress_bar(
+            ui,
+            p,
+            Some(st.batch_done as f32 / st.batch_total.max(1) as f32),
+            &text,
         );
     }
     editor_window(&ctx, p, sh);
@@ -416,22 +421,19 @@ fn editor_window(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let ok = parsed.is_ok() && !st.editor_name.trim().is_empty();
-                if ui
-                    .add_enabled(ok, egui::Button::new(RichText::new(tr!("Bewaren")).strong()))
+                if btn(ui, p, BtnKind::Primary, ok, tr!("Bewaren"))
+                    .on_disabled_hover_text(tr!("Geef het script een naam en los de fout op"))
                     .clicked()
                 {
                     save = true;
                 }
-                if ui.add_enabled(parsed.is_ok(), egui::Button::new(tr!("Exporteren…"))).clicked() {
+                if btn(ui, p, BtnKind::Normal, parsed.is_ok(), tr!("Exporteren…")).clicked() {
                     export = true;
                 }
-                if ui
-                    .add_enabled(parsed.is_ok(), egui::Button::new(tr!("Op het beeld toepassen")))
-                    .clicked()
-                {
+                if btn(ui, p, BtnKind::Normal, parsed.is_ok(), tr!("Op het beeld toepassen")).clicked() {
                     run = true;
                 }
-                if ui.button(tr!("Netjes zetten")).clicked() {
+                if normal(ui, p, tr!("Netjes zetten")).clicked() {
                     if let Ok(wf) = &parsed {
                         st.editor_text = wf.to_json();
                     }
@@ -512,7 +514,7 @@ fn batch_window(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
                                 .hint_text(tr!("map met FITS-beelden"))
                                 .desired_width(300.0),
                         );
-                        if ui.button(tr!("Bladeren…")).clicked() {
+                        if normal(ui, p, tr!("Bladeren…")).clicked() {
                             if let Some(d) = crate::files::pick_folder(&st.batch_dir) {
                                 st.batch_dir = d;
                             }
@@ -529,7 +531,7 @@ fn batch_window(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
                                 .hint_text(tr!("leeg = naast elk bestand"))
                                 .desired_width(300.0),
                         );
-                        if ui.button(tr!("Bladeren…")).clicked() {
+                        if normal(ui, p, tr!("Bladeren…")).clicked() {
                             if let Some(d) = crate::files::pick_folder(&st.batch_out) {
                                 st.batch_out = d;
                             }
@@ -561,24 +563,24 @@ fn batch_window(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
                 });
             let n = fits_in(Path::new(&crate::files::clean(&st.batch_dir)), st.batch_recursive).len();
             ui.add_space(4.0);
-            ui.label(
-                RichText::new(tr!("{a} FITS-beelden gevonden. Elk beeld krijgt dezelfde stappen op volle resolutie; de werkstroom komt als .werkstroom.json mee.", a = n))
-                    .size(11.5)
-                    .color(p.muted),
-            );
+            help_text(ui, p, &tr!("{a} FITS-beelden gevonden. Elk beeld krijgt dezelfde stappen op volle resolutie; de werkstroom komt als .werkstroom.json mee.", a = n));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let wf = flows.iter().find(|(nm, _)| *nm == st.batch_flow).map(|x| x.1.clone());
-                if ui
-                    .add_enabled(
-                        !running && n > 0 && wf.is_some(),
-                        egui::Button::new(RichText::new(tr!("Start")).strong()),
-                    )
+                let can = !running && n > 0 && wf.is_some();
+                if btn(ui, p, BtnKind::Primary, can, tr!("Start"))
+                    .on_disabled_hover_text(if running {
+                        tr!("De batch loopt al")
+                    } else if n == 0 {
+                        tr!("Geen FITS-beelden in deze map")
+                    } else {
+                        tr!("Kies eerst een werkstroom")
+                    })
                     .clicked()
                 {
                     start = wf;
                 }
-                if ui.add_enabled(running, egui::Button::new(tr!("Afbreken"))).clicked() {
+                if btn(ui, p, BtnKind::Danger, running, tr!("Afbreken")).clicked() {
                     abort = true;
                 }
             });

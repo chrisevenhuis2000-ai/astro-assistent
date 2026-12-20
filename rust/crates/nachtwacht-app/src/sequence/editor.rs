@@ -9,7 +9,8 @@ use nachtwacht_sequence::model::*;
 use nachtwacht_sequence::planner::Equipment;
 
 use super::{dur, new_block, new_set, segment, View};
-use crate::devices::{primary, ra_fmt};
+use crate::devices::ra_fmt;
+use crate::icons::Icon;
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
@@ -20,6 +21,43 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let before = sh.seq.plan.clone();
     let full = ui.available_width();
     let equip = sh.seq_equipment();
+    // Smal venster: de lijst met plannen boven het plan in plaats van ernaast, zodat de
+    // tabel met opnamesets de volle breedte houdt.
+    if full < LEFT_W + 14.0 + 620.0 {
+        ui.horizontal_top(|ui| {
+            let half = (full - 12.0 - ui.spacing().item_spacing.x) / 2.0;
+            ui.vertical(|ui| {
+                ui.set_width(half);
+                plans_card(ui, p, sh);
+            });
+            ui.add_space(12.0);
+            if sh.seq.path.is_some() {
+                ui.vertical(|ui| {
+                    ui.set_width(half);
+                    summary_card(ui, p, sh);
+                });
+            }
+        });
+        ui.add_space(14.0);
+        if sh.seq.path.is_none() {
+            empty_card(ui, p, sh);
+        } else {
+            plan_card(ui, p, sh);
+            ui.add_space(14.0);
+            blocks(ui, p, sh, &equip);
+            ui.add_space(14.0);
+            end_card(ui, p, sh);
+            ui.add_space(10.0);
+            options_card(ui, p, sh);
+            ui.add_space(20.0);
+        }
+        picker(ui, p, sh, &equip);
+        delete_dialog(ui, p, sh);
+        if sh.seq.plan != before {
+            sh.seq_edited();
+        }
+        return;
+    }
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(LEFT_W);
@@ -130,11 +168,11 @@ fn plans_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let mut keep = true;
             ui.horizontal(|ui| {
-                if ui.add(primary(p, tr!("Hernoemen"))).clicked() || enter {
+                if primary(ui, p, tr!("Hernoemen")).clicked() || enter {
                     sh.seq_rename(&name);
                     keep = false;
                 }
-                if ui.button(tr!("Annuleren")).clicked() {
+                if normal(ui, p, tr!("Annuleren")).clicked() {
                     keep = false;
                 }
             });
@@ -144,45 +182,73 @@ fn plans_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             return;
         }
         let has = sh.seq.path.is_some() && !sh.seq.demo;
-        let w = (ui.available_width() - 6.0) / 2.0;
-        let b =
-            |t: &str| egui::Button::new(RichText::new(t).size(12.5)).min_size(egui::vec2(w, 26.0));
+        // "Nieuw plan" is de duidelijke actie; de rest staat als icoontjes ernaast en in
+        // het menu "…". De primaire knop blijft voor "Doel toevoegen" (één per scherm).
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            if ui.add_enabled(!sh.seq.demo, b(tr!("Nieuw"))).clicked() {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if btn(ui, p, BtnKind::Normal, !sh.seq.demo, tr!("Nieuw plan")).clicked() {
                 sh.seq_new();
             }
-            if ui.add_enabled(has, b(tr!("Dupliceren"))).clicked() {
-                sh.seq_duplicate();
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            if ui.add_enabled(has, b(tr!("Hernoemen"))).clicked() {
-                sh.seq.rename = Some(sh.seq.plan.name.clone());
-            }
-            if ui.add_enabled(has, b(tr!("Verwijderen…"))).clicked() {
-                sh.seq.confirm_delete = true;
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            if ui
-                .add_enabled(!sh.seq.demo, b(tr!("Importeren…")))
-                .on_hover_text(tr!("Een .ngseq-bestand van elders in de lijst zetten"))
-                .clicked()
-            {
-                sh.seq_import();
-            }
-            if ui
-                .add_enabled(has, b(tr!("Exporteren…")))
-                .on_hover_text(tr!(
-                    "Het plan als bestand bewaren, om te delen of te bewaren"
-                ))
-                .clicked()
-            {
-                sh.seq_export();
-            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let more = ui.add_enabled_ui(!sh.seq.demo, |ui| {
+                    icon_button(ui, p, Icon::More, tr!("Meer"))
+                });
+                egui::Popup::menu(&more.inner)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .show(|ui| {
+                        if ui
+                            .add_enabled(has, egui::Button::new(tr!("Hernoemen")))
+                            .clicked()
+                        {
+                            sh.seq.rename = Some(sh.seq.plan.name.clone());
+                            ui.close();
+                        }
+                        if ui
+                            .add_enabled(has, egui::Button::new(tr!("Exporteren…")))
+                            .on_hover_text(tr!(
+                                "Het plan als bestand bewaren, om te delen of te bewaren"
+                            ))
+                            .clicked()
+                        {
+                            sh.seq_export();
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui
+                            .add_enabled(
+                                has,
+                                egui::Button::new(
+                                    RichText::new(tr!("Verwijderen…")).color(p.critical),
+                                ),
+                            )
+                            .clicked()
+                        {
+                            sh.seq.confirm_delete = true;
+                            ui.close();
+                        }
+                    });
+                if ui
+                    .add_enabled_ui(!sh.seq.demo, |ui| {
+                        icon_button(
+                            ui,
+                            p,
+                            Icon::Folder,
+                            tr!("Importeren… · een .ngseq-bestand van elders in de lijst zetten"),
+                        )
+                    })
+                    .inner
+                    .clicked()
+                {
+                    sh.seq_import();
+                }
+                if ui
+                    .add_enabled_ui(has, |ui| icon_button(ui, p, Icon::Copy, tr!("Dupliceren")))
+                    .inner
+                    .clicked()
+                {
+                    sh.seq_duplicate();
+                }
+            });
         });
         ui.add_space(2.0);
         ui.label(
@@ -293,19 +359,29 @@ fn summary_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
 fn empty_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        section(ui, p, tr!("Nachtplan"));
-        ui.label(
-            RichText::new(tr!(
-                "Een nachtplan zegt wat de sequencer vannacht doet: welke doelen, in welke \
-                 volgorde, met welke opnames, en wat er aan het eind gebeurt (parkeren, darks, \
-                 verwerken). Maak een nieuw plan of importeer er een."
-            ))
-            .color(p.ink),
-        );
-        ui.add_space(8.0);
-        if ui.add(primary(p, tr!("Nieuw plan"))).clicked() {
+        let demo = sh.seq.demo;
+        if empty_state(
+            ui,
+            p,
+            Illustration::Planet,
+            tr!("Nog geen nachtplan open"),
+            tr!(
+                "Een nachtplan zegt welke doelen de sequencer vannacht opneemt, in welke volgorde en wat er aan het eind gebeurt."
+            ),
+            Some(tr!("Nieuw plan")),
+        ) {
             sh.seq_new();
         }
+        // importeren blijft ook hier bereikbaar
+        ui.vertical_centered(|ui| {
+            if btn(ui, p, BtnKind::Normal, !demo, tr!("Importeren…"))
+                .on_hover_text(tr!("Een .ngseq-bestand van elders in de lijst zetten"))
+                .clicked()
+            {
+                sh.seq_import();
+            }
+        });
+        ui.add_space(6.0);
     });
 }
 
@@ -435,6 +511,29 @@ fn time_point(ui: &mut Ui, id: &str, tp: &mut TimePoint) {
 
 // ───────────────────────────── Doelblokken ─────────────────────────────
 
+/// Kleine melding in een doelkaart: zelfde kleuren als `notice`, maar compacter
+/// (minder rand en kleinere tekst), zodat een kaart met meerdere punten rustig blijft.
+pub fn compact_notice(ui: &mut Ui, p: &Palette, error: bool, text: &str) {
+    let (col, icon) = if error {
+        (p.critical, Icon::Error)
+    } else {
+        (p.warning, Icon::Warning)
+    };
+    egui::Frame::new()
+        .fill(col.gamma_multiply(0.08))
+        .stroke(egui::Stroke::new(1.0, col.gamma_multiply(0.35)))
+        .corner_radius(4)
+        .inner_margin(egui::Margin::symmetric(8, 4))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                crate::icons::icon(ui, icon, 13.0, col);
+                ui.add(egui::Label::new(RichText::new(text).size(12.0).color(p.ink)).wrap());
+            });
+        });
+    ui.add_space(2.0);
+}
+
 #[derive(Clone, Copy)]
 enum BlockAction {
     Up(usize),
@@ -457,7 +556,7 @@ fn blocks(ui: &mut Ui, p: &Palette, sh: &mut Shared, equip: &Equipment) {
     ui.horizontal(|ui| {
         section(ui, p, tr!("Doelen, in volgorde"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.add(primary(p, tr!("Doel toevoegen"))).clicked() {
+            if primary(ui, p, tr!("Doel toevoegen")).clicked() {
                 sh.seq.picker = Some(usize::MAX);
                 sh.seq.query.clear();
             }
@@ -570,10 +669,7 @@ fn blocks(ui: &mut Ui, p: &Palette, sh: &mut Shared, equip: &Equipment) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     if confirm {
-                        if ui
-                            .add(crate::devices::stop_button(p, tr!("Verwijderen"), true))
-                            .clicked()
-                        {
+                        if danger(ui, p, tr!("Verwijderen")).clicked() {
                             action = Some(BlockAction::Delete(i));
                         }
                         if crate::widgets::compact(ui, tr!("Annuleren")).clicked() {
@@ -582,38 +678,27 @@ fn blocks(ui: &mut Ui, p: &Palette, sh: &mut Shared, equip: &Equipment) {
                         ui.label(RichText::new(tr!("Dit doel verwijderen?")).color(p.warning));
                         return;
                     }
-                    if crate::widgets::compact(ui, "×")
-                        .on_hover_text(tr!("Doel verwijderen"))
-                        .clicked()
-                    {
+                    // kleine bediening als icoontjes, elk met een uitleg bij aanwijzen
+                    if icon_button(ui, p, Icon::Trash, tr!("Doel verwijderen")).clicked() {
                         action = Some(BlockAction::AskDelete(i));
                     }
-                    if crate::widgets::compact(ui, tr!("kopie"))
-                        .on_hover_text(tr!("Dupliceren"))
-                        .clicked()
-                    {
+                    if icon_button(ui, p, Icon::Copy, tr!("Dupliceren")).clicked() {
                         action = Some(BlockAction::Duplicate(i));
                     }
                     if ui
-                        .add_enabled(
-                            i + 1 < n,
-                            egui::Button::new("↓")
-                                .small()
-                                .min_size(egui::vec2(24.0, 24.0)),
-                        )
-                        .on_hover_text(tr!("Later in de nacht"))
+                        .add_enabled_ui(i + 1 < n, |ui| {
+                            icon_button(ui, p, Icon::Down, tr!("Later in de nacht"))
+                        })
+                        .inner
                         .clicked()
                     {
                         action = Some(BlockAction::Down(i));
                     }
                     if ui
-                        .add_enabled(
-                            i > 0,
-                            egui::Button::new("↑")
-                                .small()
-                                .min_size(egui::vec2(24.0, 24.0)),
-                        )
-                        .on_hover_text(tr!("Eerder in de nacht"))
+                        .add_enabled_ui(i > 0, |ui| {
+                            icon_button(ui, p, Icon::Up, tr!("Eerder in de nacht"))
+                        })
+                        .inner
                         .clicked()
                     {
                         action = Some(BlockAction::Up(i));
@@ -644,17 +729,7 @@ fn blocks(ui: &mut Ui, p: &Palette, sh: &mut Shared, equip: &Equipment) {
                 }
             });
             for (lvl, t) in &issues {
-                ui.horizontal_wrapped(|ui| {
-                    dot(
-                        ui,
-                        if *lvl == nachtwacht_sequence::IssueLevel::Error {
-                            p.critical
-                        } else {
-                            p.warning
-                        },
-                    );
-                    ui.label(RichText::new(t).size(12.0).color(p.ink));
-                });
+                compact_notice(ui, p, *lvl == nachtwacht_sequence::IssueLevel::Error, t);
             }
             ui.add_space(6.0);
             sets_table(ui, p, i, b, equip);
@@ -795,7 +870,11 @@ fn sets_table(ui: &mut Ui, p: &Palette, bi: usize, b: &mut TargetBlock, equip: &
                 );
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
-                    ui.menu_button("…", |ui| {
+                    let more = icon_button(ui, p, Icon::More, tr!("Binning, filter en de mapnaam"));
+                    // blijft open tijdens het typen; sluit bij een klik ernaast
+                    egui::Popup::menu(&more)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                        .show(|ui| {
                         ui.set_min_width(220.0);
                         ui.horizontal(|ui| {
                             ui.label(tr!("Binning"));
@@ -837,13 +916,8 @@ fn sets_table(ui: &mut Ui, p: &Palette, bi: usize, b: &mut TargetBlock, equip: &
                                 .size(11.5)
                                 .family(egui::FontFamily::Monospace),
                         );
-                    })
-                    .response
-                    .on_hover_text(tr!("Binning, filter en de mapnaam"));
-                    if crate::widgets::compact(ui, "×")
-                        .on_hover_text(tr!("Set verwijderen"))
-                        .clicked()
-                    {
+                    });
+                    if icon_button(ui, p, Icon::Close, tr!("Set verwijderen")).clicked() {
                         remove = Some(si);
                     }
                 });
@@ -1413,7 +1487,7 @@ fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                     .desired_width(300.0),
                             );
                             let mut changed = r.changed();
-                            if ui.button(tr!("Bladeren…")).clicked() {
+                            if normal(ui, p, tr!("Bladeren…")).clicked() {
                                 if let Some(f) = crate::files::pick_folder(&d) {
                                     d = f;
                                     changed = true;
@@ -1871,7 +1945,7 @@ fn picker(ui: &mut Ui, p: &Palette, sh: &mut Shared, equip: &Equipment) {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         let ok = r.is_some() && d.is_some() && !name.trim().is_empty();
-                        if ui.add_enabled(ok, primary(p, tr!("Gebruiken"))).clicked() {
+                        if btn(ui, p, BtnKind::Primary, ok, tr!("Gebruiken")).clicked() {
                             chosen = Some(Target::new(name.trim(), r.unwrap_or(0.0), d.unwrap_or(0.0)));
                         }
                         if let (Some(r), Some(d)) = (r, d) {
@@ -1888,7 +1962,7 @@ fn picker(ui: &mut Ui, p: &Palette, sh: &mut Shared, equip: &Equipment) {
             });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if ui.button(tr!("Annuleren")).clicked() {
+            if normal(ui, p, tr!("Annuleren")).clicked() {
                 close = true;
             }
         });
@@ -1954,14 +2028,13 @@ fn delete_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ));
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(crate::devices::stop_button(p, tr!("Verwijderen"), true))
+            if danger(ui, p, tr!("Verwijderen"))
                 .clicked()
             {
                 sh.seq_delete();
                 close = true;
             }
-            if ui.button(tr!("Annuleren")).clicked() {
+            if normal(ui, p, tr!("Annuleren")).clicked() {
                 close = true;
             }
         });

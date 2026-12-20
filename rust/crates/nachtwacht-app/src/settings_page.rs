@@ -8,173 +8,329 @@ use nachtwacht_i18n::tr;
 use nachtwacht_imaging::par;
 use serde_json::json;
 
+/// Een sectie van de instellingen waar de ankerregel bovenaan naartoe springt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Anchor {
+    Location,
+    Equipment,
+    Nina,
+    Watch,
+    Horizon,
+    Updates,
+    Red,
+    Display,
+    Language,
+    Performance,
+}
+
+impl Anchor {
+    /// In de volgorde van de ankerregel.
+    const ALL: [Anchor; 10] = [
+        Anchor::Location,
+        Anchor::Equipment,
+        Anchor::Nina,
+        Anchor::Watch,
+        Anchor::Horizon,
+        Anchor::Updates,
+        Anchor::Red,
+        Anchor::Display,
+        Anchor::Language,
+        Anchor::Performance,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Anchor::Location => tr!("Locatie"),
+            Anchor::Equipment => tr!("Uitrusting"),
+            Anchor::Nina => "NINA",
+            Anchor::Watch => tr!("Bewaking en telefoon"),
+            Anchor::Horizon => tr!("Horizon"),
+            Anchor::Updates => tr!("Updates"),
+            Anchor::Red => tr!("Rode modus"),
+            Anchor::Display => tr!("Weergave"),
+            Anchor::Language => tr!("Taal"),
+            Anchor::Performance => tr!("Prestaties"),
+        }
+    }
+}
+
+/// Plek in het geheugen van egui voor het anker waar naartoe gesprongen moet worden.
+fn anchor_id() -> egui::Id {
+    egui::Id::unique("instellingen-anker")
+}
+
+/// Een kaart van de instellingen; springt ernaartoe als op zijn anker geklikt is.
+fn anchored_card(ui: &mut Ui, p: &Palette, anchor: Anchor, add: impl FnOnce(&mut Ui)) {
+    let r = card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui);
+    });
+    let want: Option<Anchor> = ui.data(|d| d.get_temp(anchor_id()));
+    if want == Some(anchor) {
+        ui.data_mut(|d| d.remove::<Anchor>(anchor_id()));
+        ui.scroll_to_rect(r.response.rect.expand(4.0), Some(egui::Align::TOP));
+    }
+}
+
+/// Rij met ankers bovenaan: één klik en de pagina schuift naar die sectie.
+fn anchor_row(ui: &mut Ui, p: &Palette) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        ui.label(RichText::new(tr!("Ga naar")).size(12.5).color(p.muted));
+        for a in Anchor::ALL {
+            let b = egui::Button::new(RichText::new(a.label()).size(12.5).color(p.ink))
+                .small()
+                .min_size(egui::vec2(0.0, BTN_H_COMPACT))
+                .corner_radius(egui::CornerRadius::same(RADIUS + 6))
+                .fill(p.surface2)
+                .stroke(egui::Stroke::new(1.0, p.border));
+            if ui.add(b).clicked() {
+                ui.data_mut(|d| d.insert_temp(anchor_id(), a));
+            }
+        }
+    });
+}
+
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
-    page_header(
-        ui,
-        p,
-        tr!("Instellingen & updates"),
-        &tr!("Opgeslagen in {a}", a = sh.settings.path.display()),
+    // kop: titel, waar het bewaard wordt (kort pad, het hele pad in de hover) en de ankers
+    ui.label(
+        RichText::new(tr!("Instellingen & updates"))
+            .size(22.0)
+            .family(crate::theme::semibold())
+            .color(p.ink),
     );
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(tr!("Opgeslagen in"))
+                .size(13.0)
+                .color(p.muted),
+        );
+        path_label(ui, p, &sh.settings.path.display().to_string(), 56);
+    });
+    ui.add_space(10.0);
+    anchor_row(ui, p);
+    ui.add_space(12.0);
     let mut loc = sh.settings.location();
     let mut changed = false;
+    let top = egui::Layout::top_down(egui::Align::Min);
     ui.columns(2, |cols| {
-        card(p).show(&mut cols[0], |ui| {
-            ui.set_width(ui.available_width());
-            section(ui, p, tr!("LOCATIE"));
-            egui::Grid::new("loc").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
-                ui.label(tr!("Naam"));
-                changed |= ui.text_edit_singleline(&mut loc.name).changed();
-                ui.end_row();
-                ui.label(tr!("Breedte (°N)"));
-                changed |= ui.add(egui::DragValue::new(&mut loc.lat).speed(0.01).range(-90.0..=90.0).max_decimals(4)).changed();
-                ui.end_row();
-                ui.label(tr!("Lengte (°O)"));
-                changed |= ui.add(egui::DragValue::new(&mut loc.lon).speed(0.01).range(-180.0..=180.0).max_decimals(4)).changed();
-                ui.end_row();
-                ui.label(tr!("Hoogte (m)"));
-                changed |= ui.add(egui::DragValue::new(&mut loc.elevation).speed(1.0)).changed();
-                ui.end_row();
-            });
-            ui.label(RichText::new(tr!("Breedte en lengte in graden, bijvoorbeeld uit Google Maps (rechtsklik op je plek). Oost en noord zijn positief.")).size(11.5).color(p.muted));
-        });
-        cols[0].add_space(8.0);
-        card(p).show(&mut cols[0], |ui| {
-            ui.set_width(ui.available_width());
-            if equipment_card(ui, p, sh) {
-                sh.recompute();
-            }
-        });
-        cols[0].add_space(8.0);
-        card(p).show(&mut cols[0], |ui| {
-            ui.set_width(ui.available_width());
-            section(ui, p, "NINA");
-            let mut on = sh.settings.nina_enabled();
-            if ui
-                .checkbox(&mut on, tr!("NINA-koppeling gebruiken"))
-                .on_hover_text(tr!("Uit: Nightgazer stuurt je apparatuur zelf aan en het tabblad NINA verdwijnt. Je instellingen hieronder blijven bewaard."))
-                .changed()
-            {
-                sh.settings.set_nina_enabled(on);
-                let _ = sh.settings.save();
-                if !on {
-                    sh.nina.status = None;
-                    sh.nina.error = None;
-                }
-            }
-            ui.label(RichText::new(tr!("Nightgazer stuurt montering, camera en focuser zelf aan (tabbladen Apparatuur en Sequentie). NINA is alleen nodig als je liever met NINA opneemt; zet de koppeling dan aan. Bestaande installaties die NINA al gebruikten, houden hem aan.")).size(11.5).color(p.muted));
-            ui.add_space(4.0);
-            ui.add_enabled_ui(on, |ui| {
-            let mut host = sh.settings.data["nina"]["host"].as_str().unwrap_or("localhost").to_string();
-            let mut port = sh.settings.data["nina"]["port"].as_u64().unwrap_or(1888) as u32;
-            let mut nc = false;
-            egui::Grid::new("nina").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
-                ui.label(tr!("Adres"));
-                nc |= ui.text_edit_singleline(&mut host).changed();
-                ui.end_row();
-                ui.label(tr!("Poort"));
-                nc |= ui.add(egui::DragValue::new(&mut port).range(1..=65535)).changed();
-                ui.end_row();
-            });
-            if nc {
-                sh.settings.section_mut("nina")["host"] = json!(host.trim());
-                sh.settings.section_mut("nina")["port"] = json!(port);
-                let _ = sh.settings.save();
-            }
-            ui.label(RichText::new(tr!("localhost als NINA op deze laptop draait, anders het IP-adres van de laptop.")).size(11.5).color(p.muted));
-            });
-        });
-        cols[0].add_space(8.0);
-        card(p).show(&mut cols[0], |ui| {
-            ui.set_width(ui.available_width());
-            watch_card(ui, p, sh);
-        });
-        card(p).show(&mut cols[1], |ui| {
-            ui.set_width(ui.available_width());
-            if horizon_card(ui, p, sh) {
-                sh.recompute();
-            }
-        });
-        cols[1].add_space(8.0);
-        card(p).show(&mut cols[1], |ui| {
-            ui.set_width(ui.available_width());
-            section(ui, p, tr!("UPDATES"));
-            ui.label(tr!("Deze versie: {a}", a = nachtwacht_core::VERSION));
-            let mut auto = sh.settings.data["update"]["check_on_start"].as_bool().unwrap_or(true);
-            if check(ui, p, &mut auto, tr!("Automatisch naar updates zoeken (bij het starten en elke 6 uur)")).changed() {
-                sh.settings.section_mut("update")["check_on_start"] = json!(auto);
-                let _ = sh.settings.save();
-            }
-            ui.horizontal(|ui| {
-                let busy = matches!(sh.update.phase, UpdatePhase::Checking | UpdatePhase::Downloading(_));
-                if ui.add_enabled(!busy, egui::Button::new(tr!("Zoek naar update"))).clicked() {
-                    sh.check_update(ui.ctx());
-                }
-                if let UpdatePhase::Available(info) = &sh.update.phase {
-                    let info = info.clone();
-                    let b = egui::Button::new(RichText::new(tr!("Bijwerken en herstarten")).color(egui::Color32::from_rgb(11, 11, 20)).strong()).fill(p.accent);
-                    if ui.add(b).clicked() {
-                        sh.install_update(ui.ctx(), info, true);
-                    }
-                }
-                if ui.button(tr!("Terug naar vorige versie")).clicked() {
-                    let v = nachtwacht_update::Store::default_store().rollback();
-                    sh.update.phase = UpdatePhase::Message(match v {
-                        Some(v) => tr!("Bij de volgende start draait versie {v}.", v = v),
-                        None => tr!("Bij de volgende start draait de geïnstalleerde versie.").into(),
-                    });
-                }
-            });
-            ui.label(RichText::new(sh.update.phase.text()).color(p.muted));
-        });
-        cols[1].add_space(8.0);
-        card(p).show(&mut cols[1], |ui| {
-            ui.set_width(ui.available_width());
-            section(ui, p, tr!("RODE MODUS"));
-            let mut pct = (sh.settings.data["ui"]["red_brightness"].as_f64().unwrap_or(1.0) * 100.0)
-                .round() as i32;
-            let r = ui.add(egui::Slider::new(&mut pct, 20..=100).suffix(" %").text(tr!("Helderheid")));
-            if r.changed() {
-                sh.settings.section_mut("ui")["red_brightness"] = json!(pct as f64 / 100.0);
-            }
-            if r.drag_stopped() || (r.changed() && !r.dragged()) {
-                let _ = sh.settings.save();
-            }
-            ui.label(RichText::new(tr!("Hoe lager, hoe beter je ogen aan het donker gewend blijven. Zet de rode modus aan met Ctrl+R of onderaan de zijbalk.")).size(11.5).color(p.muted));
-        });
-        cols[1].add_space(8.0);
-        card(p).show(&mut cols[1], |ui| {
-            ui.set_width(ui.available_width());
-            display_card(ui, p, sh);
-        });        cols[1].add_space(8.0);
-        card(p).show(&mut cols[1], |ui| {
-            ui.set_width(ui.available_width());
-            section(ui, p, "TAAL · LANGUAGE");
-            let mut cur = nachtwacht_i18n::lang();
-            egui::ComboBox::from_id_salt("taal")
-                .selected_text(cur.name())
-                .show_ui(ui, |ui| {
-                    for l in [nachtwacht_i18n::Lang::Nl, nachtwacht_i18n::Lang::En] {
-                        ui.selectable_value(&mut cur, l, l.name());
-                    }
+        let (l, r) = cols.split_at_mut(1);
+        l[0].with_layout(top, |ui| {
+            anchored_card(ui, p, Anchor::Location, |ui| {
+                section(ui, p, tr!("LOCATIE"));
+                egui::Grid::new("loc").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+                    ui.label(tr!("Naam"));
+                    changed |= ui.text_edit_singleline(&mut loc.name).changed();
+                    ui.end_row();
+                    ui.label(tr!("Breedte (°N)"));
+                    changed |= ui.add(egui::DragValue::new(&mut loc.lat).speed(0.01).range(-90.0..=90.0).max_decimals(4)).changed();
+                    ui.end_row();
+                    ui.label(tr!("Lengte (°O)"));
+                    changed |= ui.add(egui::DragValue::new(&mut loc.lon).speed(0.01).range(-180.0..=180.0).max_decimals(4)).changed();
+                    ui.end_row();
+                    ui.label(tr!("Hoogte (m)"));
+                    changed |= ui.add(egui::DragValue::new(&mut loc.elevation).speed(1.0)).changed();
+                    ui.end_row();
                 });
-            if cur != nachtwacht_i18n::lang() {
-                nachtwacht_i18n::set_lang(cur);
-                sh.settings.section_mut("ui")["lang"] = json!(cur.code());
-                let _ = sh.settings.save();
-                sh.recompute();
-            }
-            ui.label(RichText::new(tr!("Geldt voor de hele app, direct. De opdrachtregel (nachtwacht-cli) blijft Nederlands.")).size(11.5).color(p.muted));
+                ui.add_space(6.0);
+                help_text(ui, p, tr!("Breedte en lengte in graden, bijvoorbeeld uit Google Maps (rechtsklik op je plek). Oost en noord zijn positief."));
+            });
+            ui.add_space(12.0);
+            anchored_card(ui, p, Anchor::Equipment, |ui| {
+                if equipment_card(ui, p, sh) {
+                    sh.recompute();
+                }
+            });
+            ui.add_space(12.0);
+            anchored_card(ui, p, Anchor::Nina, |ui| nina_card(ui, p, sh));
+            ui.add_space(12.0);
+            anchored_card(ui, p, Anchor::Watch, |ui| watch_card(ui, p, sh));
         });
-        cols[1].add_space(8.0);
-        card(p).show(&mut cols[1], |ui| {
-            ui.set_width(ui.available_width());
-            performance_card(ui, p, sh);
+        r[0].with_layout(top, |ui| {
+            anchored_card(ui, p, Anchor::Horizon, |ui| {
+                if horizon_card(ui, p, sh) {
+                    sh.recompute();
+                }
+            });
+            ui.add_space(12.0);
+            anchored_card(ui, p, Anchor::Updates, |ui| update_card(ui, p, sh));
+            ui.add_space(12.0);
+            anchored_card(ui, p, Anchor::Red, |ui| {
+                section(ui, p, tr!("RODE MODUS"));
+                let mut pct = (sh.settings.data["ui"]["red_brightness"].as_f64().unwrap_or(1.0) * 100.0)
+                    .round() as i32;
+                let r = ui
+                    .horizontal(|ui| {
+                        ui.label(tr!("Helderheid"));
+                        ui.spacing_mut().slider_width = (ui.available_width() - 90.0).clamp(80.0, 260.0);
+                        ui.add(egui::Slider::new(&mut pct, 20..=100).suffix(" %"))
+                    })
+                    .inner;
+                if r.changed() {
+                    sh.settings.section_mut("ui")["red_brightness"] = json!(pct as f64 / 100.0);
+                }
+                if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                    let _ = sh.settings.save();
+                }
+                ui.add_space(6.0);
+                help_text(ui, p, tr!("Hoe lager, hoe beter je ogen aan het donker gewend blijven. Zet de rode modus aan met Ctrl+R of onderaan de zijbalk."));
+            });
+            ui.add_space(12.0);
+            anchored_card(ui, p, Anchor::Display, |ui| display_card(ui, p, sh));
+            ui.add_space(12.0);
+            anchored_card(ui, p, Anchor::Language, |ui| {
+                section(ui, p, "TAAL · LANGUAGE");
+                let mut cur = nachtwacht_i18n::lang();
+                egui::ComboBox::from_id_salt("taal")
+                    .selected_text(cur.name())
+                    .show_ui(ui, |ui| {
+                        for l in [nachtwacht_i18n::Lang::Nl, nachtwacht_i18n::Lang::En] {
+                            ui.selectable_value(&mut cur, l, l.name());
+                        }
+                    });
+                if cur != nachtwacht_i18n::lang() {
+                    nachtwacht_i18n::set_lang(cur);
+                    sh.settings.section_mut("ui")["lang"] = json!(cur.code());
+                    let _ = sh.settings.save();
+                    sh.recompute();
+                }
+                ui.add_space(6.0);
+                help_text(ui, p, tr!("Geldt voor de hele app, direct. De opdrachtregel (nachtwacht-cli) blijft Nederlands."));
+            });
+            ui.add_space(12.0);
+            anchored_card(ui, p, Anchor::Performance, |ui| performance_card(ui, p, sh));
         });
     });
     if changed {
         sh.settings.section_mut("location").clone_from(&json!(loc));
         let _ = sh.settings.save();
         sh.recompute();
+    }
+}
+
+/// De NINA-koppeling: aan of uit, adres en poort.
+fn nina_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    section(ui, p, "NINA");
+    let mut on = sh.settings.nina_enabled();
+    let r = ui
+        .horizontal(|ui| {
+            let r = switch(ui, p, &mut on);
+            ui.label(RichText::new(tr!("NINA-koppeling gebruiken")).color(p.ink));
+            r
+        })
+        .inner;
+    if r
+        .on_hover_text(tr!("Uit: Nightgazer stuurt je apparatuur zelf aan en het tabblad NINA verdwijnt. Je instellingen hieronder blijven bewaard."))
+        .changed()
+    {
+        sh.settings.set_nina_enabled(on);
+        let _ = sh.settings.save();
+        if !on {
+            sh.nina.status = None;
+            sh.nina.error = None;
+        }
+    }
+    ui.add_space(6.0);
+    help_text(ui, p, tr!("Nightgazer stuurt montering, camera en focuser zelf aan (tabbladen Apparatuur en Sequentie). NINA is alleen nodig als je liever met NINA opneemt; zet de koppeling dan aan. Bestaande installaties die NINA al gebruikten, houden hem aan."));
+    ui.add_space(8.0);
+    ui.add_enabled_ui(on, |ui| {
+        let mut host = sh.settings.data["nina"]["host"]
+            .as_str()
+            .unwrap_or("localhost")
+            .to_string();
+        let mut port = sh.settings.data["nina"]["port"].as_u64().unwrap_or(1888) as u32;
+        let mut nc = false;
+        egui::Grid::new("nina")
+            .num_columns(2)
+            .spacing([14.0, 8.0])
+            .show(ui, |ui| {
+                ui.label(tr!("Adres"));
+                nc |= ui.text_edit_singleline(&mut host).changed();
+                ui.end_row();
+                ui.label(tr!("Poort"));
+                nc |= ui
+                    .add(egui::DragValue::new(&mut port).range(1..=65535))
+                    .changed();
+                ui.end_row();
+            });
+        if nc {
+            sh.settings.section_mut("nina")["host"] = json!(host.trim());
+            sh.settings.section_mut("nina")["port"] = json!(port);
+            let _ = sh.settings.save();
+        }
+        ui.add_space(6.0);
+        help_text(
+            ui,
+            p,
+            tr!("localhost als NINA op deze laptop draait, anders het IP-adres van de laptop."),
+        );
+    });
+}
+
+/// Updates: zoeken, downloaden (met voortgang), bijwerken en terug naar de vorige versie.
+fn update_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    section(ui, p, tr!("UPDATES"));
+    ui.label(tr!("Deze versie: {a}", a = nachtwacht_core::VERSION));
+    ui.add_space(4.0);
+    let mut auto = sh.settings.data["update"]["check_on_start"]
+        .as_bool()
+        .unwrap_or(true);
+    ui.horizontal(|ui| {
+        if switch(ui, p, &mut auto).changed() {
+            sh.settings.section_mut("update")["check_on_start"] = json!(auto);
+            let _ = sh.settings.save();
+        }
+        ui.label(
+            RichText::new(tr!(
+                "Automatisch naar updates zoeken (bij het starten en elke 6 uur)"
+            ))
+            .color(p.ink),
+        );
+    });
+    ui.add_space(10.0);
+    let phase = sh.update.phase.clone();
+    let busy = matches!(phase, UpdatePhase::Checking | UpdatePhase::Downloading(_));
+    ui.horizontal(|ui| {
+        if let UpdatePhase::Available(info) = &phase {
+            if primary(ui, p, tr!("Bijwerken en herstarten")).clicked() {
+                sh.install_update(ui.ctx(), info.clone(), true);
+            }
+        }
+        if btn(ui, p, BtnKind::Normal, !busy, tr!("Zoek naar update")).clicked() {
+            sh.check_update(ui.ctx());
+        }
+        if normal(ui, p, tr!("Terug naar vorige versie"))
+            .on_hover_text(tr!("Bij de volgende start draait de vorige versie weer"))
+            .clicked()
+        {
+            let v = nachtwacht_update::Store::default_store().rollback();
+            sh.update.phase = UpdatePhase::Message(match v {
+                Some(v) => tr!("Bij de volgende start draait versie {v}.", v = v),
+                None => tr!("Bij de volgende start draait de geïnstalleerde versie.").into(),
+            });
+        }
+    });
+    ui.add_space(8.0);
+    match &phase {
+        UpdatePhase::Idle => {}
+        UpdatePhase::Checking => {
+            ui.horizontal(|ui| {
+                crate::fx::orbit_spinner(ui, p, 18.0);
+                ui.label(RichText::new(phase.text()).color(p.muted));
+            });
+        }
+        UpdatePhase::Downloading(f) => {
+            crate::fx::progress_bar(ui, p, Some(*f), tr!("Update downloaden"));
+        }
+        UpdatePhase::UpToDate => {
+            notice(ui, p, NoticeKind::Good, &phase.text(), None);
+        }
+        UpdatePhase::Available(_) | UpdatePhase::Installed(_) => {
+            notice(ui, p, NoticeKind::Info, &phase.text(), None);
+        }
+        UpdatePhase::Message(m) => {
+            help_text(ui, p, m);
+        }
     }
 }
 
@@ -316,6 +472,7 @@ fn equipment_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
             ui.end_row();
         });
     let fov = nachtwacht_core::astro::fov_deg(&o);
+    ui.add_space(6.0);
     ui.label(
         RichText::new(tr!(
             "f/{a} · beeldveld {a2}° × {a3}° · {a4}\"/pixel",
@@ -326,12 +483,10 @@ fn equipment_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
         ))
         .color(p.accent),
     );
-    ui.label(
-        RichText::new(tr!(
-            "Het beeldveld werkt door in Doelen (kader en \"In beeld\") en in de zijbalk."
-        ))
-        .size(11.5)
-        .color(p.muted),
+    help_text(
+        ui,
+        p,
+        tr!("Het beeldveld werkt door in Doelen (kader en \"In beeld\") en in de zijbalk."),
     );
     if ch_eq {
         sh.settings.section_mut("equipment").clone_from(&json!(eq));
@@ -348,14 +503,14 @@ fn equipment_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
 /// De horizon vanaf je plek. Geeft `true` als hij veranderde.
 fn horizon_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
     section(ui, p, tr!("HORIZON"));
-    ui.label(RichText::new(tr!("Hoe hoog moet een doel staan om vrij te zijn van muren, daken en bomen? Klik of sleep in de grafiek per richting.")).size(11.5).color(p.muted));
+    help_text(ui, p, tr!("Hoe hoog moet een doel staan om vrij te zijn van muren, daken en bomen? Klik of sleep in de grafiek per richting."));
+    ui.add_space(4.0);
     let mut hz = sh.settings.horizon();
     let mut changed = horizon_editor(ui, p, &mut hz, 170.0);
     ui.horizontal(|ui| {
         let id = egui::Id::unique("horizon-alles");
         let mut all: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(20.0);
-        if ui
-            .button(tr!("Overal"))
+        if normal(ui, p, tr!("Overal"))
             .on_hover_text(tr!("Zet alle richtingen op dezelfde hoogte"))
             .clicked()
         {
@@ -364,8 +519,7 @@ fn horizon_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
         }
         ui.add(egui::DragValue::new(&mut all).range(0.0..=60.0).suffix("°"));
         ui.data_mut(|d| d.insert_temp(id, all));
-        if ui
-            .button(tr!("Importeer NINA-horizon…"))
+        if normal(ui, p, tr!("Importeer NINA-horizon…"))
             .on_hover_text(tr!("Een .hrz-bestand: per regel azimut en hoogte"))
             .clicked()
         {
@@ -395,7 +549,7 @@ fn horizon_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
         }
     });
     if let Some(m) = ui.data(|d| d.get_temp::<String>(egui::Id::unique("horizon-msg"))) {
-        ui.label(RichText::new(m).size(11.5).color(p.muted));
+        help_text(ui, p, &m);
     }
     if changed {
         sh.settings.data["horizon"] = json!(hz);
@@ -468,20 +622,23 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     } else {
         tr!("Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbalk. De bewaking van opnames werkt via NINA; je eigen sequencer meldt zelf problemen op het tabblad Sequentie.")
     };
-    ui.label(RichText::new(watch_text).size(11.5).color(p.muted));
-    ui.add_space(10.0);
+    ui.add_space(6.0);
+    help_text(ui, p, watch_text);
+    ui.add_space(12.0);
+    ui.separator();
+    ui.add_space(8.0);
     section(ui, p, tr!("TELEFOONPAGINA"));
     let mut on = sh.settings.data["phone"]["enabled"]
         .as_bool()
         .unwrap_or(false);
     let mut port = sh.settings.data["phone"]["port"].as_u64().unwrap_or(8642) as u32;
-    let mut pc = check(
-        ui,
-        p,
-        &mut on,
-        tr!("Status tonen op je telefoon (thuisnetwerk)"),
-    )
-    .changed();
+    let mut pc = ui
+        .horizontal(|ui| {
+            let c = switch(ui, p, &mut on).changed();
+            ui.label(RichText::new(tr!("Status tonen op je telefoon (thuisnetwerk)")).color(p.ink));
+            c
+        })
+        .inner;
     ui.horizontal(|ui| {
         ui.label(tr!("Poort"));
         pc |= ui
@@ -494,9 +651,15 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let _ = sh.settings.save();
     }
     let ph = &sh.nina.phone;
-    if let Some(e) = &ph.error {
-        ui.label(RichText::new(e).color(p.warning));
-        if crate::widgets::compact(ui, tr!("Opnieuw proberen")).clicked() {
+    if let Some(e) = ph.error.clone() {
+        ui.add_space(4.0);
+        if notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            &e,
+            Some(tr!("Opnieuw proberen")),
+        ) {
             sh.nina.phone.error = None;
         }
     } else if let Some(url) = &ph.url {
@@ -521,7 +684,8 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         });
     }
-    ui.label(RichText::new(tr!("Alleen lezen, zonder knoppen. Telefoon en laptop moeten op hetzelfde wifi zitten. Windows vraagt de eerste keer of Nightgazer het netwerk op mag: kies \"Particuliere netwerken\".")).size(11.5).color(p.muted));
+    ui.add_space(6.0);
+    help_text(ui, p, tr!("Alleen lezen, zonder knoppen. Telefoon en laptop moeten op hetzelfde wifi zitten. Windows vraagt de eerste keer of Nightgazer het netwerk op mag: kies \"Particuliere netwerken\"."));
 }
 
 /// Instellingen uit "prestaties" toepassen (bij het starten en na een wijziging).
@@ -585,11 +749,13 @@ fn performance_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let _ = sh.settings.save();
         apply_performance(&sh.settings.data);
     }
+    ui.add_space(4.0);
     ui.label(tr!(
         "Gevonden: {a} logische kernen · nu in gebruik: {b}",
         a = found,
         b = par::threads()
     ));
-    ui.label(RichText::new(tr!("Minder kernen houdt de laptop koeler en stiller naast de opname; rekenen duurt dan langer. De uitkomst is bij elk aantal kernen precies gelijk.")).size(11.5).color(p.muted));
-    ui.label(RichText::new(tr!("Werkbeeld: de langste zijde van het verkleinde beeld waarop Bewerken elke stap meteen laat zien. Groter toont meer detail, maar elke stap duurt langer. Geldt vanaf het volgende geopende beeld; previews en opslaan rekenen altijd op volle resolutie.")).size(11.5).color(p.muted));
+    ui.add_space(6.0);
+    help_text(ui, p, tr!("Minder kernen houdt de laptop koeler en stiller naast de opname; rekenen duurt dan langer. De uitkomst is bij elk aantal kernen precies gelijk."));
+    more_help(ui, p, "werkbeeld", tr!("Werkbeeld: de langste zijde van het verkleinde beeld waarop Bewerken elke stap meteen laat zien. Groter toont meer detail, maar elke stap duurt langer. Geldt vanaf het volgende geopende beeld; previews en opslaan rekenen altijd op volle resolutie."));
 }

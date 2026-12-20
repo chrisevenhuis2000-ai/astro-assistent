@@ -19,7 +19,7 @@ use nachtwacht_i18n::tr;
 use nachtwacht_imaging::workflow::{Kind, Step, StepInfo, Task, Workflow};
 use serde_json::{json, Value};
 
-const LEFT_W: f32 = 196.0;
+const LEFT_W: f32 = 208.0;
 const RIGHT_W: f32 = 330.0;
 const GAP: f32 = 14.0;
 
@@ -308,19 +308,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         tr!("Stap voor stap bewerken met maskers, previews op volle resolutie, historie en scripts; opslaan draait dezelfde stappen op het volle beeld"),
     );
     file_row(ui, p, sh);
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     if sh.edit.src.is_none() {
-        card(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(tr!("Nog geen beeld geopend.")).color(p.ink));
-            ui.label(
-                RichText::new(tr!(
-                    "Open een gestapeld, lineair beeld (tab Stapelen of nachtwacht-cli stapel) of een project (.ngproj). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen (F5) komt de stap in de historie."
-                ))
-                .color(p.muted),
-            );
-        });
-        ui.add_space(10.0);
+        empty_card(ui, p, sh);
+        ui.add_space(12.0);
+        // de console blijft ingeklapt tot er een beeld open is (of je hem zelf opent)
         console_card(ui, p, sh);
         return;
     }
@@ -328,11 +320,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.add_space(8.0);
     textures(&ctx, p, &mut sh.edit);
 
+    // drie kolommen die samen precies de breedte van de pagina vullen (de rechterkolom
+    // sluit aan op de rechterrand van de werkbalk erboven)
     let spacing = ui.spacing().item_spacing.x;
-    let img_w =
-        (ui.available_width() - LEFT_W - RIGHT_W - 2.0 * GAP - 4.0 * spacing - 4.0).max(260.0);
+    // (2 px marge: de rand van de kaarten valt net buiten hun breedte)
+    let img_w = (ui.available_width() - LEFT_W - RIGHT_W - 2.0 * GAP - 2.0).max(260.0);
     ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
         ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.x = spacing;
             ui.set_width(LEFT_W);
             explorer_card(ui, p, sh);
             ui.add_space(10.0);
@@ -340,11 +336,13 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         });
         ui.add_space(GAP);
         ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.x = spacing;
             ui.set_width(img_w);
             viewer(ui, p, sh, img_w);
         });
         ui.add_space(GAP);
         ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.x = spacing;
             ui.set_width(RIGHT_W);
             process_card(ui, p, sh);
             ui.add_space(10.0);
@@ -355,6 +353,96 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     });
     ui.add_space(10.0);
     console_card(ui, p, sh);
+}
+
+/// Nog geen beeld: tekening met de eerste stap (beeld of project openen), of een
+/// laadindicator zolang een beeld geladen wordt.
+fn empty_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let ctx = ui.ctx().clone();
+    let mut open_image = false;
+    let mut open_project = false;
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if sh.edit.busy {
+            // beeld wordt geladen
+            ui.vertical_centered(|ui| {
+                ui.add_space(40.0);
+                crate::fx::orbit_spinner(ui, p, 34.0);
+                ui.add_space(8.0);
+                ui.label(RichText::new(tr!("Beeld laden…")).size(15.0).color(p.ink));
+                ui.add_space(4.0);
+                let name = std::path::Path::new(sh.edit.path.trim())
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                ui.label(RichText::new(name).size(12.5).color(p.muted));
+                ui.add_space(12.0);
+                let w = ui.available_width().min(420.0);
+                for f in [1.0, 0.8, 0.9] {
+                    crate::fx::skeleton(ui, p, vec2(w * f, 10.0));
+                }
+                ui.add_space(40.0);
+            });
+            return;
+        }
+        open_image = empty_state(
+            ui,
+            p,
+            Illustration::Galaxy,
+            tr!("Open een beeld om te beginnen"),
+            tr!("Een gestapeld, lineair beeld (uit Stapelen of Combineren) of een eerder bewaard project. Je kunt een bestand ook op het venster slepen."),
+            Some(tr!("Beeld openen…")),
+        );
+        ui.add_space(-6.0);
+        ui.vertical_centered(|ui| {
+            if normal(ui, p, tr!("Project openen…"))
+                .on_hover_text(tr!("Een project (.ngproj) met zijn stappen, previews en masker (Ctrl+J)"))
+                .clicked()
+            {
+                open_project = true;
+            }
+            ui.add_space(8.0);
+        });
+        more_help(
+            ui,
+            p,
+            "bewerken-begin",
+            tr!(
+                "Open een gestapeld, lineair beeld (tab Stapelen of nachtwacht-cli stapel) of een project (.ngproj). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen (F5) komt de stap in de historie."
+            ),
+        );
+    });
+    if open_image {
+        if let Some(f) = crate::files::pick_file(&sh.edit.path, tr!("Beelden"), crate::files::FITS)
+        {
+            sh.edit.path = f;
+            crate::files::remember(&mut sh.settings, "bewerken", &sh.edit.path.clone());
+            sh.edit_open(&ctx);
+        }
+    }
+    if open_project {
+        sh.edit_project_open(&ctx, None);
+    }
+}
+
+/// Wat er nu loopt (zwaar werk: laden, toepassen, opslaan, werkstroom, batch, meten); `None`
+/// als er niets loopt. Voorbeelden van een stap tellen niet mee: die staan op het beeld.
+fn heavy_work(s: &EditState) -> Option<String> {
+    if !(s.busy || s.full_loading || s.scripts.batch_running || s.pcc.running || s.psf_running) {
+        return None;
+    }
+    if let Some((m, false)) = &s.message {
+        return Some(m.clone());
+    }
+    Some(if s.full_loading {
+        tr!("Volle resolutie laden…").to_string()
+    } else if s.scripts.batch_running {
+        tr!("Batch loopt…").to_string()
+    } else if s.pcc.running || s.psf_running {
+        tr!("Meten…").to_string()
+    } else {
+        tr!("Bezig…").to_string()
+    })
 }
 
 /// Bestand openen, project-menu en de laatste melding.
@@ -427,7 +515,27 @@ fn file_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.label(RichText::new(name).size(11.5).color(p.muted))
                 .on_hover_text(pp);
         }
-        if let Some((m, err)) = &sh.edit.message {
+        // rechts: wat er loopt (met Afbreken), of de laatste melding
+        if let Some(work) = heavy_work(&sh.edit) {
+            let mut abort = false;
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if danger(ui, p, tr!("Afbreken"))
+                    .on_hover_text(tr!("Stopt het lopende werk na de huidige stap (Esc)"))
+                    .clicked()
+                {
+                    abort = true;
+                }
+                ui.add(egui::Label::new(RichText::new(work).color(p.muted)).truncate());
+                crate::fx::orbit_spinner(ui, p, 18.0);
+            });
+            if abort {
+                sh.edit_abort();
+            }
+        } else if let Some((m, err)) = &sh.edit.message {
+            if *err {
+                ui.add_space(4.0);
+                crate::icons::icon(ui, crate::icons::Icon::Error, 14.0, p.critical);
+            }
             ui.add(
                 egui::Label::new(RichText::new(m).color(if *err { p.critical } else { p.muted }))
                     .truncate(),
@@ -560,6 +668,8 @@ fn explorer_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 .desired_width(ui.available_width()),
         );
         ui.add_space(4.0);
+        // rijen dicht op elkaar: het is een lange lijst
+        ui.spacing_mut().item_spacing.y = 2.0;
         let q = sh.edit.explorer_query.trim().to_lowercase();
         let favs = sh.edit_favourites();
         let linear = sh.edit.is_linear();
@@ -937,20 +1047,39 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
     let max = vec2(width, max_h);
     let (Some(after), Some(before)) = (sh.edit.tex_after.clone(), sh.edit.tex_before.clone())
     else {
-        // preview wordt nog berekend
-        let (rect, _) = ui.allocate_exact_size(vec2(width, 320.0), egui::Sense::hover());
-        ui.painter().rect_filled(rect, 8, p.night);
-        let msg = match sh.edit.active_preview() {
-            Some(pv) if pv.error.is_some() => pv.error.clone().unwrap_or_default(),
-            _ if sh.edit.full_loading => tr!("Volle resolutie laden…").into(),
-            _ => tr!("Preview op volle resolutie berekenen…").into(),
+        // preview wordt nog berekend: plaatshouder met laadindicator (of de fout)
+        let h = (width * 0.6).clamp(260.0, max_h.max(260.0));
+        let (rect, _) = ui.allocate_exact_size(vec2(width, h), egui::Sense::hover());
+        let failed = sh.edit.active_preview().and_then(|pv| pv.error.clone());
+        let msg = match &failed {
+            Some(e) => e.clone(),
+            None if sh.edit.full_loading => tr!("Volle resolutie laden…").into(),
+            None => tr!("Preview op volle resolutie berekenen…").into(),
         };
+        if failed.is_some() {
+            ui.painter().rect_filled(rect, 8, p.night);
+        } else {
+            crate::fx::shimmer(ui, p, rect);
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(Rect::from_center_size(
+                        rect.center() - vec2(0.0, 18.0),
+                        vec2(40.0, 40.0),
+                    ))
+                    .layout(egui::Layout::top_down(egui::Align::Center)),
+            );
+            crate::fx::orbit_spinner(&mut child, p, 30.0);
+        }
         ui.painter().text(
-            rect.center(),
+            rect.center() + vec2(0.0, if failed.is_some() { 0.0 } else { 20.0 }),
             Align2::CENTER_CENTER,
             msg,
             FontId::proportional(13.0),
-            p.muted,
+            if failed.is_some() {
+                p.critical
+            } else {
+                p.muted
+            },
         );
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
         return;
@@ -1203,6 +1332,28 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
         );
     }
     let dropped = resp.dnd_release_payload::<DragItem>();
+    // voorbeeld of preview wordt berekend: klein, rustig teken rechtsboven op het beeld
+    let computing = s.running.is_some()
+        || s.pending.is_some()
+        || s.active_preview().is_some_and(|pv| pv.computing);
+    if computing {
+        // rechtsonder: de labels Voor/Na staan bovenin
+        let at = Rect::from_min_size(
+            pos2(rect.right() - 34.0, rect.bottom() - 34.0),
+            vec2(26.0, 26.0),
+        );
+        painter.rect_filled(
+            at,
+            egui::CornerRadius::same(6),
+            p.surface.gamma_multiply(0.85),
+        );
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(at.shrink(3.0))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        crate::fx::orbit_spinner(&mut child, p, 20.0).on_hover_text(tr!("Voorbeeld berekenen…"));
+    }
     // status onder het beeld
     ui.add_space(4.0);
     let status = if s.running.is_some() || s.pending.is_some() {
@@ -1390,12 +1541,16 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             let ready = matches!(&s.trial, Some((id, ..)) if *id == s.trial_id)
                 && s.pending.is_none()
                 && s.running.is_none();
-            let b = egui::Button::new(RichText::new(tr!("Toepassen")).strong().color(p.page))
-                .fill(p.accent);
-            if ui.add_enabled(ready, b).on_hover_text("F5").clicked() {
+            let r = btn(ui, p, BtnKind::Primary, ready, tr!("Toepassen"))
+                .on_hover_text("F5")
+                .on_disabled_hover_text(tr!("Wacht tot het voorbeeld klaar is (F5)"));
+            if r.clicked() {
                 apply = true;
             }
-            if ui.button(tr!("Standaard")).clicked() {
+            if normal(ui, p, tr!("Standaard"))
+                .on_hover_text(tr!("De standaardinstellingen van dit proces"))
+                .clicked()
+            {
                 s.draft = kind.default_step();
                 s.touch();
             }
@@ -1407,12 +1562,15 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .hint_text(tr!("naam van preset"))
                     .desired_width(ui.available_width() - 96.0),
             );
-            if ui
-                .add_enabled(
-                    !s.preset_name.trim().is_empty(),
-                    egui::Button::new(tr!("Bewaren")),
-                )
-                .clicked()
+            if btn(
+                ui,
+                p,
+                BtnKind::Normal,
+                !s.preset_name.trim().is_empty(),
+                tr!("Bewaren"),
+            )
+            .on_disabled_hover_text(tr!("Geef de preset eerst een naam"))
+            .clicked()
             {
                 save_preset = true;
             }
@@ -1495,17 +1653,21 @@ fn history_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(s.cursor > 0, egui::Button::new(tr!("Ongedaan maken")))
+            if btn(ui, p, BtnKind::Normal, s.cursor > 0, tr!("Ongedaan maken"))
                 .on_hover_text(tr!("Ctrl+Z"))
                 .clicked()
             {
                 s.undo();
             }
-            if ui
-                .add_enabled(s.cursor < s.hist.len(), egui::Button::new(tr!("Opnieuw")))
-                .on_hover_text(tr!("Ctrl+Y"))
-                .clicked()
+            if btn(
+                ui,
+                p,
+                BtnKind::Normal,
+                s.cursor < s.hist.len(),
+                tr!("Opnieuw"),
+            )
+            .on_hover_text(tr!("Ctrl+Y"))
+            .clicked()
             {
                 s.redo();
             }
@@ -1565,30 +1727,42 @@ fn workflow_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .hint_text(tr!("naam van werkstroom"))
                     .desired_width(ui.available_width() - 96.0),
             );
-            if ui
-                .add_enabled(
-                    s.cursor > 0 && !s.flow_name.trim().is_empty(),
-                    egui::Button::new(tr!("Bewaren")),
-                )
-                .clicked()
+            if btn(
+                ui,
+                p,
+                BtnKind::Normal,
+                s.cursor > 0 && !s.flow_name.trim().is_empty(),
+                tr!("Bewaren"),
+            )
+            .on_disabled_hover_text(tr!("Pas eerst een stap toe en geef de werkstroom een naam"))
+            .clicked()
             {
                 save_flow = true;
             }
         });
-        ui.add_space(4.0);
-        if ui
-            .add_enabled(
-                !busy && s.cursor > 0,
-                egui::Button::new(tr!("Opslaan op volle resolutie (FITS, PNG, JPG)")),
-            )
-            .clicked()
+        ui.add_space(8.0);
+        if btn(
+            ui,
+            p,
+            BtnKind::Normal,
+            !busy && s.cursor > 0,
+            tr!("Opslaan op volle resolutie (FITS, PNG, JPG)"),
+        )
+        .on_disabled_hover_text(if busy {
+            tr!("Er loopt nog iets")
+        } else {
+            tr!("Pas eerst een stap toe")
+        })
+        .clicked()
         {
             save_full = true;
         }
         if let Some(src) = &s.src {
             let (w, h, _) = src.full;
-            ui.label(
-                RichText::new(tr!(
+            help_text(
+                ui,
+                p,
+                &tr!(
                     "Voorbeeld op {a}×{a2} (volle beeld {w}×{h}{a3}).",
                     a = src.work.width,
                     a2 = src.work.height,
@@ -1599,9 +1773,7 @@ fn workflow_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         .as_ref()
                         .map(|b| tr!(", mozaïek {b}", b = b))
                         .unwrap_or_default()
-                ))
-                .size(11.5)
-                .color(p.muted),
+                ),
             );
         }
         ui.add_space(8.0);
