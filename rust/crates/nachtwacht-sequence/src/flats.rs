@@ -683,6 +683,10 @@ pub fn next_exposure(
 pub struct FlatTry {
     pub exposure_s: f64,
     pub levels: FlatLevels,
+    /// Midden van de belichting; nodig om bij schemerflats het verloop van de helderheid
+    /// te volgen.
+    #[serde(skip)]
+    pub mid: Option<DateTime<Utc>>,
 }
 
 /// Waarom de zoektocht stopt.
@@ -784,6 +788,7 @@ pub fn find_exposure(
         let tr_ = FlatTry {
             exposure_s: t,
             levels,
+            mid: Some(f.start + chrono::Duration::milliseconds((t * 500.0) as i64)),
         };
         on_try(&tr_);
         let ok = (tr_.levels.brightest - o.target_level).abs() <= o.tolerance
@@ -795,7 +800,12 @@ pub fn find_exposure(
         let next = next_exposure(t, &tr_.levels, o.target_level, ladder.as_deref(), min, max);
         let same = |a: f64, b: f64| (a / b - 1.0).abs() < 0.01;
         if same(next, t) {
-            // aan de grens
+            // De sluitertabel heeft geen stap die dichter bij het doel komt (of we zitten aan
+            // de grens): een bruikbaar niveau is dan goed genoeg. Dit gebeurt ook als het licht
+            // tijdens het zoeken verandert (schemer).
+            if (USABLE.0..=USABLE.1).contains(&tr_.levels.brightest) && tr_.levels.clipped < 0.001 {
+                return Ok(tr_);
+            }
             if tr_.levels.brightest > o.target_level {
                 return Err(FindError::TooBright(tr!(
                     "Te veel licht: ook bij {t} is het niveau {p} %. Dim het paneel, leg er een extra laag wit papier of T-shirt over, of wacht (schemer) tot het donkerder is.",
@@ -1251,8 +1261,15 @@ impl Worker {
         let dir = self.o.flat_dir();
         let mut t = found.exposure_s;
         // schemer: helderheid (niveau per seconde belichting) en hoe snel die verandert
-        let mut history: Vec<(DateTime<Utc>, f64)> =
-            vec![(self.hub.now(), found.levels.brightest / found.exposure_s)];
+        // Het tijdstip is het midden van de gevonden proefopname, niet het moment van nu:
+        // anders lijkt de tijd tot de eerste flat veel korter dan hij was en wordt het
+        // verloop (en daarmee de volgende belichting) zwaar overschat.
+        let mut history: Vec<(DateTime<Utc>, f64)> = vec![(
+            found.mid.unwrap_or_else(|| self.hub.now()),
+            found.levels.brightest / found.exposure_s,
+        )];
+        // na een verzadigde opname: eerst korter proberen in plaats van voorspellen
+        let mut retry_shorter: Option<f64> = None;
         let mut done = 0u32;
         let mut exposures: Vec<f64> = vec![];
         let mut attempts = 0u32;
@@ -1268,7 +1285,9 @@ impl Worker {
                     .to_string(),
                 ));
             }
-            if self.o.source == FlatSource::Sky && history.len() >= 2 {
+            if let Some(shorter) = retry_shorter.take() {
+                t = shorter;
+            } else if self.o.source == FlatSource::Sky && history.len() >= 2 {
                 // de helderheid doortrekken naar het midden van de volgende opname
                 let (t0, r0) = history[history.len() - 2];
                 let (t1, r1) = history[history.len() - 1];
@@ -1306,10 +1325,32 @@ impl Worker {
             self.snap(|s| s.exposure_s = Some(t));
             let f = self.expose(t, true)?;
             let lv = measure_levels(&f, max_adu, black);
-            history.push((
-                f.start + chrono::Duration::milliseconds((t * 500.0) as i64),
-                lv.brightest / t,
-            ));
+            // Een verzadigde opname zegt alleen dat het te licht was, niet hoe licht: die telt
+            // niet mee voor het verloop (anders lijkt het ineens veel donkerder te zijn
+            // geworden), en de volgende poging is gewoon een stuk korter.
+            let saturated = lv.brightest >= 0.95 || lv.clipped > 0.05;
+            if saturated && self.o.source == FlatSource::Sky && t <= min * 1.001 {
+                self.snap(|s| {
+                    s.rejected += 1;
+                    s.last = Some(lv.clone());
+                });
+                self.log(
+                    EventLevel::Warn,
+                    tr!(
+                        "Te licht geworden (dageraad); gestopt na {n} flats.",
+                        n = done
+                    ),
+                );
+                break;
+            }
+            if saturated && self.o.source == FlatSource::Sky {
+                retry_shorter = Some(snap(t / 4.0, ladder.as_deref(), min, max));
+            } else {
+                history.push((
+                    f.start + chrono::Duration::milliseconds((t * 500.0) as i64),
+                    lv.brightest / t,
+                ));
+            }
             let usable = (USABLE.0..=USABLE.1).contains(&lv.brightest) && lv.clipped < 0.001;
             if !usable {
                 self.snap(|s| {
