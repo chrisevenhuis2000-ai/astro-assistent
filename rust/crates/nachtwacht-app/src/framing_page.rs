@@ -1060,14 +1060,16 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ];
         pairs_grid(ui, p, "kader-doel", &items);
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button(tr!("Kaart passend")).clicked() {
+            if crate::widgets::compact(ui, tr!("Kaart passend")).clicked() {
                 sh.framing_fit();
             }
             let has_last = sh.devices.solve.last.is_some();
             if ui
                 .add_enabled(
                     has_last,
-                    egui::Button::new(tr!("Neem over van laatste opname")).small(),
+                    egui::Button::new(tr!("Neem over van laatste opname"))
+                        .small()
+                        .min_size(egui::vec2(24.0, 24.0)),
                 )
                 .on_hover_text(tr!(
                     "Midden, draaiing en veld van de laatst opgeloste opname"
@@ -1113,7 +1115,7 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .max_decimals(1),
             );
             for (txt, d) in [("−90°", -90.0), ("+90°", 90.0), ("0°", f64::NAN)] {
-                if ui.small_button(txt).clicked() {
+                if crate::widgets::compact(ui, txt).clicked() {
                     f.rotation_deg = if d.is_nan() {
                         0.0
                     } else {
@@ -1269,8 +1271,7 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 )
                 .wrap(),
             );
-            if ui
-                .small_button(tr!("Naar Apparatuur › Plate solving om te downloaden"))
+            if crate::widgets::compact(ui, tr!("Naar Apparatuur › Plate solving om te downloaden"))
                 .clicked()
             {
                 sh.goto = Some(crate::Page::Devices);
@@ -1342,7 +1343,7 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     if ui.add(primary(p, tr!("Bewaar"))).clicked() {
                         save = true;
                     }
-                    if ui.small_button(tr!("Annuleren")).clicked() {
+                    if crate::widgets::compact(ui, tr!("Annuleren")).clicked() {
                         keep = false;
                     }
                 });

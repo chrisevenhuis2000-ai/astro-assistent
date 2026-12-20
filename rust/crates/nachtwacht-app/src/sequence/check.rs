@@ -97,7 +97,7 @@ fn body(ui: &mut Ui, p: &Palette, sh: &mut Shared, a: &Analysis) {
 fn date_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr!("Nacht van")).color(p.muted));
-        if ui.small_button("◀").on_hover_text(tr!("Dag eerder")).clicked() {
+        if crate::widgets::compact(ui, "◀").on_hover_text(tr!("Dag eerder")).clicked() {
             sh.seq.date -= Duration::days(1);
         }
         let d = sh.seq.date;
@@ -114,7 +114,7 @@ fn date_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .strong()
             .color(p.ink),
         );
-        if ui.small_button("▶").on_hover_text(tr!("Dag later")).clicked() {
+        if crate::widgets::compact(ui, "▶").on_hover_text(tr!("Dag later")).clicked() {
             sh.seq.date += Duration::days(1);
         }
         let today = nachtwacht_sequence::NightTimes::date_for(

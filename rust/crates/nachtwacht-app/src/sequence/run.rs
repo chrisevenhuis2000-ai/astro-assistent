@@ -96,7 +96,7 @@ fn start_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         ui.add(egui::Label::new(RichText::new(text).size(12.5).color(col)).wrap());
                         ui.end_row();
                     });
-                if ui.small_button(tr!("Naar Apparatuur")).clicked() {
+                if crate::widgets::compact(ui, tr!("Naar Apparatuur")).clicked() {
                     sh.goto = Some(crate::Page::Devices);
                 }
             });
@@ -811,11 +811,11 @@ fn log_card(
             section(ui, p, tr!("Logboek"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(d) = &run.snap.night_dir {
-                    if ui.small_button(tr!("Map openen")).clicked() {
+                    if crate::widgets::compact(ui, tr!("Map openen")).clicked() {
                         crate::stack_page::open_folder(d);
                     }
                 }
-                if ui.small_button(tr!("Bewaren…")).clicked() {
+                if crate::widgets::compact(ui, tr!("Bewaren…")).clicked() {
                     let text = log_text(&run.events, o, 0, "");
                     if let Some(to) = rfd::FileDialog::new()
                         .set_file_name(format!(
@@ -830,7 +830,7 @@ fn log_card(
                         });
                     }
                 }
-                if ui.small_button(tr!("Kopiëren")).clicked() {
+                if crate::widgets::compact(ui, tr!("Kopiëren")).clicked() {
                     ui.ctx().copy_text(log_text(&run.events, o, *filter, query));
                     *msg = Some(tr!("Gekopieerd").to_string());
                 }

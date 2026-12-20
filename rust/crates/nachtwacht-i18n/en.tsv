@@ -208,8 +208,6 @@ Geen groepen van minstens twee darks of bias gevonden.	No groups of at least two
 ■ Klaar (code {code})\n	■ Done (code {code})\n
 {a}\n{a2}\n{a3}\nKlik om te wijzigen	{a}\n{a2}\n{a3}\nClick to change
 Versie {a}	Version {a}
-Rode modus aan (Ctrl+R)	Red mode on (Ctrl+R)
-Rode modus (Ctrl+R)	Red mode (Ctrl+R)
 Ctrl+R	Ctrl+R
 Update {a} beschikbaar	Update {a} available
 Negeren	Dismiss
@@ -367,7 +365,6 @@ Onbekend	Unknown
 {a} bestanden overgeslagen	{a} files skipped
 Uitvoer in {a}	Output in {a}
 Minstens twee lights nodig	At least two lights needed
-Kies de map van een nacht.	Choose the folder of a night.
 VOORTGANG	PROGRESS
 Bezig… dit kan bij een volle nacht een tijd duren.	Working… for a full night this can take a while.
 RESULTAAT	RESULT
@@ -3598,3 +3595,21 @@ Einde: montering parkeren en automatisch verwerken	End: park the mount and proce
 Sequentie gestart; Automatisch staat aan	Sequence started; Automatic is on
 Flats gemaakt met dezelfde focus en camerastand (Apparatuur → Flats)	Flats taken with the same focus and camera orientation (Equipment → Flats)
 bv. D:\Astro\opnames	e.g. D:\Astro\captures
+Kies de map van een nacht	Choose the folder of a night
+Nightgazer zoekt de lights, darks, flats en bias zelf bij elkaar en maakt er één beeld van.	Nightgazer gathers the lights, darks, flats and bias by itself and turns them into one image.
+Map kiezen…	Choose folder…
+Apparatuur verbonden	Equipment connected
+Verbonden met NINA	Connected to NINA
+Er wordt gestapeld	Stacking in progress
+Er wordt verwerkt	Processing in progress
+De pooluitlijning loopt	Polar alignment in progress
+Er loopt een reeks bewerkingen	A batch of edits is running
+Rode modus	Red mode
+Animaties	Animations
+Volledig	Full
+Rustig	Calm
+Laadindicatoren, overgangen en een zachte sterrenhemel in lege schermen. Tijdens een opnamenacht staat het decor stil.	Loading indicators, transitions and a soft starry sky on empty screens. During a capture night the decoration stands still.
+Alleen laadindicatoren en overgangen, geen decor.	Only loading indicators and transitions, no decoration.
+Niets beweegt: handig op een trage laptop of voor schermafbeeldingen.	Nothing moves: handy on a slow laptop or for screenshots.
+Meer uitleg	More explanation
+Rode modus (Ctrl+R)	Red mode (Ctrl+R)

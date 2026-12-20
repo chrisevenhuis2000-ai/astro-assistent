@@ -1735,14 +1735,14 @@ fn images(ui: &mut Ui, p: &Palette, sh: &mut Shared, red: bool, w: f32) {
             }
         }
         ui.horizontal(|ui| {
-            if ui.small_button(tr!("Helderste ster")).clicked() {
+            if crate::widgets::compact(ui, tr!("Helderste ster")).clicked() {
                 let mut c = a.cfg();
                 c.star = None;
                 c.overview = true;
                 drop(c);
                 a.reset_trend();
             }
-            if !a.live_view && ui.small_button(tr!("Nieuw overzicht")).clicked() {
+            if !a.live_view && crate::widgets::compact(ui, tr!("Nieuw overzicht")).clicked() {
                 a.cfg().overview = true;
             }
         });
@@ -1923,7 +1923,7 @@ fn numbers(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     if ui.button(tr!("Klaar")).clicked() {
                         sh.aid_calibrate();
                     }
-                    if ui.small_button(tr!("Annuleren")).clicked() {
+                    if crate::widgets::compact(ui, tr!("Annuleren")).clicked() {
                         sh.devices.focus.aid.calib = Calib::Idle;
                     }
                 }

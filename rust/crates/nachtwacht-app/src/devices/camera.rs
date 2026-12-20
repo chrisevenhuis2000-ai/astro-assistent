@@ -708,7 +708,7 @@ fn controls(
     if c.save {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut c.save_dir).desired_width(170.0));
-            if ui.small_button(tr!("Kies map…")).clicked() {
+            if crate::widgets::compact(ui, tr!("Kies map…")).clicked() {
                 if let Some(d) = crate::files::pick_folder(&c.save_dir) {
                     c.save_dir = d;
                     changed = true;

@@ -35,6 +35,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             {
                 sh.refresh_weather(ui.ctx());
             }
+            if sh.weather.loading {
+                crate::fx::orbit_spinner(ui, p, 20.0).on_hover_text(tr!("Weer ophalen…"));
+            }
             let before = sh.day_offset;
             egui::ComboBox::from_id_salt("dag")
                 .selected_text(
@@ -102,6 +105,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             );
                         } else if sh.weather.loading && sh.weather.hours.is_empty() {
                             ui.label(RichText::new(tr!("Weer ophalen…")).size(26.0).strong());
+                            ui.add_space(4.0);
+                            crate::fx::skeleton(ui, p, egui::vec2(220.0, 12.0));
+                            crate::fx::skeleton(ui, p, egui::vec2(160.0, 12.0));
                         } else {
                             let (v, text) = weather::verdict(&dark);
                             let col = match v {
@@ -226,7 +232,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.columns(2, |c| {
                 let ui = &mut c[0];
                 {
-                    if dark.is_empty() {
+                    if dark.is_empty() && sh.weather.loading {
+                        kpi_loading(ui, p, tr!("DAUW"));
+                    } else if dark.is_empty() {
                         kpi(ui, p, tr!("DAUW"), "–", tr!("Nog geen weerdata"), None);
                     } else {
                         let m = dark
@@ -266,7 +274,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 let ui = &mut c[1];
                 {
-                    if dark.is_empty() {
+                    if dark.is_empty() && sh.weather.loading {
+                        kpi_loading(ui, p, tr!("WIND"));
+                    } else if dark.is_empty() {
                         kpi(ui, p, tr!("WIND"), "–", tr!("Nog geen weerdata"), None);
                     } else {
                         let wind = dark.iter().map(|h| h.wind).fold(0.0, f64::max);

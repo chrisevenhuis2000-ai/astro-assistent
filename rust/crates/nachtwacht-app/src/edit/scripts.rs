@@ -237,14 +237,13 @@ pub fn card_ui(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .color(p.faint),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .small_button("×")
+                if crate::widgets::compact(ui, "×")
                     .on_hover_text(tr!("Verwijderen"))
                     .clicked()
                 {
                     delete = Some(name.clone());
                 }
-                if ui.small_button(tr!("Bewerken")).clicked() {
+                if crate::widgets::compact(ui, tr!("Bewerken")).clicked() {
                     let st = &mut sh.edit.scripts;
                     st.editor_open = true;
                     st.editor_name = name.clone();

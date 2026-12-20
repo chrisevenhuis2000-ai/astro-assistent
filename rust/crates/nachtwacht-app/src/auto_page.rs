@@ -716,7 +716,7 @@ fn finish_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
                     .size(11.5)
                     .color(p.muted),
             );
-            if ui.small_button(tr!("Aanpassen")).clicked() {
+            if crate::widgets::compact(ui, tr!("Aanpassen")).clicked() {
                 sh.goto = Some(crate::Page::Stack);
             }
         });
@@ -958,21 +958,20 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if !o.filters.is_empty()
-                        && ui
-                            .small_button(tr!("Combineren"))
+                        && crate::widgets::compact(ui, tr!("Combineren"))
                             .on_hover_text(tr!("De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)"))
                             .clicked()
                     {
                         sh.combine_from_outcome(&ctx, o);
                         sh.goto = Some(crate::Page::Combine);
                     }
-                    if ui.small_button(tr!("Bewerken")).clicked() {
+                    if crate::widgets::compact(ui, tr!("Bewerken")).clicked() {
                         sh.edit.path = o.stack.display().to_string();
                         sh.edit_open(&ctx);
                         sh.goto = Some(crate::Page::Edit);
                     }
                     if let Some(j) = jpg {
-                        if ui.small_button(tr!("Bekijken")).clicked() {
+                        if crate::widgets::compact(ui, tr!("Bekijken")).clicked() {
                             if let Some(t) = load_preview(&ctx, j) {
                                 sh.auto.preview = Some((j.clone(), t));
                             }
@@ -1025,7 +1024,7 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             None => {}
         }
         ui.horizontal(|ui| {
-            if ui.small_button(tr!("Map openen")).clicked() {
+            if crate::widgets::compact(ui, tr!("Map openen")).clicked() {
                 crate::stack_page::open_folder(&r.folder.join(session::OUT_DIR));
             }
         });

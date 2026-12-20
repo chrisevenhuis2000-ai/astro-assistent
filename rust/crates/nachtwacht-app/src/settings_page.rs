@@ -144,6 +144,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         cols[1].add_space(8.0);
         card(p).show(&mut cols[1], |ui| {
             ui.set_width(ui.available_width());
+            display_card(ui, p, sh);
+        });        cols[1].add_space(8.0);
+        card(p).show(&mut cols[1], |ui| {
+            ui.set_width(ui.available_width());
             section(ui, p, "TAAL · LANGUAGE");
             let mut cur = nachtwacht_i18n::lang();
             egui::ComboBox::from_id_salt("taal")
@@ -172,6 +176,43 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let _ = sh.settings.save();
         sh.recompute();
     }
+}
+
+/// Weergave: hoeveel er beweegt (animaties volledig, rustig of uit).
+fn display_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    use crate::fx::Level;
+    section(ui, p, tr!("WEERGAVE"));
+    let cur = sh.settings.data["ui"]["animaties"]
+        .as_str()
+        .and_then(Level::from_key)
+        .unwrap_or(Level::Full);
+    let mut v = cur;
+    ui.horizontal(|ui| {
+        ui.label(tr!("Animaties"));
+        segmented(
+            ui,
+            p,
+            &mut v,
+            &[
+                (Level::Full, tr!("Volledig")),
+                (Level::Calm, tr!("Rustig")),
+                (Level::Off, tr!("Uit")),
+            ],
+        );
+    });
+    if v != cur {
+        sh.settings.section_mut("ui")["animaties"] = json!(v.key());
+        let _ = sh.settings.save();
+    }
+    help_text(
+        ui,
+        p,
+        match v {
+            Level::Full => tr!("Laadindicatoren, overgangen en een zachte sterrenhemel in lege schermen. Tijdens een opnamenacht staat het decor stil."),
+            Level::Calm => tr!("Alleen laadindicatoren en overgangen, geen decor."),
+            Level::Off => tr!("Niets beweegt: handig op een trage laptop of voor schermafbeeldingen."),
+        },
+    );
 }
 
 /// Telescoop, camera en montering. Geeft `true` als iets veranderde dat de planning raakt.
@@ -455,7 +496,7 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let ph = &sh.nina.phone;
     if let Some(e) = &ph.error {
         ui.label(RichText::new(e).color(p.warning));
-        if ui.small_button(tr!("Opnieuw proberen")).clicked() {
+        if crate::widgets::compact(ui, tr!("Opnieuw proberen")).clicked() {
             sh.nina.phone.error = None;
         }
     } else if let Some(url) = &ph.url {
@@ -474,7 +515,7 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.label(RichText::new(tr!("✓ Gekopieerd")).color(p.good_text));
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(250));
-            } else if ui.small_button(tr!("Kopiëren")).clicked() {
+            } else if crate::widgets::compact(ui, tr!("Kopiëren")).clicked() {
                 ui.ctx().copy_text(url.clone());
                 ui.data_mut(|d| d.insert_temp(id, now));
             }

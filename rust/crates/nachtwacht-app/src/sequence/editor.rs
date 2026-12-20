@@ -31,7 +31,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         });
         ui.add_space(14.0);
         ui.vertical(|ui| {
-            ui.set_width((full - LEFT_W - 14.0 - 6.0).max(480.0));
+            // tussenruimte meetellen (twee keer `item_spacing` rond de 14 px), anders
+            // wordt de pagina breder dan het venster
+            let gaps = 14.0 + 2.0 * ui.spacing().item_spacing.x;
+            ui.set_width((full - LEFT_W - gaps).max(480.0));
             if sh.seq.path.is_none() {
                 empty_card(ui, p, sh);
                 return;
@@ -278,10 +281,7 @@ fn summary_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             dot(ui, c);
             ui.label(RichText::new(t).size(12.5).color(p.ink));
         });
-        if ui
-            .small_button(tr!("Controle en tijdlijn bekijken"))
-            .clicked()
-        {
+        if crate::widgets::compact(ui, tr!("Controle en tijdlijn bekijken")).clicked() {
             go = true;
         }
     });
@@ -576,35 +576,43 @@ fn blocks(ui: &mut Ui, p: &Palette, sh: &mut Shared, equip: &Equipment) {
                         {
                             action = Some(BlockAction::Delete(i));
                         }
-                        if ui.small_button(tr!("Annuleren")).clicked() {
+                        if crate::widgets::compact(ui, tr!("Annuleren")).clicked() {
                             action = Some(BlockAction::CancelDelete);
                         }
                         ui.label(RichText::new(tr!("Dit doel verwijderen?")).color(p.warning));
                         return;
                     }
-                    if ui
-                        .small_button("×")
+                    if crate::widgets::compact(ui, "×")
                         .on_hover_text(tr!("Doel verwijderen"))
                         .clicked()
                     {
                         action = Some(BlockAction::AskDelete(i));
                     }
-                    if ui
-                        .small_button(tr!("kopie"))
+                    if crate::widgets::compact(ui, tr!("kopie"))
                         .on_hover_text(tr!("Dupliceren"))
                         .clicked()
                     {
                         action = Some(BlockAction::Duplicate(i));
                     }
                     if ui
-                        .add_enabled(i + 1 < n, egui::Button::new("↓").small())
+                        .add_enabled(
+                            i + 1 < n,
+                            egui::Button::new("↓")
+                                .small()
+                                .min_size(egui::vec2(24.0, 24.0)),
+                        )
                         .on_hover_text(tr!("Later in de nacht"))
                         .clicked()
                     {
                         action = Some(BlockAction::Down(i));
                     }
                     if ui
-                        .add_enabled(i > 0, egui::Button::new("↑").small())
+                        .add_enabled(
+                            i > 0,
+                            egui::Button::new("↑")
+                                .small()
+                                .min_size(egui::vec2(24.0, 24.0)),
+                        )
                         .on_hover_text(tr!("Eerder in de nacht"))
                         .clicked()
                     {
@@ -631,7 +639,7 @@ fn blocks(ui: &mut Ui, p: &Palette, sh: &mut Shared, equip: &Equipment) {
                 if !bits.is_empty() {
                     ui.label(RichText::new(bits.join(" · ")).size(12.0).color(p.muted));
                 }
-                if ui.small_button(tr!("Ander doel…")).clicked() {
+                if crate::widgets::compact(ui, tr!("Ander doel…")).clicked() {
                     pick = true;
                 }
             });
@@ -832,8 +840,7 @@ fn sets_table(ui: &mut Ui, p: &Palette, bi: usize, b: &mut TargetBlock, equip: &
                     })
                     .response
                     .on_hover_text(tr!("Binning, filter en de mapnaam"));
-                    if ui
-                        .small_button("×")
+                    if crate::widgets::compact(ui, "×")
                         .on_hover_text(tr!("Set verwijderen"))
                         .clicked()
                     {
@@ -847,7 +854,7 @@ fn sets_table(ui: &mut Ui, p: &Palette, bi: usize, b: &mut TargetBlock, equip: &
         b.sets.remove(si);
     }
     ui.horizontal(|ui| {
-        if ui.small_button(tr!("+ Opnameset")).clicked() {
+        if crate::widgets::compact(ui, tr!("+ Opnameset")).clicked() {
             let s = b.sets.last().cloned().unwrap_or_else(|| new_set(equip));
             b.sets.push(s);
         }

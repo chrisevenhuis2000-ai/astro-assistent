@@ -338,7 +338,7 @@ fn slew_panel(
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(tr!("Nachtplan:")).size(12.0).color(p.muted));
                 for n in plan.iter().take(8) {
-                    if ui.small_button(n).clicked() {
+                    if crate::widgets::compact(ui, n).clicked() {
                         if let Some(pl) = sh.plans.iter().find(|x| &x.target.name == n) {
                             chosen = Some(Target {
                                 name: n.clone(),

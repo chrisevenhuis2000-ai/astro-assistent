@@ -1694,7 +1694,7 @@ fn settings_block(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(6.0);
             right(ui, &mut ch);
         }
-        if ui.small_button(tr!("Standaardwaarden")).clicked() {
+        if crate::widgets::compact(ui, tr!("Standaardwaarden")).clicked() {
             *s = SolveSettings::default();
             ch = true;
         }

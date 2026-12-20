@@ -726,7 +726,9 @@ fn connected(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context) {
         if ui
             .add_enabled(
                 sh.devices.guide.busy.is_none() && !st.state.is_capturing(),
-                egui::Button::new(b).small(),
+                egui::Button::new(b)
+                    .small()
+                    .min_size(egui::vec2(24.0, 24.0)),
             )
             .on_hover_text(tr!("Camera en montering in PHD2 verbinden of verbreken"))
             .on_disabled_hover_text(tr!("Niet tijdens lus of geleiden"))
@@ -961,8 +963,7 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context, st: &
                     .color(p.accent),
             );
             if sh.devices.guide.busy.is_some()
-                && ui
-                    .small_button(tr!("Afbreken"))
+                && crate::widgets::compact(ui, tr!("Afbreken"))
                     .on_hover_text(tr!("Niet langer wachten; bij Geleiden stopt PHD2"))
                     .clicked()
             {

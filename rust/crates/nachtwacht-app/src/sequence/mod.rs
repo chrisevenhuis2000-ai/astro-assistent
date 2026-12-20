@@ -1823,7 +1823,7 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, sh: &mut Shared) {
         ui.horizontal(|ui| {
             dot(ui, if err { p.critical } else { p.good });
             ui.label(egui::RichText::new(m).color(if err { p.critical } else { p.muted }));
-            if ui.small_button("×").clicked() {
+            if crate::widgets::compact(ui, "×").clicked() {
                 sh.seq.message = None;
             }
         });

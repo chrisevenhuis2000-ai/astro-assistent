@@ -156,7 +156,8 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
     v.selection.bg_fill = p.accent_soft;
     v.selection.stroke = Stroke::new(1.0, p.accent);
     v.window_stroke = Stroke::new(1.0, p.border);
-    let r = CornerRadius::same(4);
+    // één afronding voor knoppen, invoervelden en keuzelijsten
+    let r = CornerRadius::same(crate::widgets::RADIUS);
     for (w, fill) in [
         (&mut v.widgets.noninteractive, p.surface),
         (&mut v.widgets.inactive, p.surface2),
@@ -175,13 +176,20 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
     v.widgets.inactive.bg_stroke = Stroke::new(1.0, p.border);
     v.menu_corner_radius = CornerRadius::same(6);
     v.window_corner_radius = CornerRadius::same(6);
+    // uitgeschakeld blijft leesbaar: minder doorzichtig dan de standaard (0,5)
+    v.disabled_alpha = 0.62;
+    v.interact_cursor = Some(egui::CursorIcon::PointingHand);
     v.window_shadow = egui::Shadow::NONE;
     v.popup_shadow = egui::Shadow::NONE;
     ctx.set_visuals(v);
     ctx.global_style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(10.0, 8.0);
         s.spacing.button_padding = egui::vec2(12.0, 6.0);
-        s.spacing.interact_size.y = 28.0;
+        // elke knop (ook een gewone `ui.button`) is minstens 28 px hoog
+        s.spacing.interact_size.y = crate::widgets::BTN_H;
+        // schuifbalken krijgen hun eigen strook: ze liggen nooit over de inhoud
+        s.spacing.scroll.floating_allocated_width = 8.0;
+        s.spacing.scroll.bar_width = 8.0;
         use egui::{FontFamily, FontId, TextStyle};
         s.text_styles = [
             (TextStyle::Heading, FontId::new(20.0, semibold())),

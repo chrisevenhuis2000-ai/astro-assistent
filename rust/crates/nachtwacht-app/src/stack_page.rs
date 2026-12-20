@@ -259,9 +259,6 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if let Some(e) = &sh.stack.error {
         ui.label(RichText::new(e).color(p.critical));
     }
-    if sh.stack.scanning {
-        ui.label(RichText::new(tr!("Map doorzoeken…")).color(p.muted));
-    }
     ui.add_space(6.0);
 
     ui.columns(2, |cols| {
@@ -428,19 +425,48 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(8.0);
             options_card(ui, p, sh, busy, plan.lights.len());
         } else if !sh.stack.scanning {
+            // lege toestand: nog geen map gekozen (voorbeeld voor de andere tabbladen)
+            let mut pick = false;
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(tr!("Kies de map van een nacht.")).color(p.ink));
-                ui.label(
-                    RichText::new(
-                        tr!("Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en \
+                pick = empty_state(
+                    ui,
+                    p,
+                    Illustration::Frames,
+                    tr!("Kies de map van een nacht"),
+                    tr!("Nightgazer zoekt de lights, darks, flats en bias zelf bij elkaar en maakt er één beeld van."),
+                    Some(tr!("Map kiezen…")),
+                );
+                more_help(
+                    ui,
+                    p,
+                    "stapelen-map",
+                    tr!("Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en \
                          herkent de soort aan de header van NINA (IMAGETYP) of aan namen als \
                          \"darks\" of \"flat_001\". Hij gebruikt de lights met de meest voorkomende \
                          belichting en ISO. Zijn er geen darks of bias, dan pakt hij een passende \
                          master uit de bibliotheek."),
-                    )
-                    .color(p.muted),
                 );
+            });
+            if pick {
+                if let Some(d) = crate::files::pick_folder(&sh.stack.dir) {
+                    sh.stack.dir = d;
+                    crate::files::remember(&mut sh.settings, "stapelen", &sh.stack.dir.clone());
+                    sh.stack_scan(&ctx);
+                }
+            }
+        } else {
+            // map doorzoeken: laadindicator in plaats van een lege kaart
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    crate::fx::orbit_spinner(ui, p, 22.0);
+                    ui.label(RichText::new(tr!("Map doorzoeken…")).color(p.muted));
+                });
+                ui.add_space(6.0);
+                for w in [0.9, 0.7, 0.8] {
+                    crate::fx::skeleton(ui, p, egui::vec2(ui.available_width() * w, 12.0));
+                }
             });
         }
         // --- logboek en resultaat
@@ -842,7 +868,7 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                 if ui
                     .add_enabled(
                         !busy && o != session::Options::default(),
-                        egui::Button::new(RichText::new(tr!("Standaard")).size(11.5)).small(),
+                        egui::Button::new(RichText::new(tr!("Standaard")).size(11.5)).small().min_size(egui::vec2(24.0, 24.0)),
                     )
                     .on_hover_text(tr!("Cosmetisch aan (met een dark), lokale normalisatie en drizzle uit"))
                     .clicked()
@@ -1019,7 +1045,7 @@ fn library_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool) {
                 ui.label(e.describe());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .add_enabled(!busy, egui::Button::new(tr!("Verwijderen")).small())
+                        .add_enabled(!busy, egui::Button::new(tr!("Verwijderen")).small().min_size(egui::vec2(24.0, 24.0)))
                         .clicked()
                     {
                         remove = Some(e.file.clone());

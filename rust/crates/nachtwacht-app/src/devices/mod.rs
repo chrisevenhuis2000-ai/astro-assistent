@@ -1009,7 +1009,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     if let Some((t, err)) = sh.devices.notice.clone() {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t).color(if err { p.critical } else { p.muted }));
-            if ui.small_button(tr!("Sluiten")).clicked() {
+            if crate::widgets::compact(ui, tr!("Sluiten")).clicked() {
                 sh.devices.notice = None;
             }
         });

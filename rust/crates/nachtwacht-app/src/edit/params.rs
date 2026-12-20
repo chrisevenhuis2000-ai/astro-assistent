@@ -239,7 +239,7 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
                         ch = true;
                     }
                 }
-                if ui.small_button(tr!("Recht")).clicked() {
+                if crate::widgets::compact(ui, tr!("Recht")).clicked() {
                     *punten = vec![[0.0, 0.0], [1.0, 1.0]];
                     ch = true;
                 }

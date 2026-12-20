@@ -390,10 +390,10 @@ pub fn show(ui: &mut Ui, p: &Palette, c: &mut Console, busy: bool) -> (Option<St
                 .color(p.faint),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button(tr!("Wissen")).clicked() {
+            if crate::widgets::compact(ui, tr!("Wissen")).clicked() {
                 c.lines.clear();
             }
-            if ui.small_button(tr!("Kopiëren")).clicked() {
+            if crate::widgets::compact(ui, tr!("Kopiëren")).clicked() {
                 ui.ctx().copy_text(c.text());
             }
             let b = egui::Button::new(RichText::new(tr!("Afbreken")).color(if busy {
@@ -401,7 +401,8 @@ pub fn show(ui: &mut Ui, p: &Palette, c: &mut Console, busy: bool) -> (Option<St
             } else {
                 p.faint
             }))
-            .small();
+            .small()
+            .min_size(egui::vec2(24.0, 24.0));
             if ui
                 .add_enabled(busy, b)
                 .on_hover_text(tr!("Stopt het lopende werk na de huidige stap (Esc)"))

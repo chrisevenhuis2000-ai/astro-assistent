@@ -14,7 +14,7 @@ use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
 use chrono::Utc;
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, RichText, Sense, Stroke, Ui};
+use eframe::egui::{self, pos2, vec2, Align2, FontId, RichText, Sense, Stroke, Ui};
 use nachtwacht_core::astro::{clock_str, polaris_position};
 use nachtwacht_core::skyimages::{self as sky, POLARIS};
 use nachtwacht_devices::manager::EventLevel;
@@ -426,8 +426,10 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             a = sh.settings.equipment().mount
         ),
     );
+    // stappenbalk: Apparatuur → Drie punten → Uitkomst → Bijstellen → Klaar
     let step = wizard_step(sh.polar.snap.as_ref());
-    step_bar(ui, p, step);
+    let names: Vec<&str> = WIZARD.iter().map(|n| nachtwacht_i18n::t(n)).collect();
+    crate::widgets::stepper(ui, p, &names, step, sh.polar.running());
     ui.add_space(10.0);
     if let Some((m, err)) = sh.polar.message.clone() {
         ui.label(RichText::new(m).color(if err { p.critical } else { p.muted }));
@@ -466,59 +468,6 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     .id_salt("pool-handmatig-kop")
     .default_open(open)
     .show(ui, |ui| manual_section(ui, p, sh));
-}
-
-/// Stappenbalk: Apparatuur → Drie punten → Uitkomst → Bijstellen → Klaar.
-fn step_bar(ui: &mut Ui, p: &Palette, step: usize) {
-    let h = 30.0;
-    let w = ui.available_width().min(760.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-    let painter = ui.painter_at(rect);
-    let n = WIZARD.len();
-    let seg = w / n as f32;
-    for (i, name) in WIZARD.iter().enumerate() {
-        let c = pos2(rect.left() + seg * i as f32 + 12.0, rect.center().y);
-        if i + 1 < n {
-            let x1 = rect.left() + seg * (i + 1) as f32 + 2.0;
-            painter.line_segment(
-                [pos2(c.x + 13.0 + text_w(name), c.y), pos2(x1, c.y)],
-                Stroke::new(1.0, if i < step { p.accent } else { p.border }),
-            );
-        }
-        let (fill, ink) = if i == step {
-            (p.accent, Color32::from_rgb(11, 11, 20))
-        } else if i < step {
-            (p.surface3, p.good_text)
-        } else {
-            (p.surface, p.muted)
-        };
-        painter.circle_filled(c, 11.0, fill);
-        if i > step {
-            painter.circle_stroke(c, 11.0, Stroke::new(1.0, p.border));
-        }
-        painter.text(
-            c,
-            Align2::CENTER_CENTER,
-            if i < step {
-                "✓".to_string()
-            } else {
-                format!("{}", i + 1)
-            },
-            FontId::monospace(11.5),
-            ink,
-        );
-        painter.text(
-            pos2(c.x + 16.0, c.y),
-            Align2::LEFT_CENTER,
-            nachtwacht_i18n::t(name),
-            FontId::proportional(12.5),
-            if i == step { p.ink } else { p.muted },
-        );
-    }
-}
-
-fn text_w(name: &'static str) -> f32 {
-    nachtwacht_i18n::t(name).chars().count() as f32 * 6.6 + 6.0
 }
 
 fn status_row(ui: &mut Ui, p: &Palette, ok: Option<bool>, text: &str) {

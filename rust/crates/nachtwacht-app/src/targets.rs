@@ -426,10 +426,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.label(
                 RichText::new(tr!("{a} is een eigen doel.", a = plan.target.name)).color(p.muted),
             );
-            if ui
-                .small_button(tr!("Verwijderen uit mijn doelen"))
-                .clicked()
-            {
+            if crate::widgets::compact(ui, tr!("Verwijderen uit mijn doelen")).clicked() {
                 remove_own(sh, &plan.target.name);
             }
         });
@@ -741,7 +738,7 @@ fn toolbar(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if r.changed() {
             sh.selected = None;
         }
-        if !sh.tg.query.is_empty() && ui.small_button(tr!("Wissen")).clicked() {
+        if !sh.tg.query.is_empty() && crate::widgets::compact(ui, tr!("Wissen")).clicked() {
             sh.tg.query.clear();
         }
         if ui
@@ -817,7 +814,7 @@ fn search_hits(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         ))
                         .color(p.muted),
                     );
-                    if ui.small_button(tr!("Toevoegen")).clicked() {
+                    if crate::widgets::compact(ui, tr!("Toevoegen")).clicked() {
                         add = Some(t.clone());
                     }
                     ui.end_row();
@@ -829,7 +826,7 @@ fn search_hits(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .size(11.5)
                     .color(p.muted),
             );
-            if ui.small_button(tr!("Online opzoeken…")).clicked() {
+            if crate::widgets::compact(ui, tr!("Online opzoeken…")).clicked() {
                 let name = q.clone();
                 sh.tg.add = Some(AddForm {
                     name: name.clone(),
@@ -1068,7 +1065,7 @@ fn plan_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.horizontal(|ui| {
             section(ui, p, tr!("NACHTPLAN"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                clear = ui.small_button(tr!("Plan wissen")).clicked();
+                clear = crate::widgets::compact(ui, tr!("Plan wissen")).clicked();
                 if sh.settings.nina_enabled() {
                     send = ui
                         .add_enabled(!order.is_empty(), egui::Button::new(tr!("Plan naar NINA")))
