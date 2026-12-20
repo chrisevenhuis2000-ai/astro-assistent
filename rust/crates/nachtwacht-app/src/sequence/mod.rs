@@ -1395,14 +1395,14 @@ impl Shared {
         self.seq.saved = plan.clone();
         let view = match how {
             "controle" | "proef" => View::Check,
-            "loopt" | "flip" | "prompt" | "klaar" => View::Run,
+            "loopt" | "flip" | "prompt" | "klaar" | "autofocus" => View::Run,
             _ => View::Plan,
         };
         self.seq.prefs.view = view;
         if how == "proef" {
             self.seq_dry_run(ctx);
         }
-        if matches!(how, "loopt" | "flip" | "prompt" | "klaar") {
+        if matches!(how, "loopt" | "flip" | "prompt" | "klaar" | "autofocus") {
             if let Err(e) = self.seq_demo_run(ctx, how, plan, &site, date) {
                 self.seq.message = Some((e, true));
             }
@@ -1437,9 +1437,15 @@ impl Shared {
             night: Some(date),
             answer_prompts: false,
             pointing_error_arcmin: (6.0, -4.0),
+            focuser: plan.options.autofocus.active(),
+            temp_drift_c_per_h: if how == "autofocus" { -1.5 } else { 0.0 },
             ..SimOptions::default()
         };
         let sim = SimRig::new(&o, start)?;
+        if o.focuser {
+            // onscherp beginnen: de eerste autofocus heeft iets te doen
+            sim.world.set_realistic_defocus(true, 0.3);
+        }
         let pace = Arc::new(AtomicU64::new(2));
         let mut rig = sim.rig.clone();
         rig.clock = Arc::new(PacedClock {
@@ -1458,6 +1464,7 @@ impl Shared {
         let offset = night.utc_offset_min;
         let (slow_after, slow_ms) = match how {
             "loopt" => (28, 140),
+            "autofocus" => (u32::MAX, 120),
             "flip" => (6, 260),
             "prompt" => (u32::MAX, 2),
             _ => (u32::MAX, 2),
@@ -1475,9 +1482,14 @@ impl Shared {
                 hold: match how {
                     "flip" => &[RunState::Flipping, RunState::WaitingForFlip],
                     "prompt" => &[RunState::WaitingForUser],
+                    "autofocus" => &[RunState::Autofocus],
                     _ => &[],
                 },
-                hold_ms: if how == "prompt" { 1000 } else { 2500 },
+                hold_ms: match how {
+                    "prompt" => 1000,
+                    "autofocus" => 300,
+                    _ => 2500,
+                },
             }),
         ));
         Ok(())
@@ -1596,6 +1608,17 @@ fn demo_plan(how: &str, site: &Site, date: NaiveDate) -> NightPlan {
         "flip" => {
             plan.blocks[0].stop.until = None;
             plan.blocks[0].sets[0].count = 40;
+        }
+        // scherpstellen: bij het begin van elk doel, elke 8 lights, bij 1 °C en bij 15 % HFR
+        "autofocus" | "scherpstellen" => {
+            plan.options.autofocus = AutofocusPlan {
+                enabled: true,
+                every_frames: Some(8),
+                every_minutes: Some(60.0),
+                temp_compensation: true,
+                ..AutofocusPlan::default()
+            };
+            plan.blocks[0].sets[0].exposure_s = 30.0;
         }
         _ => {}
     }

@@ -53,6 +53,11 @@ werkwijze bedoeld is. Het uiterlijk van PixInsight wordt niet nagebootst.
 | Score en nachtplan | `core::plan` | Eigen weging (zie *Doelen* in tabbladen.md); verdeling: eerst wie het eerst ondergaat, met een eerlijk deel per doel. |
 | Curven, sterren kleiner, bijsnijden | `imaging::finish` | Monotone kubische interpolatie: F. N. Fritsch & R. E. Carlson, SIAM J. Numer. Anal. 17 (1980). Sterren kleiner: grijswaarden-erosie (J. Serra, *Image Analysis and Mathematical Morphology*, 1982) onder een sterrenmasker uit de fijne MMT-lagen. |
 | Collimatiemeting | `imaging::collimation` | Eigen methode: verschil tussen het midden van de buitenrand van de donut en het midden van de schaduw. |
+| Scherptemaat (HFR, FWHM) | `devices::focus::metrics` | HFR = Σ r·I / Σ I naar L. Weber & S. Brady, *Fast auto-focus method and software for CCD-based telescopes* (Minor Planet Amateur/Professional Workshop 2001); FWHM uit de tweede momenten (Gauss-equivalent). Donuts, robuuste mediaan en de contrastmaat (Brenner-gradiënt, J. F. Brenner e.a., J. Histochem. Cytochem. 24, 1976) zijn eigen uitwerking; zie *Scherpstellen* hieronder. |
+| V-curve en autofocus | `devices::focus::vcurve`, `autofocus` | Hyperbool HFR(x) = a·√(1 + ((x−c)/b)²) (de vorm van een lineair groeiende onscherpte opgeteld bij de seeing); trendlijnen naar Weber & Brady (2001); Nelder–Mead (J. A. Nelder & R. Mead, Comput. J. 7, 1965); Huber-gewichten (P. Huber, *Robust Statistics*, 1981). Volgorde van de run, speling en grof zoeken: eigen ontwerp. |
+| Kritieke focuszone | `devices::focus::settings` | CFZ = 4,88 · λ · N² (de gangbare vuistregel uit het kwartgolfcriterium van Rayleigh: ±2,44 λN² rond focus; zie M. Born & E. Wolf, *Principles of Optics*, §8.8). |
+| Bahtinov-masker | `devices::focus::bahtinov` | Masker van P. Bahtinov (2005). Strepen vinden met een Radon-transformatie (J. Radon, 1917; als lijnzoeker bekend van de Hough-transformatie, R. O. Duda & P. E. Hart, CACM 15, 1972). De omrekening naar micrometer is een eigen afleiding met geometrische optiek, zie hieronder. Geen code of formule van andere Bahtinov-programma's gebruikt. |
+| Temperatuurhelling | `devices::focus::settings` | Theil–Sen-schatter (H. Theil 1950; P. K. Sen, JASA 63, 1968): mediaan van de paarhellingen. |
 
 Heb je een bron die beter of preciezer is, of zie je een fout in een formule, open dan een
 issue.
@@ -108,3 +113,108 @@ Wat erin zit en wat niet: veldvervorming wordt niet gemodelleerd (geen SIP-terme
 lineaire oplossing klopt in het midden op een fractie van een boogseconde en in de hoeken op
 de vervorming na (tests met tot 15 pixels in de hoeken). De oplossing geldt voor J2000 (ICRS);
 een montering die JNow meldt, krijgt de positie via `coords::j2000_to_jnow`.
+
+## Scherpstellen
+
+Module `nachtwacht-devices::focus` (eigen ontwerp; bronnen in de tabel hierboven).
+
+**Scherptemaat per opname** (`metrics`).
+
+1. Een Bayer-opname blijft op volle resolutie: per plek in het 2×2-patroon gaat de eigen
+   achtergrond eraf en wordt het signaal naar groen geschaald. Superpixels zouden de
+   bemonstering halveren; bij een 6D op 731 mm (1,85″/px) is een scherpe ster dan kleiner dan
+   één pixel. Alleen het overzicht om een ster te kiezen gebruikt superpixels.
+2. Sterren zoeken op vier schalen (kastgemiddelde met straal 1, 3, 7 en 15 px): een kleine
+   ster valt op de kleine schaal op, een grote donut met een donker midden op de grote. Een
+   achtergrondkaart (medianen in vakken van 64 px, bilineair) haalt een verloop weg.
+3. Per ster: achtergrond uit een ring, zwaartepunt, en HFR = Σ r·I / Σ I binnen een opening
+   die met de ster meegroeit. Valse sterren (ruis, een buurster in de ring) vallen af doordat
+   de opening niet mag weglopen en minstens een kwart van de pixels binnen 1,5 × HFR boven 2σ
+   moet liggen.
+4. De N helderste onverzadigde, ronde sterren (standaard 30); uitschieters (meer dan 3 × de
+   MAD van de mediaan) weg; de mediaan is de HFR van de opname.
+5. **Donuts.** Bij een centrale obstructie is een ver onscherpe ster een ring. Het zwaartepunt
+   ligt door de symmetrie toch in het midden, en Σ r·I / Σ I is de gemiddelde straal van de
+   ring. Voor een egaal verlichte ring met buitenstraal R en binnenstraal εR:
+
+   ⟨r⟩ = ∫ r · r dr / ∫ r dr (van εR tot R) = ⅔ · R · (1 − ε³) / (1 − ε²).
+
+   Die groeit recht evenredig met R, en R groeit recht evenredig met de afstand tot focus. De
+   HFR is dus ook voor donuts een geldige maat voor de V-curve; alleen de FWHM uit de momenten
+   zegt dan weinig. Een ster telt als donut als het midden (r < ¼ HFR) minder dan 70 % van het
+   helderste punt van het radiaalprofiel haalt, dat helderste punt minstens 0,3 × HFR van het
+   midden ligt en de HFR boven 2,5 px ligt.
+6. **Onderbemonsterd**: een vlag als de FWHM onder 1,5 px ligt; de HFR is dan vooral pixel
+   en reageert minder op de focus.
+7. **Contrast** voor beelden zonder sterren (ver onscherp, wolken): Brenner-gradiënt min de
+   ruis, gedeeld door het kwadraat van het signaal. Alleen om binnen een reeks te vergelijken;
+   de autofocus gebruikt hem bij het grof zoeken.
+
+**V-curve** (`vcurve`). Als de onscherpte lineair groeit met de afstand tot focus (|x − c| ·
+D/f) en kwadratisch optelt bij een vaste seeingschijf, is HFR(x) = a·√(1 + ((x − c)/b)²): ver weg
+twee rechte lijnen met helling ±a/b, in het midden een ronde bodem op hoogte a. Gepast met
+gewogen kleinste kwadraten (voor vaste c en b is a lineair; c en ln b met Nelder–Mead vanuit een
+raster), iteratief herwogen met Huber-gewichten, daarna punten met een residu boven 3,5 × de
+robuuste spreiding weg (hoogstens een kwart). Ook een parabool (alleen de punten rond het
+minimum) en trendlijnen (links en rechts een rechte, het snijpunt). *Automatisch* kiest de
+hyperbool als R² boven de grens ligt, anders de parabool, anders de trendlijnen. Afgewezen: R²
+onder de grens, minimum meer dan een halve stap buiten het gemeten bereik, of de verkeerde vorm.
+
+**Autofocus** (`autofocus`). Stapgrootte automatisch: max(CFZ, 2 · N · pixel · binning) ×
+factor, gedeeld door de micrometer per stap (de tweede term is de afstand tot focus waarbij de
+onscherpe schijf twee pixels breed is). Volgorde: beginopname; bij geen sterren of alleen
+donuts grof zoeken (stappen van 4 × de stap, afwisselend links en rechts, steeds verder, tot
+iets beter is dan het begin, daarna die kant op); de V-curve altijd in de naderrichting
+gemeten; ligt het laagste punt aan de rand, dan aan die kant bijmeten (hoogstens twee keer);
+passen; naar het minimum; een controleopname. Slechter dan het begin (meer dan de marge) of iets
+mislukt: terug naar de beginstand.
+
+Speling: *overschieten* gaat bij elke beweging tegen de naderrichting in eerst `stappen`
+verder en komt dan in de naderrichting aan, zodat de speling altijd aan dezelfde kant zit;
+*vaste correctie* telt bij elke omkering van richting de speling erbij op. Het focusverschil
+van een filter (uit het filterwiel) gaat eraf voor de geschiedenis, zodat runs met verschillende
+filters op één lijn liggen.
+
+**Temperatuurhelling.** Per run worden tijd, temperatuur van de focuser, beste stand (voor het
+referentiefilter), HFR en R² bewaard in `scherpstellen-historie.json`. De helling is de mediaan
+van alle paarhellingen (stand₂ − stand₁)/(T₂ − T₁) met minstens 0,5 °C verschil, over de laatste
+40 geslaagde runs; nodig zijn minstens drie runs over 1,5 °C. Theil–Sen is ongevoelig voor een
+mislukte run die toch "gelukt" leek.
+
+**Bahtinov-masker: de fout in micrometer.** Het masker heeft drie roosters. De ene helft van de
+opening (een halve schijf) heeft het middelste rooster, de andere helft is in twee kwarten
+verdeeld met roosters die ±θ gedraaid staan. Elk rooster geeft een diffractiestreep loodrecht
+op zijn spleten.
+
+1. Een lichtstraal door het punt **a** van de opening (vanaf het midden) komt in het
+   brandpunt samen met de rest. Staat de sensor een afstand δ achter het brandpunt, dan ligt
+   die straal daar op −**a** · δ/f van het midden van de ster (gelijkvormige driehoeken).
+2. Het licht van één rooster komt dus binnen een vlekje rond −**c** · δ/f, met **c** het
+   zwaartepunt van dat stuk van de opening, en de streep van dat rooster gaat door dat punt.
+3. Zwaartepunten (straal R = D/2, k = 4R/(3π)): de halve schijf ligt op afstand k van het
+   midden, loodrecht op de deellijn; een kwart ligt op (k, k).
+4. Neem de middelste streep horizontaal. De halve schijf ligt onder (zwaartepunt (0, −k)), de
+   kwarten boven ((−k, k) en (k, k)). Met s = k · δ/f gaat de middelste streep door (0, s) en de
+   buitenste door (s, −s) en (−s, −s), onder een hoek ±θ. Ze zijn elkaars spiegelbeeld, dus ze
+   snijden op x = 0, bij y = −s − s · tan θ (of −s + s · tan θ als de kwarten andersom
+   gedraaid staan).
+5. De afstand van de middelste streep tot het kruispunt, langs zijn normaal:
+
+   ε = s − (−s − s · tan θ) = s · (2 + tan θ) = δ · (D/f) · (2/(3π)) · (2 + tan θ).
+
+   Omgekeerd, met ε in pixels van grootte p:
+
+   **δ = ε · p · (f/D) · 3π / (2 · (2 + tan θ))**.
+
+   Voorbeeld: 6D (p = 6,54 µm) op 731/152 mm met θ = 20°: 1 px fout is ≈ 63 µm, en de
+   kritieke focuszone is ≈ 62 µm. Een fout van een paar tiende pixel is dus al scherp genoeg.
+
+Wat niet geverifieerd is: welke van de twee indelingen (2 + tan θ of 2 − tan θ) bij een
+bepaald masker hoort; het verschil is bij θ = 20° ongeveer 45 %. De simulator gebruikt 2 + tan θ.
+De richting (naar binnen of naar buiten) hangt af van hoe het masker op de buis zit en van een
+diagonaalspiegel; daarom ijk je die één keer in de app (*IJken*). Het teken blijft bij een reeks
+metingen gelijk doordat de normaal van de vorige meting wordt meegegeven.
+
+**Kwaliteit.** *Goed*: alle drie de strepen minstens 6 × boven de ruis, de buitenste symmetrisch
+om de middelste (verschil van de hoeken onder 3°) en de hoek tussen 5° en 45°. Anders *zwak*:
+het getal staat er dan wel, maar is onzeker.

@@ -215,6 +215,35 @@ dus parkeren).
 | `opslaan` | 1, `nacht_stoppen` | opslaan mislukt bijna altijd door een volle of losgekoppelde schijf |
 | `ditheren` | 1, `doorgaan` | een gemiste dither kost weinig |
 
+**Scherpstellen (`scherpstellen`).** Wanneer de sequencer opnieuw scherpstelt. De manier
+van scherpstellen (stapgrootte, aantal punten, belichting, speling) staat niet in het plan
+maar bij *Apparatuur › Focuser › Autofocus-instellingen* (`apparatuur.scherpstellen` in de
+instellingen), zodat een run vanuit de sequencer precies zo werkt als met de knop.
+
+| Sleutel | Standaard | Waarom |
+|---|---|---|
+| `aan` | uit | eerst zelf een keer met de knop proberen |
+| `bij_begin_doel` | aan | na richten en centreren, vóór het geleiden: een ander deel van de hemel, vaak een andere temperatuur |
+| `na_flip` | aan | de buis hangt na de flip andersom; bij refractors met een losse focuser kan de stand verschuiven |
+| `elke_opnames` | leeg | |
+| `elke_minuten` | leeg | |
+| `temperatuur_verschil_c` | 1,0 | de buis krimpt als het afkoelt; bij een 731 mm-refractor is 1 °C vaak al een merkbaar deel van de kritische focuszone (zie [algoritmen](algoritmen.md#scherpstellen)). Werkt alleen als de focuser een temperatuur meldt |
+| `hfr_stijging_pct` | 15 | de mediaan van de laatste lights ligt zoveel procent boven de beste mediaan sinds de vorige run. 15 % is ruim boven de ruis van seeing |
+| `hfr_mediaan_van` | 3 | één wazige opname door een windvlaag of een wolk doet niets |
+| `bij_filterwissel` | uit | voor later: de sequencer wisselt zelf nog geen filters (`controleer` meldt het) |
+| `geleiden_pauzeren` | uit | PHD2 kan gewoon doorgeleiden: de ster verschuift niet door scherpstellen, alleen de vorm verandert. Aan als je geleidt via een off-axis guider (die ziet de wazige ster) |
+| `temperatuurcompensatie` | uit | tussen opnames de focuser bijschuiven met de helling uit de geschiedenis (stappen per °C), of de vaste helling bij de instellingen. Pas zinvol na een paar nachten met runs bij verschillende temperaturen |
+| `bij_mislukken` | `doorgaan` | een mislukte run zet de focuser terug op de beginstand; doorgaan met die stand is meestal beter dan stoppen. Of `doel_overslaan`, `nacht_stoppen` |
+| `handmatig_wachten_min` | 10 | zonder motorfocuser: hoe lang de vraag blijft staan |
+
+Met een motorfocuser met absolute stand doet een trigger een autofocusrun (stand *Autofocus*
+in de voortgang, met de V-curve live in *Sequentie › Nacht*). Elke run komt in de
+scherpstelgeschiedenis (`scherpstellen-historie.json` in de gegevensmap), ook die van de
+sequencer. **Zonder** motorfocuser (handmatig scherpstellen, zoals met de 6D en een gewone
+focuser) wordt dezelfde trigger een vraag: de nacht pauzeert, je stelt scherp met
+*Apparatuur › Scherpstellen* en bevestigt. Onbemand worden de vragen alleen gemeld. De
+triggers tellen per veld; na een run (of een bevestiging) beginnen ze opnieuw.
+
 ## Voortgang en hervatten
 
 `sequentie-voortgang.json` in de nachtmap: per blok, veld en set het aantal gedane opnames,

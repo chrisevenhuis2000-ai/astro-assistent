@@ -44,8 +44,8 @@ pub mod sky;
 pub use checkpoint::Checkpoint;
 pub use clock::{NightClock, SimNightClock, SystemClock};
 pub use engine::{
-    night_dir, Engine, EventKind, FrameRecord, Level, Outcome, Prompt, ResumeMode, Rig, RunState,
-    SeqEvent, Snapshot, StartOptions, Step,
+    night_dir, AfLive, Engine, EventKind, FrameRecord, Level, Outcome, Prompt, ResumeMode, Rig,
+    RunState, SeqEvent, Snapshot, StartOptions, Step,
 };
 pub use hooks::{EndHooks, RecordingHooks, SettingsHooks};
 pub use model::NightPlan;

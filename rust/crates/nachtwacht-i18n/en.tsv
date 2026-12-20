@@ -3195,3 +3195,185 @@ Controle en tijdlijn bekijken	View check and timeline
 kopie	copy
 {h} u {m}	{h} h {m}
 {n} × let op	{n} × note
+beste {a} {b}	best {a} {b}
+de camera is niet verbonden	the camera is not connected
+De streep verschoof te weinig. Draai iets verder en ijk opnieuw.	The spike moved too little. Turn a bit further and calibrate again.
+Autofocus	Autofocus
+Scherpstellen	Focusing
+Nog geen meetpunten	No measurements yet
+stand {a}: HFR {b}	position {a}: HFR {b}
+Nog geen geslaagde runs met een temperatuur	No successful runs with a temperature yet
+De trend verschijnt na een paar metingen	The trend appears after a few measurements
+SCHERPSTELLEN	FOCUSING
+Meet	Measuring
+Groot	Large
+Alleen de grote cijfers, leesbaar van een afstand	Only the large numbers, readable from a distance
+De camera is nu van de sequentie of de autofocus	The camera is in use by the sequence or the autofocus
+Opnames	Exposures
+Uitsnede	Crop
+Bahtinov-masker	Bahtinov mask
+Zet live view aan in het Canon-paneel en zoom in op de ster (5× of 10×).	Turn on live view in the Canon panel and zoom in on the star (5× or 10×).
+Neemt korte opnames (alleen een uitsnede rond de ster als de camera dat kan) of gebruikt het live-viewbeeld van een Canon, en meet steeds de HFR van één ster. Draai aan de focuser tot het getal zo klein mogelijk is. Met een Bahtinov-masker: tot de middelste streep precies door het kruispunt gaat.	Takes short exposures (only a crop around the star if the camera can) or uses the live view of a Canon, and keeps measuring the HFR of one star. Turn the focuser until the number is as small as possible. With a Bahtinov mask: until the middle spike passes exactly through the crossing.
+Beste	Best
+Ster, vergroot	Star, magnified
+Nog geen ster	No star yet
+Overzicht · klik op een ster	Overview · click a star
+Helderste ster	Brightest star
+Nieuw overzicht	New overview
+zoekerpixels	live view pixels
+px	px
+Fout (µm)	Error (µm)
+Fout (px)	Error (px)
+FWHM {a}″	FWHM {a}″
+sterren in de uitsnede: {n}	stars in the crop: {n}
+piek {a}	peak {a}
+donut: ver van scherp	donut: far from focus
+{n} metingen	{n} measurements
+De ster is verzadigd: de HFR klopt dan niet. Kortere belichting of een zwakkere ster.	The star is saturated: the HFR is then wrong. Use a shorter exposure or a fainter star.
+Zwakke ster: een langere belichting meet rustiger.	Faint star: a longer exposure gives steadier numbers.
+Geen ster gevonden: langer belichten of een andere ster kiezen.	No star found: expose longer or choose another star.
+Trend van de fout (groen: scherp)	Trend of the error (green: in focus)
+Trend (stippellijn: beste)	Trend (dashed: best)
+Doorsnede door de ster (horizontaal, verticaal)	Cross-section through the star (horizontal, vertical)
+strepen gevonden	spikes found
+strepen zwak	spikes weak
+geen strepen	no spikes
+Bahtinov	Bahtinov
+IJken	Calibrate
+Eén keer per opstelling: zo weet Nightgazer welke kant op je moet draaien	Once per setup: so Nightgazer knows which way you need to turn
+richting geijkt	direction calibrated
+richting nog niet geijkt	direction not calibrated yet
+Draai de focuser een klein stukje naar buiten (de buis langer) en klik dan op Klaar.	Turn the focuser a little outward (drawtube longer), then click Done.
+Autofocus stoppen	Stop autofocus
+Deze focuser kent geen absolute stand	This focuser has no absolute position
+Verbind eerst de camera	Connect the camera first
+Er loopt een sequentie; die doet de autofocus zelf	A sequence is running; it does the autofocus itself
+AUTOFOCUS	AUTOFOCUS
+gelukt	succeeded
+mislukt	failed
+{k}: minimum op {x}, HFR {y}, R² {r}	{k}: minimum at {x}, HFR {y}, R² {r}
+Klik bij de focuser op Autofocus. Nightgazer meet een V-curve (HFR tegen focusstand), past er een hyperbool door en zet de focuser in het minimum. De run komt in de geschiedenis, met de temperatuur: zo leert Nightgazer hoeveel de focus per graad verschuift.	Click Autofocus on the focuser. Nightgazer measures a V-curve (HFR against focuser position), fits a hyperbola and moves the focuser to the minimum. The run goes into the history, with the temperature: that is how Nightgazer learns how much the focus shifts per degree.
+Focusstand	Position
+HFR voor, na	HFR before, after
+Stap	Step
+Temp.	Temp.
+de nieuwste 8 van {n}; alles staat in scherpstellen-historie.json	the newest 8 of {n}; everything is in scherpstellen-historie.json
+Stand tegen temperatuur	Position against temperature
+{a} stappen per °C (uit {n} runs over {b} °C, spreiding {c})	{a} steps per °C (from {n} runs over {b} °C, scatter {c})
+Nog geen helling: minstens 3 geslaagde runs over 1,5 °C nodig	No slope yet: needs at least 3 successful runs over 1.5 °C
+binning	binning
+Punten	Points
+opnames per punt	exposures per point
+uit de kritieke focuszone	from the critical focus zone
+ stappen	 steps
+×	×
+µm per stap	µm per step
+eigen waarde	own value
+wat de focuser meldt	what the focuser reports
+Speling	Backlash
+Eindigen	Finish
+Passing	Fit
+min. R²	min. R²
+minstens	at least
+deelbeeld	subframe
+na afloop; slechter dan	afterwards; worse than
+→ terug	→ go back
+Grof zoeken	Coarse search
+als er bij het begin geen of alleen donutsterren zijn	if there are no stars or only donut stars at the start
+bijstellen tijdens een sequentie, vanaf	adjust during a sequence, from
+eigen helling	own slope
+ stappen/°C	 steps/°C
+geleerd uit de geschiedenis	learned from the history
+Autofocus tijdens de nacht	Autofocus during the night
+Met een motorfocuser draait de autofocus vanzelf; zonder motorfocuser vraagt de sequentie om met de hand scherp te stellen (Apparatuur › Scherpstellen).	With a motor focuser the autofocus runs by itself; without one, the sequence asks you to focus by hand (Equipment › Focusing).
+Wanneer	When
+bij het begin van elk doel	at the start of each target
+na een meridian flip	after a meridian flip
+Elke	Every
+ lights	 lights
+veranderd met	changed by
+gestegen met	risen by
+mediaan van	median of
+Tijdens de run	During the run
+geleiden pauzeren	pause guiding
+Compensatie	Compensation
+tussen opnames bijstellen met de geleerde helling	adjust between exposures with the learned slope
+Met de hand	By hand
+ min hoogstens wachten op bevestiging	 min at most waiting for confirmation
+autofocus	autofocus
+Loopt ({r}): {f}	Running ({r}): {f}
+HFR-bewaking: beste {a}, nu {b}	HFR watch: best {a}, now {b}
+temperatuurcorrectie focus	focus temperature correction
+begin van het doel	start of the target
+na de meridian flip	after the meridian flip
+{n} opnames sinds de vorige keer	{n} exposures since the last time
+{m} minuten sinds de vorige keer	{m} minutes since the last time
+temperatuur {a} → {b} °C	temperature {a} → {b} °C
+HFR {a} → {b} px (+{p} %)	HFR {a} → {b} px (+{p} %)
+filter {a} → {b}	filter {a} → {b}
+Stel opnieuw scherp ({r}) en bevestig. Apparatuur › Scherpstellen helpt (HFR en Bahtinov).	Refocus ({r}) and confirm. Equipment › Focusing helps (HFR and Bahtinov).
+Handmatig scherpgesteld ({r})	Focused by hand ({r})
+Autofocus: {r}	Autofocus: {r}
+PHD2 pauzeren lukte niet: {e}	Pausing PHD2 failed: {e}
+Autofocusgeschiedenis bewaren mislukt: {e}	Saving the autofocus history failed: {e}
+autofocus: {e}	autofocus: {e}
+Focus bijgesteld voor de temperatuur ({a} → {b} °C): {s} stappen, nu {p}	Focus adjusted for the temperature ({a} → {b} °C): {s} steps, now {p}
+Focus bijstellen voor de temperatuur mislukt: {e}	Adjusting the focus for the temperature failed: {e}
+Autofocus staat aan, maar geen enkele trigger: er wordt nooit scherpgesteld.	Autofocus is on, but without any trigger: it will never focus.
+Autofocus staat aan, maar er is geen motorfocuser: onbemand kan niemand scherpstellen; de vragen worden alleen gemeld.	Autofocus is on, but there is no motor focuser: unattended nobody can focus; the requests are only reported.
+Autofocus staat aan, maar er is geen motorfocuser: de nacht pauzeert bij elke trigger en vraagt je handmatig scherp te stellen.	Autofocus is on, but there is no motor focuser: the night pauses at each trigger and asks you to focus by hand.
+Autofocus bij een filterwissel werkt nog niet: de sequentie wisselt zelf nog geen filters.	Autofocus on a filter change does not work yet: the sequence does not change filters itself yet.
+De temperatuurtrigger werkt alleen als de focuser een temperatuur meldt.	The temperature trigger only works if the focuser reports a temperature.
+Temperatuurcorrectie van de focus staat aan, maar er is geen motorfocuser.	Focus temperature correction is on, but there is no motor focuser.
+begint	starting
+grof zoeken	coarse search
+V-curve meten	measuring V-curve
+passen	fitting
+naar de beste stand	to the best position
+terug naar het begin	back to the start
+Autofocus: stand {p} (was {s}), HFR {a} → {b}, R² {r}	Autofocus: position {p} (was {s}), HFR {a} → {b}, R² {r}
+Autofocus mislukt: {e}; focuser op {p}	Autofocus failed: {e}; focuser at {p}
+Autofocus afgebroken; focuser op {p}	Autofocus cancelled; focuser at {p}
+duurde langer dan {s} s	took longer than {s} s
+Ver uit focus ({n} sterren{d}): grof zoeken met stappen van {s}	Far out of focus ({n} stars{d}): coarse search with steps of {s}
+, donuts	, donuts
+geen sterren en geen contrast te zien (wolken, dop erop?)	no stars and no contrast visible (clouds, cap on?)
+Grof zoeken: eind van het bereik van de focuser bereikt	Coarse search: end of the focuser range reached
+geen sterren gevonden tijdens het grof zoeken (wolken?)	no stars found during the coarse search (clouds?)
+Grof zoeken: midden van de V-curve op {p}	Coarse search: middle of the V-curve at {p}
+Begin op {p}: HFR {h}, {n} sterren	Start at {p}: HFR {h}, {n} stars
+V-curve: {n} standen van {a} tot {b}, stap {s}	V-curve: {n} positions from {a} to {b}, step {s}
+het minimum ligt buiten het bereik van de focuser	the minimum lies outside the focuser range
+Laagste punt aan de rand: {k} standen bijmeten	Lowest point at the edge: measuring {k} more positions
+te weinig standen met genoeg sterren ({a} van {b}; wolken?)	too few positions with enough stars ({a} of {b}; clouds?)
+geen goede passing: {r}	no good fit: {r}
+Passing {k}: beste stand {b}, HFR {h}, R² {r}	Fit {k}: best position {b}, HFR {h}, R² {r}
+geen sterren in de controleopname	no stars in the check exposure
+controle slechter dan bij het begin (HFR {a} tegen {b})	check worse than at the start (HFR {a} against {b})
+Let op: controle HFR {a} ligt ruim boven de passing ({m}); speling?	Note: check HFR {a} is well above the fit ({m}); backlash?
+Autofocus niet gestart: {e}	Autofocus not started: {e}
+geen focuser gekoppeld	no focuser attached
+de focuser is niet verbonden	the focuser is not connected
+deze focuser kent geen absolute stand; autofocus kan dan niet	this focuser has no absolute position; autofocus is then impossible
+Autofocus begint op {p} (stap {s}, {n} punten, {e} s per opname)	Autofocus starts at {p} (step {s}, {n} points, {e} s per exposure)
+Terug naar de beginstand {p} lukte niet	Going back to the start position {p} failed
+hyperbool	hyperbola
+parabool	parabola
+trendlijnen	trend lines
+te weinig meetpunten	too few measurements
+geen passing mogelijk	no fit possible
+{k}: minimum buiten het gemeten bereik	{k}: minimum outside the measured range
+{k}: R² {r} onder {m}	{k}: R² {r} below {m}
+scherp	in focus
+draai naar binnen	turn inward
+draai naar buiten	turn outward
+Uitsnede te klein voor de strepen	Crop too small for the spikes
+Geen strepen rond de ster	No spikes around the star
+Geen drie strepen gevonden	Three spikes not found
+De strepen passen niet bij een Bahtinov-masker	The spikes do not match a Bahtinov mask
+De buitenste strepen lopen evenwijdig	The outer spikes are parallel
+Strepen zwak of scheef: het getal is onzeker	Spikes weak or skewed: the number is uncertain
+overschieten	overshoot
+vaste correctie	fixed correction
+naar buiten	outward
+naar binnen	inward

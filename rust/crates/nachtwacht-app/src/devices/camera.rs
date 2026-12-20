@@ -176,7 +176,7 @@ impl Shared {
     /// Start één belichting met de instellingen van het formulier.
     pub fn cam_expose(&mut self) {
         // de camera is van de sequencer zolang er een nacht loopt
-        if self.seq.running() {
+        if self.seq.running() || self.devices.focus.owns_camera() {
             return;
         }
         let Some(hub) = self.devices.hub().cloned() else {
@@ -247,7 +247,8 @@ impl Shared {
                 i
             });
             // een beeld van de sequencer: die bewaart zelf (nooit dubbel bewaren of doorlussen)
-            let seq = self.seq.running();
+            // ook een beeld van het scherpstellen wordt niet bewaard
+            let seq = self.seq.running() || self.devices.focus.owns_camera();
             let c = &mut self.devices.cam;
             if seq {
                 c.looping = false;

@@ -292,6 +292,62 @@ montering, of een verkeerde oplossing. Geleidt PHD2, dan stopt `centreer` het ge
 dan is de exit-code 1 en zegt de laatste regel waarom; zie ook
 [problemen](problemen.md#plate-solving-en-centreren).
 
+## Scherpstellen
+
+`scherpte` meet hoe scherp een opname is, zoals de kaart *Scherpstellen* in de app: HFR en
+FWHM (mediaan over de sterren in het middelste deel, standaard 60 %), hoeveel sterren er
+gevonden en gebruikt zijn, of het donuts zijn, en het contrast. Een FITS of een Canon-CR2; een
+Bayer-beeld wordt op volle resolutie gemeten. Met `bahtinov` meet hij ook het Bahtinov-masker op de helderste ster (of `--ster X,Y`):
+de fout van de middelste streep in pixels en, met de optiek uit de app, in micrometer, met de
+kwaliteit van de meting en een advies (*draai naar binnen* of *naar buiten*) als de richting in
+de app geijkt is.
+
+```powershell
+nachtwacht-cli scherpte D:\opnames\M42_001.fits
+nachtwacht-cli scherpte test.cr2 --deel 100
+nachtwacht-cli scherpte bahtinov.fits bahtinov --ster 2730,1810
+```
+
+```text
+s.fits: 5472 × 3648 (Bayer, volle resolutie), 60 % van het midden
+Sterren: 6 gevonden, 5 gebruikt (1 weggegooid als uitschieter, 0 verzadigd)
+HFR 4.87 px (9.0") ± 0.16 · FWHM 9.63 px (17.8")
+Contrast 0.0 · achtergrond 2054 ADU, ruis 9.5 · hoogste pixel 2342
+```
+
+`autofocus` doet een autofocusrun met de focuser en de camera uit de app (of `--sim`), met de
+instellingen van *Apparatuur › Autofocus* (`apparatuur.scherpstellen`). Elk gemeten punt komt
+op een eigen regel; een *los punt* (de eerste opname, het grove zoeken en de controle) telt
+niet mee in de passing. Mislukt de run, dan gaat de focuser terug naar de beginstand en is de
+exit-code 1. Een echte run komt in de scherpstelgeschiedenis (`scherpstellen-historie.json`),
+een run met `--sim` niet.
+
+```text
+— begint
+  stand  24850  HFR  1.82  sterren  30  (los punt)
+— V-curve meten
+  stand  24346  HFR  4.77  sterren   5  donut
+  …
+  stand  25102  HFR  0.71  sterren  29
+  stand  25228  HFR  1.09  sterren  29
+  stand  25354  HFR  2.03  sterren  29
+— passen
+  passing hyperbool: beste stand 25078, HFR 0.67, R² 0.996
+— naar de beste stand
+— controleren
+  stand  25078  HFR  0.68  sterren  27  (los punt)
+— klaar
+Autofocus: stand 25078 (was 24850), HFR 1.82 → 0.68, R² 1.00
+  hyperbool: beste 25078, R² 0.996  ← gekozen
+  parabool: beste 25072, R² 0.992
+  trendlijnen: beste 25103, R² 0.986
+Temperatuur 10.0 °C
+Stap 126 · 9 punten · speling overschieten (100 stappen)
+```
+
+De simulator staat op stand 24850; zijn beste stand is 25080. Hoe het meten en passen werkt:
+[algoritmen](algoritmen.md#scherpstellen).
+
 ## Een hele nacht met de sequencer
 
 `sequentie` draait een *nachtplan*: een lijst doelen met hun opnames en voorwaarden, van de
@@ -578,6 +634,17 @@ Gebruik:
   nachtwacht focus STAND | +N | -N     focuser naar een stand, of N stappen naar buiten/binnen
   nachtwacht filter NAAM | NUMMER      filter kiezen (nummer vanaf 1)
   Gemeenschappelijk: [--sim] de ingebouwde simulator in plaats van de drivers uit de app
+  Scherpstellen (zoals Apparatuur › Scherpstellen):
+  nachtwacht scherpte BESTAND          HFR, FWHM, sterren, donuts en contrast van een opname
+                                       (FITS of Canon CR2; Bayer op volle resolutie)
+      [--deel PCT]                     alleen het middelste deel (standaard 60 %; 100 = alles)
+      [bahtinov]                       ook het Bahtinov-masker: fout van de middelste streep
+                                       in pixels en micrometer (de helderste ster, of --ster X,Y)
+      [--hoek GRADEN]                  hoek tussen de strepen (standaard uit de app, 20)
+  nachtwacht autofocus                 een autofocusrun met de focuser en camera uit de app
+                                       (V-curve, passing, controle; terug naar het begin als
+                                       het mislukt). Instellingen: apparatuur.scherpstellen
+      [--sim]                          met de ingebouwde simulator
   Geleiden met PHD2 (PHD2 moet draaien met Tools › Enable Server):
   nachtwacht guiding                   toestand, profiel, pixelschaal, ster en RMS
   nachtwacht guiding start             geleiden starten (zo nodig ster kiezen en kalibreren) en

@@ -27,6 +27,20 @@ pub struct View {
     /// (uur, bewolking %, temperatuur min dauwpunt)
     pub weather: Vec<(String, f64, f64)>,
     pub jpg: Option<Arc<Vec<u8>>>,
+    /// Scherpstellen (hulp of autofocus) loopt: de cijfers om van een afstand te lezen.
+    pub focus: Option<FocusView>,
+}
+
+/// Wat de telefoonpagina over het scherpstellen toont (alleen lezen).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FocusView {
+    pub title: String,
+    pub hfr: Option<f64>,
+    pub best: Option<f64>,
+    /// "beter", "slechter", of de fase van de autofocus.
+    pub trend: String,
+    /// Fout en advies van het Bahtinov-masker.
+    pub bahtinov: Option<String>,
 }
 
 #[derive(Default)]
@@ -159,6 +173,13 @@ fn json(v: &View) -> String {
         "hfr": v.hfr,
         "rms": v.rms,
         "flip": v.flip,
+        "focus": v.focus.as_ref().map(|f| serde_json::json!({
+            "title": f.title,
+            "hfr": f.hfr,
+            "best": f.best,
+            "trend": f.trend,
+            "bahtinov": f.bahtinov,
+        })),
     })
     .to_string()
 }
@@ -171,7 +192,7 @@ pub fn page(v: &View) -> String {
     h.push_str(nachtwacht_i18n::lang().code());
     h.push_str(r#""><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="15"><title>Nightgazer</title><style>
+<meta http-equiv="refresh" content="REFRESH"><title>Nightgazer</title><style>
 :root{--g:#0e1022;--p:#15182f;--r:#272c50;--i:#eef2fb;--m:#9aa6c8;--a:#378add;--ok:#4fd39b;--w:#e5a93c;--c:#e0685a}
 html.red{--g:#000;--p:#0a0000;--r:#2a0808;--i:#ff4a4a;--m:#b02a2a;--a:#ff3b3b;--ok:#ff5c5c;--w:#e03a2a;--c:#ff2020}
 body{margin:0;background:var(--g);color:var(--i);font:15px/1.45 Inter,system-ui,sans-serif;padding:16px;max-width:560px;margin:auto}
@@ -184,8 +205,12 @@ h1{font-size:18px;margin:0}.top{display:flex;justify-content:space-between;align
 img{width:100%;border-radius:8px;display:block}button{background:none;border:1px solid var(--r);color:var(--m);border-radius:6px;padding:4px 8px}
 table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 0;color:var(--m)}td:first-child{color:var(--i)}
 html.red img{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightness(.6)}
+.focus b{font-size:56px;line-height:1.1}
 </style><script>if(localStorage.red==='1')document.documentElement.classList.add('red')</script></head><body>
 <div class="top"><div><h1>Nightgazer</h1>"#);
+    // tijdens het scherpstellen vaker verversen
+    let h = h.replace("REFRESH", if v.focus.is_some() { "3" } else { "15" });
+    let mut h = h;
     h.push_str(&format!(
         r#"<div class="sub">{}</div></div><button onclick="localStorage.red=localStorage.red==='1'?'0':'1';location.reload()">{}</button></div>"#,
         if v.connected {
@@ -207,6 +232,21 @@ html.red img{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightn
         x.map(|x| format!("{x:.d$}{unit}"))
             .unwrap_or_else(|| "–".into())
     };
+    if let Some(fc) = &v.focus {
+        h.push_str(&format!(
+            r#"<div class="card kpi focus"><span class="sub">{} · HFR</span><b>{}</b><span class="sub">{}</span>"#,
+            esc(&fc.title),
+            f(fc.hfr, 2, ""),
+            esc(&tr!("beste {a} {b}", a = f(fc.best, 2, ""), b = fc.trend))
+        ));
+        if let Some(b) = &fc.bahtinov {
+            h.push_str(&format!(
+                r#"<div style="font-size:24px;margin-top:6px">{}</div>"#,
+                esc(b)
+            ));
+        }
+        h.push_str("</div>");
+    }
     h.push_str(&format!(
         r#"<div class="kpis"><div class="card kpi"><span class="sub">Guiding</span><b>{}</b></div><div class="card kpi"><span class="sub">HFR</span><b>{}</b></div><div class="card kpi"><span class="sub">{}</span><b>{}</b></div></div>"#,
         f(v.rms, 2, "\""),
@@ -280,6 +320,20 @@ mod tests {
         assert!(h.contains(r#"al critical">Guiding weg"#));
         assert!(h.contains("0.73\""));
         assert!(!h.contains("/laatste.jpg"));
+        assert!(h.contains(r#"content="15""#));
+        let mut v2 = v.clone();
+        v2.focus = Some(FocusView {
+            title: "Scherpstellen".into(),
+            hfr: Some(2.345),
+            best: Some(2.1),
+            trend: "beter".into(),
+            bahtinov: Some("+12 µm · draai naar binnen".into()),
+        });
+        let h2 = page(&v2);
+        assert!(h2.contains("2.35") && h2.contains("draai naar binnen"));
+        assert!(h2.contains(r#"content="3""#));
+        let j2: serde_json::Value = serde_json::from_str(&json(&v2)).unwrap();
+        assert_eq!(j2["focus"]["best"], 2.1);
         let j: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
         assert_eq!(j["alerts"][0]["level"], "critical");
     }

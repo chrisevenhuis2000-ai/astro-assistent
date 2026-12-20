@@ -46,14 +46,22 @@ pub struct SimNightClock {
     pub world: World,
     pub jump_s: f64,
     pub pause: Duration,
+    /// De temperatuur verandert zoveel graden per uur (afkoelen: negatief), vanaf het begin
+    /// van de klok: de focus verschuift mee (autofocus en temperatuurcorrectie proberen).
+    pub temp_drift_c_per_h: f64,
+    /// Begin van de klok en de temperatuur toen.
+    pub temp_start: (DateTime<Utc>, f64),
 }
 
 impl SimNightClock {
     pub fn new(world: World) -> Self {
+        let start = (world.now(), world.config().temperature_c);
         Self {
             world,
             jump_s: 20.0,
             pause: Duration::from_millis(2),
+            temp_drift_c_per_h: 0.0,
+            temp_start: start,
         }
     }
 }
@@ -68,6 +76,11 @@ impl NightClock for SimNightClock {
         let j = self.jump_s.min(max_s);
         if j > 0.0 {
             self.world.advance(j);
+        }
+        if self.temp_drift_c_per_h != 0.0 {
+            let h = (self.world.now() - self.temp_start.0).num_milliseconds() as f64 / 3.6e6;
+            self.world
+                .set_temperature(self.temp_start.1 + self.temp_drift_c_per_h * h);
         }
     }
 

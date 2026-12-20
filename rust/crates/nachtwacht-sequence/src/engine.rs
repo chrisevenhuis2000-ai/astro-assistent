@@ -29,6 +29,7 @@ use std::time::Duration as StdDuration;
 
 use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 use nachtwacht_devices::capture::{self, CaptureInfo, SaveFormat};
+use nachtwacht_devices::focus::{AutofocusReport, FocusSettings};
 use nachtwacht_devices::manager::{CancelToken, ConnState, DeviceHub};
 use nachtwacht_devices::phd2::{self, AppState, Guider, MarkerKind};
 use nachtwacht_devices::{
@@ -64,6 +65,9 @@ const DOWNLOAD_MARGIN_S: f64 = 15.0;
 /// worden het einde van de nacht en de stopvoorwaarden opnieuw bekeken.
 const RECHECK_AFTER_S: f64 = 10.0;
 
+#[path = "engine_af.rs"]
+mod af;
+
 // ───────────────────────────── Uitrusting ─────────────────────────────
 
 /// Vrije ruimte (bytes) op de schijf van een pad; `None` = onbekend.
@@ -90,6 +94,12 @@ pub struct Rig {
     pub move_timeout: StdDuration,
     /// Langste wachttijd op PHD2 bij stoppen.
     pub guide_timeout: StdDuration,
+    /// Hoe een autofocusrun gaat (Apparatuur › Scherpstellen).
+    pub focus: FocusSettings,
+    /// Brandpuntsafstand en opening (mm) voor de stap uit de kritieke focuszone.
+    pub focus_optics: (f64, f64),
+    /// Geschiedenis van de runs (temperatuurhelling); `None` = niet bijhouden.
+    pub focus_history: Option<PathBuf>,
 }
 
 impl Rig {
@@ -108,6 +118,12 @@ impl Rig {
             free_bytes: Arc::new(crate::clock::free_bytes),
             move_timeout: StdDuration::from_secs(600),
             guide_timeout: StdDuration::from_secs(30),
+            focus: FocusSettings::default(),
+            focus_optics: {
+                let o = nachtwacht_core::settings::Optics::default();
+                (o.focal_length_mm, o.aperture_mm)
+            },
+            focus_history: None,
         }
     }
 
@@ -119,6 +135,10 @@ impl Rig {
         self.solve_settings = SolveSettings::from_json(&s.data["apparatuur"]["platesolve"]);
         self.capture = CaptureInfo::default().with_settings(s);
         self.hooks = Arc::new(crate::hooks::SettingsHooks::new(s.clone()));
+        self.focus = FocusSettings::from_settings(s);
+        let o = s.optics();
+        self.focus_optics = (o.focal_length_mm, o.aperture_mm);
+        self.focus_history = Some(nachtwacht_devices::focus::FocusHistory::default_path());
         self
     }
 }
@@ -211,6 +231,8 @@ pub enum Step {
     Process,
     Notify,
     Block,
+    Autofocus,
+    FocusCompensation,
 }
 
 impl Step {
@@ -237,6 +259,8 @@ impl Step {
             Step::Process => tr!("verwerken"),
             Step::Notify => tr!("melding mailen"),
             Step::Block => tr!("blok"),
+            Step::Autofocus => tr!("autofocus"),
+            Step::FocusCompensation => tr!("temperatuurcorrectie focus"),
         }
     }
 }
@@ -281,6 +305,7 @@ pub enum RunState {
     Flipping,
     Recovering,
     DriftCheck,
+    Autofocus,
     Paused,
     WaitingForUser,
     EndActions,
@@ -302,6 +327,7 @@ impl RunState {
             RunState::Flipping => tr!("meridian flip"),
             RunState::Recovering => tr!("geleiden herstellen"),
             RunState::DriftCheck => tr!("driftcontrole"),
+            RunState::Autofocus => tr!("autofocus"),
             RunState::Paused => tr!("gepauzeerd"),
             RunState::WaitingForUser => tr!("wacht op jou"),
             RunState::EndActions => tr!("eindacties"),
@@ -392,6 +418,8 @@ pub enum EventKind {
         action: String,
     },
     FrameSaved(Box<FrameRecord>),
+    /// Een autofocusrun is klaar (gelukt, mislukt of afgebroken).
+    Autofocus(Box<AutofocusReport>),
     Prompt(Prompt),
     PromptAnswered {
         id: u64,
@@ -433,6 +461,7 @@ pub enum TriggerKind {
     MeridianFlip,
     Dither,
     DriftCheck,
+    Autofocus,
     BlockEnd,
     NightEnd,
 }
@@ -488,6 +517,23 @@ pub struct Snapshot {
     pub resumed: bool,
     pub outcome: Option<Outcome>,
     pub last_event: u64,
+    /// De lopende autofocusrun (live V-curve).
+    pub autofocus: Option<AfLive>,
+    /// De runs van deze nacht (nieuwste laatst).
+    pub autofocus_runs: Vec<AutofocusReport>,
+    /// HFR-bewaking voor de autofocus: (beste mediaan van dit veld, mediaan van de laatste
+    /// opnames), camerapixels.
+    pub focus_hfr: Option<(f64, f64)>,
+}
+
+/// Voortgang van een lopende autofocusrun voor de interface.
+#[derive(Debug, Clone, PartialEq, Serialize, Default)]
+pub struct AfLive {
+    pub reason: String,
+    pub phase: String,
+    /// (stand, HFR) per gemeten punt, zonder de grove punten.
+    pub points: Vec<(i32, Option<f64>)>,
+    pub curve: Option<nachtwacht_devices::focus::VCurve>,
 }
 
 // ───────────────────────────── Bediening ─────────────────────────────
@@ -738,6 +784,8 @@ struct FieldState {
     lights_since_dither: u32,
     lights_since_drift: u32,
     last_light: Option<Arc<Frame>>,
+    /// Scherpstellen: zie `engine_af.rs`.
+    af: af::AfTrack,
 }
 
 struct Runner<'a> {
@@ -1374,6 +1422,9 @@ impl<'a> Runner<'a> {
         if needs_sky && b.options.slew {
             self.acquire(b, f, &label, &mut fs)?;
         }
+        if needs_sky {
+            self.autofocus_at_start(&mut fs)?;
+        }
         if needs_sky && b.options.guide {
             self.start_guiding(&mut fs)?;
         }
@@ -1690,6 +1741,7 @@ impl<'a> Runner<'a> {
             if fs.guiding {
                 self.ensure_guiding(fs)?;
             }
+            self.autofocus_if_due(set, fs)?;
             self.dither_if_due(b, fs)?;
             self.drift_if_due(b, f, fs)?;
             // herstellen, ditheren of opnieuw centreren kan minuten duren: daarna opnieuw
@@ -2019,6 +2071,8 @@ impl<'a> Runner<'a> {
                 return self.flip_failed(tr!("centreren na de flip mislukt").to_string());
             }
         }
+        // 5b. scherpstellen (de buis hangt nu anders)
+        self.autofocus_after_flip(fs)?;
         // 6. PHD2: kalibratie omdraaien, geleiden opnieuw
         if b.options.guide {
             if let Some(g) = self.rig.guider.clone() {
@@ -2452,6 +2506,9 @@ impl<'a> Runner<'a> {
             fs.lights_since_dither += 1;
             fs.lights_since_drift += 1;
             fs.last_light = Some(frame.clone());
+            if !retake {
+                self.note_focus_hfr(fs, st.hfr_px);
+            }
         }
         self.save_checkpoint()?;
         let text = frame_text(&rec);

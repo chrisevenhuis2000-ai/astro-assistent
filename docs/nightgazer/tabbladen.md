@@ -544,7 +544,7 @@ maar niet de header van Nightgazer (doel, RA/Dec, focus, filter); wil je die ook
 beide. Tijdens het ophalen van een Canon-beeld zie je hoeveel MB er al binnen is.
 
 **Focuser.** Stand (groot), doelstand met *Ga*, stappen naar binnen of buiten (10, 100, 1000),
-*Stop* en temperatuurcompensatie. **Filterwiel.** Een knop per filter, met de focusverschillen
+*Stop* en temperatuurcompensatie, en onderaan *Autofocus* (zie [Scherpstellen](#scherpstellen)). **Filterwiel.** Een knop per filter, met de focusverschillen
 eronder.
 
 **Logboek.** Elke opdracht, elk resultaat, elke fout en elke veiligheidsactie, nieuwste
@@ -705,6 +705,73 @@ filterwiel en montering), dan kan Nightgazer die op Windows rechtstreeks gebruik
 Nightgazer is een 64-bits programma. Een oude 32-bits driver die alleen als DLL bestaat, kan hij
 niet laden (de foutmelding zegt dat). Gebruik zo'n driver via *ASCOM Remote* en kies dan
 *Alpaca*.
+
+### Scherpstellen
+
+De kaart *Scherpstellen* staat onder de camera zodra er een camera verbonden is. Hij helpt
+bij handmatig scherpstellen (zoals met de 6D op een gewone focuser) en werkt ook met een
+motorfocuser.
+
+**Bron.** *Opnames* (korte belichtingen, standaard 1 s) of, bij een Canon, *Live view*: het
+zoekerbeeld uit het paneel *Canon EOS* (start daar *Live view*; met 5× of 10× op een heldere
+ster). Live view maakt geen opnames en is sneller, maar het beeld is een JPEG van de camera:
+de getallen zijn dan in pixels van het zoekerbeeld en alleen onderling te vergelijken.
+*Start* maakt eerst een overzicht van het hele beeld en kiest de helderste ster die niet
+overbelicht is; daarna wordt alleen een uitsnede rond die ster opgehaald (standaard 160 px,
+sneller dan het hele beeld). Klik in het *Overzicht* op een andere ster, of *Helderste ster*
+en *Nieuw overzicht*. Schuift de ster door het volgen, dan schuift de uitsnede mee.
+
+**Wat je ziet.** De HFR (groot), de FWHM in pixels en boogseconden, de beste HFR van deze
+sessie (groen), een trend (stippellijn: beste) en *beter* of *slechter* zodra het verschil
+met de vorige drie metingen groter is dan 3 % (anders niets: seeing laat de HFR een paar
+procent dansen). Daarnaast de ster vergroot, een doorsnede door de ster en het aantal
+sterren in de uitsnede. Een rode waarschuwing als de ster overbelicht is (een verzadigde
+ster meet te groot én te plat: korter belichten of een andere ster), *donut: ver van scherp*
+als de ster een ring is, en *Zwakke ster* als de piek te laag is.
+
+**Bahtinov-masker.** Vink het aan als het masker op de telescoop zit. Nightgazer zoekt de drie
+strepen, tekent ze over de vergrote ster (de middelste in oranje) en geeft de fout: hoe ver de
+middelste streep naast het kruispunt van de buitenste ligt, omgerekend naar micrometer
+focusfout (zie [algoritmen](algoritmen.md#scherpstellen)). Bij nul is de ster scherp. Welke
+kant je op moet draaien hangt van de opstelling af: klik één keer *IJken*, draai de focuser een
+klein stukje naar buiten (de buis langer) en klik *Klaar*. Daarna staat er bijvoorbeeld
+*+11 µm · draai naar binnen*. Binnen de kritieke focuszone wordt het groen. De ijking wordt
+bewaard. Zonder brandpuntsafstand en opening (bij *Instellingen*) blijft de fout in
+pixels.
+
+**Groot.** Alleen de grote cijfers, leesbaar van een paar meter afstand terwijl je aan de
+focuser draait. *→ terug* gaat terug. Staat de telefoonpagina aan (zie
+[Telefoonpagina](#telefoonpagina)), dan staat de HFR of de Bahtinov-fout daar ook groot, en
+ververst die pagina elke 3 seconden zolang er gemeten wordt.
+
+Zolang de kaart meet, gebruikt hij de camera: de camerakaart maakt dan zelf geen opnames.
+*Stop* geeft de camera terug.
+
+**Autofocus.** Met een motorfocuser met een absolute stand staat onder in de focuserkaart
+*Autofocus*. De run maakt eerst een opname op de huidige stand; zijn er geen of alleen
+donutsterren, dan zoekt hij grof (steeds grotere stappen om de beginstand heen). Daarna meet hij
+een V-curve: standaard 9 standen rond de beste stand, met een stapgrootte uit de kritieke
+focuszone van je optiek (bij 731 mm f/4,8 ongeveer 126 stappen van 1 µm), steeds van dezelfde
+kant benaderd (tegen speling). Ligt het laagste punt aan de rand, dan meet hij verder door.
+Door de punten gaat een hyperbool (of parabool), en de focuser gaat naar het minimum. Een
+controleopname daar moet minstens zo goed zijn als bij het begin (10 % marge), anders gaat de
+focuser terug naar de beginstand. *Autofocus stoppen* breekt af en zet de focuser terug.
+
+De kaart *Autofocus* (onder de focuser) toont de V-curve live, de passing met het minimum, de
+stappen van de run, en na afloop: de nieuwe en oude stand, HFR voor en na, R², stapgrootte,
+temperatuur, filter en duur. Onder *Geschiedenis* staan de laatste runs (alle runs, ook die
+van de sequencer en de CLI, staan in `scherpstellen-historie.json` in de gegevensmap) en een
+grafiek *Stand tegen temperatuur*. Vanaf 3 geslaagde runs over minstens 1,5 °C staat er de
+helling (stappen per °C), die de temperatuurcompensatie gebruikt.
+
+Onder *Instellingen*: belichting, binning, aantal punten, stapgrootte (automatisch uit de
+kritieke focuszone, of vast), µm per stap (als de focuser het niet meldt), speling (methode
+*overschieten*, *vaste correctie* of *geen*, en het aantal stappen; standaard 100 stappen
+overschieten), naderrichting, opnames per punt, minimum aantal sterren, deelbeeld (standaard
+het middelste 60 %, minder last van kromming en coma aan de rand), passing en minimum R²,
+grof zoeken, controle, temperatuurcompensatie (drempel en eigen of geleerde helling) en het
+referentiefilter. Ze staan in `apparatuur.scherpstellen` en gelden ook voor de sequencer en
+de CLI.
 
 ### Plate solving
 
@@ -941,7 +1008,9 @@ de darks en de verwerking, en zegt of de controle iets vond.
   korte mail.
 - **Opties van het plan**, ingeklapt met de standaard ingevuld: *Algemeen* (minimale hoogte,
   uitvoermap, tijdzone, onbemand), *Meridian flip*, *Veiligheid* (schijfruimte, accu, een
-  apparaat kwijt) en *Als een stap mislukt*.
+  apparaat kwijt), *Als een stap mislukt* en *Scherpstellen* (wanneer: bij het begin van
+  een doel, na de flip, elke zoveel opnames of minuten, bij een temperatuurverandering of een
+  stijgende HFR; zie [sequencer](sequencer.md#algemene-opties-opties)).
 
 Meldingen van de controle die bij een doel horen, staan op de kaart van dat doel.
 
@@ -996,6 +1065,11 @@ doel hoog genoeg staat.
   overslaan…*, *Stoppen na deze opname* (daarna alle eindacties) en *Nu stoppen…*: de
   lopende opname wordt afgebroken en alleen de veilige eindacties volgen (geleiden stoppen,
   parkeren zoals het plan zegt); darks en verwerken worden overgeslagen. Hervatten kan later.
+- **Autofocus** (als het plan scherpstelt): tijdens een run de V-curve live en waarom hij
+  scherpstelt (*begin van het doel*, *na de meridian flip*, *8 opnames sinds de vorige keer*,
+  *temperatuur 9.8 → 8.6 °C*, *HFR 2.10 → 2.48 px (+18 %)*…), daarna het laatste resultaat en de
+  lijst van runs van deze nacht. Zonder motorfocuser wordt elke trigger een vraag: stel scherp
+  met *Apparatuur › Scherpstellen* en klik *Gedaan, ga door*.
 - **Laatste opname**: een voorbeeld (in de rode modus rood), met HFR, sterren, achtergrond en
   de geleidings-RMS, en het pad.
 - **Verloop van de lights**: HFR, sterren, geleidings-RMS en achtergrond per opname.
@@ -1062,7 +1136,7 @@ oudere versies van de plugin zonder HFR geven gewoon geen HFR-melding.
 
 Zet in *Instellingen > Bewaking* **Status tonen op je telefoon** aan. Nightgazer toont dan een
 adres als `http://192.168.1.20:8642`; open dat op je telefoon (zelfde wifi). De pagina ververst
-elke 15 seconden en toont de meldingen, guiding, HFR, tijd tot de flip, de laatste opname, de
+elke 15 seconden (elke 3 seconden zolang *Scherpstellen* of de autofocus meet) en toont de meldingen, de scherpstelling, guiding, HFR, tijd tot de flip, de laatste opname, de
 apparatuur en het weer. Er zitten geen knoppen op: alleen kijken. Met *Rood* rechtsboven wordt de
 pagina rood (onthouden op de telefoon). Windows vraagt de eerste keer om netwerktoegang: kies
 *Particuliere netwerken*. Voor eigen koppelingen staat dezelfde informatie als JSON op

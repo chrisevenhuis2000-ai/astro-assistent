@@ -11,12 +11,13 @@ use std::sync::Arc;
 use std::time::{Duration as StdDuration, Instant};
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use nachtwacht_devices::focus::FocusSettings;
 use nachtwacht_devices::manager::{CancelToken, DeviceHub, HubOptions, SafetyLimits};
 use nachtwacht_devices::phd2::fake::{FakePhd2, FakeState};
 use nachtwacht_devices::phd2::{
     Guider, GuidingSettings, Phd2Client, Phd2Options, RecoverySettings,
 };
-use nachtwacht_devices::sim::{SimCamera, SimClock, SimConfig, SimMount, World};
+use nachtwacht_devices::sim::{SimCamera, SimClock, SimConfig, SimFocuser, SimMount, World};
 use nachtwacht_devices::DeviceKind;
 use nachtwacht_i18n::tr;
 use nachtwacht_solve::{OpticsHint, SimCatalog, SolveService, SolveSettings};
@@ -56,6 +57,11 @@ pub struct SimOptions {
     /// Proefdraaien: vragen (afdekken voor darks, flatpaneel) meteen met "gedaan"
     /// beantwoorden, zoals een gebruiker die erbij is. Uit: ze verlopen na hun wachttijd.
     pub answer_prompts: bool,
+    /// Met een motorfocuser (en de autofocusinstellingen van de simulator). [`dry_run`] zet
+    /// hem zelf aan als het plan scherpstelt.
+    pub focuser: bool,
+    /// Temperatuurverloop (°C per uur) van de gesimuleerde nacht.
+    pub temp_drift_c_per_h: f64,
 }
 
 impl Default for SimOptions {
@@ -74,6 +80,8 @@ impl Default for SimOptions {
             timeout: StdDuration::from_secs(600),
             phd2_time_scale: 400.0,
             answer_prompts: true,
+            focuser: false,
+            temp_drift_c_per_h: 0.0,
         }
     }
 }
@@ -129,14 +137,22 @@ impl SimRig {
         });
         hub.attach_mount(Box::new(SimMount::new(world.clone())));
         hub.attach_camera(Box::new(SimCamera::new(world.clone())));
+        if o.focuser {
+            hub.attach_focuser(Box::new(SimFocuser::new(world.clone())));
+        }
         let t = StdDuration::from_secs(10);
         hub.connect_and_wait(DeviceKind::Mount, t)
             .map_err(|e| e.to_string())?;
         hub.connect_and_wait(DeviceKind::Camera, t)
             .map_err(|e| e.to_string())?;
+        if o.focuser {
+            hub.connect_and_wait(DeviceKind::Focuser, t)
+                .map_err(|e| e.to_string())?;
+        }
         let end = Instant::now() + t;
         while hub.snapshot().camera.and_then(|c| c.caps).is_none()
             || hub.snapshot().mount.and_then(|m| m.status).is_none()
+            || (o.focuser && hub.snapshot().focuser.and_then(|f| f.caps).is_none())
         {
             if Instant::now() > end {
                 return Err(tr!("de simulator antwoordt niet").to_string());
@@ -192,13 +208,22 @@ impl SimRig {
         rig.site = o.site.clone();
         rig.clock = Arc::new(SimNightClock {
             jump_s: o.jump_s,
+            temp_drift_c_per_h: o.temp_drift_c_per_h,
             ..SimNightClock::new(world.clone())
         });
+        rig.focus = FocusSettings {
+            exposure_s: 2.0,
+            points: 7,
+            min_stars: 3,
+            region_pct: 90,
+            ..FocusSettings::default()
+        };
         rig.hooks = hooks.clone();
         rig.optics = OpticsHint {
             focal_mm: c.focal_length_mm,
             pixel_um: c.pixel_um,
         };
+        rig.focus_optics = (c.focal_length_mm, c.aperture_mm);
         rig.solve_settings = SolveSettings {
             settle_s: 0.0,
             exposure_s: 4.0,
@@ -293,6 +318,11 @@ pub fn dry_run(
     let start = o
         .start
         .unwrap_or_else(|| default_start(plan, &o.site, date));
+    let af = &plan.options.autofocus;
+    let o = &SimOptions {
+        focuser: o.focuser || af.enabled || af.temp_compensation,
+        ..o.clone()
+    };
     let sim = SimRig::new(o, start)?;
     let tmp;
     let root = match &o.output_root {
