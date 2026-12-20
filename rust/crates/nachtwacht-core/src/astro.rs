@@ -98,8 +98,9 @@ fn sun_limb_event(o: &Observer, start: DateTime<Utc>, rising: bool) -> Option<Da
     )
 }
 
-/// Zon: middelpunt op een vaste hoogte (schemering).
-fn sun_center_event(
+/// Zon: middelpunt op een vaste hoogte (schemering: -6° burgerlijk, -12° nautisch, -18°
+/// astronomisch). Eerste moment na `start`, binnen 30 uur.
+pub fn sun_center_event(
     o: &Observer,
     alt: f64,
     start: DateTime<Utc>,

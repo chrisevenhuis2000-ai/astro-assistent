@@ -1,6 +1,6 @@
 # Architectuur
 
-Nightgazer is een Cargo-werkruimte in `rust/` met acht crates:
+Nightgazer is een Cargo-werkruimte in `rust/` met negen crates:
 
 ```
 nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, instellingen)
@@ -8,9 +8,11 @@ nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, ins
                  ├── nachtwacht-devices   (montering, camera, focuser, filterwiel, PHD2; gebruikt core + imaging)
                  ├── nachtwacht-solve     (plate solver, sterrencatalogus, oplosdienst, centreren, kadreren;
                  │                         gebruikt core + imaging + devices)
+                 ├── nachtwacht-sequence  (sequencer: een hele nacht onbemand; nachtplannen .ngseq;
+                 │                         gebruikt core + imaging + devices + solve)
                  └── nachtwacht-update    (GitHub Releases, installeren, terugvallen)
-nachtwacht-cli ──┴── core + imaging + devices + solve
-nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core, imaging en devices)
+nachtwacht-cli ──┴── core + imaging + devices + solve + sequence
+nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core, imaging, devices, solve en sequence)
 ```
 
 ## nachtwacht-core
@@ -282,6 +284,80 @@ solve bestuurt apparaten alleen via de openbare API van `DeviceHub` (`slew_and_w
 Foutmeldingen (`SolveError`) zijn Nederlands met `tr!`. De crate wordt in de dev-build met
 `opt-level = 2` gebouwd (zie `rust/Cargo.toml`), anders duren de tests minuten.
 
+## nachtwacht-sequence
+
+De sequencer: draait een nachtplan (`.ngseq`) van schemering tot dageraad zonder dat er
+iemand bij hoeft. Het bestandsformaat staat in [sequencer.md](sequencer.md).
+
+**Plaats in de werkruimte.** `nachtwacht-sequence` gebruikt `devices` (hub, PHD2, opslaan),
+`solve` (centreren, driftcontrole), `imaging` (automatische verwerking, framestatistiek) en
+`core` (efemeriden, instellingen, weer, mail). Het bestuurt apparaten alleen via de openbare
+API van `DeviceHub` en `Guider`, net als de app en de CLI. Niets in devices of solve weet van
+de sequencer. De app (later) en de CLI zijn de enige gebruikers.
+
+- `model`: het plan (`NightPlan` met `StartConditions`, `TargetBlock`s en `EndActions`, plus
+  `PlanOptions` voor meridian flip, veiligheid en foutbeleid), JSON met Nederlandse sleutels,
+  `versie` en `migrate`. `NightPlan::builder` voor code, `load`/`save` (atomisch),
+  `fingerprint` (de vorm van het plan, voor het checkpoint), `plans_dir`, `list_plans`,
+  `target_from_framing` (een bewaarde kadrering met panelen als doel).
+- `sky`: `Site` (plaats, balkonhorizon, veiligheidsgrens), `NightTimes` (zonsondergang, alle
+  schemeringen, zonsopkomst, kloktijden in plaatselijke tijd), `check`/`first_ok`/`last_ok`
+  (voorwaarden: tijd, hoogte, horizon, uurhoek, maan) en `flip_time`. Rekent met de
+  efemeriden uit core; getest tegen de PyEphem-waarden van `core/tests/fixtures/parity.json`.
+- `planner`: `analyse` geeft per blok het venster, wat er gepland past, de meridiaan en de
+  flip, schijfruimte en `Issue`s (fout, waarschuwing, info; Nederlands). `suggest_order` en
+  `apply_suggestion` zetten de doelen op volgorde van ondergaan; `describe` maakt er tekst
+  van.
+- `engine`: `Engine::start(plan, Rig, StartOptions)` start één thread met de toestandsmachine
+  (hieronder). De interface leest `snapshot()` (goedkoop, onder één slot) en
+  `events_since(seq)`, en bedient met `pause`, `resume`, `stop_after_frame`, `stop_now`,
+  `skip_target` en `confirm(prompt, ja/nee)`. Alles gaat ook naar het logboek
+  `sequentie-logboek.txt` in de nachtmap.
+- `checkpoint`: `sequentie-voortgang.json` in de nachtmap, na elke opname atomisch herschreven
+  (tijdelijk bestand, `sync_all`, hernoemen). Na een crash of stroomstoring gaat `start` met
+  hetzelfde plan verder waar hij was; bestanden die al op schijf stonden maar nog niet in het
+  checkpoint (stroom weg tussen bewaren en checkpoint) tellen mee.
+- `clock`: `NightClock` (`SystemClock`, en `SimNightClock` die de simulatorwereld laat
+  springen) en `free_bytes` (statvfs / `GetDiskFreeSpaceExW`).
+- `hooks`: `EndHooks` voor de automatische verwerking en de mail (`SettingsHooks` zoals
+  *Automatisch*; `RecordingHooks` voor tests en proefdraaien).
+- `simulate`: `SimRig` (simulatorwereld met versnelde klok, nagebootste PHD2, simulatorhemel
+  om te centreren) en `dry_run(plan, opties, bij_elke_gebeurtenis)`: een hele nacht in een
+  paar seconden.
+
+**Toestandsmachine.** Eén thread; elke stap kan afgebroken worden (een `CancelToken` die
+`stop_now` en `skip_target` afbreken) en tussen twee opnames wordt gekeken of er gepauzeerd
+of gestopt moet worden.
+
+```
+Starting ──> WaitingForStart ──(begin van de nacht)──> per blok, per veld (paneel):
+   WaitingForTarget (startvoorwaarden; kan vannacht niet meer → blok klaar)
+   ──> Slewing (ontparkeren, richten) ──> Centring ──> StartingGuiding
+   ──> lus:  tussen opnames: bediening (pauze → Paused, stop, overslaan)
+             · veiligheid (schijf, accu, verbinding kwijt → wachten, volgen gestopt)
+             · einde van de nacht, stopvoorwaarden (nu en aan het eind van de volgende
+               opname), max. integratie, volgend doel kan
+             · flip nodig? → WaitingForFlip ──> Flipping (geleiden stoppen, richten,
+               pierzijde controleren, centreren, kalibratie omdraaien, geleiden starten)
+             · geleiden kwijt? → Recovering
+             · dither nodig? → Dithering        · driftcontrole? → DriftCheck
+             ──> Exposing ──> opslaan, meten (HFR, sterren, achtergrond, RMS uit PHD2)
+                  slecht (geleiden weg, niet tot rust, RMS te hoog) → naar .afgekeurd en over
+             ──> checkpoint
+   blok klaar (aantal gehaald, venster dicht, overgeslagen) ──> volgend blok
+──> EndActions: geleiden stoppen, parkeren, darks (vraag om af te dekken → WaitingForUser),
+    camera opwarmen, verwerken, melding mailen ──> Finished(Completed | Stopped | Aborted | Failed)
+```
+
+Een mislukte stap volgt het foutbeleid van het plan: zo vaak opnieuw, daarna doorgaan, doel
+overslaan of de nacht stoppen (parkeren). Na `stop_now` alleen de veilige eindacties
+(geleiden stoppen, parkeren, camera); nog een `stop_now` breekt ook die af.
+
+**Testen.** De tests in `tests/` draaien hele nachten tegen de simulator met een versnelde,
+springende klok (een nacht in een paar seconden): flip, dither, geleiden kwijt, horizon,
+dageraad, pauze/stoppen, hervatten na een crash, accu, schijfruimte en het foutbeleid.
+`tests/plan.rs` test het bestand, de migratie, het checkpoint en de hemelberekeningen.
+
 ## nachtwacht-update
 
 1. `check()` vraagt de GitHub-releases op en kiest de nieuwste `rust-v*` met een asset voor dit
@@ -323,5 +399,5 @@ rode modus.
 
 ## nachtwacht-cli
 
-Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`). Geen
+Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`, de sequencer in `sequence_cmd.rs`). Geen
 venster, dus ook bruikbaar op een server of vanuit NINA's *External Script*.

@@ -16,6 +16,7 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 | [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning, Collimatie, Stapelen, Combineren, Beeld, Bewerken, Apparatuur (met plate solving en centreren), Kadreren, NINA, Automatisch, Instellingen |
 | [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, cosmetische correctie, stapelen (lokale normalisatie, drizzle), mono en smalband per filter, RGB/LRGB, paletten, dualband, gradiënt, kleur, deconvolutie, ruis, sterren apart, stretch |
 | [Opdrachtregel (nachtwacht-cli)](cli.md) | Alle commando's met voorbeelden, ook oplossen en centreren |
+| [Sequencer: het nachtplan](sequencer.md) | Een hele nacht onbemand: de indeling van een `.ngseq`-plan, voorwaarden, flip, veiligheid, foutbeleid, hervatten |
 | [Eerste proef met de CEM25P](proef-cem25p.md) | Tien minuten binnen, zonder telescoop: verbinden, kleine bewegingen, stoppen, parkeren, logboek insturen |
 | [Eerste proef met de Canon 6D](proef-6d.md) | Een kwartier binnen: verbinden over USB, bulb, opslag op de computer, beeldformaat, spiegelvergrendeling, kleuren van het CR2, live view, klok, logboek insturen |
 | [Proef met plate solving](proef-platesolve.md) | Binnen met een eigen 6D-opname (CR2 en FITS, opdrachtregel en app) en aan de telescoop: oplossen, overlay, sync, centreren, mozaïek, logboek insturen |

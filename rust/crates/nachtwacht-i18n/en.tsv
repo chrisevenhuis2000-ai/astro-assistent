@@ -2622,3 +2622,229 @@ PHD2 is aan het geleiden. Stop het geleiden eerst: een sync tijdens het geleiden
 De montering is sinds de opname {a}′ bewogen; de oplossing geldt niet meer. Maak een nieuwe opname.	The mount has moved {a}′ since the frame; the solution no longer applies. Take a new frame.
 De opgeloste positie ligt {a}° van waar de montering denkt te staan (grens {b}°). Klopt de tijd en plaats in de montering?	The solved position is {a}° from where the mount thinks it points (limit {b}°). Are the time and location in the mount right?
 Nodig om echte opnames op te lossen: één keer ≈ 26 MB van GitHub (2,6 miljoen sterren uit Hipparcos en Tycho-2). Daarna lost Nightgazer op zonder internet.	Needed to solve real frames: once ≈ 26 MB from GitHub (2.6 million stars from Hipparcos and Tycho-2). After that Nightgazer solves without internet.
+# Sequencer (nachtwacht-sequence)
+  {n}: venster {w}, gepland {p}, hoogst {m}°, {f}/{q} lights ({i} min)	  {n}: window {w}, planned {p}, highest {m}°, {f}/{q} lights ({i} min)
+ · HFR {h} px	 · HFR {h} px
+ · RMS {r} px	 · RMS {r} px
+ · RMS {r}″	 · RMS {r}″
+ · achtergrond {b}	 · background {b}
+ · geleiden weggevallen	 · guiding lost
+ · niet tot rust	 · not settled
+ · wordt overgedaan	 · will be retaken
+ · {n} sterren	 · {n} stars
+, flip {t}	, flip {t}
+, meridiaan {t}	, meridian {t}
+Accu van de camera op {p}%	Camera battery at {p}%
+Afgebroken: {r}	Aborted: {r}
+Automatische verwerking van de nacht	Automatic processing of the night
+Begin van de nacht	Start of the night
+Bevestigd	Confirmed
+Camerahoek {a}° in plaats van {w}° ({d}° draaien); zonder rotator blijft hij zo.	Camera angle {a}° instead of {w}° (rotate {d}°); without a rotator it stays like this.
+Centreren	Centring
+Centreren op {t}	Centring on {t}
+Centreren overgeslagen: geen plate solver (sterrencatalogus) beschikbaar.	Centring skipped: no plate solver (star catalogue) available.
+Darks en bias: {n} opnames in {s} set(s)	Darks and bias: {n} frames in {s} set(s)
+Darks gestopt: {h}	Darks stopped: {h}
+Darks klaar	Darks done
+Darks overgeslagen	Darks skipped
+De begintijd {t} is geen geldige kloktijd (gebruik UU:MM).	The start time {t} is not a valid clock time (use HH:MM).
+De flip moet na de meridiaan (minuten na de meridiaan ≥ 0).	The flip must be after the meridian (minutes past the meridian ≥ 0).
+De flip na {a} min ligt op of na de grens van de montering ({b} min na de meridiaan): de montering stopt dan eerder met volgen.	The flip after {a} min is at or past the mount limit ({b} min past the meridian): the mount stops tracking before that.
+De meridian flip staat uit: een doel dat de meridiaan passeert, stopt bij de grens van de montering.	The meridian flip is off: a target crossing the meridian stops at the mount limit.
+De montering meldt geen pierzijde; flip niet te controleren	The mount does not report a pier side; flip cannot be checked
+De montering volgt niet meer; volgen weer aanzetten	The mount stopped tracking; turning tracking back on
+De nacht is klaar.	The night is done.
+De nacht is om: {r}	The night is over: {r}
+Dek de telescoop af voor de darks en bevestig.	Cover the telescope for the darks and confirm.
+Dit nachtplan is gemaakt met een nieuwere Nightgazer (indeling {v}, deze versie kent tot {max}). Werk Nightgazer bij.	This night plan was made with a newer Nightgazer (format {v}, this version knows up to {max}). Update Nightgazer.
+Doel {n}	Target {n}
+Doel {s}″ van het midden: goed	Target {s}″ from the centre: good
+Doel {s}″ verschoven (grens {m}″): opnieuw centreren	Target drifted {s}″ (limit {m}″): centring again
+Doel {t}: {n} set(s), {f} veld(en)	Target {t}: {n} set(s), {f} field(s)
+Driftcontrole: laatste opname oplossen	Drift check: solving the last frame
+Driftcontrole: oplossen mislukt ({e})	Drift check: solving failed ({e})
+Flats voor {t} overgeslagen	Flats for {t} skipped
+Geditherd, tot rust na {s} s	Dithered, settled after {s} s
+Geen antwoord binnen {m} minuten: overgeslagen	No answer within {m} minutes: skipped
+Geen camera ingesteld. Kies er een bij Apparatuur, of proefdraai met de simulator.	No camera set up. Choose one under Equipment, or do a dry run with the simulator.
+Geen darks nodig	No darks needed
+Geen montering ingesteld, maar het plan wil richten. Kies er een bij Apparatuur.	No mount set up, but the plan wants to slew. Choose one under Equipment.
+Geleiden gestopt	Guiding stopped
+Geleiden hersteld	Guiding recovered
+Geleiden herstellen	Recovering guiding
+Geleiden loopt (tot rust na {s} s)	Guiding running (settled after {s} s)
+Geleiden overgeslagen: PHD2 is niet verbonden.	Guiding skipped: PHD2 is not connected.
+Geleiden starten	Start guiding
+Geleiden starten met PHD2	Starting guiding with PHD2
+Geleiden stoppen	Stop guiding
+Geleiden stoppen voor de flip: {e}	Stopping guiding for the flip: {e}
+Gepauzeerd na de opname.	Paused after the frame.
+Gepauzeerd: {r}. Hervat als het opgelost is.	Paused: {r}. Resume once it is solved.
+Gestopt door de gebruiker.	Stopped by the user.
+Hervat.	Resumed.
+Het einde van de nacht ({e}) ligt voor het begin ({s}).	The end of the night ({e}) is before the start ({s}).
+Het nachtplan is geen JSON-object.	The night plan is not a JSON object.
+Het nachtplan is geen geldige JSON: {e}	The night plan is not valid JSON: {e}
+Het nachtplan is niet te lezen: {e}	The night plan cannot be read: {e}
+Het plan heeft geen (ingeschakelde) doelen.	The plan has no (enabled) targets.
+Het wordt vannacht niet astronomisch donker; de schemering geldt als donker.	It does not get astronomically dark tonight; twilight counts as dark.
+Koeling uit: de camera warmt langzaam op	Cooling off: the camera warms up slowly
+Koeling van de camera uit	Camera cooling off
+Leg het flatpaneel op de telescoop en zet het aan voor {t}, en bevestig.	Put the flat panel on the telescope and switch it on for {t}, then confirm.
+Mailen mislukt: {e}	Mailing failed: {e}
+Map: {d}\n	Folder: {d}\n
+Melding mailen	Mail a notification
+Melding mailen mislukt: {e}	Mailing the notification failed: {e}
+Melding verstuurd	Notification sent
+Meridian flip klaar voor {t}	Meridian flip done for {t}
+Meridian flip mislukt: {e}	Meridian flip failed: {e}
+Meridian flip voor {t}	Meridian flip for {t}
+Montering ontparkeren	Unparking the mount
+Nacht van {d}: {a}–{b}, {h} uur echt donker\n	Night of {d}: {a}–{b}, {h} hours truly dark\n
+Nachtplan {p} gestart, nacht van {n}, opnames in {d}	Night plan {p} started, night of {n}, frames in {d}
+Nachtplan {p} hervat ({n} opnames al gedaan) in {d}	Night plan {p} resumed ({n} frames already done) in {d}
+Niet gestart: {r}	Not started: {r}
+Niets te verwerken: geen opnames	Nothing to process: no frames
+Nightgazer: nachtplan {p} · {o}	Nightgazer: night plan {p} · {o}
+Onbemand: darks overgeslagen (niemand om de telescoop af te dekken)	Unattended: darks skipped (nobody to cover the telescope)
+Onbemand: de darks aan het eind worden overgeslagen (niemand om de telescoop af te dekken).	Unattended: the darks at the end are skipped (nobody to cover the telescope).
+Onbemand: overgeslagen: {t}	Unattended: skipped: {t}
+Ontparkeerd, volgen aan	Unparked, tracking on
+Op {t}	On {t}
+Opname {i}/{n} {s}: {f}	Frame {i}/{n} {s}: {f}
+Overgedaan: {n}\n	Retaken: {n}\n
+Overgeslagen	Skipped
+PHD2 leidt niet (toestand {s}); herstellen	PHD2 is not guiding (state {s}); recovering
+PHD2: kalibratie omdraaien mislukt ({e}); PHD2 kalibreert zo nodig opnieuw	PHD2: flipping the calibration failed ({e}); PHD2 recalibrates if needed
+PHD2: kalibratie omgedraaid voor de nieuwe pierzijde	PHD2: calibration flipped for the new pier side
+Paneel {n}	Panel {n}
+Parkeren mislukt: {e}. Parkeer de montering zelf!	Parking failed: {e}. Park the mount yourself!
+Pierzijde (geschat door de montering) nu {s}	Pier side (estimated by the mount) now {s}
+Pierzijde nu {s}	Pier side now {s}
+Richten op {t} ({ra} {dec})	Slewing to {t} ({ra} {dec})
+Schijfruimte nodig: ongeveer {g} GB\n	Disk space needed: about {g} GB\n
+Te weinig schijfruimte: nodig ongeveer {n} GB plus {m} GB marge, vrij {f} GB.	Not enough disk space: about {n} GB needed plus {m} GB margin, {f} GB free.
+Verder zonder geleiden	Continuing without guiding
+Verwerken mislukt: {e}	Processing failed: {e}
+Verwerking (proef): {a}	Processing (dry run): {a}
+Verwerkt: {s}	Processed: {s}
+Voortgang bewaren mislukt: {e}	Saving progress failed: {e}
+Wachten op de meridian flip duurt {m} min (langer dan {x} min ingesteld); de opname zou anders over het flipmoment gaan.	Waiting for the meridian flip takes {m} min (longer than the {x} min set); otherwise the frame would run past the flip time.
+Wachten op de meridian flip om {t} ({m} min)	Waiting for the meridian flip at {t} ({m} min)
+Wachten tot {t}	Waiting until {t}
+Weersverwachting (alleen advies): {v}. {t}	Weather forecast (advice only): {v}. {t}
+Zon onder {a}, donker {b}–{c}, einde nacht {d}	Sunset {a}, dark {b}–{c}, end of night {d}
+accu van de camera op {p}%	camera battery at {p}%
+afgebroken	aborted
+astronomische dageraad	astronomical dawn
+astronomische schemering	astronomical dusk
+belichten	exposing
+belichten mislukt	exposure failed
+bias	bias
+blok	block
+burgerlijke dageraad	civil dawn
+burgerlijke schemering	civil dusk
+camera	camera
+centreren	centring
+centreren na de flip mislukt	centring after the flip failed
+darks	darks
+de camera kent ISO {i} niet	the camera does not know ISO {i}
+de maan is onder	the moon is down
+de maan is op	the moon is up
+de maan staat {s}° van het doel (minstens {m}°)	the moon is {s}° from the target (at least {m}°)
+de montering volgt niet meer	the mount stopped tracking
+de nagebootste PHD2 antwoordt niet	the simulated PHD2 does not respond
+de pierzijde is na het richten nog steeds {s}: de montering heeft niet geflipt	the pier side is still {s} after slewing: the mount did not flip
+de simulator antwoordt niet	the simulator does not respond
+de volgende opname zou na het einde van de nacht ({t}) eindigen	the next frame would end after the end of the night ({t})
+doel overslaan	skip target
+doorgaan	continue
+driftcontrole	drift check
+eindacties	end actions
+einde van de nacht	end of the night
+flat	flat
+geen opnames ingesteld	no frames set up
+geen venster	no window
+geleiden herstellen	recover guiding
+geleiden stoppen	stop guiding
+gestopt	stopped
+handmatig parkeren!	park manually!
+het begin ({t}) is pas over {m} minuten	the start ({t}) is only in {m} minutes
+het einde van de nacht ({t}) is al voorbij	the end of the night ({t}) has already passed
+het volgende doel ({t}) kan beginnen	the next target ({t}) can begin
+kan vannacht niet meer: {r}	no longer possible tonight: {r}
+klaar	done
+kloktijd	clock time
+melden	report
+melding mailen	mail a notification
+meridian flip	meridian flip
+meridian flip mislukt: {e}	meridian flip failed: {e}
+na {t}	after {t}
+nacht stoppen	stop the night
+nachtmap {d} niet te maken: {e}	cannot create night folder {d}: {e}
+nautische dageraad	nautical dawn
+nautische schemering	nautical dusk
+niet gestart	not started
+nog maar {g} GB vrij op de schijf (grens {m} GB)	only {g} GB free on the disk (limit {m} GB)
+ontparkeren	unpark
+ontparkeren mislukt: {e}	unparking failed: {e}
+oost	east
+opnieuw	again
+opslaan	saving
+opslaan: {e}	saving: {e}
+overgeslagen door de gebruiker	skipped by the user
+parkeren en stoppen	park and stop
+pas na het einde van de nacht: {r}	only after the end of the night: {r}
+pas vanaf {t}	not before {t}
+pauzeren	pause
+proef	dry run
+staat op {a}° (grens {l}°)	is at {a}° (limit {l}°)
+starten	starting
+stopvoorwaarde bij het eind van de opname: {r}	stop condition at the end of the frame: {r}
+stopvoorwaarde: {r}	stop condition: {r}
+uurhoek {h} u, pas vanaf {f} u	hour angle {h} h, not before {f} h
+uurhoek {h} u, voorbij {e} u	hour angle {h} h, past {e} h
+veiligheid	safety
+verwerken	processing
+voortgang niet te bewaren: {e}	cannot save progress: {e}
+wacht op jou	waiting for you
+wachten op de meridian flip	waiting for the meridian flip
+wachten op het begin	waiting for the start
+wachten op het begin van de nacht	waiting for the start of the night
+wachten op het doel	waiting for the target
+wachten tot het doel kan	waiting until the target is possible
+west	west
+zonsondergang	sunset
+zonsopkomst	sunrise
+{d} is de verbinding kwijt	{d} lost the connection
+{d} is de verbinding kwijt; wachten (hoogstens {m} min) of hij terugkomt	{d} lost the connection; waiting (at most {m} min) for it to come back
+{d} is terug	{d} is back
+{k} {i}/{n} ({s} s)	{k} {i}/{n} ({s} s)
+{k} {i}/{n} van {t} ({s} s)	{k} {i}/{n} of {t} ({s} s)
+{m} minuten belicht	{m} minutes exposed
+{n} opname(s) stonden al op schijf maar nog niet in de voortgang (onderbroken tijdens bewaren); die tellen mee.	{n} frame(s) were already on disk but not yet in the progress (interrupted while saving); they count.
+{path} is niet te bewaren: {e}	{path} cannot be saved: {e}
+{path} is niet te lezen: {e}	{path} cannot be read: {e}
+{t} kan nu	{t} can start now
+{t} klaar ({n} opnames, {m} min)	{t} done ({n} frames, {m} min)
+{t} klaar: {r} ({n} opnames, {m} min)	{t} done: {r} ({n} frames, {m} min)
+{t} komt vannacht niet boven de grens ({l}°; hoogstens {m}° tussen begin en eind van de nacht).	{t} does not rise above the limit tonight ({l}°; at most {m}° between start and end of the night).
+{t} voldoet vannacht nergens aan de startvoorwaarden.	{t} never meets the start conditions tonight.
+{t} wacht: {r}	{t} waiting: {r}
+{t}: belichting van {s} s is langer dan 30 s: de Canon belicht dan met bulb. Zet de modusknop op B (bulb).	{t}: exposure of {s} s is longer than 30 s: the Canon then exposes in bulb. Set the mode dial to B (bulb).
+{t}: centreren staat aan, maar de sterrencatalogus ontbreekt (nachtwacht catalogus download).	{t}: centring is on, but the star catalogue is missing (nachtwacht catalogus download).
+{t}: geen ISO bij {s}; de camera gebruikt de ISO die nu is ingesteld.	{t}: no ISO for {s}; the camera uses the ISO that is set now.
+{t}: geen opnamesets.	{t}: no capture sets.
+{t}: geleiden staat aan, maar PHD2 is niet bereikbaar; er wordt ongeleid opgenomen.	{t}: guiding is on, but PHD2 cannot be reached; frames are taken unguided.
+{t}: het venster ({a}–{z}) is al voorbij als de doelen ervoor klaar zijn.	{t}: the window ({a}–{z}) has already passed when the targets before it are done.
+{t}: het venster van {m} min is te kort voor één opname van {s} s.	{t}: the window of {m} min is too short for one frame of {s} s.
+{t}: opnames van {s} min zijn langer dan de maximale wachttijd voor de flip ({w} min); voor de flip kan er langer gewacht worden.	{t}: frames of {s} min are longer than the maximum wait for the flip ({w} min); the wait before the flip can be longer.
+{t}: ronde {n} klaar, volgende ronde	{t}: round {n} done, next round
+{t}: set {s} heeft 0 opnames.	{t}: set {s} has 0 frames.
+{t}: set {s} heeft geen belichtingstijd.	{t}: set {s} has no exposure time.
+{t}: tijd {p} is geen geldige kloktijd (gebruik UU:MM).	{t}: time {p} is not a valid clock time (use HH:MM).
+{t}: {n} opnames passen niet in het venster ({a}–{z}); ongeveer {k} passen.	{t}: {n} frames do not fit in the window ({a}–{z}); about {k} fit.
+{t}: {n} opnames, {m} min belicht	{t}: {n} frames, {m} min exposed
+{what} mislukt ({e}); poging {n} van {m}	{what} failed ({e}); attempt {n} of {m}
+{what} mislukt: {e} → {a}	{what} failed: {e} → {a}
+{what}: {e}	{what}: {e}

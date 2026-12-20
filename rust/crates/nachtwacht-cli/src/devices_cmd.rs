@@ -5,6 +5,7 @@
 //! het afsluiten zonder iets te bewegen.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
@@ -67,12 +68,12 @@ fn key(kind: DeviceKind) -> &'static str {
 pub(crate) struct Rig<'a> {
     s: &'a Settings,
     pub(crate) sim: bool,
-    pub(crate) hub: DeviceHub,
+    pub(crate) hub: Arc<DeviceHub>,
 }
 
 impl<'a> Rig<'a> {
     pub(crate) fn new(s: &'a Settings, sim: bool) -> Self {
-        let hub = DeviceHub::new();
+        let hub = Arc::new(DeviceHub::new());
         let a = &s.data["apparatuur"];
         let mut lim = SafetyLimits::from_settings(s);
         lim.min_altitude_deg = a["min_hoogte"].as_f64().unwrap_or(10.0);

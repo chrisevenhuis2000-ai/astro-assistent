@@ -2072,6 +2072,7 @@ dependencies = [
  "nachtwacht-core",
  "nachtwacht-devices",
  "nachtwacht-imaging",
+ "nachtwacht-sequence",
  "nachtwacht-solve",
  "serde_json",
  "tempfile",
@@ -2126,6 +2127,23 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "nachtwacht-sequence"
+version = "0.27.0"
+dependencies = [
+ "chrono",
+ "libc",
+ "nachtwacht-core",
+ "nachtwacht-devices",
+ "nachtwacht-i18n",
+ "nachtwacht-imaging",
+ "nachtwacht-solve",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
