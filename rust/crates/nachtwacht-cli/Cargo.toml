@@ -15,6 +15,7 @@ nachtwacht-core = { path = "../nachtwacht-core" }
 nachtwacht-imaging = { path = "../nachtwacht-imaging" }
 nachtwacht-devices = { path = "../nachtwacht-devices" }
 nachtwacht-solve = { path = "../nachtwacht-solve" }
+nachtwacht-sequence = { path = "../nachtwacht-sequence" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde_json.workspace = true
 

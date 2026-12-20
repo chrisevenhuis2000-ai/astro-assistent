@@ -175,6 +175,10 @@ fn render(pr: &Processed, red: bool) -> ColorImage {
 impl Shared {
     /// Start één belichting met de instellingen van het formulier.
     pub fn cam_expose(&mut self) {
+        // de camera is van de sequencer zolang er een nacht loopt
+        if self.seq.running() {
+            return;
+        }
         let Some(hub) = self.devices.hub().cloned() else {
             return;
         };
@@ -242,8 +246,13 @@ impl Shared {
                     Some(self.devices.cam.object.trim().to_string()).filter(|o| !o.is_empty());
                 i
             });
+            // een beeld van de sequencer: die bewaart zelf (nooit dubbel bewaren of doorlussen)
+            let seq = self.seq.running();
             let c = &mut self.devices.cam;
-            if c.save {
+            if seq {
+                c.looping = false;
+            }
+            if c.save && !seq {
                 let dir = PathBuf::from(crate::files::clean(&c.save_dir));
                 let (f2, info2) = (f.clone(), info.clone());
                 // met een origineel camerabestand (CR2): zoals gekozen; anders altijd FITS

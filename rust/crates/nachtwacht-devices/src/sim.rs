@@ -68,6 +68,14 @@ pub enum SimClock {
         start: DateTime<Utc>,
         since: std::time::Instant,
     },
+    /// Loopt `rate` keer zo snel als de systeemklok en kan vooruit springen
+    /// ([`SimClock::advance`]): voor een hele gesimuleerde nacht in een paar seconden (de
+    /// sequencer en zijn tests). `base` is (tijd van de klok, systeemmoment) bij de laatste
+    /// sprong.
+    Scaled {
+        base: Arc<Mutex<(DateTime<Utc>, std::time::Instant)>>,
+        rate: f64,
+    },
 }
 
 impl std::fmt::Debug for SimClock {
@@ -76,6 +84,7 @@ impl std::fmt::Debug for SimClock {
             SimClock::System => write!(f, "SimClock::System"),
             SimClock::Manual(t) => write!(f, "SimClock::Manual({})", *lock(t)),
             SimClock::Running { start, .. } => write!(f, "SimClock::Running(vanaf {start})"),
+            SimClock::Scaled { rate, .. } => write!(f, "SimClock::Scaled({rate}×)"),
         }
     }
 }
@@ -94,9 +103,22 @@ impl SimClock {
         }
     }
 
+    /// Klok die nu op `start` staat en daarna `rate` keer zo snel als de systeemklok loopt;
+    /// [`SimClock::advance`] en [`SimClock::set`] laten hem vooruit springen.
+    pub fn scaled(start: DateTime<Utc>, rate: f64) -> Self {
+        SimClock::Scaled {
+            base: Arc::new(Mutex::new((start, std::time::Instant::now()))),
+            rate: rate.max(0.0),
+        }
+    }
+
     pub fn now(&self) -> DateTime<Utc> {
         match self {
             SimClock::System => Utc::now(),
+            SimClock::Scaled { base, rate } => {
+                let (t, since) = *lock(base);
+                t + Duration::microseconds((since.elapsed().as_secs_f64() * rate * 1e6) as i64)
+            }
             SimClock::Manual(t) => *lock(t),
             SimClock::Running { start, since } => {
                 *start + Duration::from_std(since.elapsed()).unwrap_or_else(|_| Duration::zero())
@@ -104,18 +126,28 @@ impl SimClock {
         }
     }
 
-    /// Zet een handmatige klok `secs` seconden vooruit (de andere klokken negeren dit).
+    /// Zet een handmatige of versnelde klok `secs` seconden vooruit (de andere klokken negeren
+    /// dit).
     pub fn advance(&self, secs: f64) {
-        if let SimClock::Manual(t) = self {
-            let mut g = lock(t);
-            *g += Duration::microseconds((secs * 1e6).round() as i64);
+        match self {
+            SimClock::Manual(t) => {
+                let mut g = lock(t);
+                *g += Duration::microseconds((secs * 1e6).round() as i64);
+            }
+            SimClock::Scaled { .. } => {
+                let now = self.now();
+                self.set(now + Duration::microseconds((secs.max(0.0) * 1e6).round() as i64));
+            }
+            _ => {}
         }
     }
 
-    /// Zet een handmatige klok op een tijdstip (de andere klokken negeren dit).
+    /// Zet een handmatige of versnelde klok op een tijdstip (de andere klokken negeren dit).
     pub fn set(&self, when: DateTime<Utc>) {
-        if let SimClock::Manual(t) = self {
-            *lock(t) = when;
+        match self {
+            SimClock::Manual(t) => *lock(t) = when,
+            SimClock::Scaled { base, .. } => *lock(base) = (when, std::time::Instant::now()),
+            _ => {}
         }
     }
 }
@@ -377,6 +409,8 @@ struct WorldState {
     frames: u64,
     hot: Arc<Vec<(u32, u32, f32)>>,
     limit_stops: u64,
+    /// Accu van de camera zoals de status hem meldt (`None`: geen accu, zoals voorheen).
+    battery_pct: Option<u8>,
 }
 
 /// De gedeelde gesimuleerde wereld. Goedkoop te klonen (een `Arc`); alle apparaten die dezelfde
@@ -456,6 +490,7 @@ impl World {
             frames: 0,
             hot: Arc::new(hot),
             limit_stops: 0,
+            battery_pct: None,
             cfg,
             epoch,
             t: 0.0,
@@ -527,6 +562,11 @@ impl World {
     /// weer werken.
     pub fn set_offline(&self, kind: DeviceKind, offline: bool) {
         self.state().offline[kind_index(kind)] = offline;
+    }
+
+    /// Accu van de camera in de status (zoals een Canon hem meldt); `None` = geen accu.
+    pub fn set_battery_pct(&self, pct: Option<u8>) {
+        self.state().battery_pct = pct;
     }
 
     /// Hoe vaak de montering gestopt is omdat hij te ver voorbij de meridiaan volgde.

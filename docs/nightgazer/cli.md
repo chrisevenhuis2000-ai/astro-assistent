@@ -292,6 +292,65 @@ montering, of een verkeerde oplossing. Geleidt PHD2, dan stopt `centreer` het ge
 dan is de exit-code 1 en zegt de laatste regel waarom; zie ook
 [problemen](problemen.md#plate-solving-en-centreren).
 
+## Een hele nacht met de sequencer
+
+`sequentie` draait een *nachtplan*: een lijst doelen met hun opnames en voorwaarden, van de
+schemering tot de dageraad, zonder dat je erbij hoeft te blijven. Richten, centreren, geleiden
+met PHD2, ditheren, de meridian flip, opnieuw opnemen van slechte opnames, darks aan het eind,
+parkeren en de automatische verwerking doet hij zelf. Een plan is een `.ngseq`-bestand (JSON,
+Nederlandse sleutels; de indeling staat in [sequencer.md](sequencer.md)). Een plan zonder pad
+staat in `<gegevensmap>/sequenties`.
+
+```powershell
+nachtwacht-cli sequentie nieuw winter --doel M42 --doel "NGC 2244" --belichting 180 --aantal 40 --darks 20 --verwerken
+nachtwacht-cli sequentie toon                    # alle plannen
+nachtwacht-cli sequentie toon winter             # wat dit plan doet
+nachtwacht-cli sequentie controleer winter       # vensters, wat past, flip, schijf, weer, fouten
+nachtwacht-cli sequentie controleer winter --volgorde   # doelen op volgorde van ondergaan
+nachtwacht-cli sequentie proef winter            # de hele nacht versneld tegen de simulator
+nachtwacht-cli sequentie start winter            # echt, met de apparatuur uit de app
+nachtwacht-cli sequentie hervat winter           # na een crash of stroomstoring verder
+```
+
+`nieuw` maakt per doel een blok lights; de naam komt uit de catalogus of uit een kadrering die
+je in de app bewaard hebt (dan met camerahoek en de panelen van een mozaïek). Meer doelen
+worden meteen op volgorde van ondergaan gezet. Daarna kun je het bestand met een teksteditor
+verder aanpassen (voorwaarden, maan, uurhoek, foutbeleid); `controleer` zegt in gewone taal wat
+er niet klopt, bijvoorbeeld:
+
+```
+Nacht van 2026-01-15: 17:59–05:38, 11.6 uur echt donker
+  M31: venster 17:59–00:14, gepland 17:59–18:11, hoogst 73°, 4/4 lights (8 min)
+  M42: venster 18:29–00:44, gepland 18:29–18:41, hoogst 33°, 4/4 lights (8 min), meridiaan 21:34
+Schijfruimte nodig: ongeveer 0.4 GB
+! M31: belichting van 120 s is langer dan 30 s: de Canon belicht dan met bulb. Zet de modusknop op B (bulb).
+✗ Geen montering ingesteld, maar het plan wil richten. Kies er een bij Apparatuur.
+```
+
+Met fouten (✗) eindigt `controleer` met exit-code 1. Waarschuwingen (!) en informatie (·)
+houden niets tegen.
+
+`proef` draait het plan tegen de simulator met een versnelde klok: een hele nacht duurt een
+paar seconden, met de tijdlijn zoals hij zou lopen (wachten op het doel, richten, centreren,
+geleiden, dithers, flip, darks). De opnames komen in een tijdelijke map, of in `--uit MAP`.
+Vragen (telescoop afdekken voor de darks) worden in de proef meteen met "gedaan" beantwoord.
+
+`start` gebruikt montering en camera uit de app, PHD2 (als een blok wil geleiden; is PHD2 er
+niet, dan gaat hij ongeleid verder) en de sterrencatalogus (als een blok wil centreren). Met
+`--sim` draait hij tegen de simulator, met het checkpoint en logboek in de echte uitvoermap.
+De opnames komen in `<map van Automatisch>/<datum>/<doel>/<set>/`, met
+`sequentie-logboek.txt` en `sequentie-voortgang.json` in de nachtmap. Tijdens het draaien
+stuur je hem met een letter en Enter: `p` pauze (na de lopende opname), `h` hervat, `s` stop
+na deze opname, `n` nu stoppen (de lopende stap wordt afgebroken; daarna geleiden stoppen en
+parkeren), `o` het lopende doel overslaan, `j` of `nee` als antwoord op een vraag (zoals "Dek
+de telescoop af"). Zonder antwoord binnen 30 minuten (voor de darks: `max_wachten_min` in het plan) slaat hij de vraag over.
+
+Valt de stroom of de computer uit, dan gaat `hervat` (of `start` met hetzelfde plan, dezelfde
+nacht) verder waar hij was: wat al opgenomen is, wordt niet opnieuw gedaan. `--opnieuw` begint
+de nacht van voren af aan (de bestanden blijven staan). Exit-code 0 als de nacht klaar is of
+door jou gestopt; 1 als hij is afgebroken (bijvoorbeeld de accu leeg of de schijf vol) of
+mislukte.
+
 ## Snelheid meten
 
 `snelheid` meet hoe lang elke stap duurt op een synthetisch testbeeld (standaard 20 MP,
@@ -528,6 +587,24 @@ Gebruik:
   nachtwacht guiding pauze | hervat    geleiden pauzeren of hervatten
   nachtwacht guiding profielen         profielen van PHD2 (* = gekozen)
   Opties: [--host NAAM] [--poort 4400 | --instantie N]; anders zoals in de app
+  Sequencer (een hele nacht onbemand; plannen in <gegevensmap>/sequenties of een eigen pad):
+  nachtwacht sequentie nieuw PLAN --doel NAAM [--doel NAAM ...]
+                                       nieuw plan: per doel een blok lights (naam uit de
+                                       catalogus of een bewaarde kadrering)
+      [--belichting 180] [--aantal 40] [--iso 800] [--dither 1] [--min-hoogte 30]
+      [--darks N] (N darks per combinatie aan het eind) [--onbemand] [--verwerken] [--mailen]
+  nachtwacht sequentie toon [PLAN]     de plannen, of wat een plan doet
+  nachtwacht sequentie controleer PLAN vensters, opnames die passen, flip, schijfruimte,
+                                       weer (advies) en fouten in het plan
+      [--datum JJJJ-MM-DD] [--volgorde] (doelen op volgorde van ondergaan zetten en bewaren)
+  nachtwacht sequentie proef PLAN      de hele nacht versneld tegen de simulator (tijdlijn)
+      [--datum JJJJ-MM-DD] [--uit MAP] (standaard een tijdelijke map)
+  nachtwacht sequentie start PLAN      echt draaien met de apparatuur uit de app
+      [--sim] (de simulator, versneld) [--opnieuw] (niet hervatten) [--onbemand]
+      [--uit MAP] (standaard de map van Automatisch)
+      Tijdens het draaien (letter + Enter): p pauze, h hervat, s stop na deze opname,
+      n nu stoppen, o doel overslaan, j / nee antwoord op een vraag.
+  nachtwacht sequentie hervat PLAN     een onderbroken nacht verder (zelfde opties als start)
   Snelheid meten (synthetische beelden, niets van jou nodig):
   nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
       [--mp 20]                        grootte van het testbeeld in megapixels

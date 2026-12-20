@@ -420,7 +420,7 @@ impl Camera for SimCamera {
             }),
             gain: Some(g.gain as i32),
             offset: None,
-            battery_pct: None,
+            battery_pct: g.battery_pct,
         })
     }
 

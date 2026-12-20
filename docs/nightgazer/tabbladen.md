@@ -1,7 +1,7 @@
 # De app, tabblad voor tabblad
 
 Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
-(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, Kadreren, NINA) en
+(Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, Kadreren, Sequentie, NINA) en
 *Verwerken* (Stapelen, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
@@ -15,7 +15,9 @@ Bovenin staat een balk zoals in een browser:
   (of `Ctrl+L`) en typ een tabblad of een doel: `M42`, `Rozetnevel`, `Instellingen`. Enter
   opent het eerste resultaat; een doel opent in *Doelen*.
 - **Chips** rechts: NINA (groen = verbonden), de score van vannacht en de maan. Klik erop om naar
-  dat tabblad te gaan. Het halve rondje zet de rode modus aan.
+  dat tabblad te gaan. Loopt er een sequentie (of is hij net klaar), dan staat links van NINA
+  een chip met het doel en de opname (`M42 12/40`, oranje bij een vraag of pauze, turquoise
+  tijdens een flip); klikken gaat naar *Sequentie*. Het halve rondje zet de rode modus aan.
 - Daarnaast minimaliseren, maximaliseren en sluiten. Slepen in de balk verplaatst het venster,
   dubbelklikken maximaliseert; aan de randen maak je het venster groter of kleiner.
 
@@ -894,6 +896,134 @@ schaalstreep. Het kader is het beeldveld van de camera en brandpuntsafstand uit
   doel…* bewaart het kader (midden, camerahoek en mozaïek) als eigen doel; het staat daarna bij
   *Doelen* en opent in *Kadreren* weer met dezelfde hoek en panelen.
 
+## Sequentie
+
+Een hele nacht onbemand opnemen met de ingebouwde sequencer: richten, centreren, geleiden,
+ditheren, de meridian flip, darks en aan het eind parkeren en verwerken. Het plan is een
+`.ngseq`-bestand; wat erin kan staat in [Sequencer: het nachtplan](sequencer.md). De
+sequencer gebruikt wat er bij *Apparatuur* verbonden is: de montering en camera, PHD2 en de
+plate solver. Bovenaan kies je een van de drie delen: **Plan**, **Controle en tijdlijn** en
+**Nacht**. Rechts daarvan staat of het plan in orde is (of, als de nacht loopt, wat hij doet).
+
+### Plan
+
+**Links de plannen.** Alle plannen uit `<gegevensmap>/sequenties/`. *Nieuw*, *Dupliceren*,
+*Hernoemen*, *Verwijderen…* (met bevestiging; opnames en voortgang van eerdere nachten
+blijven staan), *Importeren…* (een `.ngseq` van elders in de lijst zetten) en *Exporteren…*.
+Wijzigingen worden vanzelf bewaard, een halve seconde nadat je stopt met typen. Het
+*Overzicht* eronder telt de doelen, de gevraagde lights en de belichting, hoe er bewaard wordt,
+de darks en de verwerking, en zegt of de controle iets vond.
+
+**Rechts het plan zelf**, van boven naar beneden:
+
+- **Naam en notitie.** *Niet beginnen voor* en *Einde van de nacht* zijn een moment van de
+  nacht (zonsondergang, schemering, dageraad, een kloktijd) met minuten erbij of eraf. Na het
+  einde begint er geen nieuwe light meer. Onder *Wachten op het begin* staat hoe lang de
+  sequencer mag wachten als je het plan eerder start.
+- **Doelen, in volgorde.** Elk doel is een kaart met een nummer, de naam en coördinaten, *aan*
+  (uit: de sequencer slaat het over zonder het te wissen), ↑ en ↓ (eerder of later in de
+  nacht), *kopie* en × (met bevestiging). *Doel toevoegen* en *Ander doel…* openen de
+  doelkiezer met vier tabbladen: *Zoeken* in de catalogus, *Vannacht* (je nachtplan uit
+  *Doelen* en wat vannacht het langst bruikbaar is), *Kadreringen* (een bewaarde kadrering
+  met camerahoek en mozaïekpanelen; de sequencer neemt de panelen een voor een) en
+  *Coördinaten*. *Voorgestelde volgorde* zet de doelen zo dat wat het eerst ondergaat, eerst
+  gaat.
+- **Opnamesets** per doel als tabel: soort, belichting, ISO (of gain), aantal, opslaan en het
+  totaal. Onder *…* staan binning, filter, offset en de mapnaam. *+ Opnameset* voegt een set
+  toe. Meer sets (bijvoorbeeld kort en lang voor HDR) gaan set na set of om de beurt.
+- **Voorwaarden.** Een regel zegt wanneer het doel begint (*Start: alles moet gelden*:
+  hoogte, horizon, vanaf, maan, uurhoek) en stopt (*Stop: zodra één niet meer geldt*: tot,
+  integratie, hoogte). *Voorwaarden aanpassen* klapt de velden open.
+- **Opties** per doel: richten, centreren, geleiden, ditheren, de driftcontrole, herhalen en
+  wat er met slechte opnames gebeurt; ook weer eerst als één regel, met *Opties aanpassen*.
+- **Einde van de nacht**: geleiden stoppen, parkeren, de camera, darks (per belichting en ISO
+  van vannacht, eerst vragen om de telescoop af te dekken) en *Automatisch verwerken*, en een
+  korte mail.
+- **Opties van het plan**, ingeklapt met de standaard ingevuld: *Algemeen* (minimale hoogte,
+  uitvoermap, tijdzone, onbemand), *Meridian flip*, *Veiligheid* (schijfruimte, accu, een
+  apparaat kwijt) en *Als een stap mislukt*.
+
+Meldingen van de controle die bij een doel horen, staan op de kaart van dat doel.
+
+**Opslaan bij een Canon.** Een nieuwe set bewaart bij een Canon *FITS + CR2*: het FITS met
+het doel erin in de map van de set (dat gebruikt de verwerking) en het onbewerkte CR2 in de
+submap `.origineel`, als reserve en voor andere programma's. Alleen CR2 kan ook (kleiner),
+maar in een CR2 staat geen doel: met meer doelen en *verwerken* waarschuwt de controle dan.
+Andere camera's bewaren standaard FITS.
+
+### Controle en tijdlijn
+
+Voor een nacht naar keuze (◀ ▶, *Vannacht*) rekent Nightgazer het plan door, in de achtergrond
+en opnieuw na elke wijziging.
+
+- **Kerncijfers**: fouten en waarschuwingen, het begin en einde van de nacht en hoe lang het
+  echt donker is, de belichting die naar verwachting lukt tegen wat je vroeg, de meridian
+  flips en de schijfruimte (lights en darks samen).
+- **De nacht** als tijdlijn: de schemering als banden (hoe donkerder, hoe dieper de nacht),
+  de hoogte van elk doel met dikker het stuk dat gepland is, onder elk doel een stippellijn
+  voor de grens (balkonhorizon, minimale hoogte), de maan als stippellijn met de fase, en
+  verticaal het begin en einde. Onderaan per doel een baan met het venster (licht), het
+  geplande blok, de doorgang (streepje) en de flip (ruit). Na het proefdraaien staat onder
+  elk blok ook wat de proefnacht echt deed. Met de muis zie je per tijdstip alle hoogtes.
+- **Controle**: alle meldingen, fouten eerst. Een fout (bijvoorbeeld te weinig schijfruimte)
+  houdt het starten tegen.
+- **Per doel**: venster, gepland, doorgang met de hoogste hoogte, flip, lights (verwacht van
+  gevraagd), belichting en schijfruimte, met het totaal.
+- **Proefdraaien**: de hele nacht tegen de simulator, in een paar seconden. Er wordt niets
+  bewaard en je apparatuur doet niets. Een balk toont hoe ver de proefnacht is; daarna staat
+  er of de nacht klaar kwam, per doel hoeveel lights en waarom het stopte, en het verloop in
+  hoofdlijnen (opeenvolgende opnames van dezelfde set als één regel).
+
+### Nacht
+
+**Voor het starten** staat de controle vooraf: montering, camera, PHD2 en de sterrencatalogus,
+elk met ✓ of wat er ontbreekt, en of het plan fouten heeft. Een ontbrekende camera, of een
+ontbrekende montering bij een plan dat richt, houdt het starten tegen; zonder PHD2 wordt
+ongeleid opgenomen en zonder catalogus niet gecentreerd (een waarschuwing). *Onbemand* slaat
+vragen (telescoop afdekken voor de darks) over in plaats van erop te wachten. Is deze nacht
+voor dit plan al begonnen (er staat een voortgangsbestand in de nachtmap), dan biedt
+Nightgazer *Hervatten* aan, of *Opnieuw beginnen…* (de opnames blijven staan, maar tellen niet
+mee). *Nacht starten* begint; de sequencer wacht zelf tot het begin van de nacht en tot elk
+doel hoog genoeg staat.
+
+**Tijdens de nacht:**
+
+- **Nu**: de toestand (belichten, richten, centreren, ditheren, meridian flip, wacht op jou…),
+  het doel, de set en de opname (*opname 12 van 40*), de voortgang van de belichting, wanneer
+  het doel en de nacht klaar zijn, de flip, en wat er hierna gebeurt (*meridian flip om
+  23:26 · dither over 1 opname*).
+- **Bediening**: *Pauzeren na deze opname* (geleiden blijft aan) en *Hervatten*, *Doel
+  overslaan…*, *Stoppen na deze opname* (daarna alle eindacties) en *Nu stoppen…*: de
+  lopende opname wordt afgebroken en alleen de veilige eindacties volgen (geleiden stoppen,
+  parkeren zoals het plan zegt); darks en verwerken worden overgeslagen. Hervatten kan later.
+- **Laatste opname**: een voorbeeld (in de rode modus rood), met HFR, sterren, achtergrond en
+  de geleidings-RMS, en het pad.
+- **Verloop van de lights**: HFR, sterren, geleidings-RMS en achtergrond per opname.
+- **Per doel**: lights (gedaan van gevraagd), belichting en de stand (bezig, klaar, waarom
+  gestopt).
+- **Logboek**: alles, alleen waarschuwingen of alleen fouten, met zoeken; *Kopiëren*,
+  *Bewaren…* en *Map openen*. Het volledige logboek staat ook in de nachtmap
+  (`sequentie-logboek.txt`).
+
+Vraagt de sequencer iets (bijvoorbeeld de telescoop afdekken voor de darks), dan verschijnt
+op elk tabblad een venster met *Gedaan, ga door* en *Overslaan*, en hoe lang hij nog wacht.
+Zonder antwoord slaat hij het over; darks met licht erin zijn erger dan geen darks.
+
+De nacht loopt door als je naar een ander tabblad gaat; bovenin staat dan de statuschip.
+Zolang de sequencer de camera gebruikt, bewaart *Apparatuur* zelf geen opnames en start hij
+geen belichting. Een update wacht met herstarten tot de nacht klaar is.
+
+**Afsluiten terwijl de nacht loopt** vraagt eerst: *Doorgaan met de nacht* of *Stoppen en
+afsluiten*. Stoppen breekt de lopende opname af, stopt het geleiden en parkeert (als het plan
+parkeert); pas daarna sluit het venster. Duurt dat langer dan twee minuten, dan kun je *Toch
+afsluiten* (controleer dan zelf of de montering geparkeerd is). Het voortgangsbestand blijft
+staan, dus de volgende keer kun je hervatten.
+
+**Na de nacht** staat bovenaan hoe het afliep, hoeveel opnames en belichting, de nachtmap en
+*Map openen*, *Naar Automatisch (verwerken)* als het plan verwerkt, en *Sluiten* (terug naar de
+controle vooraf). Het verwerken loopt via dezelfde weg als het tabblad *Automatisch*, dat het
+logboek en het resultaat ook toont en zegt dat de nacht van de sequencer kwam.
+
 ## NINA
 
 Live status via de Advanced API-plugin: camera, montering, guiding en focuser, elke 5 seconden
@@ -955,6 +1085,13 @@ een map per datum) en laat zien of die al verwerkt is. Kies wanneer hij start:
 
 Een nacht wordt één keer verwerkt (Nightgazer zet een merk `nightgazer\nacht.json` in de map).
 Met **Nu verwerken** start je hem met de hand, met **Opnieuw** ook als hij al verwerkt is.
+
+**Van de sequencer.** Heeft het tabblad *Sequentie* de nacht opgenomen en staat *Automatisch
+verwerken* in de eindacties, dan start de verwerking aan het eind van die nacht vanzelf, met
+dezelfde instellingen als hier; het logboek en het resultaat verschijnen op dit tabblad (*▶ …
+· na de sequencer*). Een nachtmap van de sequencer (er staat `sequentie-voortgang.json` in)
+staat op de kaart als *van de sequencer (plan …)*. Kies hier dan dezelfde map als de
+uitvoermap van de sequencer (standaard is dat ook zo).
 
 **Ook als Nightgazer dicht is.** *Taak aanmaken* zet een taak in de Windows Taakplanner die op de
 vaste tijd `nachtwacht-cli nacht` draait, met dezelfde instellingen. Een nacht die de app al deed,
