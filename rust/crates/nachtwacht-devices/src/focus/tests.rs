@@ -63,7 +63,15 @@ fn cfg() -> SimConfig {
 }
 
 fn hub(w: &World) -> DeviceHub {
-    let hub = DeviceHub::with_options(fast_opts());
+    // de hub rekent met de klok van de simulator (hoogtegrens, J2000 ↔ van de dag), niet met
+    // de systeemklok: anders hangt af van het uur van de dag of een doel boven de grens staat
+    let hub = DeviceHub::with_options(HubOptions {
+        clock: {
+            let w = w.clone();
+            std::sync::Arc::new(move || w.now())
+        },
+        ..fast_opts()
+    });
     hub.attach_mount(Box::new(SimMount::new(w.clone())));
     hub.attach_camera(Box::new(SimCamera::new(w.clone())));
     hub.attach_focuser(Box::new(SimFocuser::new(w.clone())));
