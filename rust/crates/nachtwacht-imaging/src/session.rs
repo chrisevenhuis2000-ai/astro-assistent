@@ -962,6 +962,25 @@ pub struct SubQuality {
     pub shift: Option<(f32, f32)>,
     /// Filter van de sub (genormaliseerd).
     pub filter: Option<String>,
+    /// De nacht waar de sub uit komt (naam van de nachtmap); alleen bij een stapel over
+    /// meerdere nachten ([`run_nights`]).
+    pub night: Option<String>,
+}
+
+/// Het aandeel van één nacht in een stapel over meerdere nachten.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NightShare {
+    /// Naam van de nachtmap (meestal de datum).
+    pub name: String,
+    pub dir: PathBuf,
+    pub used: usize,
+    pub total: usize,
+    /// Belichting van de gebruikte subs in seconden.
+    pub integration: f64,
+    /// Alle lights van deze nacht zijn met een flat gekalibreerd.
+    pub flat: bool,
+    /// Mediaan van de FWHM van de gebruikte subs (0 = onbekend).
+    pub fwhm: f32,
 }
 
 /// Instellingen voor het stapelen van een nacht (tabblad Stapelen, Automatisch en de CLI;
@@ -1043,6 +1062,8 @@ pub struct Outcome {
     pub crop: Option<crate::channels::Crop>,
     /// Automatisch kleurbeeld uit de filtermasters (RGB, SHO of HOO) en hoe het gemaakt is.
     pub colour: Option<(PathBuf, String)>,
+    /// Per nacht wat er in de stapel zit (leeg bij een stapel van één nacht).
+    pub nights: Vec<NightShare>,
 }
 
 /// De master van één filter in een nacht met meerdere filters.
@@ -1232,19 +1253,58 @@ pub fn run_with(
     lib: &mut Library,
     opts: &Options,
     cancel: Option<Arc<AtomicBool>>,
+    progress: impl FnMut(&str),
+) -> Result<Outcome, FitsError> {
+    let out = plan.dir.join(OUT_DIR);
+    run_nights(std::slice::from_ref(plan), &out, lib, opts, cancel, progress)
+}
+
+/// Meerdere nachten van hetzelfde object samen stapelen. Elke nacht (een [`Plan`] uit
+/// [`plan`], met de lights van dat object) wordt met zijn eigen bias, darks en flat
+/// gekalibreerd; daarna gaan alle gekalibreerde subs samen door het uitlijnen, wegen en
+/// stapelen, zodat het verwerpen van uitschieters over alle nachten tegelijk werkt (beter dan
+/// stapels per nacht middelen). Belichtingen die ver uit elkaar liggen blijven aparte groepen
+/// (HDR) en filters aparte masters, net als bij één nacht.
+///
+/// De masters van een nacht komen in `<nacht>/nightgazer/`, al het andere (gekalibreerde subs
+/// per nacht, stapels, HDR, kleurbeeld) in `out`. Met één plan is dit hetzelfde als
+/// [`run_with`].
+pub fn run_nights(
+    plans: &[Plan],
+    out: &Path,
+    lib: &mut Library,
+    opts: &Options,
+    cancel: Option<Arc<AtomicBool>>,
     mut progress: impl FnMut(&str),
 ) -> Result<Outcome, FitsError> {
-    let mut cache = vec![];
-    if !plan.multi_filter() {
-        return run_one(plan, lib, opts, cancel, None, &mut cache, &mut progress);
+    if plans.is_empty() {
+        return Err(FitsError::Invalid(tr!("geen nachten om te stapelen").into()));
     }
-    run_filters(plan, lib, opts, cancel, &mut cache, &mut progress)
+    // per filter de plannen van alle nachten
+    let mut sets: Vec<FilterSet> = vec![];
+    for p in plans {
+        for q in p.all() {
+            match sets.iter_mut().find(|s| s.0 == q.filter) {
+                Some(s) => s.1.push(q),
+                None => sets.push((q.filter.clone(), vec![q])),
+            }
+        }
+    }
+    let mut cache = vec![];
+    if sets.len() == 1 {
+        return run_one(&sets[0].1, out, lib, opts, cancel, None, &mut cache, &mut progress);
+    }
+    run_filters(&sets, out, lib, opts, cancel, &mut cache, &mut progress)
 }
+
+/// Een filter met de plannen (één per nacht) die lights met dat filter hebben.
+type FilterSet<'a> = (Option<String>, Vec<&'a Plan>);
 
 /// Alle filters stapelen, op één referentie leggen en een kleurbeeld maken (zie
 /// [`run_with`]).
 fn run_filters(
-    plan: &Plan,
+    sets: &[FilterSet],
+    out_dir: &Path,
     lib: &mut Library,
     opts: &Options,
     cancel: Option<Arc<AtomicBool>>,
@@ -1252,8 +1312,7 @@ fn run_filters(
     progress: &mut dyn FnMut(&str),
 ) -> Result<Outcome, FitsError> {
     use crate::channels::{self, Slot};
-    let out_dir = plan.dir.join(OUT_DIR);
-    std::fs::create_dir_all(&out_dir)?;
+    std::fs::create_dir_all(out_dir)?;
     let mut log: Vec<String> = vec![];
     let mut notes: Vec<String> = vec![];
     fn emit(progress: &mut dyn FnMut(&str), log: &mut Vec<String>, s: String) {
@@ -1265,11 +1324,11 @@ fn run_filters(
             emit(progress, $log, $s)
         };
     }
-    let plans = plan.all();
-    let mut done: Vec<(&Plan, Outcome)> = vec![];
-    for p in &plans {
-        let label = p.filter_label();
-        if p.lights.len() < 2 {
+    // per filter: het filter, of elke nacht een flat had, en de uitkomst
+    let mut done: Vec<(Option<String>, bool, Outcome)> = vec![];
+    for (filter, ps) in sets {
+        let label = filter_label(filter.as_deref());
+        if ps.iter().map(|p| p.lights.len()).sum::<usize>() < 2 {
             let m = tr!(
                 "Filter {a}: minder dan twee lights; overgeslagen",
                 a = label.clone()
@@ -1282,16 +1341,24 @@ fn run_filters(
             tr!(
                 "— Filter {a}: {n} lights",
                 a = label.clone(),
-                n = p.all_lights()
+                n = ps.iter().map(|p| p.all_lights()).sum::<usize>()
             ),
             &mut log,
         );
-        let tag = p.filter.clone().unwrap_or_else(|| "geen".into());
-        let res = run_one(p, lib, opts, cancel.clone(), Some(&tag), cache, &mut |m| {
-            emit(progress, &mut log, m.to_string())
-        });
+        let tag = filter.clone().unwrap_or_else(|| "geen".into());
+        let res = run_one(
+            ps,
+            out_dir,
+            lib,
+            opts,
+            cancel.clone(),
+            Some(&tag),
+            cache,
+            &mut |m| emit(progress, &mut log, m.to_string()),
+        );
+        let flat = ps.iter().all(|p| p.flat != Source::None);
         match res {
-            Ok(o) => done.push((p, o)),
+            Ok(o) => done.push((filter.clone(), flat, o)),
             Err(e) if stack::is_cancelled(&e) => return Err(e),
             Err(e) => {
                 let m = tr!("Filter {a} mislukt: {e}", a = label, e = e.to_string());
@@ -1309,24 +1376,24 @@ fn run_filters(
     say!(tr!("Filters op elkaar leggen…").into(), &mut log);
     let mut imgs = vec![];
     let mut headers = vec![];
-    for (_, o) in &done {
+    for (_, _, o) in &done {
         let (img, h) = fits::read(&o.stack)?;
         imgs.push(img);
         headers.push(h);
     }
     let slots: Vec<Option<Slot>> = done
         .iter()
-        .map(|(p, _)| p.filter.as_deref().and_then(Slot::from_filter))
+        .map(|(f, _, _)| f.as_deref().and_then(Slot::from_filter))
         .collect();
     let scores: Vec<f32> = imgs.iter().map(channels::star_score).collect();
     let reference = channels::pick_reference(&slots, &scores);
     let refs: Vec<&crate::Image> = imgs.iter().collect();
-    let object = plan
-        .all()
+    let object = sets
         .iter()
+        .flat_map(|s| s.1.iter())
         .find_map(|p| p.lights.iter().find_map(|f| f.object.clone()));
     let safe = safe_name(object.as_deref().unwrap_or("stapel"));
-    let ref_label = done[reference].0.filter_label();
+    let ref_label = filter_label(done[reference].0.as_deref());
     let (aligned, crop, reports): (
         Vec<Option<PathBuf>>,
         Option<channels::Crop>,
@@ -1335,25 +1402,25 @@ fn run_filters(
         Ok((al, c, reps)) => {
             let mut paths = vec![];
             for (k, img) in al.iter().enumerate() {
-                let (p, _) = &done[k];
-                let tag = safe_name(p.filter.as_deref().unwrap_or("geen"));
+                let f = &done[k].0;
+                let tag = safe_name(f.as_deref().unwrap_or("geen"));
                 let path = out_dir.join(format!("{safe}_{tag}_uitgelijnd.fits"));
                 let mut h = headers[k].clone();
                 h.set("ALIGNREF", ref_label.clone());
                 h.set("CROPX", c.x.to_string());
                 h.set("CROPY", c.y.to_string());
-                if let Some(f) = &p.filter {
+                if let Some(f) = f {
                     h.set("FILTER", f.clone());
                 }
                 fits::write(&path, img, Some(&h))?;
                 let r = reps[k];
                 say!(
                     if r.reference {
-                        tr!("{a}: referentie", a = p.filter_label())
+                        tr!("{a}: referentie", a = filter_label(f.as_deref()))
                     } else {
                         tr!(
                                 "{a}: {m} sterren, restfout {e} px, verschuiving {dx}, {dy} px, draaiing {rot}°",
-                                a = p.filter_label(),
+                                a = filter_label(f.as_deref()),
                                 m = r.matched,
                                 e = format!("{:.2}", r.rms),
                                 dx = format!("{:+.1}", r.shift.0),
@@ -1431,15 +1498,15 @@ fn run_filters(
     let mut local_norm = 0;
     let mut hdr = false;
     let mut stacks = vec![];
-    for (k, (p, o)) in done.iter().enumerate() {
+    for (k, (f, flat, o)) in done.iter().enumerate() {
         filters.push(FilterStack {
-            filter: p.filter.clone(),
+            filter: f.clone(),
             stack: o.stack.clone(),
             aligned: aligned[k].clone(),
             used: o.used,
             total: o.total,
             integration: o.integration,
-            flat: p.flat != Source::None,
+            flat: *flat,
             reference: k == reference && crop.is_some(),
             align: reports[k],
         });
@@ -1462,7 +1529,8 @@ fn run_filters(
             s.auto += c.auto;
         }
     }
-    let r = &done[reference].1;
+    let r = &done[reference].2;
+    let nights = night_shares(&subs, sets.iter().flat_map(|s| s.1.iter().copied()));
     let result = colour
         .as_ref()
         .map(|c| c.0.clone())
@@ -1490,6 +1558,7 @@ fn run_filters(
         filters,
         crop,
         colour,
+        nights,
     })
 }
 
@@ -1536,8 +1605,10 @@ fn auto_colour(
 type MasterCache = Vec<(Vec<PathBuf>, PathBuf)>;
 
 /// Eén filter (of een nacht zonder filters) uitvoeren. `tag`: filternaam in de bestandsnamen.
+#[allow(clippy::too_many_arguments)]
 fn run_one(
-    plan: &Plan,
+    nights: &[&Plan],
+    out: &Path,
     lib: &mut Library,
     opts: &Options,
     cancel: Option<Arc<AtomicBool>>,
@@ -1545,7 +1616,8 @@ fn run_one(
     cache: &mut MasterCache,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Outcome, FitsError> {
-    let out = plan.dir.join(OUT_DIR);
+    let out = out.to_path_buf();
+    let many = nights.len() > 1;
     let tag = tag.map(safe_name);
     let cal_root = match &tag {
         Some(t) => out.join("gekalibreerd").join(t),
@@ -1557,17 +1629,14 @@ fn run_one(
         progress(&s);
         log.push(s);
     };
-    if plan.lights.len() < 2 {
-        return Err(FitsError::Invalid(tr!("minstens twee lights nodig").into()));
-    }
-    let first = &plan.lights[0];
-    let iso = first.iso;
+    let names = night_names(nights.iter().copied());
 
-    // masters maken of ophalen
+    // masters maken of ophalen; `night_out` is de uitvoermap van de nacht waar ze bij horen
     let mut master_path = |kind: FrameKind,
                            src: &Source,
                            with: &Masters,
                            (exposure, temp): (Option<f64>, Option<f64>),
+                           (night_out, iso): (&Path, Option<i64>),
                            log: &mut Vec<String>|
      -> Result<Option<PathBuf>, FitsError> {
         match src {
@@ -1597,7 +1666,8 @@ fn run_one(
                     (FrameKind::Flat, _, Some(t)) => format!("master_flat_{t}.fits"),
                     _ => format!("master_{}.fits", kind.single()),
                 };
-                let p = out.join(name);
+                std::fs::create_dir_all(night_out)?;
+                let p = night_out.join(name);
                 fits::write(&p, &res.image, Some(&header))?;
                 cache.push((paths.clone(), p.clone()));
                 if matches!(kind, FrameKind::Dark | FrameKind::Bias) {
@@ -1629,153 +1699,296 @@ fn run_one(
             }
         }
     };
-    let none = Masters::default();
-    let bias = master_path(FrameKind::Bias, &plan.bias, &none, (None, None), &mut log)?;
-    let groups = plan.groups();
-    let mut darks = vec![];
-    for g in &groups {
-        let t = g.lights.first().and_then(|f| f.temp);
-        darks.push(master_path(
-            FrameKind::Dark,
-            &g.dark,
-            &none,
-            (g.exposure(), t),
-            &mut log,
-        )?);
-    }
-    let for_flats = Masters::load(bias.as_deref().and_then(Path::to_str), None, None, false)?;
-    let flat = master_path(
-        FrameKind::Flat,
-        &plan.flat,
-        &for_flats,
-        (None, None),
-        &mut log,
-    )?;
 
-    let object = plan.lights.iter().find_map(|f| f.object.clone());
+    /// De lights van één nacht in één belichtingsgroep, met de masters van die nacht.
+    struct Part {
+        night: usize,
+        lights: Vec<FrameMeta>,
+        bias: Option<PathBuf>,
+        dark: Option<PathBuf>,
+        flat: Option<PathBuf>,
+    }
+    let none = Masters::default();
+    let mut notes: Vec<String> = vec![];
+    // belichtingsgroepen over de nachten heen: (belichting, delen per nacht)
+    let mut unions: Vec<(Option<f64>, Vec<Part>)> = vec![];
+    for (k, plan) in nights.iter().enumerate() {
+        if plan.lights.is_empty() {
+            continue;
+        }
+        let night_out = if many {
+            plan.dir.join(OUT_DIR)
+        } else {
+            out.clone()
+        };
+        let iso = plan.lights[0].iso;
+        if many {
+            say(
+                tr!(
+                    "— Nacht {a}: {n} lights",
+                    a = names[k].clone(),
+                    n = plan.all_lights()
+                ),
+                &mut log,
+            );
+        }
+        let at = (night_out.as_path(), iso);
+        let bias = master_path(
+            FrameKind::Bias,
+            &plan.bias,
+            &none,
+            (None, None),
+            at,
+            &mut log,
+        )?;
+        let groups = plan.groups();
+        let mut darks = vec![];
+        for g in &groups {
+            let t = g.lights.first().and_then(|f| f.temp);
+            darks.push(master_path(
+                FrameKind::Dark,
+                &g.dark,
+                &none,
+                (g.exposure(), t),
+                at,
+                &mut log,
+            )?);
+        }
+        let for_flats = Masters::load(bias.as_deref().and_then(Path::to_str), None, None, false)?;
+        let flat = master_path(
+            FrameKind::Flat,
+            &plan.flat,
+            &for_flats,
+            (None, None),
+            at,
+            &mut log,
+        )?;
+        if many && flat.is_none() {
+            let m = tr!(
+                "Nacht {a}: geen flat; de subs van die nacht gaan zonder flat de stapel in",
+                a = names[k].clone()
+            );
+            say(format!("⚠ {m}"), &mut log);
+            notes.push(m);
+        }
+        for (g, dark) in groups.into_iter().zip(darks) {
+            let e = g.exposure();
+            let part = Part {
+                night: k,
+                lights: g.lights,
+                bias: bias.clone(),
+                dark,
+                flat: flat.clone(),
+            };
+            // dezelfde groep als een eerdere nacht: (bijna) dezelfde belichting; twee groepen
+            // van één nacht blijven altijd apart
+            let fits_in = |u: &(Option<f64>, Vec<Part>)| {
+                u.1.iter().all(|p| p.night != k)
+                    && match (u.0, e) {
+                        (Some(a), Some(b)) => !hdr_apart(Some(a), Some(b)),
+                        (None, None) => true,
+                        _ => false,
+                    }
+            };
+            let close = |u: &(Option<f64>, Vec<Part>)| match (u.0, e) {
+                (Some(a), Some(b)) => (a - b).abs(),
+                _ => 0.0,
+            };
+            let best = unions
+                .iter()
+                .enumerate()
+                .filter(|(_, u)| fits_in(u))
+                .min_by(|a, b| close(a.1).total_cmp(&close(b.1)))
+                .map(|(i, _)| i);
+            match best {
+                Some(i) => unions[i].1.push(part),
+                None => unions.push((e, vec![part])),
+            }
+        }
+    }
+    let count = |u: &(Option<f64>, Vec<Part>)| u.1.iter().map(|p| p.lights.len()).sum::<usize>();
+    if many {
+        // de groep met de meeste lights is de hoofdgroep
+        unions.sort_by_key(|u| std::cmp::Reverse(count(u)));
+        // een nacht met een ander beeldformaat (andere camera of uitsnede) kan er niet bij
+        let size = unions
+            .first()
+            .and_then(|u| u.1.first())
+            .and_then(|p| p.lights.first())
+            .and_then(|f| f.size);
+        for u in &mut unions {
+            u.1.retain(|p| {
+                let s = p.lights.first().and_then(|f| f.size);
+                let ok = s == size || s.is_none() || size.is_none();
+                if !ok {
+                    notes.push(tr!(
+                        "Nacht {a}: ander beeldformaat; die subs doen niet mee",
+                        a = names[p.night].clone()
+                    ));
+                }
+                ok
+            });
+        }
+        unions.retain(|u| !u.1.is_empty());
+        let isos: Vec<Option<i64>> = {
+            let mut v: Vec<Option<i64>> = unions
+                .first()
+                .map(|u| {
+                    u.1.iter()
+                        .map(|p| p.lights.first().and_then(|f| f.iso))
+                        .collect()
+                })
+                .unwrap_or_default();
+            v.sort();
+            v.dedup();
+            v
+        };
+        if isos.len() > 1 {
+            notes.push(tr!(
+                "De nachten hebben niet dezelfde ISO of gain; de subs worden op elkaar genormaliseerd en gewogen op ruis"
+            ));
+        }
+        for nt in &notes {
+            if !log.iter().any(|l| l.ends_with(nt.as_str())) {
+                say(format!("⚠ {nt}"), &mut log);
+            }
+        }
+    }
+    if unions.first().map(count).unwrap_or(0) < 2 {
+        return Err(FitsError::Invalid(tr!("minstens twee lights nodig").into()));
+    }
+
+    let object = nights
+        .iter()
+        .find_map(|p| p.lights.iter().find_map(|f| f.object.clone()));
     let safe = match &tag {
         Some(t) => format!("{}_{t}", safe_name(object.as_deref().unwrap_or("stapel"))),
         None => safe_name(object.as_deref().unwrap_or("stapel")),
     };
-    let multi = groups.len() > 1;
+    let multi = unions.len() > 1;
     let mut stacks: Vec<(PathBuf, f64)> = vec![];
     let mut subs: Vec<SubQuality> = vec![];
     let (mut used, mut total, mut integration) = (0usize, 0usize, 0f64);
     let mut main_header: Option<Header> = None;
-    let mut notes: Vec<String> = vec![];
     let mut cos_sum: Option<CosmeticSummary> = None;
     let mut local_norm = 0usize;
     let mut drizzled: Option<(PathBuf, PathBuf, DrizzleReport)> = None;
     let mut dither: Option<DitherStats> = None;
 
-    for (gi, g) in groups.iter().enumerate() {
+    for (gi, (exposure, parts)) in unions.iter().enumerate() {
         let main = gi == 0;
-        let dark = &darks[gi];
-        let label = exposure_label(g.exposure());
+        let label = exposure_label(*exposure);
+        let n: usize = parts.iter().map(|p| p.lights.len()).sum();
         if multi {
             say(
-                tr!(
-                    "— Groep {a}: {n} subs van {b}",
-                    a = gi + 1,
-                    n = g.lights.len(),
-                    b = label
-                ),
+                tr!("— Groep {a}: {n} subs van {b}", a = gi + 1, n = n, b = label),
                 &mut log,
             );
         }
-        let masters = Masters::load(
-            bias.as_deref().and_then(Path::to_str),
-            dark.as_deref().and_then(Path::to_str),
-            flat.as_deref().and_then(Path::to_str),
-            true,
-        )?;
-        let cal_dir = if multi {
-            cal_root.join(format!("{:.0}s", g.exposure().unwrap_or(0.0)))
+        let group_dir = if multi {
+            cal_root.join(format!("{:.0}s", exposure.unwrap_or(0.0)))
         } else {
             cal_root.clone()
         };
-        std::fs::create_dir_all(&cal_dir)?;
-        // kalibreren, cosmetisch corrigeren en debayeren
+        // kalibreren, cosmetisch corrigeren en debayeren, per nacht met de eigen masters
         let mut calibrated = vec![];
         let mut cfa_paths: Vec<PathBuf> = vec![];
         let mut fixed: Vec<Option<usize>> = vec![];
+        let mut srcs: Vec<(&FrameMeta, usize)> = vec![];
         let want_cfa = main && opts.drizzle.is_some_and(|d| d.bayer);
-        let use_map = masters.dark.is_some();
-        let cos_on = !opts.cosmetic.is_off() && (use_map || opts.cosmetic.uses_auto());
-        let mut defects: Option<DefectMap> = None;
-        let mut map_ready = false;
-        let n = g.lights.len();
-        for (i, f) in g.lights.iter().enumerate() {
-            stack::check_cancel(&cancel)?;
-            let (mut img, mut hdr) = fits::read(&f.path)?;
-            masters
-                .calibrate(&mut img)
-                .map_err(|e| FitsError::Invalid(format!("{}: {e}", f.path.display())))?;
-            let bayer = debayer::Bayer::from_header(&hdr);
-            let name = f.path.file_stem().unwrap_or_default().to_string_lossy();
-            if cos_on {
-                if !map_ready {
-                    map_ready = true;
-                    if use_map {
-                        let m = cosmetic::defects_from_masters(
-                            masters.dark.as_ref(),
-                            masters.flat.as_ref(),
-                            bayer,
-                            &opts.cosmetic,
-                        );
-                        if m.width == img.width && m.height == img.height {
-                            say(
-                                tr!(
-                                    "Cosmetische kaart: {a} hete en {b} dode pixels",
-                                    a = m.hot.len(),
-                                    b = m.dead.len()
-                                ),
-                                &mut log,
+        let mut i = 0usize;
+        for part in parts {
+            let masters = Masters::load(
+                part.bias.as_deref().and_then(Path::to_str),
+                part.dark.as_deref().and_then(Path::to_str),
+                part.flat.as_deref().and_then(Path::to_str),
+                true,
+            )?;
+            let cal_dir = if many {
+                group_dir.join(&names[part.night])
+            } else {
+                group_dir.clone()
+            };
+            std::fs::create_dir_all(&cal_dir)?;
+            let use_map = masters.dark.is_some();
+            let cos_on = !opts.cosmetic.is_off() && (use_map || opts.cosmetic.uses_auto());
+            let mut defects: Option<DefectMap> = None;
+            let mut map_ready = false;
+            for f in &part.lights {
+                stack::check_cancel(&cancel)?;
+                let (mut img, mut hdr) = fits::read(&f.path)?;
+                masters
+                    .calibrate(&mut img)
+                    .map_err(|e| FitsError::Invalid(format!("{}: {e}", f.path.display())))?;
+                let bayer = debayer::Bayer::from_header(&hdr);
+                let name = f.path.file_stem().unwrap_or_default().to_string_lossy();
+                if cos_on {
+                    if !map_ready {
+                        map_ready = true;
+                        if use_map {
+                            let m = cosmetic::defects_from_masters(
+                                masters.dark.as_ref(),
+                                masters.flat.as_ref(),
+                                bayer,
+                                &opts.cosmetic,
                             );
-                            let cs = cos_sum.get_or_insert_with(CosmeticSummary::default);
-                            cs.map_hot += m.hot.len();
-                            cs.map_dead += m.dead.len();
-                            defects = Some(m);
+                            if m.width == img.width && m.height == img.height {
+                                say(
+                                    tr!(
+                                        "Cosmetische kaart: {a} hete en {b} dode pixels",
+                                        a = m.hot.len(),
+                                        b = m.dead.len()
+                                    ),
+                                    &mut log,
+                                );
+                                let cs = cos_sum.get_or_insert_with(CosmeticSummary::default);
+                                cs.map_hot += m.hot.len();
+                                cs.map_dead += m.dead.len();
+                                defects = Some(m);
+                            }
                         }
                     }
+                    let rep = cosmetic::correct(&mut img, bayer, defects.as_ref(), &opts.cosmetic);
+                    let cs = cos_sum.get_or_insert_with(CosmeticSummary::default);
+                    cs.frames += 1;
+                    cs.mean += rep.total() as f64;
+                    cs.max = cs.max.max(rep.total());
+                    cs.auto += rep.auto_hot + rep.auto_cold;
+                    fixed.push(Some(rep.total()));
+                } else {
+                    fixed.push(None);
                 }
-                let rep = cosmetic::correct(&mut img, bayer, defects.as_ref(), &opts.cosmetic);
-                let cs = cos_sum.get_or_insert_with(CosmeticSummary::default);
-                cs.frames += 1;
-                cs.mean += rep.total() as f64;
-                cs.max = cs.max.max(rep.total());
-                cs.auto += rep.auto_hot + rep.auto_cold;
-                fixed.push(Some(rep.total()));
-            } else {
-                fixed.push(None);
-            }
-            let cal = format!(
-                "{}{}{}",
-                if bias.is_some() { "B" } else { "" },
-                if dark.is_some() { "D" } else { "" },
-                if flat.is_some() { "F" } else { "" }
-            );
-            hdr.set("CALSTAT", cal);
-            hdr.set("IMAGETYP", "LIGHT");
-            if cos_on {
-                hdr.set(
-                    "COSMETIC",
-                    fixed.last().copied().flatten().unwrap_or(0).to_string(),
+                let cal = format!(
+                    "{}{}{}",
+                    if part.bias.is_some() { "B" } else { "" },
+                    if part.dark.is_some() { "D" } else { "" },
+                    if part.flat.is_some() { "F" } else { "" }
                 );
-            }
-            if let Some(b) = bayer {
-                if want_cfa {
-                    let p = cal_dir.join(format!("{name}_cfa.fits"));
-                    fits::write(&p, &img, Some(&hdr))?;
-                    cfa_paths.push(p);
+                hdr.set("CALSTAT", cal);
+                hdr.set("IMAGETYP", "LIGHT");
+                if cos_on {
+                    hdr.set(
+                        "COSMETIC",
+                        fixed.last().copied().flatten().unwrap_or(0).to_string(),
+                    );
                 }
-                img = debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc);
-                debayer::strip_bayer_keys(&mut hdr);
+                if let Some(b) = bayer {
+                    if want_cfa {
+                        let p = cal_dir.join(format!("{name}_cfa.fits"));
+                        fits::write(&p, &img, Some(&hdr))?;
+                        cfa_paths.push(p);
+                    }
+                    img =
+                        debayer::debayer(&img.data, img.width, img.height, b, debayer::Method::Mhc);
+                    debayer::strip_bayer_keys(&mut hdr);
+                }
+                let p = cal_dir.join(format!("{name}_c.fits"));
+                fits::write(&p, &img, Some(&hdr))?;
+                calibrated.push(p);
+                srcs.push((f, part.night));
+                i += 1;
+                say(tr!("Gekalibreerd {a}/{n}", a = i, n = n), &mut log);
             }
-            let p = cal_dir.join(format!("{name}_c.fits"));
-            fits::write(&p, &img, Some(&hdr))?;
-            calibrated.push(p);
-            say(tr!("Gekalibreerd {a}/{n}", a = i + 1, n = n), &mut log);
         }
 
         // stapelen
@@ -1813,7 +2026,7 @@ fn run_one(
             .map(|f| f.weight)
             .fold(0f32, f32::max)
             .max(1e-12);
-        for ((f, src), fx) in r.frames.iter().zip(&g.lights).zip(&fixed) {
+        for ((f, (src, night)), fx) in r.frames.iter().zip(&srcs).zip(&fixed) {
             let name = src.path.file_name().unwrap_or_default().to_string_lossy();
             if let Some(why) = &f.skipped {
                 say(
@@ -1842,12 +2055,13 @@ fn run_one(
                     ((x - centre.0) as f32, (y - centre.1) as f32)
                 }),
                 filter: src.filter.clone(),
+                night: many.then(|| names[*night].clone()),
             });
         }
         let path = if multi {
             out.join(format!(
                 "{safe}_{:.0}s_stapel.fits",
-                g.exposure().unwrap_or(0.0)
+                exposure.unwrap_or(0.0)
             ))
         } else {
             out.join(format!("{safe}_stapel.fits"))
@@ -1895,7 +2109,7 @@ fn run_one(
         }
         used += g_used;
         total += n;
-        stacks.push((path, g.exposure().unwrap_or(0.0)));
+        stacks.push((path, exposure.unwrap_or(0.0)));
     }
 
     // HDR: stapels met verschillende belichting samenvoegen (uit de gewone stapels)
@@ -1953,6 +2167,7 @@ fn run_one(
             ),
         }
     }
+    let shares = night_shares(&subs, nights.iter().copied());
     Ok(Outcome {
         stack: result,
         stacks: stacks.into_iter().map(|s| s.0).collect(),
@@ -1974,11 +2189,90 @@ fn run_one(
         drizzle: drizzled.map(|d| d.2),
         dither,
         notes,
-        filter: plan.filter.clone(),
+        filter: nights[0].filter.clone(),
         filters: vec![],
         crop: None,
         colour: None,
+        nights: shares,
     })
+}
+
+/// Namen voor de nachten: de naam van de nachtmap, met een volgnummer ervoor als twee
+/// nachten dezelfde naam hebben (mappen op verschillende plekken).
+fn night_names<'a>(nights: impl Iterator<Item = &'a Plan>) -> Vec<String> {
+    let raw: Vec<String> = nights
+        .map(|p| {
+            p.dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "nacht".into())
+        })
+        .collect();
+    raw.iter()
+        .enumerate()
+        .map(|(i, n)| {
+            if raw.iter().filter(|m| *m == n).count() > 1 {
+                format!("{:02}_{n}", i + 1)
+            } else {
+                n.clone()
+            }
+        })
+        .collect()
+}
+
+/// Per nacht wat er in de stapel zit, uit de subs (leeg als de subs geen nacht hebben).
+fn night_shares<'a>(subs: &[SubQuality], plans: impl Iterator<Item = &'a Plan>) -> Vec<NightShare> {
+    let mut v: Vec<NightShare> = vec![];
+    let mut dirs: Vec<(String, PathBuf, bool)> = vec![];
+    let plans: Vec<&Plan> = plans.collect();
+    let mut uniq: Vec<&Plan> = vec![];
+    for p in &plans {
+        if !uniq.iter().any(|q| q.dir == p.dir) {
+            uniq.push(p);
+        }
+    }
+    for (n, p) in night_names(uniq.iter().copied()).into_iter().zip(&uniq) {
+        let flat = plans
+            .iter()
+            .filter(|q| q.dir == p.dir)
+            .all(|q| q.flat != Source::None);
+        dirs.push((n, p.dir.clone(), flat));
+    }
+    for s in subs {
+        let Some(n) = &s.night else { continue };
+        let k = match v.iter().position(|x| x.name == *n) {
+            Some(k) => k,
+            None => {
+                let d = dirs.iter().find(|d| d.0 == *n);
+                v.push(NightShare {
+                    name: n.clone(),
+                    dir: d.map(|d| d.1.clone()).unwrap_or_default(),
+                    used: 0,
+                    total: 0,
+                    integration: 0.0,
+                    flat: d.map(|d| d.2).unwrap_or(false),
+                    fwhm: 0.0,
+                });
+                v.len() - 1
+            }
+        };
+        v[k].total += 1;
+        if s.skipped.is_none() {
+            v[k].used += 1;
+            v[k].integration += s.exposure.unwrap_or(0.0);
+        }
+    }
+    for x in &mut v {
+        let mut f: Vec<f32> = subs
+            .iter()
+            .filter(|s| s.night.as_deref() == Some(&x.name) && s.skipped.is_none() && s.fwhm > 0.0)
+            .map(|s| s.fwhm)
+            .collect();
+        f.sort_by(f32::total_cmp);
+        x.fwhm = f.get(f.len() / 2).copied().unwrap_or(0.0);
+    }
+    v.sort_by(|a, b| a.name.cmp(&b.name));
+    v
 }
 
 /// Drizzle van een gestapelde groep. Geeft het beeld, de dekkingskaart, het verslag en
