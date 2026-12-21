@@ -240,6 +240,61 @@ Over CR2: Nightgazer leest het ruwe sensorbeeld zelf (alleen het actieve deel), 
 ISO en tijdstip uit de EXIF. Dit is nieuw en nog niet op veel camera's getest; meld het als een
 bestand niet opent.
 
+**Verwerping en keuren** (onderaan de kaart *Stapelopties*). Bij *Verwerping* kies je hoe
+uitschieters per pixel worden weggehaald: *Winsorized sigma* (standaard, goed vanaf ongeveer 10
+subs), *Sigma clipping*, *Lineaire fit* (vanaf 20 subs, en als de hemel in de loop van de nacht
+lichter of donkerder werd), de *ESD-toets* (vanaf 25 subs; bepaalt zelf hoeveel waarden
+uitschieters zijn), *Percentiel* (minder dan 8 subs), *Min/max* (gooit altijd de laagste en
+hoogste weg) of *Geen*. Bij *Subs keuren vóór het stapelen* stel je in welke subs afvallen;
+dat zijn dezelfde regels als in het tabblad *Subs keuren* hieronder.
+
+## Subs keuren
+
+Hier bekijk en beoordeel je de losse opnamen van een nacht voordat je stapelt. Kies de map van
+de nacht en druk op **Meten**. Nightgazer leest alle lights (FITS of CR2; ruwe opnamen van de
+6D worden per vier pixels samengenomen) en meet van elke sub:
+
+| Kolom | Wat het is | Wat een afwijking betekent |
+|---|---|---|
+| Sterren | aantal gevonden sterren | veel minder dan de rest: wolk of dauw |
+| FWHM | dikte van de sterren in pixels (mediaan) | hoger: seeing, wolk, uit focus |
+| Ecc. | eccentriciteit, 0 = rond | boven ongeveer 0,5: wind, volgfout, een stoot |
+| Hemel | achtergrond ten opzichte van de mediaan van de nacht | hoger: maan, schemering, een lamp |
+
+Waarden die opvallen zijn geel. De stip vooraan is groen (doet mee), rood (afgekeurd) of grijs
+(opzij gezet); wijs het oordeel aan voor de reden.
+
+**Regels.** *Standaard* keurt alleen duidelijk wazige subs af (FWHM boven 1,6 × de mediaan),
+zoals het stapelen altijd al deed. *Streng* is voor wie genoeg subs heeft: FWHM boven 1,3 ×,
+eccentriciteit boven 0,6, minder dan 0,6 × het aantal sterren, hemel boven 1,5 ×. Met de
+vinkjes en schuiven maak je je eigen regels. De regels worden bewaard en **gelden ook bij het
+stapelen** (in *Stapelen*, *Projecten* en *Automatisch*): wat hier afvalt, doet daar niet mee.
+
+**Blink.** Rechts zie je de gekozen sub. Met de pijltjestoetsen of ◀ ▶ blader je, met
+*Afspelen* (spatie) lopen ze als een filmpje achter elkaar, 1 tot 10 per seconde. Alle subs
+hebben dezelfde stretch, zodat een wolk, dauw of een lichtere hemel meteen opvalt. Met
+*Afkeuren* of *Toch houden* (toets X) gaat je eigen oordeel voor de regels.
+
+**Opzijzetten.** *Afgekeurde opzijzetten* verplaatst de afgekeurde subs naar een map
+`afgekeurd` naast de opnamen. Er wordt niets weggegooid, en het stapelen slaat die map over.
+Dat is ook de manier om een sub die je zelf hebt afgekeurd buiten de stapel te houden. Met
+*Alles terugzetten* staan ze weer op hun plek.
+
+**Scherpte over het veld.** De kaart linksonder verdeelt het beeld in 5 × 5 vakken met de
+FWHM per vak, voor de hele nacht (gemiddeld, betrouwbaarder) of voor de gekozen sub. Daaronder
+staat het oordeel:
+
+- **Tilt**: de sterren worden naar één kant dikker; de pijl wijst naar die kant. De sensor
+  staat dan scheef ten opzichte van het beeldvlak: een scheve adapter of T-ring, of een
+  focuser die doorzakt onder het gewicht van de camera. Onder 5% is niets aan de hand, boven
+  10% is het de moeite waard om er iets aan te doen.
+- **Hoeken dikker dan het midden**: veldkromming of coma. Bij de Mak-Newt hoort dat klein te
+  zijn; anders is de collimatie of de afstand tot de sensor niet goed.
+- **Midden dikker dan de hoeken**: er is op de rand scherpgesteld in plaats van op het midden.
+
+Er zijn minstens 40 sterren per sub nodig. Een nevel die een deel van het veld vult kan de
+kaart vertekenen; kijk dan naar een nacht op een sterrenveld.
+
 ## Projecten
 
 Een doel over meerdere nachten. In Nederland haal je zelden genoeg uren in één nacht; hier zie

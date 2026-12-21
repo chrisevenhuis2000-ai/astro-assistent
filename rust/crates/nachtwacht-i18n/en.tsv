@@ -3880,3 +3880,103 @@ paneel {a}/{b} ({c}): plek aan de hemel zoeken	panel {a}/{b} ({c}): finding its 
 {a}: oplossen lukte niet ({e})	{a}: solving failed ({e})
 {a}: fijn uitlijnen op sterren	{a}: fine alignment on stars
 {a}: te weinig gezamenlijke sterren om fijn uit te lijnen; geplaatst op de plate solve alleen	{a}: too few shared stars for fine alignment; placed by plate solve only
+FWHM {a} > {k} × mediaan {b}	FWHM {a} > {k} × median {b}
+eccentriciteit {a} > {k} (langwerpige sterren)	eccentricity {a} > {k} (elongated stars)
+{a} sterren, minder dan {k} × mediaan {b}	{a} stars, fewer than {k} × median {b}
+achtergrond {a} × de mediaan (meer dan {k})	background {a} × the median (more than {k})
+ruis {a} × de mediaan (meer dan {k})	noise {a} × the median (more than {k})
+geen tilt van betekenis	no significant tilt
+lichte tilt ({a}%)	slight tilt ({a}%)
+duidelijke tilt ({a}%): de sensor staat scheef ten opzichte van het beeldvlak	clear tilt ({a}%): the sensor is not square to the focal plane
+vlak veld	flat field
+hoeken {a}% minder scherp dan het midden (veldkromming, coma of afstand tot de corrector)	corners {a}% less sharp than the centre (field curvature, coma or corrector spacing)
+midden {a}% minder scherp dan de hoeken (scherpgesteld op de rand)	centre {a}% less sharp than the corners (focused on the edge)
+{a} is geen map.	{a} is not a folder.
+Geen lights gevonden in {a}.	No lights found in {a}.
+standaard	default
+streng	strict
+eigen	custom
+wazig: FWHM boven	blurry: FWHM above
+ × mediaan	 × median
+Sterren dikker dan zoveel keer de mediaan van de nacht: slechte seeing, een wolk of uit focus.	Stars fatter than this many times the night's median: poor seeing, a cloud or out of focus.
+langwerpig: eccentriciteit boven	elongated: eccentricity above
+0 is rond. Vanaf ongeveer 0,5 zie je met het oog dat sterren eivormig zijn: wind, een volgfout of een stoot tegen het statief.	0 is round. From about 0.5 you can see by eye that stars are egg-shaped: wind, a tracking error or a bump against the tripod.
+weinig sterren: minder dan	few stars: fewer than
+Veel minder sterren dan de rest: een wolk of dauw op de lens.	Far fewer stars than the rest: a cloud or dew on the optics.
+lichte hemel: achtergrond boven	bright sky: background above
+De hemel is veel lichter dan in de rest van de nacht: maan, schemering of een lamp.	The sky is much brighter than in the rest of the night: moon, twilight or a lamp.
+ruizig: ruis boven	noisy: noise above
+Meer ruis dan de rest, meestal samen met een lichtere hemel.	More noise than the rest, usually together with a brighter sky.
+Map met de opnamen van een nacht	Folder with the frames of one night
+sub {a} van {b} meten	measuring sub {a} of {b}
+opnamen zoeken	looking for frames
+SUBS	SUBS
+hemel	sky
+sterren	stars
+volgorde	order
+Sorteren	Sort
+{n} subs · {a} afgekeurd · {b} opzij gezet · mediaan FWHM {f} px, {s} sterren	{n} subs · {a} rejected · {b} set aside · median FWHM {f} px, {s} stars
+Ecc.	Ecc.
+Hemel	Sky
+Oordeel	Verdict
+opzij gezet	set aside
+zelf afgekeurd	rejected by you
+zelf goedgekeurd	kept by you
+afgekeurd	rejected
+goed	good
+Afgekeurde opzijzetten ({n})	Set rejected aside ({n})
+Verplaatst de afgekeurde subs naar de map `afgekeurd` naast de opnamen. Er wordt niets weggegooid; Stapelen slaat die map over.	Moves the rejected subs to the folder `afgekeurd` next to the frames. Nothing is deleted; Stacking skips that folder.
+{n} subs opzij gezet in de map `afgekeurd`.	{n} subs set aside in the folder `afgekeurd`.
+Alles terugzetten ({n})	Put all back ({n})
+Alle subs staan weer bij de opnamen.	All subs are back with the frames.
+BLINK	BLINK
+{s} sterren · FWHM {f} px · eccentriciteit {e} · hemel {b} · ruis {n}	{s} stars · FWHM {f} px · eccentricity {e} · sky {b} · noise {n}
+Vorige (pijl links)	Previous (left arrow)
+Pauze	Pause
+Afspelen	Play
+Spatie	Space
+Volgende (pijl rechts)	Next (right arrow)
+ per s	 per s
+Toch houden	Keep anyway
+Afkeuren	Reject
+Je eigen oordeel gaat voor de regels (toets X)	Your own verdict overrides the rules (key X)
+Alle subs hebben dezelfde stretch, zodat een wolk, dauw of een lichtere hemel opvalt bij het doorbladeren.	All subs share the same stretch, so a cloud, dew or a brighter sky stands out while flipping through.
+REGELS	RULES
+Dezelfde regels gelden bij het stapelen (ook in Automatisch en Projecten): wat hier afvalt, doet daar niet mee. Opzijzetten hoeft dus niet, maar houdt de map schoon.	The same rules apply when stacking (also in Automatic and Projects): what is rejected here is left out there. Setting aside is therefore optional, but keeps the folder tidy.
+SCHERPTE OVER HET VELD	SHARPNESS ACROSS THE FIELD
+deze sub	this sub
+hele nacht	whole night
+Te weinig sterren voor een kaart (minstens 40 per sub).	Too few stars for a map (at least 40 per sub).
+FWHM in pixels per vak · midden {a} px · tilt {b}% · hoeken {c}% t.o.v. het midden	FWHM in pixels per cell · centre {a} px · tilt {b}% · corners {c}% relative to the centre
+De pijl wijst naar de kant waar de sterren dikker zijn. Tilt verhelp je bij de camera-aansluiting (scheve adapter, doorzakkende focuser); dikkere hoeken horen bij de afstand tussen corrector en sensor of bij de collimatie.	The arrow points to the side where stars are fatter. Fix tilt at the camera connection (skewed adapter, sagging focuser); fatter corners belong to the corrector-to-sensor distance or to collimation.
+Subs keuren	Subframe selector
+De opnamen van een nacht vergelijken, de slechte opzijzetten en de scherpte over het veld aflezen	Compare the frames of a night, set the bad ones aside and read the sharpness across the field
+{n} bestanden waren niet te lezen: {a}	{n} files could not be read: {a}
+Nog niets gemeten	Nothing measured yet
+Kies de map van een nacht en druk op Meten. Nightgazer meet van elke sub de sterren, de scherpte, de rondheid en de hemel, en laat je ze achter elkaar bekijken.	Choose the folder of a night and press Measure. Nightgazer measures the stars, sharpness, roundness and sky of every sub, and lets you flip through them.
+Cosmetisch aan (met een dark), lokale normalisatie en drizzle uit, winsorized sigma, alleen wazige subs afkeuren	Cosmetic on (with a dark), local normalisation and drizzle off, winsorized sigma, reject blurry subs only
+Winsorized sigma (standaard)	Winsorized sigma (default)
+Sigma clipping	Sigma clipping
+Lineaire fit	Linear fit
+ESD-toets	ESD test
+Percentiel	Percentile
+Min/max	Min/max
+Verwerping	Rejection
+Goed voor de meeste nachten vanaf ongeveer 10 subs: haalt vliegtuigen, satellieten en kosmische straling weg.	Good for most nights from about 10 subs: removes planes, satellites and cosmic rays.
+Eenvoudiger dan winsorized; bij weinig subs iets minder trefzeker.	Simpler than winsorized; slightly less reliable with few subs.
+Legt per pixel een lijn door de gesorteerde waarden. Het best vanaf 20 subs en als de hemel in de loop van de nacht lichter of donkerder werd.	Fits a line through the sorted values of each pixel. Best from 20 subs and when the sky got brighter or darker during the night.
+Statistische toets (generalized ESD) die zelf bepaalt hoeveel waarden uitschieters zijn. Het best vanaf 25 subs; trager dan de rest.	Statistical test (generalized ESD) that decides by itself how many values are outliers. Best from 25 subs; slower than the others.
+Voor heel weinig subs (minder dan 8): verwerpt wat te ver van de mediaan ligt.	For very few subs (fewer than 8): rejects what lies too far from the median.
+Gooit per pixel altijd de laagste en de hoogste waarden weg. Ruw, maar zeker; kost signaal.	Always drops the lowest and highest values of each pixel. Crude but certain; costs signal.
+Niets verwerpen: alleen voor proeven. Satellieten en vliegtuigen blijven zichtbaar.	Reject nothing: for experiments only. Satellites and planes stay visible.
+hoogstens deel uitschieters	maximum fraction of outliers
+significantie	significance
+onder de mediaan	below the median
+boven de mediaan	above the median
+laagste weg	lowest dropped
+hoogste weg	highest dropped
+laag	low
+hoog	high
+Subs keuren vóór het stapelen	Reject subs before stacking
+Bekijk in het tabblad Subs keuren welke opnamen hierdoor afvallen en waarom.	See in the Subframe selector tab which frames this rejects and why.
+Er worden subs gemeten	Subs are being measured

@@ -70,6 +70,14 @@ gezamenlijk raakvlak, fijn uitlijnen op sterren) en roept `imaging::mosaic::buil
 `solve::annotate` tekent de objecten uit `core::catalog` op een beeld met WCS. In de app:
 `mosaic_page.rs`; op de opdrachtregel: `sky_cmd.rs` (`mozaiek`, `annoteer`).
 
+`imaging::subframes` meet losse subs (`Quality`: sterren, FWHM, eccentriciteit, ruis,
+achtergrond), keurt ze met `Rules` (`judge`) en legt de scherpte over het veld vast
+(`FieldMap`: tilt en kromming). `stack::StackOptions::rules` gebruikt dezelfde `judge` bij het
+stapelen; `session::Options` (instellingen onder `stapelen`) heeft er `select` (de regels) en
+`rejection` (de verwerping, `integrate::Rejection`) bij. `session::scan` slaat de map
+`afgekeurd` over. In de app: `subs_page.rs` (tabel, blink, veldkaart); op de opdrachtregel:
+`subs_cmd.rs` (`keur`).
+
 Grote stappen rekenen parallel via `par`, een eigen hulp op `std::thread::scope` (geen
 rayon) met vaste stukken, zodat de uitkomst bij elk aantal threads bit voor bit gelijk is; de
 regels staan in [ontwikkelen.md](ontwikkelen.md#parallel-rekenen). Het aantal threads komt

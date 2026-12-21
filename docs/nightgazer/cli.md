@@ -54,6 +54,21 @@ nightgazer-cli project stapel M42                   # alle nachten samen -> ...\
 nightgazer-cli project stapel M42 --lokaal 128 --afwerken --map D:\Astro\opnames
 ```
 
+Subs keuren vóór het stapelen (zie *Subs keuren* in [tabbladen.md](tabbladen.md)):
+
+```powershell
+nightgazer-cli keur D:\Astro\2026-12-17\lights                 # tabel met sterren, FWHM, eccentriciteit, hemel, ruis en oordeel
+nightgazer-cli keur D:\Astro\2026-12-17\lights --keur streng   # strengere regels
+nightgazer-cli keur lights --max-fwhm 1.4 --max-ecc 0.55 --opzij  # eigen grenzen; afgekeurde subs naar lights\afgekeurd
+nightgazer-cli keur lights --veld                                 # scherpte over het veld: tilt en veldkromming
+nightgazer-cli sessie D:\Astro\2026-12-17 --keur streng --afwijzen esd   # stapelen met strenge regels en de ESD-toets
+nightgazer-cli stapel uit.fits gekal --afwijzen lineair --laag 5 --hoog 3.5
+```
+
+`--afwijzen` kent `winsor` (standaard), `sigma`, `lineair`, `esd`, `percentiel`, `minmax` en
+`geen`; `--laag` en `--hoog` zijn de grenzen (bij `esd`: het hoogste deel uitschieters en de
+significantie, standaard 0.3 en 0.05; bij `minmax`: hoeveel waarden er onder en boven af gaan).
+
 Een mozaïek van gestapelde panelen, en de namen van de objecten op een beeld (zie *Mozaïek* in
 [tabbladen.md](tabbladen.md)):
 
@@ -550,7 +565,7 @@ Gebruik:
   Kalibratie (methode van Vicent Peris, Master Calibration Frames):
   nightgazer-cli master bias|dark|flat UIT.fits FRAMES... (bestanden of een map)
       [--bias MB.fits] [--dark MD.fits] voor flats: bias en geschaalde dark eraf
-      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+      [--afwijzen winsor|sigma|lineair|esd|percentiel|minmax|geen] [--laag L] [--hoog H]
                                        standaard winsor 3/3; flats < 15 stuks percentiel 0.1/0.02
   nightgazer-cli kalibreer UITMAP LIGHTS... (bestanden of een map)
       [--bias MB.fits] [--dark MD.fits] [--flat MF.fits]
@@ -597,7 +612,7 @@ Gebruik:
       [--referentie N]                 dit frame (vanaf 1) als referentie; anders automatisch
       [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
       [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
-      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+      [--afwijzen winsor|sigma|lineair|esd|percentiel|minmax|geen] [--laag L] [--hoog H]
       [--lokaal PX] [--lokaal-schaal]  lokale normalisatie (rooster PX, 64..512)
       [--drizzle 2|3] [--pixfrac F]    ook UIT-drizzle.fits en UIT-dekking.fits (gedebayerde
                                        frames; Bayer-drizzle kan alleen via `sessie`)

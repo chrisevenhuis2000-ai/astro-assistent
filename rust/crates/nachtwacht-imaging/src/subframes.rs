@@ -650,4 +650,48 @@ mod tests {
         assert_eq!(back, p);
         assert!(p.exists());
     }
+
+    #[test]
+    fn set_aside_moves_and_restores_and_the_scan_skips_the_folder() {
+        let dir = std::env::temp_dir().join(format!("ng-subs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = frame(64, 48, |_, _| 3.0, 4, 0.05);
+        for name in ["a.fits", "b.fits"] {
+            crate::fits::write(dir.join(name), &img, None).unwrap();
+        }
+        let aside = set_aside(&dir.join("b.fits"), true).unwrap();
+        assert_eq!(aside, dir.join(ASIDE).join("b.fits"));
+        assert!(aside.is_file() && !dir.join("b.fits").exists());
+        // het stapelen ziet de opzij gezette sub niet meer
+        let seen = crate::session::scan(&dir);
+        assert_eq!(seen.len(), 1);
+        assert!(seen[0].path.ends_with("a.fits"));
+        let back = set_aside(&aside, false).unwrap();
+        assert_eq!(back, dir.join("b.fits"));
+        assert_eq!(crate::session::scan(&dir).len(), 2);
+        // niets overschrijven
+        crate::fits::write(dir.join(ASIDE).join("a.fits"), &img, None).unwrap();
+        assert!(set_aside(&dir.join("a.fits"), true).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn opposite_tilts_cancel_in_the_average() {
+        let map = |angle: f32| FieldMap {
+            cells: vec![Some(3.0); GRID * GRID],
+            centre: 3.0,
+            tilt: 0.2,
+            tilt_angle_deg: angle,
+            curvature: 0.1,
+            stars: 100,
+        };
+        let (a, b) = (map(0.0), map(180.0));
+        let avg = FieldMap::average(&[&a, &b]).unwrap();
+        assert!(avg.tilt < 1e-4, "{}", avg.tilt);
+        assert!((avg.curvature - 0.1).abs() < 1e-6);
+        let same = FieldMap::average(&[&a, &a]).unwrap();
+        assert!((same.tilt - 0.2).abs() < 1e-5 && same.tilt_angle_deg.abs() < 1e-3);
+        assert!(FieldMap::average(&[]).is_none());
+    }
 }
