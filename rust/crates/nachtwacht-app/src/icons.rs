@@ -21,6 +21,7 @@ pub enum Icon {
     Monitor,
     Stack,
     Projects,
+    Mosaic,
     Combine,
     Image,
     Sliders,
@@ -48,7 +49,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 33] = [
+    pub const ALL: [Icon; 34] = [
         Icon::Moon,
         Icon::Target,
         Icon::Checklist,
@@ -60,6 +61,7 @@ impl Icon {
         Icon::Monitor,
         Icon::Stack,
         Icon::Projects,
+        Icon::Mosaic,
         Icon::Combine,
         Icon::Image,
         Icon::Sliders,
@@ -237,6 +239,13 @@ fn prims(icon: Icon) -> Vec<Prim> {
             Line(vec![[9.8, 9.4], [11.4, 9.4]]),
             Line(vec![[4.6, 11.8], [6.2, 11.8]]),
             Line(vec![[7.2, 11.8], [8.8, 11.8]]),
+        ],
+        // vier velden die elkaar overlappen
+        Icon::Mosaic => vec![
+            Closed(rounded(1.6, 1.6, 9.0, 8.2, 1.2)),
+            Closed(rounded(7.0, 2.6, 14.4, 9.2, 1.2)),
+            Closed(rounded(1.6, 7.0, 9.0, 13.6, 1.2)),
+            Closed(rounded(7.0, 8.0, 14.4, 14.6, 1.2)),
         ],
         Icon::Combine => vec![Ring([5.8, 8.0], 4.4), Ring([10.2, 8.0], 4.4)],
         Icon::Image => vec![

@@ -15,6 +15,7 @@ mod framing_photo;
 mod fx;
 mod icons;
 mod image_page;
+mod mosaic_page;
 mod nina_page;
 mod phone;
 mod pipeline_page;
@@ -55,6 +56,7 @@ pub enum Page {
     Pipeline,
     Stack,
     Projects,
+    Mosaic,
     Combine,
     Settings,
 }
@@ -77,6 +79,7 @@ impl Page {
             Page::Pipeline => "pipeline",
             Page::Stack => "stapelen",
             Page::Projects => "projecten",
+            Page::Mosaic => "mozaiek",
             Page::Combine => "combineren",
             Page::Settings => "instellingen",
         }
@@ -106,6 +109,7 @@ const GROUPS: [(&str, &[Page]); 4] = [
         &[
             Page::Stack,
             Page::Projects,
+            Page::Mosaic,
             Page::Combine,
             Page::Image,
             Page::Edit,
@@ -129,6 +133,7 @@ fn page_icon(pg: Page) -> icons::Icon {
         Page::Nina => Icon::Monitor,
         Page::Stack => Icon::Stack,
         Page::Projects => Icon::Projects,
+        Page::Mosaic => Icon::Mosaic,
         Page::Combine => Icon::Combine,
         Page::Image => Icon::Image,
         Page::Edit => Icon::Sliders,
@@ -157,6 +162,9 @@ fn page_status(sh: &Shared, p: &theme::Palette, pg: Page) -> Option<(egui::Color
         Page::Stack if sh.stack.running => Some((p.accent, true, tr!("Er wordt gestapeld").into())),
         Page::Projects if sh.projects.running => {
             Some((p.accent, true, tr!("Er wordt gestapeld").into()))
+        }
+        Page::Mosaic if sh.mosaic.running => {
+            Some((p.accent, true, tr!("Er wordt een mozaïek gemaakt").into()))
         }
         Page::Pipeline if sh.auto.running || sh.pipeline.child.is_some() => {
             Some((p.accent, true, tr!("Er wordt verwerkt").into()))
@@ -306,7 +314,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 16] = [
+const PAGES: [(Page, &str); 17] = [
     (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
     (Page::Targets, nachtwacht_i18n::n_("Doelen")),
     (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
@@ -320,6 +328,7 @@ const PAGES: [(Page, &str); 16] = [
     (Page::Nina, "NINA"),
     (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
     (Page::Projects, nachtwacht_i18n::n_("Projecten")),
+    (Page::Mosaic, nachtwacht_i18n::n_("Mozaïek")),
     (Page::Combine, nachtwacht_i18n::n_("Combineren")),
     (Page::Pipeline, nachtwacht_i18n::n_("Automatisch")),
     (Page::Settings, nachtwacht_i18n::n_("Instellingen")),
@@ -452,6 +461,8 @@ pub enum Msg {
     StackImported(Result<usize, String>),
     ProjectsLoaded(Box<projects_page::Found>),
     ProjectLine(String),
+    MosaicLine(String),
+    MosaicDone(Result<Box<mosaic_page::Done>, String>),
     ProjectDone(
         String,
         Result<Box<nachtwacht_imaging::session::Outcome>, String>,
@@ -521,6 +532,7 @@ pub struct Shared {
     pub edit: edit::EditState,
     pub stack: stack_page::StackState,
     pub projects: projects_page::ProjectsState,
+    pub mosaic: mosaic_page::MosaicState,
     /// Eigen aansturing van de apparatuur (tabblad Apparatuur).
     pub devices: devices::DevicesState,
     /// Kadreerhulp (tabblad Kadreren).
@@ -954,6 +966,7 @@ impl App {
             edit: Default::default(),
             stack: Default::default(),
             projects: Default::default(),
+            mosaic: Default::default(),
             devices: Default::default(),
             framing: Default::default(),
             combine: Default::default(),
@@ -1512,6 +1525,8 @@ impl eframe::App for App {
                 Msg::StackLine(l) => self.sh.stack.log.push(l),
                 Msg::ProjectsLoaded(f) => self.sh.projects_loaded(*f),
                 Msg::ProjectLine(l) => self.sh.projects.log.push(l),
+                Msg::MosaicLine(l) => self.sh.mosaic.log.push(l),
+                Msg::MosaicDone(res) => self.sh.mosaic_done(res),
                 Msg::ProjectDone(k, res) => self.sh.project_done(k, res),
                 Msg::StackDone(res) => {
                     let st = &mut self.sh.stack;
@@ -1692,28 +1707,37 @@ impl eframe::App for App {
                 if self.page == Page::Nina && !nina_on {
                     self.page = Page::Sequence;
                 }
-                for (gi, (group, pages)) in GROUPS.iter().enumerate() {
-                    if gi > 0 {
-                        ui.add_space(10.0);
-                    }
-                    ui.label(
-                        RichText::new(nachtwacht_i18n::t(group))
-                            .size(10.0)
-                            .family(egui::FontFamily::Monospace)
-                            .color(p.faint),
-                    );
-                    ui.add_space(2.0);
-                    for pg in pages.iter() {
-                        // zonder NINA-koppeling verdwijnt het NINA-tabblad uit de zijbalk
-                        if *pg == Page::Nina && !nina_on {
-                            continue;
+                // op een laag scherm past de lijst niet boven Instellingen en de rode modus:
+                // dan schuift alleen de lijst
+                let reserve = 2.0 * NAV_H + 40.0;
+                egui::ScrollArea::vertical()
+                    .id_salt("zijbalk")
+                    .max_height((ui.available_height() - reserve).max(120.0))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for (gi, (group, pages)) in GROUPS.iter().enumerate() {
+                            if gi > 0 {
+                                ui.add_space(10.0);
+                            }
+                            ui.label(
+                                RichText::new(nachtwacht_i18n::t(group))
+                                    .size(10.0)
+                                    .family(egui::FontFamily::Monospace)
+                                    .color(p.faint),
+                            );
+                            ui.add_space(2.0);
+                            for pg in pages.iter() {
+                                // zonder NINA-koppeling verdwijnt het NINA-tabblad uit de zijbalk
+                                if *pg == Page::Nina && !nina_on {
+                                    continue;
+                                }
+                                let st = page_status(&self.sh, &p, *pg);
+                                if nav_button(ui, &p, *pg, self.page == *pg, st) {
+                                    go = Some(*pg);
+                                }
+                            }
                         }
-                        let st = page_status(&self.sh, &p, *pg);
-                        if nav_button(ui, &p, *pg, self.page == *pg, st) {
-                            go = Some(*pg);
-                        }
-                    }
-                }
+                    });
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.label(
                         RichText::new(tr!("Versie {a}", a = nachtwacht_core::VERSION))
@@ -1814,6 +1838,7 @@ impl eframe::App for App {
                         Page::Edit => edit::show(ui, &p, &mut self.sh),
                         Page::Stack => stack_page::show(ui, &p, &mut self.sh),
                         Page::Projects => projects_page::show(ui, &p, &mut self.sh),
+                        Page::Mosaic => mosaic_page::show(ui, &p, &mut self.sh),
                         Page::Combine => combine_page::show(ui, &p, &mut self.sh),
                     });
                 if settled {
