@@ -249,6 +249,7 @@ pub fn process_folder(
         force,
         stack: crate::stack_page::stack_options(settings),
         cancel: None,
+        project_root: cfg.project_root(),
     };
     let mailcfg = if cfg.mail {
         MailConfig::from_settings(&settings.data["mail"])
@@ -263,12 +264,8 @@ pub fn process_folder(
     } else if let Some(mc) = mailcfg {
         say(&tr!("E-mail versturen naar {a}…", a = mc.to.join(", ")));
         let mut att = vec![];
-        for t in &res.targets {
-            if let Some(a) = t
-                .mail_jpg
-                .as_deref()
-                .and_then(|p| mail::Attach::file(p).ok())
-            {
+        for p in res.mail_images() {
+            if let Ok(a) = mail::Attach::file(&p) {
                 if (a.data.len() as u64) < mail::MAX_ATTACHMENT {
                     att.push(a);
                 }

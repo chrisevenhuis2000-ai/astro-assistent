@@ -37,6 +37,7 @@ pub mod nlm;
 pub mod palette;
 pub mod par;
 pub mod pcc;
+pub mod project;
 pub mod region;
 pub mod register;
 pub mod session;

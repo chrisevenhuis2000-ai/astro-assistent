@@ -1168,6 +1168,9 @@ fn night_cmd(args: &[String]) -> Result<(), String> {
         force: fl.contains_key("opnieuw"),
         stack: stack_opts,
         cancel: None,
+        project_root: cfg
+            .project_root()
+            .filter(|_| !fl.contains_key("geen-project")),
     };
     let mut lib = session::Library::open(library_dir(&fl));
     let res = night::run(&dir, &mut lib, &o, |m| println!("{m}"))?;
@@ -1184,13 +1187,11 @@ fn night_cmd(args: &[String]) -> Result<(), String> {
         return Ok(());
     };
     let mut att = vec![];
-    for t in &res.targets {
-        if let Some(p) = &t.mail_jpg {
-            match mail::Attach::file(p) {
-                Ok(a) if (a.data.len() as u64) < mail::MAX_ATTACHMENT => att.push(a),
-                Ok(_) => println!("{} is te groot voor de mail", p.display()),
-                Err(e) => println!("{}: {e}", p.display()),
-            }
+    for p in &res.mail_images() {
+        match mail::Attach::file(p) {
+            Ok(a) if (a.data.len() as u64) < mail::MAX_ATTACHMENT => att.push(a),
+            Ok(_) => println!("{} is te groot voor de mail", p.display()),
+            Err(e) => println!("{}: {e}", p.display()),
         }
     }
     mail::send(&mc, &subject, &body, att)?;

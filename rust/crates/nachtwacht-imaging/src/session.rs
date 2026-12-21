@@ -1197,7 +1197,7 @@ pub fn integration_label(secs: f64) -> String {
     }
 }
 
-fn today() -> String {
+pub(crate) fn today() -> String {
     // zonder chrono: dagen sinds 1970 naar een datum (proleptisch Gregoriaans)
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1256,7 +1256,14 @@ pub fn run_with(
     progress: impl FnMut(&str),
 ) -> Result<Outcome, FitsError> {
     let out = plan.dir.join(OUT_DIR);
-    run_nights(std::slice::from_ref(plan), &out, lib, opts, cancel, progress)
+    run_nights(
+        std::slice::from_ref(plan),
+        &out,
+        lib,
+        opts,
+        cancel,
+        progress,
+    )
 }
 
 /// Meerdere nachten van hetzelfde object samen stapelen. Elke nacht (een [`Plan`] uit
@@ -1278,7 +1285,9 @@ pub fn run_nights(
     mut progress: impl FnMut(&str),
 ) -> Result<Outcome, FitsError> {
     if plans.is_empty() {
-        return Err(FitsError::Invalid(tr!("geen nachten om te stapelen").into()));
+        return Err(FitsError::Invalid(
+            tr!("geen nachten om te stapelen").into(),
+        ));
     }
     // per filter de plannen van alle nachten
     let mut sets: Vec<FilterSet> = vec![];
@@ -1292,7 +1301,16 @@ pub fn run_nights(
     }
     let mut cache = vec![];
     if sets.len() == 1 {
-        return run_one(&sets[0].1, out, lib, opts, cancel, None, &mut cache, &mut progress);
+        return run_one(
+            &sets[0].1,
+            out,
+            lib,
+            opts,
+            cancel,
+            None,
+            &mut cache,
+            &mut progress,
+        );
     }
     run_filters(&sets, out, lib, opts, cancel, &mut cache, &mut progress)
 }
@@ -1637,6 +1655,7 @@ fn run_one(
                            with: &Masters,
                            (exposure, temp): (Option<f64>, Option<f64>),
                            (night_out, iso): (&Path, Option<i64>),
+                           say: &mut dyn FnMut(String, &mut Vec<String>),
                            log: &mut Vec<String>|
      -> Result<Option<PathBuf>, FitsError> {
         match src {
@@ -1739,6 +1758,7 @@ fn run_one(
             &none,
             (None, None),
             at,
+            &mut say,
             &mut log,
         )?;
         let groups = plan.groups();
@@ -1751,6 +1771,7 @@ fn run_one(
                 &none,
                 (g.exposure(), t),
                 at,
+                &mut say,
                 &mut log,
             )?);
         }
@@ -1761,6 +1782,7 @@ fn run_one(
             &for_flats,
             (None, None),
             at,
+            &mut say,
             &mut log,
         )?;
         if many && flat.is_none() {
@@ -1844,9 +1866,10 @@ fn run_one(
             v
         };
         if isos.len() > 1 {
-            notes.push(tr!(
-                "De nachten hebben niet dezelfde ISO of gain; de subs worden op elkaar genormaliseerd en gewogen op ruis"
-            ));
+            notes.push(
+                tr!("De nachten hebben niet dezelfde ISO of gain; de subs worden op elkaar genormaliseerd en gewogen op ruis")
+                    .into(),
+            );
         }
         for nt in &notes {
             if !log.iter().any(|l| l.ends_with(nt.as_str())) {
@@ -1881,7 +1904,12 @@ fn run_one(
         let n: usize = parts.iter().map(|p| p.lights.len()).sum();
         if multi {
             say(
-                tr!("— Groep {a}: {n} subs van {b}", a = gi + 1, n = n, b = label),
+                tr!(
+                    "— Groep {a}: {n} subs van {b}",
+                    a = gi + 1,
+                    n = n,
+                    b = label
+                ),
                 &mut log,
             );
         }

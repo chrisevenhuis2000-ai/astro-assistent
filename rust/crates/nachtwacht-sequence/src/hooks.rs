@@ -47,6 +47,10 @@ impl EndHooks for SettingsHooks {
             force: false,
             stack: session::Options::from_json(s.data.get("stapelen")),
             cancel: None,
+            project_root: cfg
+                .projects
+                .then(|| night_dir.parent().map(Path::to_path_buf))
+                .flatten(),
         };
         let mut lib = session::Library::open(nachtwacht_core::settings::data_dir().join("masters"));
         let res = night::run(night_dir, &mut lib, &opts, |m| say(m))?;
@@ -55,12 +59,8 @@ impl EndHooks for SettingsHooks {
             match self.mail_config() {
                 Ok(mc) => {
                     let mut att = vec![];
-                    for t in &res.targets {
-                        if let Some(a) = t
-                            .mail_jpg
-                            .as_deref()
-                            .and_then(|p| mail::Attach::file(p).ok())
-                        {
+                    for p in res.mail_images() {
+                        if let Ok(a) = mail::Attach::file(&p) {
                             if (a.data.len() as u64) < mail::MAX_ATTACHMENT {
                                 att.push(a);
                             }
