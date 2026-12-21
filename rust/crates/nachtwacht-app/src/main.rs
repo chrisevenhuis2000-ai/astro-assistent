@@ -1,4 +1,4 @@
-//! Nachtwacht: het venster (Rust-versie, in aanbouw).
+//! Nightgazer: het venster (Rust-versie).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use nachtwacht_i18n::tr;
 
@@ -1343,6 +1343,8 @@ impl eframe::App for App {
         if self.first_frame {
             self.first_frame = false;
             Store::default_store().mark_boot_ok(nachtwacht_core::VERSION);
+            // oude installatie (nachtwacht.exe) omzetten naar Nightgazer.exe
+            std::thread::spawn(nachtwacht_update::migrate::after_boot);
         }
         // tijdens gebruik af en toe opnieuw naar updates zoeken
         let t_now = ctx.input(|i| i.time);

@@ -23,11 +23,11 @@ Goed om te weten:
 ### Zonder installatie (draagbaar)
 
 Download `nachtwacht-rs-<versie>-windows-x64.zip`, pak hem uit waar je wilt en start
-`nachtwacht.exe`. Updates werken ook zo.
+`Nightgazer.exe`. Updates werken ook zo.
 
 ## Linux
 
-Download `nachtwacht-rs-<versie>-linux-x64.zip`, pak hem uit en start `./nachtwacht`.
+Download `nachtwacht-rs-<versie>-linux-x64.zip`, pak hem uit en start `./nightgazer`.
 De Linux-versie wordt gebouwd op Ubuntu 22.04 en werkt op distributies van die leeftijd of nieuwer.
 
 ## Bijwerken
@@ -46,13 +46,30 @@ Nightgazer werkt zichzelf bij, zonder opnieuw te installeren:
    Nightgazer met herstarten tot jij op **Nu herstarten** klikt.
 
 Wat er achter de schermen gebeurt: de update komt in je gegevensmap
-(`rust\versions\<versie>`). De geïnstalleerde `nachtwacht.exe` kijkt bij elke start of daar een
+(`rust\versions\<versie>`). De geïnstalleerde `Nightgazer.exe` kijkt bij elke start of daar een
 nieuwere, goedgekeurde versie staat en start die. Start een nieuwe versie drie keer niet goed
 op, dan valt Nightgazer vanzelf terug op de vorige. Met **Terug naar vorige versie** doe je dat
 met de hand.
 
 Een nieuwere Setup-wizard over een oudere installatie heen draaien mag altijd. Je instellingen
 blijven bewaard.
+
+### Van `nachtwacht.exe` naar `Nightgazer.exe` (0.33.0)
+
+Tot en met 0.32 heette het programma in de installatiemap nog `nachtwacht.exe`. Vanaf 0.33.0
+heet het `Nightgazer.exe`. Je hoeft daar niets voor te doen:
+
+- Werk je bij vanuit de app, dan zet Nightgazer na de eerste goede start van de nieuwe versie
+  `Nightgazer.exe` in de installatiemap en laten de snelkoppelingen in het Start-menu, op het
+  bureaublad, in de taakbalk en bij Opstarten voortaan daarnaar wijzen, net als het icoon bij
+  Windows-instellingen > *Apps*.
+- Installeer je met de nieuwe Setup-wizard, dan gebeurt hetzelfde tijdens de installatie.
+- `nachtwacht.exe` blijft als heel klein doorstartprogramma staan. Wat die naam nog gebruikt
+  (een eigen snelkoppeling, een oudere versie die een update binnenhaalt) start daarmee gewoon
+  `Nightgazer.exe`.
+
+Een taakbalkknop die je zelf had vastgezet, kan na de overgang nog even het oude icoon tonen
+totdat Windows Verkenner opnieuw start.
 
 ## Verwijderen
 
