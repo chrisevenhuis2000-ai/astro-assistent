@@ -314,7 +314,8 @@ mod tests {
         let target = String::from_utf8_lossy(&out.stdout).trim().to_string();
         assert!(
             target.eq_ignore_ascii_case(&new.to_string_lossy()),
-            "{target}"
+            "{target}\nsnelkoppeling {}\nuitvoer: {log}",
+            lnk.display()
         );
     }
 
