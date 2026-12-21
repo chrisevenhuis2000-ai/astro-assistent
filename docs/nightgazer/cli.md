@@ -54,6 +54,20 @@ nightgazer-cli project stapel M42                   # alle nachten samen -> ...\
 nightgazer-cli project stapel M42 --lokaal 128 --afwerken --map D:\Astro\opnames
 ```
 
+Een mozaïek van gestapelde panelen, en de namen van de objecten op een beeld (zie *Mozaïek* in
+[tabbladen.md](tabbladen.md)):
+
+```powershell
+nightgazer-cli mozaiek m31.fits paneel1.fits paneel2.fits paneel3.fits paneel4.fits
+nightgazer-cli mozaiek m31.fits paneel*.fits schaal=0.5 --annoteer     # half zo groot, met m31_annotatie.jpg
+nightgazer-cli mozaiek m31.fits paneel*.fits overgang=5 referentie=2   # smallere overgang; paneel 2 blijft ongewijzigd
+nightgazer-cli annoteer m31.fits                                       # m31_annotatie.jpg met namen en kompas
+nightgazer-cli annoteer stapel.fits uit.jpg max=20 ra=00:42:44 dec=+41:16:09
+```
+
+Panelen en beelden zonder plek aan de hemel (WCS) in de header worden eerst opgelost; daarvoor
+is de sterrencatalogus nodig (`nightgazer-cli catalogus download`).
+
 `project stapel` kalibreert elke nacht met zijn eigen bias, darks en flat en stapelt daarna
 alle subs in één keer; de stapelopties van `sessie` gelden ook hier. `nacht` doet dit vanzelf
 voor doelen die al in eerdere nachten staan (uit te zetten met `--geen-project`).

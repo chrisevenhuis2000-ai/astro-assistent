@@ -2,7 +2,7 @@
 
 Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
 (Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, Kadreren, Sequentie, en NINA
-als de NINA-koppeling aan staat) en *Verwerken* (Stapelen, Projecten, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
+als de NINA-koppeling aan staat) en *Verwerken* (Stapelen, Projecten, Mozaïek, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
 
@@ -283,6 +283,50 @@ het beeld van alle nachten samen ook in de mail.
 Let op: lokale normalisatie is bij meerdere nachten vaak de moeite waard (elke nacht heeft een
 andere hemelachtergrond), en een nacht met een ander beeldformaat (andere camera of uitsnede)
 doet niet mee. Nachten met een andere ISO mogen wel; de subs worden op elkaar genormaliseerd.
+
+## Mozaïek
+
+Een doel dat niet in één beeldveld past, neem je op als mozaïek: in *Kadreren* kies je
+kolommen, rijen en overlap, en de sequencer neemt de panelen een voor een op. Stapel elk paneel
+apart (bij *Stapelen*, of per paneel als eigen doel bij *Projecten*). Op dit tabblad voeg je
+de gestapelde panelen samen tot één beeld.
+
+1. **Panelen toevoegen…**: kies de gestapelde FITS-beelden, nog lineair (vóór de stretch).
+   De volgorde maakt niet uit.
+2. Kies zo nodig de instellingen (hieronder) en de naam bij *Bewaren als*.
+3. **Mozaïek maken.** Daarna kun je het resultaat meteen openen in *Bewerken* of *Beeld*.
+
+Wat er gebeurt:
+
+- **Plek aan de hemel.** Staat er al een plek (WCS) in het bestand, dan geldt die. Anders lost
+  Nightgazer elk paneel op met de eigen plate solver; daarvoor is de sterrencatalogus nodig
+  (*Apparatuur* > *Plate solving*).
+- **Fijn uitlijnen op sterren.** In de overlap worden de sterren van het ene paneel precies
+  op die van het andere gelegd, bovenop de plek uit plate solving.
+- **Helderheid gelijktrekken.** Elk paneel heeft zijn eigen hemelachtergrond en doorzicht.
+  Nightgazer vergelijkt de panelen in hun overlap en trekt ze gelijk aan het middelste paneel.
+- **Vloeiende overgang.** In de overlap loopt het ene paneel geleidelijk over in het andere,
+  over de breedte bij *Overgang* (in procenten van een paneel). Houd die kleiner dan de
+  overlap waarmee je hebt opgenomen; met 20% overlap is de standaard van 8% goed.
+
+Instellingen:
+
+- **Grootte**: 100% is even scherp als de panelen. Een mozaïek van 2 × 2 velden van de 6D is
+  dan ongeveer 70 megapixel en vraagt een paar GB geheugen; kies 50% als dat te veel is.
+- **Altijd opnieuw oplossen**: negeert een plek die al in het bestand staat.
+- **Ook een versie met de namen van de objecten**: bewaart naast het mozaïek
+  `<naam>_annotatie.jpg` met een cirkel en de naam bij elk object uit de catalogus (Messier,
+  NGC, IC) en een kompas met noord en oost.
+
+In de tabel onder *Resultaat* zie je per paneel waar de plek vandaan kwam, op hoeveel sterren
+fijn is uitgelijnd (met de restfout in pixels), wat er aan de helderheid is gedaan en welk deel
+van het mozaïek het vult. Een waarschuwing verschijnt als een paneel met geen enkel ander
+overlapt of te weinig gezamenlijke sterren heeft.
+
+Grenzen: de panelen moeten gestapelde beelden zijn (geen losse subs); gradiënten binnen een
+paneel haal je er het beste eerst uit (stap *Gradiënt* in *Bewerken*), anders zie je ze terug
+als vlakken; het resultaat is rechthoekig met lege hoeken waar geen paneel lag, snijd dat bij
+in *Bewerken*.
 
 ## Combineren
 

@@ -93,6 +93,34 @@ masters, en pas daarna alles samen uitlijnen en stapelen.
 De gekalibreerde subs staan per nacht in `…\nightgazer\projecten\<doel>\gekalibreerd\<nacht>\`.
 Die map mag je weggooien als de stapel klaar is; bij opnieuw stapelen wordt hij weer gemaakt.
 
+### Veldvervorming
+
+Uitlijnen gebeurt met een affiene transformatie (verschuiven, draaien, schaal, scheefstand).
+Dat is precies genoeg zolang elke sub hetzelfde stuk hemel op bijna dezelfde plek van de sensor
+heeft. Ligt het veld in een andere nacht gedraaid of flink verschoven, dan valt een ster op een
+ander deel van de optiek en zorgt de veldvervorming ervoor dat de hoeken niet meer passen: de
+sterren worden daar in de stapel langwerpig.
+
+Daarom probeert Nightgazer bij elke sub ook een vervormingsmodel: een polynoom van de derde
+graad bovenop de affiene transformatie, bepaald uit alle gekoppelde sterren. Het model wordt
+alleen gebruikt als het de restfout aantoonbaar kleiner maakt (minstens 20% en 0,05 pixel);
+anders blijft de uitlijning zuiver affien en verandert er niets. In het verslag staat dan
+*Veldvervorming meegenomen bij … frames (tot … px in de hoeken)*.
+
+Grenzen: er zijn minstens 30 gekoppelde sterren nodig; drizzle en lokale normalisatie rekenen
+nog met de affiene transformatie (bij drizzle staat er een waarschuwing in het verslag).
+
+### Mozaïek
+
+`mozaiek` (tabblad *Mozaïek*) voegt gestapelde panelen samen. Elk paneel krijgt een plek aan de
+hemel (WCS uit de header, anders plate solving) en wordt via de hemel omgerekend naar één
+gezamenlijk raakvlak, zodat de kromming van de projectie over meerdere graden klopt. Daarna
+worden de sterren in de overlap op elkaar gelegd (een kleine gelijkvormige correctie per
+paneel), wordt de helderheid per paneel en per kanaal gelijkgetrokken (een factor en een
+optelterm, uit blokmedianen in de overlap, voor alle panelen tegelijk opgelost) en loopt in de
+overlap het ene paneel geleidelijk over in het andere. Zie [tabbladen.md](tabbladen.md#mozaïek)
+voor de instellingen en [algoritmen.md](algoritmen.md) voor de bronnen.
+
 ### Lokale normalisatie
 
 Voor het clippen moeten alle subs dezelfde achtergrond hebben. Standaard krijgt elke sub één

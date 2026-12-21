@@ -62,6 +62,14 @@ laatste stapel in `<hoofdmap>/nightgazer/projecten.json` en schrijft het resulta
 (`NightOptions::project_root`), en `nachtwacht_sequence::planner::earlier_integration` telt er
 de eerdere nachten mee voor de stopvoorwaarde `project_uren`.
 
+`register::register` geeft naast de affiene transformatie een optionele `Distortion` (polynoom
+van de derde graad); `stack` bemonstert ermee via `register::map`. `imaging::mosaic` voegt
+panelen samen waarvan de plek als `MapGrid` (mozaïek → paneel, grof rooster) is gegeven:
+helderheid gelijktrekken en mengen. `solve::mosaic` bepaalt die plekken (WCS of plate solving,
+gezamenlijk raakvlak, fijn uitlijnen op sterren) en roept `imaging::mosaic::build` aan;
+`solve::annotate` tekent de objecten uit `core::catalog` op een beeld met WCS. In de app:
+`mosaic_page.rs`; op de opdrachtregel: `sky_cmd.rs` (`mozaiek`, `annoteer`).
+
 Grote stappen rekenen parallel via `par`, een eigen hulp op `std::thread::scope` (geen
 rayon) met vaste stukken, zodat de uitkomst bij elk aantal threads bit voor bit gelijk is; de
 regels staan in [ontwikkelen.md](ontwikkelen.md#parallel-rekenen). Het aantal threads komt
