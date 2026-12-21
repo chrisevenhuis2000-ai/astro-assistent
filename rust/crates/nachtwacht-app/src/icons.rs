@@ -22,6 +22,7 @@ pub enum Icon {
     Stack,
     Projects,
     Mosaic,
+    Blink,
     Combine,
     Image,
     Sliders,
@@ -49,7 +50,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 34] = [
+    pub const ALL: [Icon; 35] = [
         Icon::Moon,
         Icon::Target,
         Icon::Checklist,
@@ -62,6 +63,7 @@ impl Icon {
         Icon::Stack,
         Icon::Projects,
         Icon::Mosaic,
+        Icon::Blink,
         Icon::Combine,
         Icon::Image,
         Icon::Sliders,
@@ -246,6 +248,12 @@ fn prims(icon: Icon) -> Vec<Prim> {
             Closed(rounded(7.0, 2.6, 14.4, 9.2, 1.2)),
             Closed(rounded(1.6, 7.0, 9.0, 13.6, 1.2)),
             Closed(rounded(7.0, 8.0, 14.4, 14.6, 1.2)),
+        ],
+        // twee opnamen achter elkaar met een vinkje: vergelijken en keuren
+        Icon::Blink => vec![
+            Closed(rounded(4.4, 1.8, 14.4, 9.6, 1.2)),
+            Closed(rounded(1.6, 5.2, 11.6, 14.2, 1.2)),
+            Line(vec![[4.2, 9.8], [6.0, 11.6], [9.2, 7.8]]),
         ],
         Icon::Combine => vec![Ring([5.8, 8.0], 4.4), Ring([10.2, 8.0], 4.4)],
         Icon::Image => vec![

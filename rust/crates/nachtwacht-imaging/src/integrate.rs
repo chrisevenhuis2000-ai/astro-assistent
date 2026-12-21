@@ -17,7 +17,7 @@ use crate::fits::{FitsError, RowReader};
 use crate::image::Image;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Rejection {
     /// Gewoon gemiddelde.
     None,
@@ -224,6 +224,99 @@ fn linear_fit_window(vals: &[f32], low: f32, high: f32) -> (usize, usize) {
         }
     }
     (a, b)
+}
+
+impl Rejection {
+    /// De methoden met hun naam op de opdrachtregel en in de app, met gangbare grenzen.
+    pub const NAMES: [&'static str; 7] = [
+        "winsor",
+        "sigma",
+        "lineair",
+        "esd",
+        "percentiel",
+        "minmax",
+        "geen",
+    ];
+
+    /// Methode bij een naam uit [`Self::NAMES`], met de gangbare grenzen.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "winsor" => Self::Winsorized {
+                low: 3.0,
+                high: 3.0,
+            },
+            "sigma" => Self::Sigma {
+                low: 3.0,
+                high: 3.0,
+            },
+            "lineair" => Self::LinearFit {
+                low: 5.0,
+                high: 3.5,
+            },
+            "esd" => Self::Esd {
+                significance: 0.05,
+                max_outliers: 0.3,
+            },
+            "percentiel" => Self::Percentile {
+                low: 0.1,
+                high: 0.02,
+            },
+            "minmax" => Self::MinMax { low: 1, high: 1 },
+            "geen" => Self::None,
+            _ => return None,
+        })
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Winsorized { .. } => "winsor",
+            Self::Sigma { .. } => "sigma",
+            Self::LinearFit { .. } => "lineair",
+            Self::Esd { .. } => "esd",
+            Self::Percentile { .. } => "percentiel",
+            Self::MinMax { .. } => "minmax",
+            Self::None => "geen",
+        }
+    }
+
+    /// De twee grenzen als getallen (laag, hoog); bij ESD (deel uitschieters, significantie).
+    pub fn limits(&self) -> Option<(f32, f32)> {
+        match *self {
+            Self::Winsorized { low, high }
+            | Self::Sigma { low, high }
+            | Self::LinearFit { low, high }
+            | Self::Percentile { low, high } => Some((low, high)),
+            Self::Esd {
+                significance,
+                max_outliers,
+            } => Some((max_outliers, significance)),
+            Self::MinMax { low, high } => Some((low as f32, high as f32)),
+            Self::None => None,
+        }
+    }
+
+    /// Dezelfde methode met andere grenzen (zie [`Self::limits`]); `None` laat een grens staan.
+    pub fn with_limits(self, lo: Option<f32>, hi: Option<f32>) -> Self {
+        let Some((l, h)) = self.limits() else {
+            return self;
+        };
+        let (low, high) = (lo.unwrap_or(l), hi.unwrap_or(h));
+        match self {
+            Self::Winsorized { .. } => Self::Winsorized { low, high },
+            Self::Sigma { .. } => Self::Sigma { low, high },
+            Self::LinearFit { .. } => Self::LinearFit { low, high },
+            Self::Percentile { .. } => Self::Percentile { low, high },
+            Self::Esd { .. } => Self::Esd {
+                significance: high,
+                max_outliers: low,
+            },
+            Self::MinMax { .. } => Self::MinMax {
+                low: low.max(0.0) as u32,
+                high: high.max(0.0) as u32,
+            },
+            Self::None => Self::None,
+        }
+    }
 }
 
 /// Resultaat van één pixel: waarde en aantal afgewezen frames onder/boven.

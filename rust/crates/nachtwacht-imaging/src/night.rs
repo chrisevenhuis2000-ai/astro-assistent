@@ -193,7 +193,11 @@ pub fn newest_frame(dir: &Path) -> (Option<SystemTime>, usize) {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .to_lowercase();
-                if depth < 3 && name != OUT_DIR && !name.starts_with('.') {
+                if depth < 3
+                    && name != OUT_DIR
+                    && name != crate::subframes::ASIDE
+                    && !name.starts_with('.')
+                {
                     walk(&p, depth + 1, best, n);
                 }
             } else if is_frame(&p) {

@@ -19,6 +19,7 @@ mod project_cmd;
 mod sequence_cmd;
 mod sky_cmd;
 mod solve_cmd;
+mod subs_cmd;
 
 const HELP: &str = "Nightgazer
 
@@ -56,7 +57,7 @@ Gebruik:
   Kalibratie (methode van Vicent Peris, Master Calibration Frames):
   nightgazer-cli master bias|dark|flat UIT.fits FRAMES... (bestanden of een map)
       [--bias MB.fits] [--dark MD.fits] voor flats: bias en geschaalde dark eraf
-      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+      [--afwijzen winsor|sigma|lineair|esd|percentiel|minmax|geen] [--laag L] [--hoog H]
                                        standaard winsor 3/3; flats < 15 stuks percentiel 0.1/0.02
   nightgazer-cli kalibreer UITMAP LIGHTS... (bestanden of een map)
       [--bias MB.fits] [--dark MD.fits] [--flat MF.fits]
@@ -103,7 +104,7 @@ Gebruik:
       [--referentie N]                 dit frame (vanaf 1) als referentie; anders automatisch
       [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
       [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
-      [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
+      [--afwijzen winsor|sigma|lineair|esd|percentiel|minmax|geen] [--laag L] [--hoog H]
       [--lokaal PX] [--lokaal-schaal]  lokale normalisatie (rooster PX, 64..512)
       [--drizzle 2|3] [--pixfrac F]    ook UIT-drizzle.fits en UIT-dekking.fits (gedebayerde
                                        frames; Bayer-drizzle kan alleen via `sessie`)
@@ -490,9 +491,13 @@ fn run(args: &[String]) -> Result<(), String> {
         Some(c) if flats_cmd::COMMANDS.contains(&c) => flats_cmd::run(c, &args[1..], &s)?,
         Some(c) if project_cmd::COMMANDS.contains(&c) => project_cmd::run(&args[1..], &s)?,
         Some(c) if sky_cmd::COMMANDS.contains(&c) => sky_cmd::run(c, &args[1..], &s)?,
+        Some(c) if subs_cmd::COMMANDS.contains(&c) => {
+            let (pos, fl) = split_flags(&args[1..], &["opzij", "veld"], &[])?;
+            subs_cmd::run(&pos, &fl)?
+        }
         _ => {
             return Err(format!(
-                "{HELP}\n{}{}{}{}{}{}{}{}",
+                "{HELP}\n{}{}{}{}{}{}{}{}{}",
                 devices_cmd::HELP,
                 focus_cmd::HELP,
                 flats_cmd::HELP,
@@ -500,6 +505,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 guiding_cmd::HELP,
                 solve_cmd::HELP,
                 sky_cmd::HELP,
+                subs_cmd::HELP,
                 sequence_cmd::HELP
             ))
         }
@@ -783,7 +789,41 @@ fn session_options(
         cosmetic: cosmetic_flags(fl, base.cosmetic)?,
         local_norm: local_norm_flags(fl, base.local_norm)?,
         drizzle: drizzle_flags(fl, base.drizzle)?,
+        rejection: if ["afwijzen", "laag", "hoog"]
+            .iter()
+            .any(|k| fl.contains_key(*k))
+        {
+            Some(rejection_from(
+                fl,
+                base.rejection
+                    .unwrap_or(nachtwacht_imaging::stack::StackOptions::default().rejection),
+            )?)
+        } else {
+            base.rejection
+        },
+        select: select_flags(fl, base.select)?,
     })
+}
+
+/// `--keur standaard|streng|uit` en de losse grenzen (`uit` zet een grens uit).
+fn select_flags(
+    fl: &Flags,
+    base: nachtwacht_imaging::subframes::Rules,
+) -> Result<nachtwacht_imaging::subframes::Rules, String> {
+    use nachtwacht_imaging::subframes::Rules;
+    let mut r = match fl.get("keur").map(String::as_str) {
+        None => base,
+        Some("standaard") => Rules::default(),
+        Some("streng") => Rules::strict(),
+        Some("uit") => Rules::NONE,
+        Some(x) => return Err(format!("--keur: standaard, streng of uit (niet {x})")),
+    };
+    r.max_fwhm_ratio = num_or_off(fl, "max-fwhm", r.max_fwhm_ratio)?;
+    r.max_eccentricity = num_or_off(fl, "max-ecc", r.max_eccentricity)?;
+    r.min_stars_ratio = num_or_off(fl, "min-sterren", r.min_stars_ratio)?;
+    r.max_background_ratio = num_or_off(fl, "max-achtergrond", r.max_background_ratio)?;
+    r.max_noise_ratio = num_or_off(fl, "max-ruis", r.max_noise_ratio)?;
+    Ok(r)
 }
 
 /// Samenvatting van de nieuwe stapelstappen voor `sessie` en `nacht`.
@@ -1004,42 +1044,16 @@ fn rejection_from(
     fl: &std::collections::HashMap<String, String>,
     default: integrate::Rejection,
 ) -> Result<integrate::Rejection, String> {
-    use integrate::Rejection as R;
     let mut rej = default;
     if let Some(a) = fl.get("afwijzen") {
-        rej = match a.as_str() {
-            "winsor" => R::Winsorized {
-                low: 3.0,
-                high: 3.0,
-            },
-            "sigma" => R::Sigma {
-                low: 3.0,
-                high: 3.0,
-            },
-            "percentiel" => R::Percentile {
-                low: 0.1,
-                high: 0.02,
-            },
-            "geen" => R::None,
-            x => return Err(format!("onbekende afwijzing: {x}")),
-        };
+        rej = integrate::Rejection::from_name(a).ok_or_else(|| {
+            format!(
+                "onbekende afwijzing: {a} (kies uit {})",
+                integrate::Rejection::NAMES.join(", ")
+            )
+        })?;
     }
-    let (lo, hi) = (fnum(fl, "laag")?, fnum(fl, "hoog")?);
-    Ok(match rej {
-        R::Winsorized { low, high } => R::Winsorized {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::Sigma { low, high } => R::Sigma {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::Percentile { low, high } => R::Percentile {
-            low: lo.unwrap_or(low),
-            high: hi.unwrap_or(high),
-        },
-        R::None => R::None,
-    })
+    Ok(rej.with_limits(fnum(fl, "laag")?, fnum(fl, "hoog")?))
 }
 
 fn library_dir(fl: &std::collections::HashMap<String, String>) -> std::path::PathBuf {

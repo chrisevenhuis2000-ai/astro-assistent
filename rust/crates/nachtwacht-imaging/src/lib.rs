@@ -47,6 +47,7 @@ pub mod starless;
 pub mod stars;
 pub mod stats;
 pub mod stretch;
+pub mod subframes;
 pub mod workflow;
 
 pub use image::Image;
