@@ -3822,3 +3822,5 @@ het totaal van {h} uur over alle nachten is gehaald	the total of {h} hours over 
 Ook alle nachten van hetzelfde doel samen stapelen	Also stack all nights of the same target together
 Staat een doel ook in eerdere nachtmappen, dan maakt Nightgazer na de nacht ook één stapel van alle nachten samen (elke nacht met zijn eigen flats en darks) en mailt dat beeld mee. Zie het tabblad Projecten.	If a target is also in earlier night folders, Nightgazer also makes one stack of all nights together after the night (each night with its own flats and darks) and mails that image too. See the Projects tab.
 Niet in deze nacht; als de bibliotheek een passende master heeft, wordt die gebruikt	Not in this night; if the library has a matching master, that one is used
+Veldvervorming meegenomen bij {a} van {b} frames (tot {c} px in de hoeken)	Field distortion corrected in {a} of {b} frames (up to {c} px in the corners)
+Drizzle houdt nog geen rekening met de veldvervorming; in de hoeken kunnen sterren iets onscherper zijn dan in de gewone stapel	Drizzle does not take the field distortion into account yet; stars in the corners can be slightly softer than in the normal stack

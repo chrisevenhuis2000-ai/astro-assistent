@@ -1035,6 +1035,7 @@ mod tests {
             .map(|(p, d)| AlignedFrame {
                 path: p.clone(),
                 to_frame: shift(d.0, d.1),
+                distortion: None,
                 weight: 1.0,
                 norm: FrameNorm::Shift(vec![0.0; size.2]),
             })

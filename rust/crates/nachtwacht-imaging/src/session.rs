@@ -2046,6 +2046,29 @@ fn run_one(
             }
         }
         let (rw, rh) = (r.integration.image.width, r.integration.image.height);
+        let bent: Vec<f64> = r
+            .aligned
+            .iter()
+            .filter_map(|a| a.distortion.map(|d| d.max_offset(rw, rh)))
+            .collect();
+        if !bent.is_empty() {
+            say(
+                tr!(
+                    "Veldvervorming meegenomen bij {a} van {b} frames (tot {c} px in de hoeken)",
+                    a = bent.len(),
+                    b = r.aligned.len(),
+                    c = format!("{:.1}", bent.iter().cloned().fold(0.0, f64::max))
+                ),
+                &mut log,
+            );
+            if opts.drizzle.is_some() && main {
+                let nt = tr!(
+                    "Drizzle houdt nog geen rekening met de veldvervorming; in de hoeken kunnen sterren iets onscherper zijn dan in de gewone stapel"
+                );
+                say(format!("⚠ {nt}"), &mut log);
+                notes.push(nt.to_string());
+            }
+        }
         let centre = (rw as f64 / 2.0, rh as f64 / 2.0);
         let g_used = r.frames.iter().filter(|f| f.skipped.is_none()).count();
         let wmax = r

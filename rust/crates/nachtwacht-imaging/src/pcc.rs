@@ -137,6 +137,7 @@ pub fn solve(
             quad_stars: 50,
             code_tolerance: 0.012,
             match_radius: 3.0,
+            distortion: false,
         };
         if let Some(r) = register(&proj, &det, &o) {
             let t = r.transform;

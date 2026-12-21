@@ -18,7 +18,7 @@
 use crate::fits::{self, FitsError, Header, RowReader};
 use crate::integrate::{integrate_with, Integration, Rejection};
 use crate::localnorm::{self, FrameNorm, LocalNormOptions};
-use crate::register::{register, Affine, RegisterOptions, Registration};
+use crate::register::{register, Affine, Distortion, RegisterOptions, Registration};
 use crate::stars::{self, DetectOptions, Star};
 use nachtwacht_i18n::tr;
 use std::path::{Path, PathBuf};
@@ -182,6 +182,8 @@ pub struct AlignedFrame {
     pub path: PathBuf,
     /// Referentie → frame.
     pub to_frame: Affine,
+    /// Veldvervorming bovenop `to_frame` (zie [`crate::register::Distortion`]).
+    pub distortion: Option<Distortion>,
     pub weight: f32,
     pub norm: FrameNorm,
 }
@@ -225,21 +227,21 @@ pub(crate) fn sample(band: &[f32], w: usize, by0: usize, bh: usize, sx: f32, sy:
 fn warp_rows(
     r: &mut RowReader,
     ch: usize,
-    t: &Affine,
+    (t, d): (&Affine, Option<&Distortion>),
     (w, y0, rows): (usize, usize, usize),
 ) -> Result<Vec<f32>, FitsError> {
     let (sw, sh) = (r.width(), r.height());
     let mut ymin = f64::MAX;
     let mut ymax = f64::MIN;
-    for (x, y) in [
-        (0.0, y0 as f64),
-        (w as f64, y0 as f64),
-        (0.0, (y0 + rows) as f64),
-        (w as f64, (y0 + rows) as f64),
-    ] {
-        let (_, sy) = t.apply(x, y);
-        ymin = ymin.min(sy);
-        ymax = ymax.max(sy);
+    // langs de boven- en onderrand: met vervorming is de bronstrook niet recht
+    let steps = if d.is_some() { 16 } else { 1 };
+    for k in 0..=steps {
+        let x = w as f64 * k as f64 / steps as f64;
+        for y in [y0 as f64, (y0 + rows) as f64] {
+            let (_, sy) = crate::register::map(t, d, x, y);
+            ymin = ymin.min(sy);
+            ymax = ymax.max(sy);
+        }
     }
     let by0 = (ymin.floor() as i64 - 3).clamp(0, sh as i64) as usize;
     let by1 = (ymax.ceil() as i64 + 4).clamp(0, sh as i64) as usize;
@@ -252,7 +254,7 @@ fn warp_rows(
     crate::par::rows_mut(&mut out, w, crate::par::band_rows(w), |r0, part| {
         for (j, o) in part.iter_mut().enumerate() {
             let (x, y) = (j % w, y0 + r0 + j / w);
-            let (sx, sy) = t.apply(x as f64, y as f64);
+            let (sx, sy) = crate::register::map(t, d, x as f64, y as f64);
             if sx < -0.5 || sy < -0.5 || sx > sw as f64 - 0.5 || sy > sh as f64 - 0.5 {
                 continue;
             }
@@ -320,11 +322,7 @@ pub fn stack(
         }
         if rep.skipped.is_none() {
             let reg = if i == reference {
-                Some(Registration {
-                    transform: Affine::IDENTITY,
-                    matched: f.stars.len(),
-                    rms: 0.0,
-                })
+                Some(Registration::identity(f.stars.len()))
             } else {
                 register(&ref_info.stars, &f.stars, &RegisterOptions::default())
             };
@@ -399,6 +397,7 @@ pub fn stack(
         .map(|((i, t, w), n)| AlignedFrame {
             path: infos[*i].path.clone(),
             to_frame: *t,
+            distortion: reports[*i].registration.as_ref().and_then(|r| r.distortion),
             weight: *w,
             norm: n.clone(),
         })
@@ -491,7 +490,12 @@ pub fn integrate_aligned(
     let mut fetch = |k: usize, ch: usize, y0: usize, rows: usize| {
         check_cancel(cancel)?;
         let f = &frames[k];
-        let mut d = warp_rows(&mut readers[k], ch, &f.to_frame, (rw, y0, rows))?;
+        let mut d = warp_rows(
+            &mut readers[k],
+            ch,
+            (&f.to_frame, f.distortion.as_ref()),
+            (rw, y0, rows),
+        )?;
         f.norm.apply_rows(ch, y0, rw, &mut d);
         Ok(d)
     };
