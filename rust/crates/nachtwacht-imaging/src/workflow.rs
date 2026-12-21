@@ -1,6 +1,6 @@
 //! Werkstroom: een reeks bewerkingsstappen met hun instellingen, zoals het tabblad
 //! *Bewerken* die opbouwt. Bewaarbaar als JSON, zodat dezelfde stappen later op het volle
-//! beeld of door de pipeline (`nachtwacht-cli werkstroom`) gedraaid kunnen worden.
+//! beeld of door de pipeline (`nightgazer-cli werkstroom`) gedraaid kunnen worden.
 
 use crate::channels::{self, Equalize, LrgbOptions, RgbOptions, Slot, Sources};
 use crate::dualband::{self, DualbandOptions};

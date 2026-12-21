@@ -1,13 +1,19 @@
 [package]
 name = "nachtwacht-cli"
-description = "Nachtwacht vanaf de commandoregel (tussenstap op weg naar de Rust-app)"
+description = "Nightgazer vanaf de opdrachtregel (nightgazer-cli)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "nachtwacht-cli"
+name = "nightgazer-cli"
 path = "src/main.rs"
+
+# Doorstarter onder de oude naam (tot en met 0.34): voert dezelfde opdracht uit met
+# nightgazer-cli ernaast. Voor oude taken, scripts en snelkoppelingen.
+[[bin]]
+name = "nachtwacht-cli"
+path = "src/bin/nachtwacht-cli.rs"
 
 [dependencies]
 chrono.workspace = true
@@ -16,6 +22,7 @@ nachtwacht-imaging = { path = "../nachtwacht-imaging" }
 nachtwacht-devices = { path = "../nachtwacht-devices" }
 nachtwacht-solve = { path = "../nachtwacht-solve" }
 nachtwacht-sequence = { path = "../nachtwacht-sequence" }
+nachtwacht-update = { path = "../nachtwacht-update" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde_json.workspace = true
 

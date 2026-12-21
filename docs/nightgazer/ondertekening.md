@@ -22,7 +22,7 @@ All team members use multi-factor authentication for GitHub and SignPath.
 
 ## What gets signed
 
-Only binaries built from this repository's own source: `nachtwacht.exe`, `nachtwacht-cli.exe`
+Only binaries built from this repository's own source: `Nightgazer.exe`, `nightgazer-cli.exe`
 and the Inno Setup installer that contains them. Every release is approved manually.
 
 ## Privacy

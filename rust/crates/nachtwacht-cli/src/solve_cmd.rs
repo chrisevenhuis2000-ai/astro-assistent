@@ -20,7 +20,7 @@ pub const COMMANDS: [&str; 3] = ["oplossen", "catalogus", "centreer"];
 /// Hulptekst, ingevoegd in de algemene hulp.
 pub const HELP: &str =
     "  Plate solving (eigen solver, sterrencatalogus van ≈ 26 MB; zie `catalogus`):
-  nachtwacht oplossen BESTAND          FITS of Canon .CR2: waar aan de hemel is dit?
+  nightgazer-cli oplossen BESTAND      FITS of Canon .CR2: waar aan de hemel is dit?
       [ra=05:35:17 dec=-05:23:28]      geschatte positie (J2000); anders uit de header
       [straal=5]                       zo ver (graden) mag het echte midden ernaast liggen
       [schaal=1.85] [tolerantie=0.05]  boogsec/px; anders uit FOCALLEN/XPIXSZ of de app
@@ -29,11 +29,11 @@ pub const HELP: &str =
       [tijd=60]                        hoogstens zoveel seconden
       [uit=KOPIE.fits]                 kopie met de WCS in de header (CR2: als 16-bit FITS)
       [sim]                            de hemel van de simulator in plaats van de catalogus
-  nachtwacht catalogus                 waar de sterrencatalogus staat en of hij compleet is
-  nachtwacht catalogus download        downloaden (hervat een onderbroken download)
-  nachtwacht catalogus controleer      het controlegetal (SHA-256) nagaan
-  nachtwacht catalogus pad             alleen het pad
-  nachtwacht centreer DOEL | ra=… dec=…  richten, opname, oplossen en bijsturen tot het doel
+  nightgazer-cli catalogus             waar de sterrencatalogus staat en of hij compleet is
+  nightgazer-cli catalogus download    downloaden (hervat een onderbroken download)
+  nightgazer-cli catalogus controleer  het controlegetal (SHA-256) nagaan
+  nightgazer-cli catalogus pad         alleen het pad
+  nightgazer-cli centreer DOEL | ra=… dec=…  richten, opname, oplossen en bijsturen tot het doel
                                        in het midden staat (montering en camera uit de app)
       [tolerantie=30]                  klaar binnen zoveel boogseconden
       [pogingen=5]                     hoogstens zoveel opnames
@@ -61,11 +61,11 @@ fn catalog_cmd(args: &[String]) -> Result<(), String> {
             println!("Sterrencatalogus: {}", path.display());
             match download::status(&path, &src) {
                 Status::Missing => println!(
-                    "Nog niet gedownload ({:.1} MB). Gebruik: nachtwacht catalogus download",
+                    "Nog niet gedownload ({:.1} MB). Gebruik: nightgazer-cli catalogus download",
                     src.size as f64 / 1e6
                 ),
                 Status::Partial { bytes } => println!(
-                    "Onderbroken download: {:.1} van {:.1} MB. Gebruik: nachtwacht catalogus download",
+                    "Onderbroken download: {:.1} van {:.1} MB. Gebruik: nightgazer-cli catalogus download",
                     bytes as f64 / 1e6,
                     src.size as f64 / 1e6
                 ),
@@ -222,7 +222,7 @@ fn solve_cmd(args: &[String], s: &Settings) -> Result<(), String> {
     } else {
         Box::new(
             download::open_default()
-                .map_err(|e| format!("{e}\nDownloaden: nachtwacht catalogus download"))?,
+                .map_err(|e| format!("{e}\nDownloaden: nightgazer-cli catalogus download"))?,
         )
     };
     match position {
@@ -367,7 +367,7 @@ fn centre_cmd(args: &[String], s: &Settings) -> Result<(), String> {
     } else {
         Arc::new(
             download::open_default()
-                .map_err(|e| format!("{e}\nDownloaden: nachtwacht catalogus download"))?,
+                .map_err(|e| format!("{e}\nDownloaden: nightgazer-cli catalogus download"))?,
         )
     };
     let label = if name.is_empty() {

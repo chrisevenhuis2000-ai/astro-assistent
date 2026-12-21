@@ -524,7 +524,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 Illustration::Telescope,
                 tr!("Nog geen beeld geopend"),
                 tr!(
-                    "Een gestapeld resultaat (nachtwacht-cli stapel) of een losse sub. \
+                    "Een gestapeld resultaat (nightgazer-cli stapel) of een losse sub. \
                      Een Bayer-mozaïek wordt voor de weergave samengevoegd per 2×2."
                 ),
                 Some(tr!("Beeld openen…")),

@@ -13,13 +13,13 @@ use nachtwacht_devices::phd2::{AppState, Guider, GuiderStatus, GuidingSettings, 
 
 /// Hulptekst, ingevoegd in de hulp van de apparaten.
 pub const HELP: &str = "  Geleiden met PHD2 (PHD2 moet draaien met Tools › Enable Server):
-  nachtwacht guiding                   toestand, profiel, pixelschaal, ster en RMS
-  nachtwacht guiding start             geleiden starten (zo nodig ster kiezen en kalibreren) en
+  nightgazer-cli guiding               toestand, profiel, pixelschaal, ster en RMS
+  nightgazer-cli guiding start         geleiden starten (zo nodig ster kiezen en kalibreren) en
                                        wachten tot het tot rust is
-  nachtwacht guiding stop              geleiden en opnames van PHD2 stoppen
-  nachtwacht guiding dither [PX]       ditheren (standaard uit de instellingen) en wachten
-  nachtwacht guiding pauze | hervat    geleiden pauzeren of hervatten
-  nachtwacht guiding profielen         profielen van PHD2 (* = gekozen)
+  nightgazer-cli guiding stop          geleiden en opnames van PHD2 stoppen
+  nightgazer-cli guiding dither [PX]   ditheren (standaard uit de instellingen) en wachten
+  nightgazer-cli guiding pauze | hervat  geleiden pauzeren of hervatten
+  nightgazer-cli guiding profielen     profielen van PHD2 (* = gekozen)
   Opties: [--host NAAM] [--poort 4400 | --instantie N]; anders zoals in de app
 ";
 

@@ -4,7 +4,8 @@ name: Rust-release
 # op main (of met de hand via "Run workflow"). Tag: rust-v<versie>, gemarkeerd als pre-release
 # en nooit als "latest", zodat de updater van de Python-app er niets van merkt. De Rust-app
 # vindt hem via nachtwacht-rs-<versie>-<platform>.zip (+ .sha256). In de zip: Nightgazer.exe
-# (Linux: nightgazer), de opdrachtregel en de doorstarter nachtwacht(.exe) voor oudere updaters. Voor Windows komt er ook
+# (Linux: nightgazer), nightgazer-cli en de doorstarters nachtwacht(.exe) (voor oudere updaters)
+# en nachtwacht-cli(.exe) (voor oude taken en scripts). Voor Windows komt er ook
 # een installatiewizard bij: Nightgazer-Setup-<versie>.exe (packaging/nightgazer-setup.iss).
 on:
   push:
@@ -59,6 +60,8 @@ jobs:
           # naam: updaters tot en met 0.32 zoeken nachtwacht(.exe) in het pakket.
           if [ "${{ runner.os }}" = "Windows" ]; then MAIN=Nightgazer.exe; else MAIN=nightgazer; fi
           cp rust/target/release/nightgazer${{ matrix.ext }} pkg/$MAIN
+          cp rust/target/release/nightgazer-cli${{ matrix.ext }} pkg/
+          # doorstarters onder de oude namen (nachtwacht = venster, nachtwacht-cli = opdrachtregel)
           cp rust/target/release/nachtwacht${{ matrix.ext }} rust/target/release/nachtwacht-cli${{ matrix.ext }} pkg/
           if [ "${{ runner.os }}" = "Windows" ]; then
             (cd pkg && 7z a -tzip ../out/$NAME . >/dev/null)

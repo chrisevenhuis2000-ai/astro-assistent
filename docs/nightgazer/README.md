@@ -17,7 +17,7 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 | [De eerste nacht](eerste-nacht.md) | De hele nacht met de 152 Mak-Newton, 6D, CEM25P en PHD2: de proeven binnen in volgorde, dan Apparatuur → Pooluitlijning → Scherpstellen → Kadreren → Sequentie → Automatisch en flats, en wat je terugstuurt |
 | [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning (meten met plate solving en bijstellen), Collimatie, Stapelen, Combineren, Beeld, Bewerken, Apparatuur (met plate solving, centreren, scherpstellen, autofocus en flats), Kadreren, Sequentie (een hele nacht onbemand), NINA (optioneel), Automatisch, Instellingen |
 | [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, cosmetische correctie, stapelen (lokale normalisatie, drizzle), mono en smalband per filter, RGB/LRGB, paletten, dualband, gradiënt, kleur, deconvolutie, ruis, sterren apart, stretch |
-| [Opdrachtregel (nachtwacht-cli)](cli.md) | Alle commando's met voorbeelden, ook oplossen, centreren, scherpte meten en autofocus |
+| [Opdrachtregel (nightgazer-cli)](cli.md) | Alle commando's met voorbeelden, ook oplossen, centreren, scherpte meten en autofocus |
 | [Sequencer: het nachtplan](sequencer.md) | Een hele nacht onbemand: de indeling van een `.ngseq`-plan, voorwaarden, flip, veiligheid, foutbeleid, autofocus tijdens de nacht, hervatten |
 | [Eerste proef met de CEM25P](proef-cem25p.md) | Tien minuten binnen, zonder telescoop: verbinden, kleine bewegingen, stoppen, parkeren, logboek insturen |
 | [Eerste proef met de Canon 6D](proef-6d.md) | Een kwartier binnen: verbinden over USB, bulb, opslag op de computer, beeldformaat, spiegelvergrendeling, kleuren van het CR2, live view, klok, logboek insturen |
@@ -44,7 +44,7 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 ## Uitgangspunten
 
 - **Eén programma, geen afhankelijkheden.** Geen Python, Qt of Siril nodig: alles zit in
-  `nachtwacht.exe` (venster) en `nachtwacht-cli.exe` (opdrachtregel).
+  `Nightgazer.exe` (venster) en `nightgazer-cli.exe` (opdrachtregel).
 - **Clean-room beeldverwerking.** De verwerkingsstappen zijn zelf geschreven op basis van
   gepubliceerde artikelen, boeken en openbare tutorials. Er zit geen code van PixInsight of
   van Siril (GPL) in, en de app kopieert het uiterlijk van PixInsight niet. Zie

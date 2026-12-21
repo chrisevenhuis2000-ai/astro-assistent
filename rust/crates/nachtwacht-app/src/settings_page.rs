@@ -195,7 +195,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     sh.recompute();
                 }
                 ui.add_space(6.0);
-                help_text(ui, p, tr!("Geldt voor de hele app, direct. De opdrachtregel (nachtwacht-cli) blijft Nederlands."));
+                help_text(ui, p, tr!("Geldt voor de hele app, direct. De opdrachtregel (nightgazer-cli) blijft Nederlands."));
             });
             ui.add_space(12.0);
             anchored_card(ui, p, Anchor::Performance, |ui| performance_card(ui, p, sh));

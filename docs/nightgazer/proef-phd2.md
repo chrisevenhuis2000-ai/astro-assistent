@@ -88,7 +88,7 @@ ziet, ook als het klopt.
    staat (bijvoorbeeld `C:\Program Files (x86)\PHDGuiding2\phd2.exe`). Nightgazer sluit PHD2
    nooit af; dat doe je zelf.
 
-Hetzelfde kan ook vanaf de opdrachtregel: `nachtwacht-cli guiding`, `guiding start`,
+Hetzelfde kan ook vanaf de opdrachtregel: `nightgazer-cli guiding`, `guiding start`,
 `guiding dither`, `guiding stop` (zie [cli](cli.md#geleiden-met-phd2)).
 
 ## Afsluiten en insturen

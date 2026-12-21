@@ -685,22 +685,27 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
 
 /// Windows Taakplanner: dezelfde verwerking als de app dicht is.
 fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
-    let cli = std::env::current_exe().ok().and_then(|e| {
-        e.parent().map(|d| {
-            d.join(if cfg!(windows) {
-                "nachtwacht-cli.exe"
-            } else {
-                "nachtwacht-cli"
-            })
-        })
-    });
+    // De opdrachtregel in de installatiemap (naast de starter), niet die in de map van een
+    // update: die wordt na twee updates opgeruimd. Die in de installatiemap voert de opdracht
+    // zelf met de nieuwste update uit.
+    let cli = [
+        Some(nachtwacht_update::launcher_exe()),
+        std::env::current_exe().ok(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(|e| {
+        e.parent()
+            .map(|d| d.join(nachtwacht_update::cli_exe_name()))
+    })
+    .find(|c| c.is_file());
     ui.label(RichText::new(tr!("Als de app dicht is")).color(p.muted));
     help_text(
         ui,
         p,
         tr!(
             "Is Nightgazer 's ochtends dicht? Zet dan een taak in de Windows Taakplanner; die \
-             draait op de vaste tijd 'nachtwacht-cli nacht'. Een nacht die de app al deed, \
+             draait op de vaste tijd 'nightgazer-cli nacht'. Een nacht die de app al deed, \
              slaat hij over."
         ),
     );
@@ -708,9 +713,9 @@ fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
     ui.horizontal(|ui| {
         let can = cfg!(windows) && cli.as_ref().is_some_and(|c| c.exists());
         let why = if cfg!(windows) {
-            tr!("nachtwacht-cli.exe staat niet naast Nightgazer")
+            tr!("nightgazer-cli.exe staat niet naast Nightgazer")
         } else {
-            tr!("Alleen op Windows; gebruik op Linux cron met 'nachtwacht-cli nacht'")
+            tr!("Alleen op Windows; gebruik op Linux cron met 'nightgazer-cli nacht'")
         };
         if btn(ui, p, BtnKind::Normal, can, tr!("Taak aanmaken"))
             .on_disabled_hover_text(why)
@@ -760,7 +765,7 @@ fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
     }
 }
 
-const TASK: &str = "Nightgazer automatische nacht";
+const TASK: &str = nachtwacht_update::migrate::TASK_NAME;
 
 fn schtasks(args: &[&str]) -> Result<String, String> {
     let mut c = std::process::Command::new("schtasks");

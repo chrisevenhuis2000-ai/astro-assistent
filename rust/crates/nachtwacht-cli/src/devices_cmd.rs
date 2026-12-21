@@ -36,21 +36,21 @@ pub const COMMANDS: [&str; 8] = [
 /// Hulptekst, ingevoegd in de algemene hulp.
 pub const HELP: &str =
     "  Apparaten (eigen aansturing zoals het tabblad Apparatuur; drivers uit de app):
-  nachtwacht apparaten                 verbinden en per apparaat info, mogelijkheden en status
-  nachtwacht apparaten zoek            Alpaca-servers en hun apparaten op het netwerk zoeken
-  nachtwacht apparaten poorten         seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
-  nachtwacht apparaten ascom           geïnstalleerde ASCOM-drivers per soort (alleen Windows)
-  nachtwacht apparaten camera's        aangesloten Canon-camera's (USB) voor de driver Canon
-  nachtwacht richt DOEL | RA DEC       richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
+  nightgazer-cli apparaten             verbinden en per apparaat info, mogelijkheden en status
+  nightgazer-cli apparaten zoek        Alpaca-servers en hun apparaten op het netwerk zoeken
+  nightgazer-cli apparaten poorten     seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
+  nightgazer-cli apparaten ascom       geïnstalleerde ASCOM-drivers per soort (alleen Windows)
+  nightgazer-cli apparaten camera's    aangesloten Canon-camera's (USB) voor de driver Canon
+  nightgazer-cli richt DOEL | RA DEC   richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens
-  nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND|MAP]
+  nightgazer-cli belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND|MAP]
                     [bewaar=cr2|fits|beide]
                                        opname maken, bewaren als 16-bit FITS (Canon: het CR2,
                                        als FITS of allebei; standaard zoals in de app, anders
                                        cr2), cijfers tonen (zonder uit=: in de opnamemap)
-  nachtwacht parkeer | unpark          montering parkeren of ontparkeren
-  nachtwacht focus STAND | +N | -N     focuser naar een stand, of N stappen naar buiten/binnen
-  nachtwacht filter NAAM | NUMMER      filter kiezen (nummer vanaf 1)
+  nightgazer-cli parkeer | unpark      montering parkeren of ontparkeren
+  nightgazer-cli focus STAND | +N | -N  focuser naar een stand, of N stappen naar buiten/binnen
+  nightgazer-cli filter NAAM | NUMMER  filter kiezen (nummer vanaf 1)
   Gemeenschappelijk: [--sim] de ingebouwde simulator in plaats van de drivers uit de app
 ";
 
@@ -442,7 +442,7 @@ fn ascom_drivers() -> Result<(), String> {
     if !ascom::available() {
         println!(
             "ASCOM-drivers bestaan alleen op Windows. Gebruik op dit systeem Alpaca \
-             (`nachtwacht apparaten zoek`), bijvoorbeeld via ASCOM Remote op de Windows-laptop."
+             (`nightgazer-cli apparaten zoek`), bijvoorbeeld via ASCOM Remote op de Windows-laptop."
         );
         return Ok(());
     }
@@ -475,7 +475,7 @@ fn ascom_drivers() -> Result<(), String> {
 pub(crate) fn target(pos: &[&str]) -> Result<(String, f64, f64), String> {
     if pos.is_empty() {
         return Err(
-            "gebruik: nachtwacht richt DOEL | RA DEC (bv. M42 of 05:35:17 -05:23:28)".into(),
+            "gebruik: nightgazer-cli richt DOEL | RA DEC (bv. M42 of 05:35:17 -05:23:28)".into(),
         );
     }
     if pos.len() == 2 {
@@ -524,7 +524,7 @@ fn slew(r: &Rig, pos: &[&str]) -> Result<(), String> {
         .and_then(|m| m.status)
         .is_some_and(|s| s.parked)
     {
-        return Err("De montering is geparkeerd. Ontparkeer eerst: nachtwacht unpark".into());
+        return Err("De montering is geparkeerd. Ontparkeer eerst: nightgazer-cli unpark".into());
     }
     println!("Richten…");
     let hub = &r.hub;
@@ -557,7 +557,7 @@ fn slew(r: &Rig, pos: &[&str]) -> Result<(), String> {
 }
 
 fn expose(r: &Rig, pos: &[&str]) -> Result<(), String> {
-    let usage = "gebruik: nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND|MAP] [bewaar=cr2|fits|beide]";
+    let usage = "gebruik: nightgazer-cli belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND|MAP] [bewaar=cr2|fits|beide]";
     let seconds: f64 = pos
         .first()
         .and_then(|v| v.replace(',', ".").parse().ok())
@@ -740,7 +740,7 @@ fn info_gain(mode: &GainMode, g: Option<i32>) -> String {
 }
 
 fn focus(r: &Rig, pos: &[&str]) -> Result<(), String> {
-    let usage = "gebruik: nachtwacht focus STAND | +N | -N";
+    let usage = "gebruik: nightgazer-cli focus STAND | +N | -N";
     let arg = *pos.first().ok_or(usage)?;
     let n: i32 = arg.parse().map_err(|_| usage)?;
     r.open(DeviceKind::Focuser)?;
@@ -772,7 +772,7 @@ fn focus(r: &Rig, pos: &[&str]) -> Result<(), String> {
 }
 
 fn filter(r: &Rig, pos: &[&str]) -> Result<(), String> {
-    let usage = "gebruik: nachtwacht filter NAAM | NUMMER";
+    let usage = "gebruik: nightgazer-cli filter NAAM | NUMMER";
     let want = pos.join(" ");
     if want.trim().is_empty() {
         return Err(usage.into());
