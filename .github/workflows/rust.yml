@@ -113,6 +113,7 @@ jobs:
           foreach ($f in "Nightgazer.exe","nachtwacht.exe","nightgazer-cli.exe","nachtwacht-cli.exe") { if (Test-Path "$dir\$f") { throw "$f staat er na verwijderen nog" } }
           if (Test-Path $lnk) { throw "snelkoppeling staat er na verwijderen nog" }
           Write-Host "installeren en verwijderen werken"
+          exit 0  # de bewust mislukte opdracht hierboven laat anders zijn foutcode achter
       - uses: actions/upload-artifact@v4
         with:
           name: Nightgazer-Setup
