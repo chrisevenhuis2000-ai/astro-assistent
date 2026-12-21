@@ -154,6 +154,193 @@ fn exposure(e: Option<f64>) -> String {
     session::exposure_label(e)
 }
 
+/// Waar een lopende stapel (of automatische nacht) is, afgeleid uit de regels die de
+/// verwerking meldt. De stappen horen bij [`RUN_STEPS`] (en bij Automatisch nog afwerken en
+/// mailen erachter).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RunStage {
+    /// 0 masters, 1 kalibreren + debayeren, 2 uitlijnen + stapelen, 3 klaar (stapel bewaard),
+    /// 4 afwerken, 5 mailen.
+    pub step: usize,
+    /// Voortgang binnen de stap, als die bekend is (bv. 12 van 40 frames gekalibreerd).
+    pub fraction: Option<f32>,
+    /// De laatste regel, voor onder de balk.
+    pub line: String,
+}
+
+/// De namen van de stappen van het stapelen (vertaald).
+pub(crate) fn run_steps() -> [&'static str; 4] {
+    [
+        tr!("Masters"),
+        tr!("Kalibreren en debayeren"),
+        tr!("Uitlijnen en stapelen"),
+        tr!("Resultaat"),
+    ]
+}
+
+/// Deel van een vertaald sjabloon vóór de eerste `{…}`.
+fn template_head(s: &'static str) -> &'static str {
+    let t = nachtwacht_i18n::t(s);
+    t.split('{').next().unwrap_or(t)
+}
+
+/// Deel van een vertaald sjabloon na de laatste `}`.
+fn template_tail(s: &'static str) -> &'static str {
+    let t = nachtwacht_i18n::t(s);
+    t.rsplit('}').next().unwrap_or(t)
+}
+
+/// Leidt de stap af uit het logboek (in de taal van de app: de verwerking meldt vertaalde
+/// regels). Regels die niets zeggen over de stap (waarschuwingen, notities) slaan we over.
+pub(crate) fn run_stage(log: &[String]) -> RunStage {
+    let mut st = RunStage {
+        step: 0,
+        fraction: None,
+        line: String::new(),
+    };
+    let cal = template_head("Gekalibreerd {a}/{n}");
+    let master = template_head("Master {a} uit {a2} frames…");
+    let from_lib = template_tail("{a}: uit de bibliotheek");
+    let made = template_tail("{a}: master al gemaakt");
+    let stacking = nachtwacht_i18n::t("Uitlijnen en stapelen…");
+    let hdr = nachtwacht_i18n::t("Belichtingen samenvoegen (HDR)…");
+    let done = template_head("Klaar: {used} van {n} lights gestapeld in {a}");
+    let finish = template_head("Afwerken {a}/{n}: {s}");
+    let mail = template_head("E-mail versturen naar {a}…");
+    for l in log {
+        let l = l.trim();
+        if l.is_empty() {
+            continue;
+        }
+        if let Some(rest) = l.strip_prefix(cal) {
+            // "12/40"
+            let mut it = rest.split('/');
+            let a = it.next().and_then(|x| x.trim().parse::<f32>().ok());
+            let n = it.next().and_then(|x| x.trim().parse::<f32>().ok());
+            st.step = 1;
+            st.fraction = match (a, n) {
+                (Some(a), Some(n)) if n > 0.0 => Some((a / n).clamp(0.0, 1.0)),
+                _ => None,
+            };
+        } else if l.starts_with(master) || l.ends_with(from_lib) || l.ends_with(made) {
+            st.step = 0;
+            st.fraction = None;
+        } else if l == stacking || l == hdr {
+            st.step = 2;
+            st.fraction = None;
+        } else if l.starts_with(done) {
+            st.step = 3;
+            st.fraction = None;
+        } else if let Some(rest) = l.strip_prefix(finish) {
+            let mut it = rest.split(':').next().unwrap_or("").split('/');
+            let a = it.next().and_then(|x| x.trim().parse::<f32>().ok());
+            let n = it.next().and_then(|x| x.trim().parse::<f32>().ok());
+            st.step = 4;
+            st.fraction = match (a, n) {
+                (Some(a), Some(n)) if n > 0.0 => Some(((a - 1.0) / n).clamp(0.0, 1.0)),
+                _ => None,
+            };
+        } else if l.starts_with(mail) {
+            st.step = 5;
+            st.fraction = None;
+        } else {
+            // andere regels veranderen de stap niet, maar zijn wel de laatste melding
+        }
+        st.line = l.to_string();
+    }
+    st
+}
+
+/// Voortgang van het stapelen: stappenbalk, balk voor de huidige stap en het logboek
+/// ingeklapt eronder.
+fn progress_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let running = sh.stack.running;
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("VOORTGANG"));
+            if running {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if let Some(c) = &sh.stack.cancel {
+                        let stopping = c.load(Ordering::Relaxed);
+                        let r = btn(ui, p, BtnKind::Danger, !stopping, tr!("Afbreken"))
+                            .on_hover_text(tr!(
+                                "Stopt na het frame of de strook waar hij nu mee bezig is"
+                            ));
+                        if r.clicked() {
+                            c.store(true, Ordering::Relaxed);
+                        }
+                    }
+                });
+            }
+        });
+        let stage = run_stage(&sh.stack.log);
+        let importing = running && sh.stack.cancel.is_none();
+        if running && !importing {
+            ui.add_space(4.0);
+            let steps = run_steps();
+            stepper(ui, p, &steps, stage.step.min(3), true);
+            ui.add_space(8.0);
+            let label = match stage.step {
+                0 => tr!("Kalibratiemasters maken of uit de bibliotheek halen…"),
+                1 => tr!("Elke sub kalibreren (en debayeren bij een kleurencamera)…"),
+                2 => tr!("Sterren zoeken, uitlijnen en stapelen… dit duurt het langst."),
+                _ => tr!("Afronden…"),
+            };
+            crate::fx::progress_bar(ui, p, stage.fraction, label);
+        } else if importing {
+            ui.add_space(4.0);
+            crate::fx::progress_bar(ui, p, None, tr!("Masters maken voor de bibliotheek…"));
+        }
+        if running {
+            if let Some(c) = &sh.stack.cancel {
+                if c.load(Ordering::Relaxed) {
+                    ui.add_space(4.0);
+                    help_text(ui, p, tr!("Afbreken gevraagd: stopt na de huidige stap."));
+                }
+            }
+        }
+        if !stage.line.is_empty() {
+            ui.add_space(4.0);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&stage.line)
+                        .family(egui::FontFamily::Monospace)
+                        .size(12.0)
+                        .color(p.muted),
+                )
+                .truncate(),
+            );
+        }
+        ui.add_space(4.0);
+        egui::CollapsingHeader::new(
+            RichText::new(tr!("Logboek ({a} regels)", a = sh.stack.log.len()))
+                .size(12.5)
+                .color(p.accent),
+        )
+        .id_salt("stapel-logboek")
+        .default_open(false)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("stapel-log")
+                .max_height(220.0)
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    for l in &sh.stack.log {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(l)
+                                    .family(egui::FontFamily::Monospace)
+                                    .size(12.0),
+                            )
+                            .truncate(),
+                        );
+                    }
+                });
+        });
+    });
+}
+
 /// Groepen voor de tabel: (soort, belichting, ISO, formaat, aantal, object, filter).
 type Row = (
     Option<FrameKind>,
@@ -212,19 +399,17 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     );
     let busy = sh.stack.scanning || sh.stack.running;
     ui.horizontal(|ui| {
+        // knoppen rechts: Bladeren, Recent, Doorzoeken (samen ongeveer 300 px)
         let r = ui.add(
             egui::TextEdit::singleline(&mut sh.stack.dir)
                 .hint_text(tr!(
                     "Map van de nacht (met lights, en liefst darks, flats en bias)"
                 ))
-                .desired_width(ui.available_width() - 330.0),
+                .desired_width((ui.available_width() - 330.0).max(160.0)),
         );
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let mut go = enter;
-        if ui
-            .add_enabled(!busy, egui::Button::new(tr!("Bladeren…")))
-            .clicked()
-        {
+        if btn(ui, p, BtnKind::Normal, !busy, tr!("Bladeren…")).clicked() {
             if let Some(d) = crate::files::pick_folder(&sh.stack.dir) {
                 sh.stack.dir = d;
                 go = true;
@@ -234,20 +419,28 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.add_enabled_ui(!busy && !recent.is_empty(), |ui| {
             ui.menu_button(tr!("Recent"), |ui| {
                 for d in &recent {
-                    if ui.button(d).clicked() {
+                    if ui
+                        .button(short_path(d, 60))
+                        .on_hover_text(d.as_str())
+                        .clicked()
+                    {
                         sh.stack.dir = d.clone();
                         go = true;
                         ui.close();
                     }
                 }
-            });
+            })
+            .response
+            .on_disabled_hover_text(tr!("Nog geen recente mappen"));
         });
-        if ui
-            .add_enabled(
-                !busy && !sh.stack.dir.trim().is_empty(),
-                egui::Button::new(tr!("Doorzoeken")),
-            )
-            .clicked()
+        if btn(
+            ui,
+            p,
+            BtnKind::Normal,
+            !busy && !sh.stack.dir.trim().is_empty(),
+            tr!("Doorzoeken"),
+        )
+        .clicked()
         {
             go = true;
         }
@@ -256,17 +449,22 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             sh.stack_scan(&ctx);
         }
     });
-    if let Some(e) = &sh.stack.error {
-        ui.label(RichText::new(e).color(p.critical));
+    if let Some(e) = sh.stack.error.clone() {
+        ui.add_space(6.0);
+        notice(ui, p, NoticeKind::Error, &e, None);
     }
-    if sh.stack.scanning {
-        ui.label(RichText::new(tr!("Map doorzoeken…")).color(p.muted));
-    }
-    ui.add_space(6.0);
+    ui.add_space(8.0);
 
+    // tijdens het stapelen staat de voortgang over de volle breedte bovenaan (de stappen
+    // passen dan naast elkaar); daarna rechts, ingeklapt tot de laatste regel
+    if sh.stack.running {
+        progress_card(ui, p, sh);
+        ui.add_space(8.0);
+    }
+    let top = egui::Layout::top_down(egui::Align::Min);
     ui.columns(2, |cols| {
         let (l, r) = cols.split_at_mut(1);
-        let ui = &mut l[0];
+        l[0].with_layout(top, |ui| {
         // --- wat er gevonden is en wat er gaat gebeuren
         if sh.stack.plan.is_some() {
             card(p).show(ui, |ui| {
@@ -372,12 +570,19 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     });
                 }
                 for w in &plan.warnings {
-                    ui.label(RichText::new(w).size(12.0).color(p.warning));
+                    ui.add_space(4.0);
+                    notice(ui, p, NoticeKind::Warning, w, None);
                 }
                 if !plan.skipped.is_empty() {
                     let t = tr!("{a} bestanden overgeslagen", a = plan.skipped.len());
+                    let arrow = if sh.stack.show_skipped { "▾" } else { "▸" };
                     if ui
-                        .add(egui::Button::new(RichText::new(t).color(p.muted)).frame(false))
+                        .add(
+                            egui::Button::new(
+                                RichText::new(format!("{arrow} {t}")).size(12.5).color(p.muted),
+                            )
+                            .frame(false),
+                        )
                         .clicked()
                     {
                         sh.stack.show_skipped = !sh.stack.show_skipped;
@@ -389,112 +594,127 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         }
                     }
                 }
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new(tr!("Uitvoer in {a}", a = plan.dir.join(session::OUT_DIR).display()))
-                    .size(11.5)
-                    .color(p.muted),
-                );
-                let can = !busy && lights >= 2;
-                let b = egui::Button::new(
-                    RichText::new(tr!("Stapelen"))
-                        .strong()
-                        .color(egui::Color32::from_rgb(11, 11, 20)),
-                )
-                .fill(if can { p.accent } else { p.surface3 })
-                .min_size(egui::vec2(140.0, 32.0));
+                ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(can, b)
-                        .on_disabled_hover_text(tr!("Minstens twee lights nodig"))
-                        .clicked()
-                    {
+                    ui.label(RichText::new(tr!("Uitvoer in")).size(12.0).color(p.muted));
+                    path_label(
+                        ui,
+                        p,
+                        &plan.dir.join(session::OUT_DIR).display().to_string(),
+                        64,
+                    );
+                });
+                ui.add_space(8.0);
+                let can = !busy && lights >= 2;
+                ui.horizontal(|ui| {
+                    let r = btn(ui, p, BtnKind::Primary, can, tr!("Stapelen"));
+                    let r = if busy {
+                        r.on_disabled_hover_text(tr!("Er loopt al iets; wacht tot het klaar is"))
+                    } else {
+                        r.on_disabled_hover_text(tr!("Minstens twee lights nodig"))
+                    };
+                    if r.clicked() {
                         sh.stack_run(&ctx);
                     }
                     if sh.stack.running {
-                        if let Some(c) = &sh.stack.cancel {
-                            let stopping = c.load(Ordering::Relaxed);
-                            if ui
-                                .add_enabled(!stopping, egui::Button::new(tr!("Afbreken")))
-                                .on_hover_text(tr!("Stopt na het frame of de strook waar hij nu mee bezig is"))
-                                .clicked()
-                            {
-                                c.store(true, Ordering::Relaxed);
-                            }
-                        }
+                        crate::fx::orbit_spinner(ui, p, 20.0);
+                        ui.label(RichText::new(tr!("Bezig met stapelen…")).color(p.muted));
                     }
                 });
             });
             ui.add_space(8.0);
             options_card(ui, p, sh, busy, plan.lights.len());
         } else if !sh.stack.scanning {
+            // lege toestand: nog geen map gekozen (voorbeeld voor de andere tabbladen)
+            let mut pick = false;
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(tr!("Kies de map van een nacht.")).color(p.ink));
-                ui.label(
-                    RichText::new(
-                        tr!("Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en \
+                pick = empty_state(
+                    ui,
+                    p,
+                    Illustration::Frames,
+                    tr!("Kies de map van een nacht"),
+                    tr!("Nightgazer zoekt de lights, darks, flats en bias zelf bij elkaar en maakt er één beeld van."),
+                    Some(tr!("Map kiezen…")),
+                );
+                more_help(
+                    ui,
+                    p,
+                    "stapelen-map",
+                    tr!("Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en \
                          herkent de soort aan de header van NINA (IMAGETYP) of aan namen als \
                          \"darks\" of \"flat_001\". Hij gebruikt de lights met de meest voorkomende \
                          belichting en ISO. Zijn er geen darks of bias, dan pakt hij een passende \
                          master uit de bibliotheek."),
-                    )
-                    .color(p.muted),
                 );
             });
-        }
-        // --- logboek en resultaat
-        let ui = &mut r[0];
-        if !sh.stack.log.is_empty() || sh.stack.running {
+            if pick {
+                if let Some(d) = crate::files::pick_folder(&sh.stack.dir) {
+                    sh.stack.dir = d;
+                    crate::files::remember(&mut sh.settings, "stapelen", &sh.stack.dir.clone());
+                    sh.stack_scan(&ctx);
+                }
+            }
+        } else {
+            // map doorzoeken: laadindicator in plaats van een lege kaart
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, tr!("VOORTGANG"));
-                egui::ScrollArea::vertical()
-                    .max_height(220.0)
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        for l in &sh.stack.log {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(l).family(egui::FontFamily::Monospace).size(12.0),
-                                )
-                                .truncate(),
-                            );
-                        }
-                        if sh.stack.running {
-                            ui.horizontal(|ui| {
-                                ui.spinner();
-                                ui.label(RichText::new(tr!("Bezig… dit kan bij een volle nacht een tijd duren.")).color(p.muted));
-                            });
-                        }
-                    });
+                ui.horizontal(|ui| {
+                    crate::fx::orbit_spinner(ui, p, 22.0);
+                    ui.label(RichText::new(tr!("Map doorzoeken…")).color(p.muted));
+                });
+                ui.add_space(6.0);
+                for w in [0.9, 0.7, 0.8] {
+                    crate::fx::skeleton(ui, p, egui::vec2(ui.available_width() * w, 12.0));
+                }
             });
+        }
+        });
+        // --- voortgang en resultaat
+        r[0].with_layout(top, |ui| {
+        if !sh.stack.running && !sh.stack.log.is_empty() {
+            progress_card(ui, p, sh);
             ui.add_space(8.0);
         }
         if let Some(res) = sh.stack.result.clone() {
+            let multi = sh
+                .stack
+                .outcome
+                .as_ref()
+                .is_some_and(|o| !o.filters.is_empty());
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                section(ui, p, tr!("RESULTAAT"));
-                ui.label(RichText::new(res.display().to_string()).strong());
+                crate::fx::fade_in(ui, egui::Id::unique(("stapel-resultaat", &res)));
                 ui.horizontal(|ui| {
-                    let b = egui::Button::new(
-                        RichText::new(tr!("Bewerken"))
-                            .strong()
-                            .color(egui::Color32::from_rgb(11, 11, 20)),
-                    )
-                    .fill(p.accent);
-                    if ui.add(b).clicked() {
+                    crate::icons::icon(ui, crate::icons::Icon::Good, 16.0, p.good_text);
+                    section(ui, p, tr!("RESULTAAT"));
+                });
+                let name = res
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                ui.label(RichText::new(name).strong().color(p.ink));
+                path_label(ui, p, &res.display().to_string(), 72);
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    // bij meerdere filters is Combineren (kaart hieronder) de volgende stap
+                    let kind = if multi {
+                        BtnKind::Normal
+                    } else {
+                        BtnKind::Primary
+                    };
+                    if btn(ui, p, kind, true, tr!("Bewerken")).clicked() {
                         sh.edit.path = res.display().to_string();
                         crate::files::remember(&mut sh.settings, "bewerken", &sh.edit.path.clone());
                         sh.edit_open(&ctx);
                         sh.goto = Some(crate::Page::Edit);
                     }
-                    if ui.button(tr!("Bekijken")).clicked() {
+                    if normal(ui, p, tr!("Bekijken")).clicked() {
                         sh.image.path = res.display().to_string();
                         sh.image_open(&ctx);
                         sh.goto = Some(crate::Page::Image);
                     }
-                    if ui.button(tr!("Map openen")).clicked() {
+                    if normal(ui, p, tr!("Map openen")).clicked() {
                         if let Some(d) = res.parent() {
                             open_folder(d);
                         }
@@ -514,6 +734,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.add_space(8.0);
         }
         library_card(ui, p, sh, busy);
+        });
     });
 }
 
@@ -647,15 +868,9 @@ fn filter_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, o: &session::Outcome) 
             );
         }
         ui.add_space(4.0);
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
-        let b = egui::Button::new(
-            RichText::new(tr!("Combineren…"))
-                .strong()
-                .color(egui::Color32::from_rgb(11, 11, 20)),
-        )
-        .fill(p.accent);
-        if ui
-            .add(b)
+        if primary(ui, p, tr!("Combineren…"))
             .on_hover_text(tr!("De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)"))
             .clicked()
         {
@@ -812,11 +1027,18 @@ pub fn quality_card(ui: &mut Ui, p: &Palette, o: &session::Outcome) {
     });
 }
 
-/// Eén regel uitleg onder een optie.
-fn hint(ui: &mut Ui, p: &Palette, text: &str) {
-    ui.horizontal(|ui| {
-        ui.add_space(24.0);
-        ui.add(egui::Label::new(RichText::new(text).size(11.5).color(p.muted)).wrap());
+/// Inspringing van de uitleg en de instellingen onder een optie: gelijk met de tekst naast
+/// het vinkje.
+const INDENT: f32 = 24.0;
+
+/// Inhoud onder een optie, ingesprongen tot onder de tekst van het vinkje.
+fn indented(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.horizontal_top(|ui| {
+        ui.add_space(INDENT);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            add(ui)
+        });
     });
 }
 
@@ -840,10 +1062,10 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
             section(ui, p, tr!("STAPELOPTIES"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .add_enabled(
-                        !busy && o != session::Options::default(),
-                        egui::Button::new(RichText::new(tr!("Standaard")).size(11.5)).small(),
-                    )
+                    .add_enabled_ui(!busy && o != session::Options::default(), |ui| {
+                        compact(ui, tr!("Standaard"))
+                    })
+                    .inner
                     .on_hover_text(tr!("Cosmetisch aan (met een dark), lokale normalisatie en drizzle uit"))
                     .clicked()
                 {
@@ -851,16 +1073,9 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                 }
             });
         });
+        ui.add_space(4.0);
         ui.add_enabled_ui(!busy, |ui| {
-            ui.spacing_mut().slider_width = 90.0;
-            // rondjes van de keuzes duidelijk zichtbaar op de kaart (zoals `check`)
-            {
-                let v = &mut ui.visuals_mut().widgets;
-                v.inactive.bg_stroke = egui::Stroke::new(1.5, p.muted);
-                v.inactive.bg_fill = p.page;
-                v.inactive.weak_bg_fill = p.page;
-                v.hovered.bg_stroke = egui::Stroke::new(1.5, p.accent);
-            }
+            ui.spacing_mut().slider_width = 120.0;
             // --- cosmetisch
             let mut cos = !o.cosmetic.is_off();
             if check(ui, p, &mut cos, RichText::new(tr!("Cosmetische correctie")).strong()).changed() {
@@ -870,10 +1085,12 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                     CosmeticOptions::OFF
                 };
             }
-            hint(ui, p, tr!("Hete pixels uit de master dark en dode uit de flat vervangen, vóór het debayeren. Alleen met een master dark (of met zoeken per frame)."));
-            if cos {
+            indented(ui, |ui| {
+                help_text(ui, p, tr!("Hete pixels uit de master dark en dode uit de flat vervangen, vóór het debayeren. Alleen met een master dark (of met zoeken per frame)."));
+                if !cos {
+                    return;
+                }
                 ui.horizontal(|ui| {
-                    ui.add_space(24.0);
                     let mut on = o.cosmetic.dark_sigma.is_some();
                     let mut v = o.cosmetic.dark_sigma.unwrap_or(5.0);
                     check(ui, p, &mut on, tr!("uit de dark, drempel"));
@@ -883,43 +1100,43 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                 let mut on = o.cosmetic.auto_hot.is_some() || o.cosmetic.auto_cold.is_some();
                 let mut hv = o.cosmetic.auto_hot.unwrap_or(6.0);
                 let mut cv = o.cosmetic.auto_cold.unwrap_or(6.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(24.0);
-                    check(ui, p, &mut on, tr!("ook per frame zoeken"));
-                });
+                check(ui, p, &mut on, tr!("ook per frame zoeken"));
                 if on {
-                    ui.horizontal(|ui| {
-                        ui.add_space(48.0);
-                        ui.label(tr!("heet"));
-                        ui.add(egui::Slider::new(&mut hv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
-                        ui.add_space(8.0);
-                        ui.label(tr!("koud"));
-                        ui.add(egui::Slider::new(&mut cv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
+                    indented(ui, |ui| {
+                        egui::Grid::new("stapel-cosmetisch")
+                            .num_columns(2)
+                            .spacing([12.0, 6.0])
+                            .show(ui, |ui| {
+                                ui.label(tr!("heet"));
+                                ui.add(egui::Slider::new(&mut hv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
+                                ui.end_row();
+                                ui.label(tr!("koud"));
+                                ui.add(egui::Slider::new(&mut cv, 4.0..=12.0).step_by(0.5).suffix(" σ"));
+                                ui.end_row();
+                            });
                     });
                 }
                 o.cosmetic.auto_hot = on.then_some(hv);
                 o.cosmetic.auto_cold = on.then_some(cv);
-                hint(ui, p, tr!("Per frame zoeken helpt bij een warme nacht of zonder darks; sterkernen worden overgeslagen."));
-            }
-            ui.add_space(6.0);
+                help_text(ui, p, tr!("Per frame zoeken helpt bij een warme nacht of zonder darks; sterkernen worden overgeslagen."));
+            });
+            ui.add_space(10.0);
             // --- lokale normalisatie
             let mut ln = o.local_norm.is_some();
             if check(ui, p, &mut ln, RichText::new(tr!("Lokale normalisatie")).strong()).changed() {
                 o.local_norm = ln.then(LocalNormOptions::default);
             }
-            hint(ui, p, tr!("Maakt de achtergrond van elke sub per vak gelijk aan de referentie: beter bij gradiënten die per sub verschillen (maan, lantaarnpaal, schemering)."));
-            if let Some(l) = o.local_norm.as_mut() {
-                ui.horizontal(|ui| {
-                    ui.add_space(24.0);
-                    ui.label(tr!("vakgrootte"));
-                    ui.add(egui::Slider::new(&mut l.grid, 64..=512).step_by(32.0).suffix(" px"));
-                });
-                ui.horizontal(|ui| {
-                    ui.add_space(24.0);
+            indented(ui, |ui| {
+                help_text(ui, p, tr!("Maakt de achtergrond van elke sub per vak gelijk aan de referentie: beter bij gradiënten die per sub verschillen (maan, lantaarnpaal, schemering)."));
+                if let Some(l) = o.local_norm.as_mut() {
+                    ui.horizontal(|ui| {
+                        ui.label(tr!("vakgrootte"));
+                        ui.add(egui::Slider::new(&mut l.grid, 64..=512).step_by(32.0).suffix(" px"));
+                    });
                     check(ui, p, &mut l.scale, tr!("ook de schaal (uit sterflux)"));
-                });
-            }
-            ui.add_space(6.0);
+                }
+            });
+            ui.add_space(10.0);
             // --- drizzle
             let mut choice = match o.drizzle {
                 None => DrizzleChoice::Off,
@@ -930,12 +1147,18 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
             let was = choice;
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Drizzle").strong());
-                ui.radio_value(&mut choice, DrizzleChoice::Off, tr!("uit"));
-                ui.radio_value(&mut choice, DrizzleChoice::Bayer1, tr!("Bayer 1×"))
-                    .on_hover_text(tr!("Kleur rechtstreeks uit het mozaïek, zonder debayeren; zelfde formaat"));
-                ui.radio_value(&mut choice, DrizzleChoice::Two, "2×")
-                    .on_hover_text(tr!("Fijner rooster voor onderbemonsterde sterren; het beeld wordt 4× zo groot"));
-                ui.radio_value(&mut choice, DrizzleChoice::TwoBayer, tr!("2× Bayer"));
+                ui.add_space(8.0);
+                segmented(
+                    ui,
+                    p,
+                    &mut choice,
+                    &[
+                        (DrizzleChoice::Off, tr!("uit")),
+                        (DrizzleChoice::Bayer1, tr!("Bayer 1×")),
+                        (DrizzleChoice::Two, "2×"),
+                        (DrizzleChoice::TwoBayer, tr!("2× Bayer")),
+                    ],
+                );
             });
             if choice != was {
                 o.drizzle = match choice {
@@ -948,38 +1171,43 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                     }),
                 };
             }
-            hint(ui, p, tr!("Vraagt dithering (PHD2) en tientallen subs; de gewone stapel wordt ook bewaard."));
-            if let Some(d) = o.drizzle.as_mut() {
-                ui.horizontal(|ui| {
-                    ui.add_space(24.0);
-                    ui.label("pixfrac");
-                    ui.add(egui::Slider::new(&mut d.pixfrac, 0.3..=1.0).step_by(0.05));
-                });
-                let last = last_dither(&sh.settings);
-                let fwhm = last.map(|l| l.1).filter(|f| *f > 0.0);
-                let (v, why) = drizzle::advice(subs, last.as_ref().map(|l| &l.0), fwhm, d);
-                ui.horizontal(|ui| {
-                    ui.add_space(24.0);
-                    dot(
-                        ui,
-                        match v {
-                            Verdict::Good => p.good,
-                            Verdict::Doubtful => p.warning,
-                            Verdict::Bad => p.critical,
-                        },
-                    );
-                    ui.add(egui::Label::new(RichText::new(why).size(11.5).color(p.ink)).wrap());
-                });
-                if let Some((ds, _)) = last {
-                    let measured = tr!(
-                        "{n} subs in deze map · laatst gemeten dithering: {a} px spreiding, {b}% van de subpixelfasen",
-                        n = subs,
-                        a = format!("{:.1}", ds.spread),
-                        b = format!("{:.0}", 100.0 * ds.phase_cover)
-                    );
-                    hint(ui, p, &measured);
+            indented(ui, |ui| {
+                // uitleg bij de gekozen soort (vroeger in de hover van de keuzerondjes)
+                match choice {
+                    DrizzleChoice::Bayer1 => {
+                        help_text(ui, p, tr!("Kleur rechtstreeks uit het mozaïek, zonder debayeren; zelfde formaat"));
+                    }
+                    DrizzleChoice::Two | DrizzleChoice::TwoBayer => {
+                        help_text(ui, p, tr!("Fijner rooster voor onderbemonsterde sterren; het beeld wordt 4× zo groot"));
+                    }
+                    DrizzleChoice::Off => {}
                 }
-            }
+                help_text(ui, p, tr!("Vraagt dithering (PHD2) en tientallen subs; de gewone stapel wordt ook bewaard."));
+                if let Some(d) = o.drizzle.as_mut() {
+                    ui.horizontal(|ui| {
+                        ui.label("pixfrac");
+                        ui.add(egui::Slider::new(&mut d.pixfrac, 0.3..=1.0).step_by(0.05));
+                    });
+                    let last = last_dither(&sh.settings);
+                    let fwhm = last.map(|l| l.1).filter(|f| *f > 0.0);
+                    let (v, why) = drizzle::advice(subs, last.as_ref().map(|l| &l.0), fwhm, d);
+                    let kind = match v {
+                        Verdict::Good => NoticeKind::Good,
+                        Verdict::Doubtful => NoticeKind::Warning,
+                        Verdict::Bad => NoticeKind::Error,
+                    };
+                    notice(ui, p, kind, &why, None);
+                    if let Some((ds, _)) = last {
+                        let measured = tr!(
+                            "{n} subs in deze map · laatst gemeten dithering: {a} px spreiding, {b}% van de subpixelfasen",
+                            n = subs,
+                            a = format!("{:.1}", ds.spread),
+                            b = format!("{:.0}", 100.0 * ds.phase_cover)
+                        );
+                        help_text(ui, p, &measured);
+                    }
+                }
+            });
         });
     });
     if o != before {
@@ -1002,24 +1230,37 @@ fn library_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         section(ui, p, tr!("MASTERBIBLIOTHEEK"));
-        ui.label(
-            RichText::new(
-                tr!("Master darks en bias per ISO, belichting en formaat. Ze worden gebruikt als een \
+        help_text(
+            ui,
+            p,
+            tr!("Master darks en bias per ISO, belichting en formaat. Ze worden gebruikt als een \
                  nacht zelf geen darks of bias heeft."),
-            )
-            .size(11.5)
-            .color(p.muted),
         );
+        ui.add_space(6.0);
         if lib.entries.is_empty() {
             ui.label(RichText::new(tr!("Nog leeg.")).color(p.muted));
         }
         let mut remove: Option<String> = None;
         for e in &lib.entries {
             ui.horizontal(|ui| {
-                ui.label(e.describe());
+                dot(ui, p.good);
+                let w = (ui.available_width() - 110.0).max(80.0);
+                ui.scope(|ui| {
+                    ui.set_max_width(w);
+                    ui.add(egui::Label::new(RichText::new(e.describe()).color(p.ink)).truncate());
+                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .add_enabled(!busy, egui::Button::new(tr!("Verwijderen")).small())
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                RichText::new(tr!("Verwijderen")).size(12.0).color(p.critical),
+                            )
+                            .small()
+                            .min_size(egui::vec2(24.0, 24.0))
+                            .corner_radius(egui::CornerRadius::same(RADIUS)),
+                        )
+                        .on_hover_text(tr!("Deze master uit de bibliotheek verwijderen"))
                         .clicked()
                     {
                         remove = Some(e.file.clone());
@@ -1030,9 +1271,9 @@ fn library_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool) {
         if let Some(f) = remove {
             let _ = lib.remove(&f);
         }
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(!busy, egui::Button::new(tr!("Darks en bias importeren…")))
+            if btn(ui, p, BtnKind::Normal, !busy, tr!("Darks en bias importeren…"))
                 .on_hover_text(tr!("Kies een map met losse darks en/of bias (FITS of CR2); per ISO en belichting wordt er een master van gemaakt"))
                 .clicked()
             {
@@ -1040,7 +1281,7 @@ fn library_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool) {
                     sh.stack_import(&ui.ctx().clone(), d);
                 }
             }
-            if ui.button(tr!("Map openen")).clicked() {
+            if normal(ui, p, tr!("Map openen")).clicked() {
                 let _ = std::fs::create_dir_all(&lib.dir);
                 open_folder(&lib.dir);
             }

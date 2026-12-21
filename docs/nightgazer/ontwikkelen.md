@@ -308,3 +308,11 @@ updates of instellingen van bestaande gebruikers:
 - release-assets `nachtwacht-rs-<versie>-<platform>.zip` en tags `rust-v<versie>`;
 - gegevensmap `AstroAssistent` / `astro-assistent` en `settings.json`;
 - crate-namen `nachtwacht-*`.
+
+## Animaties en opmaak controleren
+
+- `NACHTWACHT_ANIM=volledig|rustig|uit` gaat voor op de instelling `ui.animaties`.
+- `NACHTWACHT_ANIM_T=<seconden>` zet de animatieklok stil, voor schermafbeeldingen die elke keer gelijk zijn.
+- `NACHTWACHT_FPS_LOG=1` schrijft elke 2 seconden naar stderr hoeveel beelden er getekend zijn. Een scherm waarop niets beweegt hoort op 0 te staan; decor mag hooguit 15 beelden per seconde vragen, laadanimaties 30.
+- Een debug-build meldt op stderr `opmaak: pagina <sleutel> is N px te breed` als een tabblad breder is dan het venster.
+- De bouwstenen staan in `fx.rs` (animaties), `icons.rs` (iconen) en `widgets.rs` (knoppen, meldingen, lege schermen, stappenbalk). Gebruik die in plaats van eigen knoppen of kleuren.

@@ -24,7 +24,7 @@ use nachtwacht_solve::framing::{self, drag_frame, rotate_frame, rotation_advice,
 use nachtwacht_solve::{CatalogFile, StarCatalog};
 use serde_json::json;
 
-use crate::devices::{pairs_grid, primary, ra_fmt, Pair};
+use crate::devices::{pairs_grid, ra_fmt, Pair};
 use crate::theme::{is_red, Palette};
 use crate::widgets::*;
 use crate::Shared;
@@ -380,7 +380,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let full = ui.available_width();
     let side = 330.0_f32.min(full * 0.36);
     ui.horizontal_top(|ui| {
-        let canvas_w = (full - side - 16.0 - 12.0).max(320.0);
+        // tussenruimte van egui (twee keer rond de 16 px) meetellen
+        let canvas_w = (full - side - 16.0 - 2.0 * ui.spacing().item_spacing.x).max(320.0);
         ui.vertical(|ui| {
             ui.set_width(canvas_w);
             canvas(ui, p, sh, canvas_w);
@@ -636,13 +637,6 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
         fmt_dec(f.frame.dec_deg),
         f.frame.rotation_deg
     );
-    painter.text(
-        rect.left_top() + vec2(12.0, 10.0),
-        Align2::LEFT_TOP,
-        head,
-        FontId::proportional(13.5),
-        p.ink,
-    );
     let note = if f.catalog.is_none() {
         if f.cat_error.is_some() {
             tr!("Sterrencatalogus niet gedownload: alleen deep-sky-objecten").to_string()
@@ -662,13 +656,28 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
             m = format!("{lim:.1}")
         )
     };
-    painter.text(
-        rect.left_top() + vec2(12.0, 30.0),
-        Align2::LEFT_TOP,
-        note,
-        FontId::proportional(11.5),
-        p.muted,
+    // Statustekst linksboven met een donkere ondergrond, zodat de gradenlabels van het
+    // raster er niet doorheen lopen.
+    let g_head = painter.layout_no_wrap(head, FontId::proportional(13.5), p.ink);
+    let g_note = painter.layout_no_wrap(note, FontId::proportional(11.5), p.muted);
+    let pos_head = rect.left_top() + vec2(12.0, 10.0);
+    let pos_note = rect.left_top() + vec2(12.0, 30.0);
+    let back = Rect::from_min_size(
+        rect.left_top() + vec2(4.0, 4.0),
+        vec2(
+            g_head.size().x.max(g_note.size().x) + 16.0,
+            26.0 + g_note.size().y + 6.0,
+        ),
     );
+    painter.rect(
+        back,
+        5.0,
+        bg.gamma_multiply(0.88),
+        Stroke::new(1.0, p.border.gamma_multiply(0.6)),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(pos_head, g_head, p.ink);
+    painter.galley(pos_note, g_note, p.muted);
     painter.rect_stroke(
         rect,
         6.0,
@@ -1060,22 +1069,24 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ];
         pairs_grid(ui, p, "kader-doel", &items);
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button(tr!("Kaart passend")).clicked() {
+            if normal(ui, p, tr!("Kaart passend")).clicked() {
                 sh.framing_fit();
             }
             let has_last = sh.devices.solve.last.is_some();
-            if ui
-                .add_enabled(
-                    has_last,
-                    egui::Button::new(tr!("Neem over van laatste opname")).small(),
-                )
-                .on_hover_text(tr!(
-                    "Midden, draaiing en veld van de laatst opgeloste opname"
-                ))
-                .on_disabled_hover_text(tr!(
-                    "Nog geen opgeloste opname (Apparatuur › Plate solving)"
-                ))
-                .clicked()
+            if btn(
+                ui,
+                p,
+                BtnKind::Normal,
+                has_last,
+                tr!("Neem over van laatste opname"),
+            )
+            .on_hover_text(tr!(
+                "Midden, draaiing en veld van de laatst opgeloste opname"
+            ))
+            .on_disabled_hover_text(tr!(
+                "Nog geen opgeloste opname (Apparatuur › Plate solving)"
+            ))
+            .clicked()
             {
                 sh.framing_from_last();
             }
@@ -1103,7 +1114,7 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .size(12.0)
             .color(p.muted),
         );
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr!("Hoek")).color(p.muted));
             ui.add(
                 egui::DragValue::new(&mut f.rotation_deg)
@@ -1113,7 +1124,7 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .max_decimals(1),
             );
             for (txt, d) in [("−90°", -90.0), ("+90°", 90.0), ("0°", f64::NAN)] {
-                if ui.small_button(txt).clicked() {
+                if crate::widgets::compact(ui, txt).clicked() {
                     f.rotation_deg = if d.is_nan() {
                         0.0
                     } else {
@@ -1147,7 +1158,11 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     p.warning,
                 )
             };
-            ui.add(egui::Label::new(RichText::new(text).size(12.5).color(col)).wrap());
+            if col == p.warning {
+                notice(ui, p, NoticeKind::Warning, &text, None);
+            } else {
+                ui.add(egui::Label::new(RichText::new(text).size(12.5).color(col)).wrap());
+            }
             ui.label(RichText::new(no_rotator).size(11.0).color(p.faint));
         } else {
             ui.label(RichText::new(solve_first).size(11.5).color(p.muted));
@@ -1260,19 +1275,21 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             check(ui, p, &mut fs.show_grid, tr!("RA/Dec-net"));
             check(ui, p, &mut fs.show_last, tr!("Laatste opname"));
         });
-        if let Some(e) = &fs.cat_error {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(tr!("Sterrencatalogus: {e}", e = e))
-                        .size(11.5)
-                        .color(p.warning),
-                )
-                .wrap(),
+        if fs.cat_error.is_some() {
+            // geen lang pad in oranje meer: een melding met de weg naar de download
+            ui.add_space(4.0);
+            // de kolom is smal: de actie onder de melding in plaats van ernaast
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                tr!("Sterrencatalogus niet gevonden: de kaart toont alleen deep-sky-objecten."),
+                None,
             );
-            if ui
-                .small_button(tr!("Naar Apparatuur › Plate solving om te downloaden"))
-                .clicked()
-            {
+            let path = nachtwacht_solve::download::active_path();
+            path_label(ui, p, &path.to_string_lossy(), 40);
+            let go = normal(ui, p, tr!("Naar Plate solving om te downloaden")).clicked();
+            if go {
                 sh.goto = Some(crate::Page::Devices);
                 sh.framing.cat_error = None;
             }
@@ -1295,10 +1312,12 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         } else {
             tr!("Richt hierheen en centreer").to_string()
         };
+        let on = ready && !sh.devices.solve.busy();
         let r = ui
             .add_enabled(
-                ready && !sh.devices.solve.busy(),
-                primary(p, &label).min_size(vec2(ui.available_width(), 30.0)),
+                on,
+                button_of(ui, p, BtnKind::Primary, on, &label)
+                    .min_size(vec2(ui.available_width(), 0.0)),
             )
             .on_disabled_hover_text(tr!("Verbind montering en camera op het tabblad Apparatuur"));
         if r.clicked() {
@@ -1339,10 +1358,10 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 let mut save = false;
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut n).desired_width(170.0));
-                    if ui.add(primary(p, tr!("Bewaar"))).clicked() {
+                    if primary(ui, p, tr!("Bewaar")).clicked() {
                         save = true;
                     }
-                    if ui.small_button(tr!("Annuleren")).clicked() {
+                    if crate::widgets::compact(ui, tr!("Annuleren")).clicked() {
                         keep = false;
                     }
                 });

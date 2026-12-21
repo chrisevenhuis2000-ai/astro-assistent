@@ -469,13 +469,18 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ) {
             sh.image_open(&ctx);
         }
-        if let Some((m, err)) = &sh.image.message {
-            ui.add(
-                egui::Label::new(RichText::new(m).color(if *err { p.critical } else { p.muted }))
-                    .truncate(),
-            );
+        if sh.image.busy && sh.image.loaded.is_some() {
+            // opslaan of een ander beeld laden terwijl er al een open is
+            crate::fx::orbit_spinner(ui, p, 18.0);
+        }
+        if let Some((m, false)) = &sh.image.message {
+            ui.add(egui::Label::new(RichText::new(m).color(p.muted)).truncate());
         }
     });
+    if let Some((m, true)) = sh.image.message.clone() {
+        ui.add_space(6.0);
+        notice(ui, p, NoticeKind::Error, &m, None);
+    }
     ui.add_space(8.0);
     let red = is_red(p);
     if let (Some(l), true) = (
@@ -489,24 +494,59 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         sh.image.red_drawn = red;
     }
     if sh.image.loaded.is_none() {
+        let mut pick = false;
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(tr!("Nog geen beeld geopend.")).color(p.ink));
-            ui.label(
-                RichText::new(tr!(
+            if sh.image.busy {
+                // beeld wordt gelezen: laadindicator op de plek van het beeld
+                ui.vertical_centered(|ui| {
+                    ui.add_space(48.0);
+                    crate::fx::orbit_spinner(ui, p, 34.0);
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(tr!("Beeld laden…")).size(15.0).color(p.ink));
+                    let name = std::path::Path::new(sh.image.path.trim())
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    ui.label(RichText::new(name).size(12.5).color(p.muted));
+                    ui.add_space(12.0);
+                    let w = ui.available_width().min(420.0);
+                    for f in [1.0, 0.8, 0.9] {
+                        crate::fx::skeleton(ui, p, vec2(w * f, 10.0));
+                    }
+                    ui.add_space(48.0);
+                });
+                return;
+            }
+            pick = empty_state(
+                ui,
+                p,
+                Illustration::Telescope,
+                tr!("Nog geen beeld geopend"),
+                tr!(
                     "Een gestapeld resultaat (nachtwacht-cli stapel) of een losse sub. \
                      Een Bayer-mozaïek wordt voor de weergave samengevoegd per 2×2."
-                ))
-                .color(p.muted),
+                ),
+                Some(tr!("Beeld openen…")),
             );
         });
+        if pick {
+            if let Some(f) =
+                crate::files::pick_file(&sh.image.path, tr!("Beelden"), crate::files::FITS)
+            {
+                sh.image.path = f;
+                crate::files::remember(&mut sh.settings, "beeld", &sh.image.path.clone());
+                sh.image_open(&ctx);
+            }
+        }
         return;
     }
     let owned = sh.image.loaded.take().unwrap();
     let l = &owned;
     let mut export = false;
     let side = 320.0;
-    let avail = ui.available_width() - side - 16.0;
+    // beeld + ruimte + zijkolom, met de tussenruimte van de rij (twee keer)
+    let avail = ui.available_width() - side - 16.0 - 2.0 * ui.spacing().item_spacing.x - 2.0;
     ui.horizontal_top(|ui| {
         // beeld
         if let Some(tex) = &sh.image.tex {
@@ -530,7 +570,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
         ui.add_space(16.0);
         ui.vertical(|ui| {
-            ui.set_width(side);
+            // zijkolom vult de rest tot de rechterrand (minstens `side`)
+            ui.set_width(ui.available_width().max(side) - 2.0);
             card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 section(ui, p, tr!("BEELD"));
@@ -600,12 +641,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if ui.button(tr!("Auto")).clicked() {
+                    if normal(ui, p, tr!("Auto"))
+                        .on_hover_text(tr!("Automatische schermstretch"))
+                        .clicked()
+                    {
                         st.per_channel = Some(l.auto.clone());
                         st.params = linked(&l.auto);
                         st.dirty = true;
                     }
-                    if ui.button(tr!("Lineair")).clicked() {
+                    if normal(ui, p, tr!("Lineair")).clicked() {
                         st.params = StfParams {
                             shadows: 0.0,
                             midtones: 0.5,
@@ -630,14 +674,21 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             });
             ui.add_space(10.0);
             let busy = sh.image.busy;
-            if ui
-                .add_enabled(
-                    !busy,
-                    egui::Button::new(tr!("Opslaan als PNG (16 bit, met deze stretch)")),
-                )
-                .clicked()
+            if btn(
+                ui,
+                p,
+                BtnKind::Normal,
+                !busy,
+                tr!("Opslaan als PNG (16 bit, met deze stretch)"),
+            )
+            .on_disabled_hover_text(tr!("Even wachten: er loopt nog iets"))
+            .clicked()
             {
                 export = true;
+            }
+            if busy {
+                ui.add_space(6.0);
+                crate::fx::progress_bar(ui, p, None, tr!("Bezig…"));
             }
         });
     });

@@ -23,25 +23,17 @@ pub struct Line {
     pub text: String,
 }
 
+/// Standaard dicht tot er een beeld open is (zie `opened_image`) of je hem zelf opent.
+#[derive(Default)]
 pub struct Console {
     pub lines: Vec<Line>,
     pub input: String,
     pub open: bool,
+    /// Zelf open- of dichtgeklapt: dan klapt hij niet meer vanzelf open.
+    pub touched: bool,
     /// Eerder getypte opdrachten (pijltje omhoog).
     pub history: Vec<String>,
     pub hist_pos: Option<usize>,
-}
-
-impl Default for Console {
-    fn default() -> Self {
-        Self {
-            lines: vec![],
-            input: String::new(),
-            open: true,
-            history: vec![],
-            hist_pos: None,
-        }
-    }
 }
 
 impl Console {
@@ -63,6 +55,14 @@ impl Console {
         if self.lines.len() > Self::MAX {
             let cut = self.lines.len() - Self::MAX;
             self.lines.drain(..cut);
+        }
+    }
+
+    /// Er is een beeld geopend: de console openklappen, tenzij je hem zelf al open of dicht
+    /// had gezet.
+    pub fn opened_image(&mut self) {
+        if !self.touched {
+            self.open = true;
         }
     }
 
@@ -383,25 +383,35 @@ pub fn show(ui: &mut Ui, p: &Palette, c: &mut Console, busy: bool) -> (Option<St
             .clicked()
         {
             c.open = !c.open;
+            c.touched = true;
         }
         ui.label(
             RichText::new(tr!("{a} regels", a = c.lines.len()))
                 .size(11.0)
                 .color(p.faint),
         );
+        // knoppen alleen als de console open is of er iets loopt: ingeklapt blijft het rustig
+        if !c.open && !busy {
+            return;
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button(tr!("Wissen")).clicked() {
+            if crate::widgets::compact(ui, tr!("Wissen")).clicked() {
                 c.lines.clear();
             }
-            if ui.small_button(tr!("Kopiëren")).clicked() {
+            if crate::widgets::compact(ui, tr!("Kopiëren")).clicked() {
                 ui.ctx().copy_text(c.text());
             }
-            let b = egui::Button::new(RichText::new(tr!("Afbreken")).color(if busy {
-                p.ink
+            // Afbreken: rood zolang er iets loopt, anders rustig grijs
+            let b = if busy {
+                egui::Button::new(RichText::new(tr!("Afbreken")).color(p.critical))
+                    .fill(p.critical.gamma_multiply(0.14))
+                    .stroke(egui::Stroke::new(1.0, p.critical.gamma_multiply(0.65)))
             } else {
-                p.faint
-            }))
-            .small();
+                egui::Button::new(RichText::new(tr!("Afbreken")).color(p.faint))
+            }
+            .small()
+            .min_size(egui::vec2(24.0, 24.0))
+            .corner_radius(egui::CornerRadius::same(crate::widgets::RADIUS));
             if ui
                 .add_enabled(busy, b)
                 .on_hover_text(tr!("Stopt het lopende werk na de huidige stap (Esc)"))
@@ -410,7 +420,7 @@ pub fn show(ui: &mut Ui, p: &Palette, c: &mut Console, busy: bool) -> (Option<St
                 abort = true;
             }
             if busy {
-                ui.add(egui::Spinner::new().size(12.0));
+                crate::fx::orbit_spinner(ui, p, 16.0);
             }
         });
     });

@@ -259,7 +259,7 @@ fn block(
     ui.horizontal_wrapped(|ui| body(ui, sh, enabled));
     if sh.devices.iopt.busy[row as usize] {
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(RichText::new(tr!("Bezig…")).size(11.5).color(p.accent));
         });
     } else if let Some((t, err)) = &sh.devices.iopt.result[row as usize] {
@@ -275,12 +275,12 @@ fn block(
 }
 
 fn apply_button(ui: &mut Ui, p: &Palette, enabled: bool, dirty: bool) -> bool {
-    let b = if dirty {
-        primary(p, tr!("Toepassen"))
+    let kind = if dirty {
+        BtnKind::Primary
     } else {
-        egui::Button::new(tr!("Toepassen"))
+        BtnKind::Normal
     };
-    ui.add_enabled(enabled, b).clicked()
+    btn(ui, p, kind, enabled, tr!("Toepassen")).clicked()
 }
 
 /// Twee kolommen als er ruimte is, anders onder elkaar.
@@ -292,7 +292,7 @@ pub(super) fn columns(
 ) {
     let w = ui.available_width();
     if w > 620.0 {
-        let col = (w - 24.0) / 2.0;
+        let col = (w - 12.0 - 2.0 * ui.spacing().item_spacing.x) / 2.0;
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(col);
@@ -336,23 +336,24 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let reading = sh.devices.iopt.reading;
-                if ui
-                    .add_enabled(!reading, egui::Button::new(tr!("Opnieuw lezen")))
+                if btn(ui, p, BtnKind::Normal, !reading, tr!("Opnieuw lezen"))
                     .on_hover_text(tr!("Lees alle instellingen opnieuw uit de montering"))
                     .clicked()
                 {
                     sh.iopt_read(&ctx);
                 }
                 if reading {
-                    ui.spinner();
+                    crate::fx::orbit_spinner(ui, p, 18.0);
                 }
             });
         });
         if let Some(e) = sh.devices.iopt.read_error.clone() {
-            ui.label(
-                RichText::new(tr!("Lezen mislukt: {e}", e = e))
-                    .size(12.0)
-                    .color(p.critical),
+            notice(
+                ui,
+                p,
+                NoticeKind::Error,
+                &tr!("Lezen mislukt: {e}", e = e),
+                None,
             );
         }
         let Some(x) = x else {
@@ -390,7 +391,7 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ];
         pairs_grid(ui, p, "iopt-stand", &items);
         if let Some(w) = &x.warning {
-            ui.add(egui::Label::new(RichText::new(w).size(12.0).color(p.warning)).wrap());
+            notice(ui, p, NoticeKind::Warning, w, None);
         }
         ui.add(
             egui::Label::new(
@@ -481,7 +482,7 @@ pub fn panel(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         if v > min_alt.round() as i32 {
                             ui.label(
                                 RichText::new(tr!("hoger dan de grens van Nightgazer"))
-                                    .size(11.5)
+                                    .size(12.0)
                                     .color(p.warning),
                             );
                         }
@@ -623,24 +624,24 @@ fn zero_dialog(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context) {
             .color(p.ink),
         );
         ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr!(
+        notice(
+            ui,
+            p,
+            NoticeKind::Warning,
+            tr!(
                 "Gebruik dit alleen als de nulstand verlopen is (de montering staat na \
                  Thuisstand niet meer recht) en je hem met de pijlen precies hebt rechtgezet. \
                  Een verkeerde nulstand laat de montering naast elk doel richten en kan hem \
                  tegen zijn grenzen laten lopen."
-            ))
-            .color(p.warning),
+            ),
+            None,
         );
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(primary(p, tr!("Ja, dit is de nulpositie")).min_size(egui::vec2(180.0, 32.0)))
-                .clicked()
-            {
+            if primary(ui, p, tr!("Ja, dit is de nulpositie")).clicked() {
                 go = true;
             }
-            if ui.button(tr!("Annuleren")).clicked() {
+            if normal(ui, p, tr!("Annuleren")).clicked() {
                 cancel = true;
             }
         });

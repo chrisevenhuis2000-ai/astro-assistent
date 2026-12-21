@@ -49,12 +49,10 @@ LAATSTE DRAAI	LAST TURN
 vergeleken met de vorige meting	compared with the previous measurement
 Draai een schroef en meet opnieuw	Turn a screw and measure again
 METINGEN	MEASUREMENTS
-Nog geen metingen.	No measurements yet.
 Tijd	Time
 kies…	choose…
 (niets)	(nothing)
 Beeld inlezen…	Reading image…
-Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname via NINA	No image yet\n\nPut a bright star in the centre, defocus\nand click Capture via NINA
 Volle resolutie: stap {a} van {n}, {a2}…	Full resolution: step {a} of {n}, {a2}…
 kan het beeld niet maken	cannot create the image
 {a} (ook .png en .jpg)	{a} (also .png and .jpg)
@@ -198,7 +196,6 @@ Nachtplan naar NINA sturen…	Sending the night plan to NINA…
 Nachtplan staat in NINA: {a}.	The night plan is in NINA: {a}.
 offline (NACHTWACHT_OFFLINE)	offline (NACHTWACHT_OFFLINE)
 Welkom bij Nightgazer	Welcome to Nightgazer
-Controleer eerst deze twee dingen:	First check these two things:
 Naar Instellingen	Go to Settings
 Later	Later
 Opgeslagen: {p}	Saved: {p}
@@ -208,8 +205,6 @@ Geen groepen van minstens twee darks of bias gevonden.	No groups of at least two
 ■ Klaar (code {code})\n	■ Done (code {code})\n
 {a}\n{a2}\n{a3}\nKlik om te wijzigen	{a}\n{a2}\n{a3}\nClick to change
 Versie {a}	Version {a}
-Rode modus aan (Ctrl+R)	Red mode on (Ctrl+R)
-Rode modus (Ctrl+R)	Red mode (Ctrl+R)
 Ctrl+R	Ctrl+R
 Update {a} beschikbaar	Update {a} available
 Negeren	Dismiss
@@ -367,7 +362,6 @@ Onbekend	Unknown
 {a} bestanden overgeslagen	{a} files skipped
 Uitvoer in {a}	Output in {a}
 Minstens twee lights nodig	At least two lights needed
-Kies de map van een nacht.	Choose the folder of a night.
 VOORTGANG	PROGRESS
 Bezig… dit kan bij een volle nacht een tijd duren.	Working… for a full night this can take a while.
 RESULTAAT	RESULT
@@ -462,7 +456,6 @@ Vernieuwen	Refresh
 OORDEEL	VERDICT
 Geen weerdata	No weather data
 Weer ophalen	Fetch weather
-Probeer Vernieuwen zodra je internet hebt.	Try Refresh once you have internet.
 Weer ophalen…	Fetching weather…
 Weer van {when}; vernieuwen lukte niet	Weather from {when}; refresh failed
 Weer van {when}	Weather from {when}
@@ -639,9 +632,6 @@ Open een gestapeld, lineair beeld (nachtwacht-cli stapel). Kies links een proces
 Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en herkent de soort aan de header van NINA (IMAGETYP) of aan namen als "darks" of "flat_001". Hij gebruikt de lights met de meest voorkomende belichting en ISO. Zijn er geen darks of bias, dan pakt hij een passende master uit de bibliotheek.	Nightgazer searches up to three folders deep for FITS and CR2 files and recognises the type from the NINA header (IMAGETYP) or from names like "darks" or "flat_001". It uses the lights with the most common exposure and ISO. If there are no darks or bias, it takes a matching master from the library.
 Master darks en bias per ISO, belichting en formaat. Ze worden gebruikt als een nacht zelf geen darks of bias heeft.	Master darks and bias per ISO, exposure and size. They are used when a night has no darks or bias of its own.
 Een gestapeld resultaat (nachtwacht-cli stapel) of een losse sub. Een Bayer-mozaïek wordt voor de weergave samengevoegd per 2×2.	A stacked result (nachtwacht-cli stapel) or a single sub. A Bayer mosaic is binned 2×2 for display.
-Nightgazer helpt je van planning tot eindbeeld: is het vannacht helder, welk doel past in je beeld, en hoe maak je van je opnames een foto.	Nightgazer helps you from planning to final image: is it clear tonight, which target fits your frame, and how do you turn your frames into a picture.
-• Je plek: nu {a}, {a2}° N {a3}° O. Hiermee rekent de app de nacht, de maan en het weer uit.	• Your location: now {a}, {a2}° N {a3}° E. The app uses it to work out the night, the moon and the weather.
-• Je uitrusting en horizon: nu {a} met {a2}. Hiermee bepaalt de app wat in je beeld past en wanneer een doel vrij staat.	• Your equipment and horizon: now {a} with {a2}. The app uses it to decide what fits your frame and when a target is clear.
 Het doel komt in de eerste target-container van de sequence die nu in NINA geladen is. Wat daar staat, wordt vervangen.	The target goes into the first target container of the sequence currently loaded in NINA. Whatever is there is replaced.
 Geldt voor de hele app, direct. De opdrachtregel (nachtwacht-cli) blijft Nederlands.	Applies to the whole app, right away. The command line (nachtwacht-cli) stays Dutch.
 Poort {port} is niet vrij ({e}). Kies een andere poort.	Port {port} is not free ({e}). Choose another port.
@@ -791,7 +781,6 @@ Kwartslag aan één schroef, opnieuw meten.	Quarter turn on one screw, measure a
 Laserpunt op het midden van de hoofdspiegel: regel je met de vangspiegel. Teruggekaatste punt in het gat van de laser: regel je met de hoofdspiegel. Kleine stapjes, borgschroeven daarna licht vast.	Laser dot on the centre of the primary: adjust with the secondary. Reflected dot back in the laser's hole: adjust with the primary. Small steps, then lightly tighten the locking screws.
 Maan vannacht	Moon tonight
 Magnitude 2–3. Draai de focus uit tot je een ring met een donker gat ziet, ongeveer een tiende van de beeldhoogte.	Magnitude 2–3. Defocus until you see a ring with a dark hole, about a tenth of the frame height.
-Mak-Newton: bijna altijd alleen de hoofdspiegel (schroeven achterop). De richting in beeld hangt af van de camerastand, daarom meten en vergelijken.	Mak-Newtonian: almost always only the primary (screws at the back). The direction in the image depends on the camera orientation, hence measure and compare.
 Maximaliseren	Maximise
 Meten	Measure
 Minimaliseren	Minimise
@@ -1751,7 +1740,6 @@ De montering gaat ervan uit dat hij nu precies op {a} {b} (J2000) staat. Doe dit
 De montering draait naar zijn vaste stand. Kijk of er niets in de weg zit: kabels, de dauwkap, de balkonrand of de muur.	The mount turns to its fixed position. Check that nothing is in the way: cables, the dew shield, the balcony edge or the wall.
 Simulator	Simulator
 Nieuwe poging over {a} s (poging {b})	Retrying in {a} s (attempt {b})
-Bezig: {a}	Busy: {a}
 Verbreken	Disconnect
 Opnieuw verbinden	Reconnect
 Geen apparaat van deze soort	No device of this kind
@@ -1857,11 +1845,7 @@ Alles stoppen	Stop everything
 Richten en bewegen stoppen, belichting afbreken, focuser stoppen	Stop slewing and moving, abort the exposure, stop the focuser
 Alles verbreken	Disconnect all
 Alles verbinden	Connect all
-NOG NIETS VERBONDEN	NOTHING CONNECTED YET
-Klik bij een apparaat op Verbinden, of bovenaan op Alles verbinden. Zodra een apparaat verbonden is, verschijnt hier de bediening.	Click Connect on a device, or Connect all at the top. As soon as a device is connected, its controls appear here.
-EIGEN AANSTURING	OWN CONTROL
 Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), of de ingebouwde simulator.	Control your mount, camera, focuser and filter wheel directly from Nightgazer, without NINA. Choose a driver for each device on the left: an Alpaca device on your network (for example through ASCOM Remote or the ASCOM simulators), or the built-in simulator.
-De simulator gedraagt zich als een echte opstelling met een Canon 6D op je telescoop: richten, opnames met sterren, focus en filters. Zo kun je alles eerst rustig uitproberen.	The simulator behaves like a real setup with a Canon 6D on your telescope: slewing, frames with stars, focus and filters. That way you can try everything out at your leisure first.
 Probeer met de simulator	Try with the simulator
 FOCUSER	FOCUSER
 Beweegt	Moving
@@ -2032,8 +2016,6 @@ Huidige stand als nulpositie instellen?	Set current position as zero position?
 De montering onthoudt de stand waarin hij nu staat als nulstand: het contragewicht recht omlaag en de telescoop recht naar de hemelpool. De thuisstand, het parkeren en de grenzen van de montering rekenen daarna vanaf deze stand.	The mount remembers its current position as the zero position: counterweight straight down and the telescope pointing straight at the celestial pole. Homing, parking and the mount's limits are then counted from this position.
 Gebruik dit alleen als de nulstand verlopen is (de montering staat na Thuisstand niet meer recht) en je hem met de pijlen precies hebt rechtgezet. Een verkeerde nulstand laat de montering naast elk doel richten en kan hem tegen zijn grenzen laten lopen.	Only use this if the zero position has drifted (the mount is no longer straight after Home) and you have set it exactly right with the arrows. A wrong zero position makes the mount miss every target and can run it into its limits.
 Ja, dit is de nulpositie	Yes, this is the zero position
-{a} van {b} verbonden · eigen aansturing via Alpaca, ASCOM, iOptron, Canon of de simulator	{a} of {b} connected · own control through Alpaca, ASCOM, iOptron, Canon or the simulator
-Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een ASCOM-driver op deze Windows-computer, een iOptron-montering rechtstreeks via de seriële poort, een Canon EOS rechtstreeks via USB, of de ingebouwde simulator.	Control your mount, camera, focuser and filter wheel directly from Nightgazer, without NINA. On the left, choose a driver for each device: an Alpaca device on your network (for example through ASCOM Remote or the ASCOM simulators), an ASCOM driver on this Windows computer, an iOptron mount directly over the serial port, a Canon EOS directly over USB, or the built-in simulator.
 Verbinding	Connection
 Baudrate	Baud rate
 Hoofdbord	Main board
@@ -2475,8 +2457,6 @@ Meerdere opnames naast elkaar voor een groot doel, met overlap om ze aan elkaar 
 WEERGAVE	DISPLAY
 Objecten	Objects
 RA/Dec-net	RA/Dec grid
-Sterrencatalogus: {e}	Star catalogue: {e}
-Naar Apparatuur › Plate solving om te downloaden	Go to Equipment › Plate solving to download
 ACTIES	ACTIONS
 Richt op paneel {n} en centreer	Slew to panel {n} and centre
 Richt hierheen en centreer	Slew here and centre
@@ -2520,7 +2500,6 @@ Downloaden	Download
 Eén keer ≈ 26 MB van GitHub; daarna lost Nightgazer zonder internet op.	Once ≈ 26 MB from GitHub; after that Nightgazer solves without internet.
 Controleren	Verify
 Het controlegetal (SHA-256) van het bestand nagaan	Check the file's checksum (SHA-256)
-Downloaden: {a} van {b} MB ({c}%)	Downloading: {a} of {b} MB ({c}%)
 magnitude {a} tot {b}	magnitude {a} to {b}
 Pad uit NACHTWACHT_STERRENCATALOGUS.	Path from NACHTWACHT_STERRENCATALOGUS.
 Controlegetal klopt: het bestand is compleet.	Checksum matches: the file is complete.
@@ -2919,7 +2898,6 @@ Dupliceren	Duplicate
 Een .ngseq-bestand van elders in de lijst zetten	Add an .ngseq file from elsewhere to the list
 Een hele nacht onbemand opnemen: plan, controle en de nacht zelf	Capture a whole night unattended: plan, check and the night itself
 Een korte mail met hoe de nacht ging	A short mail on how the night went
-Een nachtplan zegt wat de sequencer vannacht doet: welke doelen, in welke volgorde, met welke opnames, en wat er aan het eind gebeurt (parkeren, darks, verwerken). Maak een nieuw plan of importeer er een.	A night plan tells the sequencer what to do tonight: which targets, in which order, with which frames, and what happens at the end (park, darks, processing). Create a new plan or import one.
 Eerder in de nacht	Earlier in the night
 Eerst wat het eerst ondergaat: {a}	What sets first goes first: {a}
 Einde van de nacht	End of the night
@@ -2994,7 +2972,6 @@ Niet verbonden: er wordt ongeleid opgenomen (of het doel overgeslagen, zoals het
 Niet verbonden; het plan geleidt niet.	Not connected; the plan does not guide.
 Niet verbonden; het plan richt niet.	Not connected; the plan does not slew.
 Niets gevonden: het plan kan zo de nacht in.	Nothing found: the plan is ready for the night.
-Nieuw	New
 Nieuw plan	New plan
 Nieuw plan gemaakt.	New plan created.
 Nieuwe naam	New name
@@ -3192,7 +3169,6 @@ zodra het donker is	as soon as it is dark
 ± 0 min	± 0 min
 · van de sequencer (plan {a})	· from the sequencer (plan {a})
 Controle en tijdlijn bekijken	View check and timeline
-kopie	copy
 {h} u {m}	{h} h {m}
 {n} × let op	{n} × note
 beste {a} {b}	best {a} {b}
@@ -3409,13 +3385,9 @@ Azimut goed	Azimuth good
 Handmatig: Polaris in de poolzoeker	Manual: Polaris in the polar scope
 Meten met plate solving	Measure with plate solving
 Camera verbonden	Camera connected
-Camera niet verbonden (Apparatuur)	Camera not connected (Equipment)
 Uuras met de hand draaien: de montering hoeft niet verbonden	Turn the RA axis by hand: the mount does not need to be connected
-Montering niet verbonden (of kies: met de hand draaien)	Mount not connected (or choose: turn by hand)
-Montering geparkeerd: ontparkeer hem eerst	Mount parked: unpark it first
 Montering verbonden	Mount connected
 Sterrencatalogus voor plate solving aanwezig	Star catalogue for plate solving present
-Sterrencatalogus ontbreekt (Apparatuur › Plate solving)	Star catalogue missing (Equipment › Plate solving)
 Stap tussen de punten	Step between the points
 Groter is nauwkeuriger (bij 20° ongeveer twee keer zo nauwkeurig als bij 15°), maar vraagt meer vrije hemel.	Larger is more accurate (at 20° about twice as accurate as at 15°), but needs more open sky.
 Beginpunt	Start position
@@ -3466,7 +3438,6 @@ binnen de tolerantie van {t}′	within the tolerance of {t}′
 totaal · doel {t}′	total · goal {t}′
 HOOGTE	ALTITUDE
 AZIMUT	AZIMUTH
-Gezien van achter de montering, kijkend naar de pool. CEM25P: de hoogte met de grote knop achter onder de kop; het azimut met de twee knoppen tegen het pennetje (de ene losdraaien, de andere aandraaien). Zet eventuele borgschroeven eerst een fractie los en daarna weer vast.	Seen from behind the mount, looking at the pole. CEM25P: altitude with the large knob at the back under the head; azimuth with the two knobs against the pin (loosen one, tighten the other). Loosen any locking screws slightly first and tighten them again afterwards.
 te hoog	too high
 te laag	too low
 links	left
@@ -3477,8 +3448,6 @@ Onzekerheid	Uncertainty
 controle	check
 meting	measurement
 Geen apparaatstatus.	No device status.
-Een nacht opnemen gaat zo:	Recording a night goes like this:
-Apparatuur (verbinden) → Pooluitlijning → Scherpstellen → Kadreren → Sequentie → Automatisch. Nightgazer stuurt je montering en camera zelf aan; de Checklist loopt dezelfde volgorde af.	Equipment (connect) → Polar alignment → Focusing → Framing → Sequence → Automatic. Nightgazer controls your mount and camera itself; the Checklist follows the same order.
 Neem je liever op met NINA? Zet dan in Instellingen de NINA-koppeling aan.	Prefer to capture with NINA? Then turn on the NINA link in Settings.
 NINA-koppeling gebruiken	Use the NINA link
 Uit: Nightgazer stuurt je apparatuur zelf aan en het tabblad NINA verdwijnt. Je instellingen hieronder blijven bewaard.	Off: Nightgazer controls your equipment itself and the NINA tab disappears. Your settings below are kept.
@@ -3487,7 +3456,6 @@ Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbal
 Weer vernieuwen	Refresh weather
 Opname (met je eigen camera of via NINA), of Live.	Capture (with your own camera or via NINA), or Live.
 Verbind eerst je camera op het tabblad Apparatuur.	Connect your camera on the Equipment tab first.
-Nog geen beeld\n\nZet een heldere ster in het midden, draai de focus uit\nen klik op Opname	No image yet\n\nPut a bright star in the centre, defocus\nand click Capture
 De montering flipt rond {a}: laat de kabels genoeg speling.	The mount flips around {a}: leave the cables enough slack.
 {p} % afgekapt	{p} % clipped
 met dezelfde focus en camerastand als de lights · histogram op ≈ 45 %	with the same focus and camera orientation as the lights · histogram at ≈ 45 %
@@ -3497,7 +3465,6 @@ Bias is aanbevolen bij een Canon: flats duren een fractie van een seconde, dus d
 Paneel recht op de tubus, op een vaste helderheid. Nightgazer zoekt de sluitertijd uit de tabel van de camera (stand M).	Panel straight on the tube, at a fixed brightness. Nightgazer picks the shutter speed from the camera's table (mode M).
 Wit T-shirt strak over de opening (twee lagen), tegen een egaal lichte hemel of een lamp. Niet in de zon.	White T-shirt pulled tight over the aperture (two layers), against an evenly bright sky or a lamp. Not in the sun.
 Schemerflats: telescoop hoog aan de hemel, weg van de zon, volgen uit. De belichting wordt per opname bijgestuurd terwijl het licht verandert; te licht = even wachten, te donker = stoppen.	Twilight flats: telescope high in the sky, away from the sun, tracking off. The exposure is adjusted for every frame while the light changes; too bright = wait a little, too dark = stop.
-Map: {d}	Folder: {d}
 Flats maken	Take flats
 Verbind de camera en stop het continu belichten.	Connect the camera and stop continuous exposing.
 Belichting zoeken	Find exposure
@@ -3598,3 +3565,165 @@ Einde: montering parkeren en automatisch verwerken	End: park the mount and proce
 Sequentie gestart; Automatisch staat aan	Sequence started; Automatic is on
 Flats gemaakt met dezelfde focus en camerastand (Apparatuur → Flats)	Flats taken with the same focus and camera orientation (Equipment → Flats)
 bv. D:\Astro\opnames	e.g. D:\Astro\captures
+Kies de map van een nacht	Choose the folder of a night
+Nightgazer zoekt de lights, darks, flats en bias zelf bij elkaar en maakt er één beeld van.	Nightgazer gathers the lights, darks, flats and bias by itself and turns them into one image.
+Map kiezen…	Choose folder…
+Apparatuur verbonden	Equipment connected
+Verbonden met NINA	Connected to NINA
+Er wordt gestapeld	Stacking in progress
+Er wordt verwerkt	Processing in progress
+De pooluitlijning loopt	Polar alignment in progress
+Er loopt een reeks bewerkingen	A batch of edits is running
+Rode modus	Red mode
+Animaties	Animations
+Volledig	Full
+Rustig	Calm
+Laadindicatoren, overgangen en een zachte sterrenhemel in lege schermen. Tijdens een opnamenacht staat het decor stil.	Loading indicators, transitions and a soft starry sky on empty screens. During a capture night the decoration stands still.
+Alleen laadindicatoren en overgangen, geen decor.	Only loading indicators and transitions, no decoration.
+Niets beweegt: handig op een trage laptop of voor schermafbeeldingen.	Nothing moves: handy on a slow laptop or for screenshots.
+Meer uitleg	More explanation
+Rode modus (Ctrl+R)	Red mode (Ctrl+R)
+Alles staat klaar. Heldere nacht!	All set. Clear skies!
+Deze groep is klaar	This group is done
+Vink af wat je gedaan hebt	Tick off what you have done
+Belichtingstijd van een opname; slepen of typen	Exposure time of a capture; drag or type
+De richting in beeld hangt af van de camerastand, daarom meten en vergelijken: draai een kwartslag aan één schroef, meet opnieuw en kijk in de tabel of het beter of slechter werd.	The direction in the image depends on how the camera is rotated, so measure and compare: turn one screw a quarter turn, measure again and check in the table whether it got better or worse.
+Er loopt al een opname of meting	A capture or measurement is already running
+Mak-Newton: bijna altijd alleen de hoofdspiegel (schroeven achterop).	Mak-Newton: almost always just the primary mirror (screws at the back).
+Nog geen beeld	No image yet
+Nog geen metingen. Elke meting komt hier, met wat je ervoor deed en of het hielp.	No measurements yet. Each measurement appears here, with what you did before it and whether it helped.
+Zet een heldere ster in het midden, draai de focus uit en klik op Opname via NINA.	Put a bright star in the centre, defocus and click Capture via NINA.
+Zet een heldere ster in het midden, draai de focus uit en klik op Opname.	Put a bright star in the centre, defocus and click Capture.
+buitenrand	outer edge
+gat	hole
+Drie dingen en je kunt beginnen. Alles kun je later aanpassen in Instellingen.	Three things and you are ready. You can change everything later in Settings.
+Een avond gaat in deze volgorde; de Checklist loopt hem met je af.	An evening goes in this order; the Checklist walks you through it.
+Hiermee bepaalt de app wat in je beeld past en wanneer een doel vrij staat.	The app uses this to work out what fits in your frame and when a target is clear.
+Hiermee rekent de app de nacht, de maan en het weer uit.	The app uses this to work out the night, the moon and the weather.
+Je eerste nacht	Your first night
+Je plek	Your location
+Je uitrusting en horizon	Your equipment and horizon
+Taal	Language
+Van planning tot eindbeeld	From planning to final image
+{a} met {a2}	{a} with {a2}
+CEM25P: de hoogte met de grote knop achter onder de kop; het azimut met de twee knoppen tegen het pennetje (de ene losdraaien, de andere aandraaien). Zet eventuele borgschroeven eerst een fractie los en daarna weer vast.	CEM25P: altitude with the large knob at the back below the head; azimuth with the two knobs against the pin (loosen one, tighten the other). Loosen any locking screws a fraction first and tighten them again afterwards.
+Camera niet verbonden	Camera not connected
+Gezien van achter de montering, kijkend naar de pool.	Seen from behind the mount, looking towards the pole.
+Live meten	Measuring live
+Montering niet verbonden	Mount not connected
+Naar het beginpunt…	Moving to the start point…
+Ontparkeer eerst de montering	Unpark the mount first
+Sterrencatalogus downloaden… {a} MB	Downloading star catalogue… {a} MB
+Sterrencatalogus nakijken…	Checking star catalogue…
+Sterrencatalogus voor plate solving ontbreekt	Star catalogue for plate solving is missing
+Verbind eerst de montering, of kies: uuras met de hand draaien	Connect the mount first, or choose: turn the RA axis by hand
+Verbind eerst een camera op het tabblad Apparatuur	Connect a camera on the Equipment tab first
+draaien	slew
+oplossen	solve
+poging {n}	attempt {n}
+{a}° hoog	{a}° high
+{n} van {m} punten opgelost	{n} of {m} points solved
+Een doel dat niet in de catalogus staat: zoek de naam online op of vul de coördinaten zelf in.	A target that is not in the catalogue: look the name up online or enter the coordinates yourself.
+Opzoeken…	Looking up…
+Vul een naam, RA en Dec in	Fill in a name, RA and Dec
+Zonder weer rekent de app de nacht, de maan en je doelen gewoon uit.	Without weather the app still works out the night, the moon and your targets.
+Afbreken gevraagd: stopt na de huidige stap.	Cancel requested: stops after the current step.
+Afronden…	Finishing…
+Afwerken	Finishing
+Als de app dicht is	When the app is closed
+Automatische schermstretch	Automatic screen stretch
+Batch loopt…	Batch running…
+Beeld laden…	Loading image…
+Beeld openen…	Open image…
+Bewaard als	Saved as
+Bewaking en telefoon	Monitoring and phone
+Bezig met de volle resolutie	Working on the full resolution
+Bezig met stapelen…	Stacking…
+Bij de volgende start draait de vorige versie weer	The previous version runs again at the next start
+Bronnen laden…	Loading sources…
+De batch loopt al	The batch is already running
+De nieuwste nacht stapelen, afwerken en (als dat aan staat) mailen	Stack and finish the newest night, and mail it (if that is on)
+De pipeline draait al	The pipeline is already running
+De pipeline draait…	The pipeline is running…
+De standaardinstellingen van dit proces	The default settings of this process
+Deze master uit de bibliotheek verwijderen	Remove this master from the library
+Een gestapeld, lineair beeld (uit Stapelen of Combineren) of een eerder bewaard project. Je kunt een bestand ook op het venster slepen.	A stacked, linear image (from Stack or Combine) or a project you saved earlier. You can also drop a file onto the window.
+Een project (.ngproj) met zijn stappen, previews en masker (Ctrl+J)	A project (.ngproj) with its steps, previews and mask (Ctrl+J)
+Een volle nacht kan een tijd duren; je kunt intussen gewoon verder in de app.	A full night can take a while; meanwhile you can keep using the app.
+Elke sub kalibreren (en debayeren bij een kleurencamera)…	Calibrating each sub (and debayering for a colour camera)…
+Er draait niets	Nothing is running
+Er loopt al een verwerking	Processing is already running
+Er loopt al iets; wacht tot het klaar is	Something is already running; wait until it is done
+Er loopt nog iets	Something is still running
+Eén lineaire stapel van een kleurencamera met dualbandfilter: vul links het pad in.	One linear stack from a colour camera with a dual-band filter: enter the path on the left.
+Ga naar	Go to
+Geef de preset eerst een naam	Give the preset a name first
+Geef het script een naam en los de fout op	Give the script a name and fix the error
+Geen FITS-beelden in deze map	No FITS images in this folder
+Geen opnames gevonden in de gekozen map.	No frames found in the chosen folder.
+Horizon	Horizon
+Kalibratiemasters maken of uit de bibliotheek halen…	Making calibration masters or taking them from the library…
+Kalibreren	Calibrate
+Kalibreren en debayeren	Calibrate and debayer
+Kies de masters per filter	Choose the masters per filter
+Kies een dualbandopname	Choose a dual-band image
+Kies een map met masters per filter, of stapel eerst een nacht met meerdere filters: de masters komen hier dan vanzelf.	Choose a folder with masters per filter, or first stack a night with several filters: the masters then appear here by themselves.
+Kies eerst een werkstroom	Choose a workflow first
+Kies eerst links de map met opnames	First choose the folder with frames on the left
+Kies en laad eerst de bronnen	Choose and load the sources first
+Kies links de map met je opnames; dan staat hier de nieuwste nacht.	Choose the folder with your frames on the left; the newest night then appears here.
+Locatie	Location
+Logboek ({a} regels)	Log ({a} lines)
+Mailen	Mail
+Masters	Masters
+Masters maken voor de bibliotheek…	Making masters for the library…
+Meten…	Measuring…
+NU VERWERKEN	PROCESS NOW
+Naar het tabblad Stapelen	To the Stack tab
+Nacht zoeken…	Looking for the night…
+Nog geen beeld geopend	No image open yet
+Nog geen recente mappen	No recent folders yet
+Op volle resolutie combineren…	Combining at full resolution…
+Open een beeld om te beginnen	Open an image to begin
+Opgeslagen in	Saved in
+Pas eerst een stap toe	Apply a step first
+Pas eerst een stap toe en geef de werkstroom een naam	Apply a step first and give the workflow a name
+Prestaties	Performance
+Project openen…	Open project…
+Resultaat	Result
+Sterren zoeken, uitlijnen en stapelen… dit duurt het langst.	Finding stars, aligning and stacking… this takes the longest.
+Uitlijnen en stapelen	Align and stack
+Uitrusting	Equipment
+Uitvoer in	Output in
+Update downloaden	Downloading update
+Updates	Updates
+Van de sequencer (plan {a})	From the sequencer (plan {a})
+Versturen…	Sending…
+Verwerken met	Process with
+Wacht tot het voorbeeld klaar is (F5)	Wait until the preview is ready (F5)
+Weergave	Display
+bijwerken…	updating…
+{n} opnames · al verwerkt	{n} frames · already processed
+{n} opnames · nog niet verwerkt	{n} frames · not processed yet
+APPARATEN	DEVICES
+Kies een driver; het apparaat krijgt dan zijn eigen kaart.	Choose a driver; the device then gets its own card.
+NOG NIET GEKOZEN	NOT CHOSEN YET
+Naar de beste stand	To the best position
+Passen	Fitting
+Bedien montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer: kies links per apparaat een driver, of probeer alles eerst met de simulator.	Control the mount, camera, focuser and filter wheel straight from Nightgazer: choose a driver for each device on the left, or try everything with the simulator first.
+Belichten · {a} s	Exposing · {a} s
+Eigen aansturing	Built-in control
+Kies links per apparaat een driver: een Alpaca-apparaat op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een ASCOM-driver op deze Windows-computer, een iOptron-montering rechtstreeks via de seriële poort, een Canon EOS rechtstreeks via USB, of de ingebouwde simulator. De simulator gedraagt zich als een echte opstelling met een Canon 6D op je telescoop: richten, opnames met sterren, focus en filters. Zo kun je alles eerst rustig uitproberen, zonder NINA.	Choose a driver for each device on the left: an Alpaca device on your network (for example via ASCOM Remote or the ASCOM simulators), an ASCOM driver on this Windows computer, an iOptron mount directly over the serial port, a Canon EOS directly over USB, or the built-in simulator. The simulator behaves like a real setup with a Canon 6D on your telescope: slewing, frames with stars, focus and filters. That way you can try everything calmly first, without NINA.
+Nog niets verbonden. Klik bij een apparaat op Verbinden; zodra het verbonden is, verschijnt hier de bediening.	Nothing connected yet. Click Connect on a device; once it is connected, its controls appear here.
+Verbonden: {a}	Connected: {a}
+richten · nog {a}°	slewing · {a}° to go
+{a} apparaat/apparaten gekozen, nog niets verbonden	{a} device(s) chosen, nothing connected yet
+{a} nog niet verbonden	{a} not connected yet
+Downloaden: {a} van {b} MB	Downloading: {a} of {b} MB
+Naar Plate solving om te downloaden	Go to Plate solving to download
+Sterrencatalogus niet gevonden: de kaart toont alleen deep-sky-objecten.	Star catalogue not found: the chart shows deep-sky objects only.
+Ja	Yes
+Een nachtplan zegt welke doelen de sequencer vannacht opneemt, in welke volgorde en wat er aan het eind gebeurt.	A night plan tells the sequencer which targets to capture tonight, in what order, and what happens at the end.
+Importeren… · een .ngseq-bestand van elders in de lijst zetten	Import… · add an .ngseq file from elsewhere to the list
+Meer	More
+Nog geen nachtplan open	No night plan open yet

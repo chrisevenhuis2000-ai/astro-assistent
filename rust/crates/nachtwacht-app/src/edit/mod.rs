@@ -860,6 +860,7 @@ impl Shared {
                 s.zoom = crate::widgets::Zoom::default();
                 s.invalidate();
                 s.console.log(Level::Ok, info);
+                s.console.opened_image();
                 if let Some(p) = &s.pending_project {
                     let wf = Workflow::new(p.stappen.clone());
                     self.edit_replay(ctx, wf);

@@ -1464,12 +1464,11 @@ pub fn aid_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.horizontal_wrapped(|ui| {
             let running = sh.devices.focus.aid.running;
             if running {
-                if ui.add(stop_button(p, tr!("Stop"), true)).clicked() {
+                if danger(ui, p, tr!("Stop")).clicked() {
                     sh.aid_stop();
                 }
             } else {
-                let r = ui
-                    .add_enabled(!seq && !af, primary(p, tr!("Start")))
+                let r = btn(ui, p, BtnKind::Primary, !seq && !af, tr!("Start"))
                     .on_disabled_hover_text(tr!(
                         "De camera is nu van de sequentie of de autofocus"
                     ));
@@ -1507,6 +1506,10 @@ pub fn aid_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 )
                 .changed();
             let a = &mut sh.devices.focus.aid;
+            // het vinkje niet in een te smalle rest proppen: dan liever een nieuwe regel
+            if ui.available_size_before_wrap().x < 160.0 {
+                ui.end_row();
+            }
             if check(ui, p, &mut a.bahtinov, tr!("Bahtinov-masker")).changed() {
                 let mut c = a.cfg();
                 c.bahtinov = a.bahtinov;
@@ -1522,27 +1525,28 @@ pub fn aid_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         });
         if let Some(e) = sh.devices.focus.aid.error.clone() {
-            ui.label(RichText::new(e).color(p.critical));
+            notice(ui, p, NoticeKind::Error, &e, None);
         }
         let a = &sh.devices.focus.aid;
         if a.running && a.live_view && !sh.devices.canon.lv_on {
-            ui.label(
-                RichText::new(tr!(
-                    "Zet live view aan in het Canon-paneel en zoom in op de ster (5× of 10×)."
-                ))
-                .color(p.warning),
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                tr!("Zet live view aan in het Canon-paneel en zoom in op de ster (5× of 10×)."),
+                None,
             );
         }
         if !a.running && a.last.is_none() {
-            ui.label(
-                RichText::new(tr!(
+            help_text(
+                ui,
+                p,
+                tr!(
                     "Neemt korte opnames (alleen een uitsnede rond de ster als de camera dat kan) \
                      of gebruikt het live-viewbeeld van een Canon, en meet steeds de HFR van één \
                      ster. Draai aan de focuser tot het getal zo klein mogelijk is. Met een \
                      Bahtinov-masker: tot de middelste streep precies door het kruispunt gaat."
-                ))
-                .size(12.5)
-                .color(p.muted),
+                ),
             );
             return;
         }
@@ -1607,6 +1611,13 @@ fn big_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
 fn full_view(ui: &mut Ui, p: &Palette, sh: &mut Shared, red: bool) {
     let w = ui.available_width();
     let left_w = (w * 0.42).clamp(220.0, 360.0);
+    // Smalle kolom (kleinste venster): beelden boven de getallen.
+    if w < 560.0 {
+        images(ui, p, sh, red, w.min(360.0));
+        ui.add_space(8.0);
+        numbers(ui, p, sh);
+        return;
+    }
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(left_w);
@@ -1735,14 +1746,14 @@ fn images(ui: &mut Ui, p: &Palette, sh: &mut Shared, red: bool, w: f32) {
             }
         }
         ui.horizontal(|ui| {
-            if ui.small_button(tr!("Helderste ster")).clicked() {
+            if crate::widgets::compact(ui, tr!("Helderste ster")).clicked() {
                 let mut c = a.cfg();
                 c.star = None;
                 c.overview = true;
                 drop(c);
                 a.reset_trend();
             }
-            if !a.live_view && ui.small_button(tr!("Nieuw overzicht")).clicked() {
+            if !a.live_view && crate::widgets::compact(ui, tr!("Nieuw overzicht")).clicked() {
                 a.cfg().overview = true;
             }
         });
@@ -1819,13 +1830,9 @@ fn numbers(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.label(RichText::new(info.join(" · ")).size(12.0).color(p.muted));
     if let Some(m) = &m {
         if m.saturated && baht.is_none() {
-            ui.label(
-                RichText::new(tr!(
+            notice(ui, p, NoticeKind::Warning, tr!(
                     "De ster is verzadigd: de HFR klopt dan niet. Kortere belichting of een zwakkere ster."
-                ))
-                .size(12.0)
-                .color(p.warning),
-            );
+                ), None);
         } else if m.peak < 0.25 * m.saturation && m.hfr.is_some() && baht.is_none() {
             ui.label(
                 RichText::new(tr!("Zwakke ster: een langere belichting meet rustiger."))
@@ -1834,12 +1841,12 @@ fn numbers(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             );
         }
         if m.star.is_none() {
-            ui.label(
-                RichText::new(tr!(
-                    "Geen ster gevonden: langer belichten of een andere ster kiezen."
-                ))
-                .size(12.0)
-                .color(p.warning),
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                tr!("Geen ster gevonden: langer belichten of een andere ster kiezen."),
+                None,
             );
         }
     }
@@ -1897,8 +1904,7 @@ fn numbers(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             match calib {
                 Calib::Idle => {
                     let ok = sh.devices.focus.aid.mean_err().is_some();
-                    if ui
-                        .add_enabled(ok, egui::Button::new(tr!("IJken")))
+                    if btn(ui, p, BtnKind::Normal, ok, tr!("IJken"))
                         .on_hover_text(tr!(
                             "Eén keer per opstelling: zo weet Nightgazer welke kant op je moet draaien"
                         ))
@@ -1913,17 +1919,13 @@ fn numbers(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     ui.label(RichText::new(t).size(12.0).color(p.muted));
                 }
                 Calib::Turning(..) => {
-                    ui.label(
-                        RichText::new(tr!(
+                    notice(ui, p, NoticeKind::Warning, tr!(
                             "Draai de focuser een klein stukje naar buiten (de buis langer) en klik dan op Klaar."
-                        ))
-                        .size(12.0)
-                        .color(p.warning),
-                    );
-                    if ui.button(tr!("Klaar")).clicked() {
+                        ), None);
+                    if normal(ui, p, tr!("Klaar")).clicked() {
                         sh.aid_calibrate();
                     }
-                    if ui.small_button(tr!("Annuleren")).clicked() {
+                    if crate::widgets::compact(ui, tr!("Annuleren")).clicked() {
                         sh.devices.focus.aid.calib = Calib::Idle;
                     }
                 }
@@ -1942,10 +1944,7 @@ pub fn af_controls(ui: &mut Ui, p: &Palette, sh: &mut Shared, absolute: bool) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         if sh.devices.focus.af.running {
-            if ui
-                .add(stop_button(p, tr!("Autofocus stoppen"), true))
-                .clicked()
-            {
+            if danger(ui, p, tr!("Autofocus stoppen")).clicked() {
                 sh.af_stop();
             }
             let ph = sh
@@ -1955,7 +1954,7 @@ pub fn af_controls(ui: &mut Ui, p: &Palette, sh: &mut Shared, absolute: bool) {
                 .phase
                 .map(|p| p.label())
                 .unwrap_or_default();
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(RichText::new(ph).color(p.accent));
         } else {
             let why = if !absolute {
@@ -1967,7 +1966,7 @@ pub fn af_controls(ui: &mut Ui, p: &Palette, sh: &mut Shared, absolute: bool) {
             } else {
                 None
             };
-            let mut r = ui.add_enabled(why.is_none(), primary(p, tr!("Autofocus")));
+            let mut r = btn(ui, p, BtnKind::Primary, why.is_none(), tr!("Autofocus"));
             if let Some(w) = why {
                 r = r.on_disabled_hover_text(w);
             }
@@ -2012,6 +2011,36 @@ pub fn af_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 chip(ui, p, t, c);
             }
         });
+        // stappenbalk: waar de autofocus nu is (de huidige stap pulseert zolang hij loopt)
+        let af = &sh.devices.focus.af;
+        let done = af
+            .report
+            .as_ref()
+            .is_some_and(|r| matches!(r.outcome, AfOutcome::Success));
+        if af.running || done {
+            let steps = [
+                tr!("Grof zoeken"),
+                tr!("V-curve meten"),
+                tr!("Passen"),
+                tr!("Naar de beste stand"),
+                tr!("Controleren"),
+            ];
+            let active = if af.running {
+                match af.phase {
+                    Some(AfPhase::Sampling) => 1,
+                    Some(AfPhase::Fitting) => 2,
+                    Some(AfPhase::Moving | AfPhase::Restoring) => 3,
+                    Some(AfPhase::Validating) => 4,
+                    Some(AfPhase::Done) => steps.len(),
+                    _ => 0,
+                }
+            } else {
+                steps.len()
+            };
+            ui.add_space(6.0);
+            stepper(ui, p, &steps, active, af.running);
+            ui.add_space(6.0);
+        }
         let af = &sh.devices.focus.af;
         let w = ui.available_width();
         let wide = w > 640.0;
@@ -2041,7 +2070,7 @@ pub fn af_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             .color(p.muted),
                         );
                     } else if let Some(c) = curve.as_ref().filter(|c| !c.reason.is_empty()) {
-                        ui.label(RichText::new(&c.reason).size(12.0).color(p.warning));
+                        notice(ui, p, NoticeKind::Warning, &c.reason, None);
                     }
                 });
                 if wide {
@@ -2055,16 +2084,12 @@ pub fn af_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 result_and_log(ui, p, &sh.devices.focus.af);
             }
         } else {
-            ui.label(
-                RichText::new(tr!(
+            help_text(ui, p, tr!(
                     "Klik bij de focuser op Autofocus. Nightgazer meet een V-curve (HFR tegen \
                      focusstand), past er een hyperbool door en zet de focuser in het minimum. \
                      De run komt in de geschiedenis, met de temperatuur: zo leert Nightgazer hoeveel \
                      de focus per graad verschuift."
-                ))
-                .size(12.5)
-                .color(p.muted),
-            );
+                ));
         }
         ui.add_space(4.0);
         history_section(ui, p, sh);
@@ -2114,7 +2139,7 @@ fn result_and_log(ui: &mut Ui, p: &Palette, af: &AfUi) {
                 );
             });
         if let AfOutcome::Failed(e) = &r.outcome {
-            ui.label(RichText::new(e).size(12.0).color(p.critical));
+            notice(ui, p, NoticeKind::Error, e, None);
         }
     }
     ui.add_space(4.0);

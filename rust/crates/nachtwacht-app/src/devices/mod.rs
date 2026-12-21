@@ -930,7 +930,50 @@ impl Pair {
 
 /// Label-waardeparen, twee paren per rij als er ruimte is, anders onder elkaar.
 pub fn pairs_grid(ui: &mut Ui, p: &Palette, id: &str, items: &[Pair]) {
-    let per_row = if ui.available_width() > 600.0 { 2 } else { 1 };
+    // twee paren per rij alleen als de breedste label en waarde er ook echt twee keer naast
+    // elkaar in passen (anders wordt de kaart breder dan de pagina)
+    let widest = |mono: bool, f: &dyn Fn(&Pair) -> &str| -> f32 {
+        let font = if mono {
+            egui::FontId::monospace(egui::TextStyle::Body.resolve(ui.style()).size)
+        } else {
+            egui::TextStyle::Body.resolve(ui.style())
+        };
+        items
+            .iter()
+            .map(|it| {
+                ui.painter()
+                    .layout_no_wrap(f(it).to_string(), font.clone(), p.ink)
+                    .size()
+                    .x
+            })
+            .fold(0.0, f32::max)
+    };
+    let pair_w = widest(false, &|it| &it.label) + widest(true, &|it| &it.value) + 14.0;
+    let avail = ui.available_width();
+    if pair_w > avail {
+        // zelfs één paar per rij past niet: label boven de waarde, de waarde loopt door
+        for it in items {
+            ui.label(RichText::new(&it.label).size(12.0).color(p.muted));
+            let r = ui.add(
+                egui::Label::new(
+                    RichText::new(&it.value)
+                        .family(egui::FontFamily::Monospace)
+                        .color(it.color.unwrap_or(p.ink)),
+                )
+                .wrap(),
+            );
+            if let Some(h) = &it.hover {
+                r.on_hover_text(h.as_str());
+            }
+            ui.add_space(2.0);
+        }
+        return;
+    }
+    let per_row = if avail > 600.0 && 2.0 * pair_w + 14.0 <= avail {
+        2
+    } else {
+        1
+    };
     egui::Grid::new(id)
         .num_columns(per_row * 2)
         .spacing([14.0, 5.0])
@@ -950,27 +993,6 @@ pub fn pairs_grid(ui: &mut Ui, p: &Palette, id: &str, items: &[Pair]) {
                 }
             }
         });
-}
-
-/// Knop met accentkleur (de hoofdactie van een kaart).
-pub fn primary(p: &Palette, text: &str) -> egui::Button<'static> {
-    egui::Button::new(
-        RichText::new(text.to_string())
-            .strong()
-            .color(Color32::from_rgb(11, 11, 20)),
-    )
-    .fill(p.accent)
-}
-
-/// Knop voor een stop: altijd rood omrand, gevuld als `strong`.
-pub fn stop_button(p: &Palette, text: &str, strong: bool) -> egui::Button<'static> {
-    let t = RichText::new(text.to_string()).strong();
-    if strong {
-        egui::Button::new(t.color(Color32::from_rgb(11, 11, 20))).fill(p.critical)
-    } else {
-        egui::Button::new(t.color(p.critical))
-            .stroke(egui::Stroke::new(1.0, p.critical.gamma_multiply(0.8)))
-    }
 }
 
 /// "Ja"/"nee" voor de mogelijkhedenlijst.
@@ -1000,28 +1022,94 @@ pub fn activity_text(a: &Activity) -> Option<String> {
     })
 }
 
+/// Hoek in graden tussen twee punten aan de hemel (RA in uren, Dec in graden).
+pub fn separation_deg(ra1_h: f64, dec1: f64, ra2_h: f64, dec2: f64) -> f64 {
+    let (r1, d1) = ((ra1_h * 15.0).to_radians(), dec1.to_radians());
+    let (r2, d2) = ((ra2_h * 15.0).to_radians(), dec2.to_radians());
+    let c = d1.sin() * d2.sin() + d1.cos() * d2.cos() * (r1 - r2).cos();
+    c.clamp(-1.0, 1.0).acos().to_degrees()
+}
+
+/// Wat een apparaat nu doet, met iets dat beweegt: een voortgangsbalk bij belichten en
+/// ophalen, anders een draaiende stip met de tekst (bij richten met de afstand die nog rest).
+pub fn activity_line(ui: &mut Ui, p: &Palette, snap: &HubSnapshot, kind: DeviceKind, a: &Activity) {
+    match a {
+        Activity::Idle => {}
+        Activity::Exposing { progress, seconds } => {
+            crate::fx::progress_bar(
+                ui,
+                p,
+                Some(*progress as f32),
+                &tr!("Belichten · {a} s", a = format!("{seconds:.0}")),
+            );
+        }
+        Activity::Downloading => {
+            crate::fx::progress_bar(ui, p, None, tr!("Beeld ophalen…"));
+        }
+        other => {
+            let mut text = activity_text(other).unwrap_or_default();
+            if let Activity::Slewing { ra_h, dec_deg } = other {
+                let left = (kind == DeviceKind::Mount)
+                    .then(|| snap.mount.as_ref().and_then(|m| m.status.as_ref()))
+                    .flatten()
+                    .map(|st| separation_deg(st.ra_h, st.dec_deg, *ra_h, *dec_deg));
+                if let Some(d) = left {
+                    text = tr!("richten · nog {a}°", a = format!("{d:.1}"));
+                }
+            }
+            ui.horizontal(|ui| {
+                crate::fx::orbit_spinner(ui, p, 18.0);
+                let mut c = text.chars();
+                let cap = c
+                    .next()
+                    .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                    .unwrap_or_default();
+                ui.label(RichText::new(cap).size(12.5).color(p.accent));
+            });
+        }
+    }
+}
+
 /// Breedte van de linkerkolom met de apparaatkaarten.
 const LEFT_W: f32 = 330.0;
+/// Ruimte tussen de linker- en de rechterkolom.
+const COL_GAP: f32 = 16.0;
 
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     sh.dev_load();
     header(ui, p, sh);
     if let Some((t, err)) = sh.devices.notice.clone() {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(t).color(if err { p.critical } else { p.muted }));
-            if ui.small_button(tr!("Sluiten")).clicked() {
-                sh.devices.notice = None;
-            }
-        });
-        ui.add_space(4.0);
+        let kind = if err {
+            NoticeKind::Error
+        } else {
+            NoticeKind::Info
+        };
+        if notice(ui, p, kind, &t, Some(tr!("Sluiten"))) {
+            sh.devices.notice = None;
+        }
+        ui.add_space(8.0);
     }
     let full = ui.available_width();
     let left_w = LEFT_W.min(full * 0.36);
+    let gap = ui.spacing().item_spacing.x;
     ui.horizontal_top(|ui| {
+        // geen tussenruimte van egui tussen de kolommen: alleen COL_GAP
+        ui.spacing_mut().item_spacing.x = 0.0;
         let left = ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
             ui.set_width(left_w);
+            // gekozen apparaten als volledige kaart; de rest compact in één kaart
             for k in DeviceKind::ALL {
-                connect::device_card(ui, p, sh, k);
+                if sh.devices.choices[idx(k)].is_set() {
+                    connect::device_card(ui, p, sh, k);
+                    ui.add_space(10.0);
+                }
+            }
+            if DeviceKind::ALL
+                .iter()
+                .any(|k| !sh.devices.choices[idx(*k)].is_set())
+            {
+                connect::unchosen_card(ui, p, sh);
                 ui.add_space(10.0);
             }
             if sh.devices.choices.contains(&DriverChoice::Sim) {
@@ -1030,16 +1118,48 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
             other::safety_card(ui, p, sh);
         });
-        ui.add_space(16.0);
-        // werkelijke breedte links (lange teksten kunnen hem iets breder maken); rechts blijft
-        // ruimte voor de schuifbalk van de pagina
-        let main_w = (full - left.response.rect.width() - 16.0 - 12.0).max(320.0);
+        ui.add_space(COL_GAP);
+        // werkelijke breedte links (lange teksten kunnen hem iets breder maken)
+        let main_w = (full - left.response.rect.width() - COL_GAP).max(320.0);
         ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
             ui.set_width(main_w);
+            ui.set_max_width(main_w);
             main_area(ui, p, sh);
         });
     });
     mount::dialogs(ui, p, sh);
+}
+
+/// Ondertitel: wat er nu verbonden is (ook PHD2), of dat er nog niets gekozen is.
+fn subtitle(sh: &Shared) -> String {
+    let chosen = sh.devices.choices.iter().filter(|c| c.is_set()).count();
+    let mut on: Vec<String> = DeviceKind::ALL
+        .iter()
+        .filter(|k| sh.devices.connected(**k))
+        .map(|k| kind_name(*k).to_string())
+        .collect();
+    let devices_on = on.len();
+    if sh.devices.guide.connected() {
+        on.push("PHD2".into());
+    }
+    if on.is_empty() {
+        return if chosen == 0 {
+            tr!("Nog geen apparaten gekozen · montering, camera, focuser en filterwiel zelf bedienen")
+                .to_string()
+        } else {
+            tr!(
+                "{a} apparaat/apparaten gekozen, nog niets verbonden",
+                a = chosen
+            )
+        };
+    }
+    let mut t = tr!("Verbonden: {a}", a = on.join(", "));
+    if chosen > devices_on {
+        t.push_str(" · ");
+        t.push_str(&tr!("{a} nog niet verbonden", a = chosen - devices_on));
+    }
+    t
 }
 
 fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
@@ -1048,26 +1168,13 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         .iter()
         .filter(|k| sh.devices.connected(**k))
         .count();
-    let sub = if chosen == 0 {
-        tr!("Nog geen apparaten gekozen · montering, camera, focuser en filterwiel zelf bedienen")
-            .to_string()
-    } else {
-        tr!(
-            "{a} van {b} verbonden · eigen aansturing via Alpaca, ASCOM, iOptron, Canon of de simulator",
-            a = connected,
-            b = chosen
-        )
-    };
+    let sub = subtitle(sh);
     ui.horizontal(|ui| {
         ui.vertical(|ui| page_header(ui, p, tr!("Apparatuur"), &sub));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let attached = sh.devices.any_attached();
             let guiding = sh.devices.guide.guider.is_some();
-            let stop = ui
-                .add_enabled(
-                    attached || guiding,
-                    stop_button(p, tr!("Alles stoppen"), true).min_size(egui::vec2(140.0, 34.0)),
-                )
+            let stop = btn(ui, p, BtnKind::Danger, attached || guiding, tr!("Alles stoppen"))
                 .on_hover_text(tr!(
                     "Geleiden stoppen, richten en bewegen stoppen, belichting afbreken, focuser stoppen"
                 ));
@@ -1088,20 +1195,19 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     .state(*k)
                     .is_some_and(|s| s.conn != ConnState::Disconnected)
             });
-            if ui
-                .add_enabled(any_conn, egui::Button::new(tr!("Alles verbreken")))
-                .clicked()
-            {
+            if btn(ui, p, BtnKind::Normal, any_conn, tr!("Alles verbreken")).clicked() {
                 for k in DeviceKind::ALL {
                     sh.dev_disconnect(k);
                 }
             }
-            if ui
-                .add_enabled(
-                    chosen > connected,
-                    egui::Button::new(tr!("Alles verbinden")),
-                )
-                .clicked()
+            if btn(
+                ui,
+                p,
+                BtnKind::Normal,
+                chosen > connected,
+                tr!("Alles verbinden"),
+            )
+            .clicked()
             {
                 for k in DeviceKind::ALL {
                     if !sh.devices.connected(k) {
@@ -1123,7 +1229,7 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             guiding::card_ui(ui, p, sh);
             ui.add_space(10.0);
         }
-        empty_state(ui, p, sh);
+        start_hint(ui, p, sh);
         if !guiding_first {
             guiding::card_ui(ui, p, sh);
             ui.add_space(10.0);
@@ -1160,7 +1266,7 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         if foc || fw {
             let w = ui.available_width();
             if foc && fw && w > 640.0 {
-                let half = (w - 10.0 - ui.spacing().item_spacing.x) / 2.0;
+                let half = (w - 10.0 - 2.0 * ui.spacing().item_spacing.x) / 2.0;
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(half);
@@ -1193,49 +1299,74 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     }
 }
 
-fn empty_state(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+fn start_hint(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let chosen = sh.devices.choices.iter().any(|c| c.is_set());
+    if chosen {
+        let connecting = DeviceKind::ALL.iter().any(|k| {
+            sh.devices
+                .snap
+                .state(*k)
+                .is_some_and(|s| s.conn == ConnState::Connecting)
+        });
+        if connecting {
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    crate::fx::orbit_spinner(ui, p, 22.0);
+                    ui.label(RichText::new(tr!("Verbinden…")).color(p.ink));
+                });
+            });
+        } else if notice(
+            ui,
+            p,
+            NoticeKind::Info,
+            tr!(
+                "Nog niets verbonden. Klik bij een apparaat op Verbinden; zodra het verbonden is, \
+                 verschijnt hier de bediening."
+            ),
+            Some(tr!("Alles verbinden")),
+        ) {
+            for k in DeviceKind::ALL {
+                if !sh.devices.connected(k) {
+                    sh.dev_connect(k);
+                }
+            }
+        }
+        ui.add_space(10.0);
+        return;
+    }
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        if chosen {
-            section(ui, p, tr!("NOG NIETS VERBONDEN"));
-            ui.label(
-                RichText::new(tr!(
-                    "Klik bij een apparaat op Verbinden, of bovenaan op Alles verbinden. \
-                     Zodra een apparaat verbonden is, verschijnt hier de bediening."
-                ))
-                .color(p.ink),
-            );
-            return;
-        }
-        section(ui, p, tr!("EIGEN AANSTURING"));
-        ui.label(
-            RichText::new(tr!(
-                "Bedien je montering, camera, focuser en filterwiel rechtstreeks vanuit \
-                 Nightgazer, zonder NINA. Kies links per apparaat een driver: een Alpaca-apparaat \
-                 op je netwerk (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een \
-                 ASCOM-driver op deze Windows-computer, een iOptron-montering rechtstreeks via \
-                 de seriële poort, een Canon EOS rechtstreeks via USB, of de ingebouwde \
-                 simulator."
-            ))
-            .color(p.ink),
-        );
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr!(
-                "De simulator gedraagt zich als een echte opstelling met een Canon 6D op je \
-                 telescoop: richten, opnames met sterren, focus en filters. Zo kun je alles \
-                 eerst rustig uitproberen."
-            ))
-            .color(p.muted),
-        );
-        ui.add_space(10.0);
-        if ui
-            .add(primary(p, tr!("Probeer met de simulator")).min_size(egui::vec2(220.0, 34.0)))
-            .clicked()
-        {
+        if crate::widgets::empty_state(
+            ui,
+            p,
+            Illustration::Telescope,
+            tr!("Eigen aansturing"),
+            tr!(
+                "Bedien montering, camera, focuser en filterwiel rechtstreeks vanuit Nightgazer: \
+                 kies links per apparaat een driver, of probeer alles eerst met de simulator."
+            ),
+            Some(tr!("Probeer met de simulator")),
+        ) {
             sh.dev_try_simulator();
         }
+        ui.vertical_centered(|ui| {
+            ui.set_max_width(560.0);
+            more_help(
+                ui,
+                p,
+                "apparatuur-uitleg",
+                tr!(
+                    "Kies links per apparaat een driver: een Alpaca-apparaat op je netwerk \
+                     (bijvoorbeeld via ASCOM Remote of de ASCOM-simulators), een ASCOM-driver op \
+                     deze Windows-computer, een iOptron-montering rechtstreeks via de seriële \
+                     poort, een Canon EOS rechtstreeks via USB, of de ingebouwde simulator. De \
+                     simulator gedraagt zich als een echte opstelling met een Canon 6D op je \
+                     telescoop: richten, opnames met sterren, focus en filters. Zo kun je alles \
+                     eerst rustig uitproberen, zonder NINA."
+                ),
+            );
+        });
     });
     ui.add_space(10.0);
 }

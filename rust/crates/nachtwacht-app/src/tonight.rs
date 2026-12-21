@@ -29,8 +29,16 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             );
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add_enabled(!sh.weather.loading, egui::Button::new(tr!("Vernieuwen")))
+            // zonder weerdata staat de knop in de oordeelkaart
+            let in_card = sh.weather.error.is_some() && sh.weather.hours.is_empty();
+            if !in_card
+                && btn(
+                    ui,
+                    p,
+                    BtnKind::Normal,
+                    !sh.weather.loading,
+                    tr!("Vernieuwen"),
+                )
                 .clicked()
             {
                 sh.refresh_weather(ui.ctx());
@@ -77,7 +85,51 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let (left, right) = cols.split_at_mut(1);
         let ui = &mut left[0];
         // --- oordeel
-        {
+        let no_data = sh.weather.error.is_some() && sh.weather.hours.is_empty();
+        if no_data {
+            // zonder weerdata: een compacte kaart met de reden en de knop om het opnieuw te
+            // proberen, in plaats van een lege meter
+            let err = sh.weather.error.clone().unwrap_or_default();
+            card(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (r, _) =
+                        ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+                    ui.painter()
+                        .circle_filled(r.center(), 22.0, p.warning.gamma_multiply(0.12));
+                    crate::icons::paint(
+                        ui.painter(),
+                        egui::Rect::from_center_size(r.center(), egui::vec2(20.0, 20.0)),
+                        crate::icons::Icon::Warning,
+                        p.warning,
+                    );
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        section(ui, p, tr!("OORDEEL"));
+                        ui.label(
+                            RichText::new(tr!("Geen weerdata"))
+                                .size(20.0)
+                                .family(crate::theme::semibold())
+                                .color(p.ink),
+                        );
+                    });
+                });
+                ui.add_space(6.0);
+                help_text(ui, p, &crate::files::friendly(tr!("Weer ophalen"), &err))
+                    .on_hover_text(err.as_str());
+                help_text(
+                    ui,
+                    p,
+                    tr!("Zonder weer rekent de app de nacht, de maan en je doelen gewoon uit."),
+                );
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if primary(ui, p, tr!("Opnieuw proberen")).clicked() {
+                        sh.refresh_weather(ui.ctx());
+                    }
+                });
+            });
+        } else {
             card(p).show(ui, |ui| {
                 ui.set_min_size(egui::vec2(ui.available_width(), 186.0));
                 ui.horizontal(|ui| {
@@ -85,23 +137,27 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         dark.iter().map(|h| h.score() as f64).sum::<f64>() / dark.len() as f64
                     });
                     score_ring(ui, p, avg, 150.0);
+                    ui.add_space(8.0);
                     ui.vertical(|ui| {
                         ui.add_space(18.0);
                         section(ui, p, tr!("OORDEEL"));
-                        if let (Some(err), true) = (&sh.weather.error, sh.weather.hours.is_empty())
-                        {
-                            ui.label(RichText::new(tr!("Geen weerdata")).size(26.0).strong());
-                            ui.label(
-                                RichText::new(crate::files::friendly(tr!("Weer ophalen"), err))
-                                    .color(p.muted),
-                            )
-                            .on_hover_text(err.as_str());
-                            ui.label(
-                                RichText::new(tr!("Probeer Vernieuwen zodra je internet hebt."))
-                                    .color(p.muted),
-                            );
-                        } else if sh.weather.loading && sh.weather.hours.is_empty() {
-                            ui.label(RichText::new(tr!("Weer ophalen…")).size(26.0).strong());
+                        if sh.weather.loading && sh.weather.hours.is_empty() {
+                            ui.horizontal(|ui| {
+                                crate::fx::orbit_spinner(ui, p, 22.0);
+                                ui.label(
+                                    RichText::new(tr!("Weer ophalen…"))
+                                        .size(22.0)
+                                        .family(crate::theme::semibold())
+                                        .color(p.ink),
+                                );
+                            });
+                            ui.add_space(8.0);
+                            let w = ui.available_width();
+                            crate::fx::skeleton(ui, p, egui::vec2((w * 0.8).min(280.0), 12.0));
+                            ui.add_space(4.0);
+                            crate::fx::skeleton(ui, p, egui::vec2((w * 0.55).min(190.0), 12.0));
+                            ui.add_space(4.0);
+                            crate::fx::skeleton(ui, p, egui::vec2((w * 0.4).min(140.0), 10.0));
                         } else {
                             let (v, text) = weather::verdict(&dark);
                             let col = match v {
@@ -110,8 +166,24 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                 Verdict::No => p.critical,
                                 Verdict::Unknown => p.muted,
                             };
-                            ui.label(RichText::new(v.title()).size(30.0).strong().color(col));
-                            ui.label(RichText::new(text).color(p.muted));
+                            ui.label(
+                                RichText::new(v.title())
+                                    .size(30.0)
+                                    .family(crate::theme::semibold())
+                                    .color(col),
+                            );
+                            ui.add(egui::Label::new(RichText::new(text).color(p.muted)).wrap());
+                            if let Some((a, b)) = weather::best_window(&dark) {
+                                ui.add_space(2.0);
+                                ui.label(
+                                    RichText::new(tr!(
+                                        "Beste venster: {a} – {a2}",
+                                        a = local(a),
+                                        a2 = local(b)
+                                    ))
+                                    .color(p.ink),
+                                );
+                            }
                             if let Some(at) = sh.weather.fetched {
                                 let age = chrono::Utc::now() - at;
                                 let when = format!("{} {}", weekday(at), local(at));
@@ -125,17 +197,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                 } else {
                                     (tr!("Weer van {when}", when = when), p.faint)
                                 };
+                                ui.add_space(6.0);
                                 ui.label(RichText::new(txt).size(11.5).color(col));
-                            }
-                            if let Some((a, b)) = weather::best_window(&dark) {
-                                ui.label(
-                                    RichText::new(tr!(
-                                        "Beste venster: {a} – {a2}",
-                                        a = local(a),
-                                        a2 = local(b)
-                                    ))
-                                    .color(p.muted),
-                                );
                             }
                         }
                     });
@@ -226,7 +289,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             ui.columns(2, |c| {
                 let ui = &mut c[0];
                 {
-                    if dark.is_empty() {
+                    if dark.is_empty() && sh.weather.loading {
+                        kpi_loading(ui, p, tr!("DAUW"));
+                    } else if dark.is_empty() {
                         kpi(ui, p, tr!("DAUW"), "–", tr!("Nog geen weerdata"), None);
                     } else {
                         let m = dark
@@ -266,7 +331,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 let ui = &mut c[1];
                 {
-                    if dark.is_empty() {
+                    if dark.is_empty() && sh.weather.loading {
+                        kpi_loading(ui, p, tr!("WIND"));
+                    } else if dark.is_empty() {
                         kpi(ui, p, tr!("WIND"), "–", tr!("Nog geen weerdata"), None);
                     } else {
                         let wind = dark.iter().map(|h| h.wind).fold(0.0, f64::max);
@@ -299,11 +366,16 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
             });
         }
-        // --- hemelkoepel in 3D
+        // --- hemelkoepel in 3D; de kaart loopt door tot de onderkant van de linkerkolom
+        let left_bottom = left[0].min_rect().bottom();
         let ui = &mut right[0];
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             section(ui, p, tr!("DE HEMEL VANNACHT"));
+            // 7 = wat de kaart onder de tijdschuif nog toevoegt; 40 + 2 × ruimte = de tijdschuif
+            let gap = ui.spacing().item_spacing.y;
+            let room = left_bottom - 7.0 - ui.cursor().top() - 40.0 - 2.0 * gap;
+            let dome_h = room.clamp(318.0, 460.0);
             let paths = dome_paths(p, sh, &n);
             let id = egui::Id::unique("koepel-tijd");
             let span = (n.sunrise - n.sunset).num_seconds().max(1) as f32;
@@ -317,7 +389,15 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ((t - n.sunset).num_seconds() as f32 / span).clamp(0.0, 1.0)
             };
             let mut t_sel: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(start_at);
-            crate::dome::sky_dome(ui, p, &n, &sh.settings.horizon(), &paths, &mut t_sel, 318.0);
+            crate::dome::sky_dome(
+                ui,
+                p,
+                &n,
+                &sh.settings.horizon(),
+                &paths,
+                &mut t_sel,
+                dome_h,
+            );
             crate::dome::time_scrubber(ui, p, &n, &mut t_sel);
             ui.data_mut(|d| d.insert_temp(id, t_sel));
         });
@@ -326,15 +406,26 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.add_space(6.0);
     card(p).show(ui, |ui| {
         section(ui, p, tr!("BEWOLKING PER UUR"));
-        night_chart(ui, p, &n, &hours, 190.0);
+        let r = ui
+            .scope(|ui| night_chart(ui, p, &n, &hours, 190.0))
+            .response
+            .rect;
+        no_data_overlay(ui, p, r, &hours, sh.weather.loading);
     });
     ui.add_space(6.0);
     ui.columns(2, |c| {
         card(p).show(&mut c[0], |ui| {
             section(ui, p, tr!("TEMPERATUUR EN DAUWPUNT"));
-            temp_chart(ui, p, &n, &hours, 170.0);
+            let r = ui
+                .scope(|ui| temp_chart(ui, p, &n, &hours, 170.0))
+                .response
+                .rect;
+            no_data_overlay(ui, p, r, &hours, sh.weather.loading);
         });
+        // even hoog als de temperatuurkaart ernaast (15 = onderrand van de kaart)
+        let left_bottom = c[0].min_rect().bottom();
         card(p).show(&mut c[1], |ui| {
+            ui.set_min_height(left_bottom - ui.min_rect().top() - 15.0);
             section(ui, p, tr!("DONKER EN MAAN"));
             ui.add_space(4.0);
             night_timeline(ui, p, &n, best);
@@ -446,4 +537,23 @@ fn dome_paths<'a>(
             points: t.curve.clone(),
         })
         .collect()
+}
+
+/// Over een lege weergrafiek: een korte zin in het midden.
+fn no_data_overlay(ui: &mut Ui, p: &Palette, rect: egui::Rect, hours: &[Hour], loading: bool) {
+    if !hours.is_empty() {
+        return;
+    }
+    // tijdens het laden staat de laadstip al in de oordeelkaart; hier alleen een rustige tekst
+    ui.painter().text(
+        rect.center() - egui::vec2(0.0, 10.0),
+        egui::Align2::CENTER_CENTER,
+        if loading {
+            tr!("Weer ophalen…")
+        } else {
+            tr!("Nog geen weerdata")
+        },
+        egui::FontId::proportional(13.0),
+        p.muted,
+    );
 }

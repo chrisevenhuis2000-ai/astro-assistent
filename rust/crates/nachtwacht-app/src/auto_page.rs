@@ -318,12 +318,20 @@ fn set(sh: &mut Shared, sec: &str, key: &str, v: serde_json::Value) {
     let _ = sh.settings.save();
 }
 
-fn text_row(ui: &mut Ui, sh: &mut Shared, label: &str, sec: &str, key: &str, hint: &str) {
+fn text_row(
+    ui: &mut Ui,
+    p: &Palette,
+    sh: &mut Shared,
+    label: &str,
+    sec: &str,
+    key: &str,
+    hint: &str,
+) {
     let mut v = sh.settings.data[sec][key]
         .as_str()
         .unwrap_or("")
         .to_string();
-    ui.label(RichText::new(label).color(crate::theme::DARK.muted));
+    ui.label(RichText::new(label).color(p.muted));
     if ui
         .add(
             egui::TextEdit::singleline(&mut v)
@@ -337,24 +345,16 @@ fn text_row(ui: &mut Ui, sh: &mut Shared, label: &str, sec: &str, key: &str, hin
     ui.end_row();
 }
 
-fn primary(p: &Palette, text: &str) -> egui::Button<'static> {
-    egui::Button::new(
-        RichText::new(text)
-            .strong()
-            .color(egui::Color32::from_rgb(11, 11, 20)),
-    )
-    .fill(p.accent)
-    .min_size(egui::vec2(150.0, 32.0))
-}
-
-/// Het ingebouwde deel van het tabblad.
+/// Het ingebouwde deel van het tabblad: links de instellingen (automatische nacht, stapelen,
+/// afwerken, mail), rechts het verwerken zelf (knop, voortgang, laatste resultaat).
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let ctx = ui.ctx().clone();
     let cfg = NightConfig::from_settings(&sh.settings.data["nacht"]);
     // gevonden nacht opnieuw bepalen als de map verandert of eens per minuut
     let stale = sh.auto.found.as_ref().is_none_or(|f| f.0 != cfg.folder)
         || sh.auto.found_at.is_none_or(|t| t.elapsed().as_secs() > 60);
-    if stale && !sh.auto.running {
+    // (tijdens het verwerken niet steeds opnieuw zoeken, maar wel één keer als er nog niets is)
+    if (stale && !sh.auto.running) || sh.auto.found.is_none() {
         let root = PathBuf::from(crate::files::clean(&cfg.folder));
         let f = (!cfg.folder.trim().is_empty())
             .then(|| night::pick_folder(&root))
@@ -369,62 +369,173 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         sh.auto.found_at = Some(std::time::Instant::now());
     }
 
-    ui.columns(2, |cols| {
-        let (l, r) = cols.split_at_mut(1);
-        egui::ScrollArea::vertical()
-            .id_salt("auto-links")
-            .auto_shrink([false, false])
-            .show(&mut l[0], |ui| {
-                night_card(ui, p, sh, &cfg);
-                ui.add_space(8.0);
-                finish_card(ui, p, sh, &cfg);
-                ui.add_space(8.0);
-                mail_card(ui, p, sh, &cfg);
-            });
-        egui::ScrollArea::vertical()
-            .id_salt("auto-rechts")
-            .auto_shrink([false, false])
-            .show(&mut r[0], |ui| right_column(ui, p, sh, &cfg, &ctx));
+    // twee kolommen zonder eigen schuifvlak (de pagina schuift al); links uitgelijnde tekst
+    let top = egui::Layout::top_down(egui::Align::Min);
+    let gap = 16.0;
+    let w = ui.available_width();
+    let left_w = ((w - gap) * 0.5).floor();
+    let right_w = (w - gap - left_w).max(0.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.allocate_ui_with_layout(egui::vec2(left_w, 0.0), top, |ui| {
+            ui.set_width(left_w);
+            ui.spacing_mut().item_spacing.x = 8.0;
+            night_card(ui, p, sh, &cfg);
+            ui.add_space(12.0);
+            finish_card(ui, p, sh, &cfg);
+            ui.add_space(12.0);
+            mail_card(ui, p, sh, &cfg);
+        });
+        ui.add_space(gap);
+        ui.allocate_ui_with_layout(egui::vec2(right_w, 0.0), top, |ui| {
+            ui.set_width(right_w);
+            ui.spacing_mut().item_spacing.x = 8.0;
+            right_column(ui, p, sh, &cfg, &ctx);
+        });
     });
 }
 
+/// Waarom "Nu verwerken" nu niet kan (`None` = het kan).
+fn run_blocked(sh: &Shared, cfg: &NightConfig) -> Option<&'static str> {
+    if sh.auto.running {
+        Some(tr!("Er loopt al een verwerking"))
+    } else if cfg.folder.trim().is_empty() {
+        Some(tr!("Kies eerst links de map met opnames"))
+    } else {
+        None
+    }
+}
+
+/// Stappen van een automatische nacht (de stappen van het stapelen plus afwerken en mailen).
+fn auto_steps(cfg: &NightConfig) -> Vec<&'static str> {
+    // korte namen: de stappenbalk staat in de rechterkolom
+    let mut v = vec![tr!("Masters"), tr!("Kalibreren"), tr!("Stapelen")];
+    if cfg.finish {
+        v.push(tr!("Afwerken"));
+    }
+    if cfg.mail {
+        v.push(tr!("Mailen"));
+    }
+    v
+}
+
 fn right_column(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig, ctx: &egui::Context) {
-    {
-        let ctx = ctx.clone();
-        ui.horizontal(|ui| {
-            let can = !sh.auto.running && !cfg.folder.trim().is_empty();
-            if ui
-                .add_enabled(can, primary(p, tr!("Nu verwerken")))
-                .on_disabled_hover_text(tr!("Kies eerst de map met opnames"))
-                .clicked()
-            {
-                sh.auto_run(&ctx, false, tr!("met de hand gestart"));
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("NU VERWERKEN"));
+        // welke nacht er klaarstaat
+        match &sh.auto.found {
+            Some((_, Some((d, n, done, seq)))) => {
+                let name = d
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
+                ui.horizontal(|ui| {
+                    dot(ui, if *done { p.good } else { p.accent });
+                    ui.label(RichText::new(name).strong().color(p.ink));
+                    ui.label(
+                        RichText::new(if *done {
+                            tr!("{n} opnames · al verwerkt", n = n)
+                        } else {
+                            tr!("{n} opnames · nog niet verwerkt", n = n)
+                        })
+                        .size(12.5)
+                        .color(p.muted),
+                    );
+                });
+                if let Some(plan) = seq {
+                    help_text(ui, p, &tr!("Van de sequencer (plan {a})", a = plan.clone()));
+                }
             }
-            if ui
-                .add_enabled(can, egui::Button::new(tr!("Opnieuw")))
-                .on_hover_text(tr!("Ook als deze nacht al verwerkt is"))
-                .clicked()
-            {
-                sh.auto_run(&ctx, true, tr!("opnieuw, met de hand gestart"));
+            Some((f, None)) if !f.is_empty() => {
+                help_text(ui, p, tr!("Geen opnames gevonden in de gekozen map."));
+            }
+            _ => {
+                help_text(
+                    ui,
+                    p,
+                    tr!("Kies links de map met je opnames; dan staat hier de nieuwste nacht."),
+                );
+            }
+        }
+        ui.add_space(10.0);
+        let blocked = run_blocked(sh, cfg);
+        let can = blocked.is_none();
+        ui.horizontal(|ui| {
+            let r = btn(ui, p, BtnKind::Primary, can, tr!("Nu verwerken"));
+            let r = match blocked {
+                Some(why) => r.on_disabled_hover_text(why),
+                None => r.on_hover_text(tr!(
+                    "De nieuwste nacht stapelen, afwerken en (als dat aan staat) mailen"
+                )),
+            };
+            if r.clicked() {
+                sh.auto_run(ctx, false, tr!("met de hand gestart"));
+            }
+            let r = btn(ui, p, BtnKind::Normal, can, tr!("Opnieuw"));
+            let r = match blocked {
+                Some(why) => r.on_disabled_hover_text(why),
+                None => r.on_hover_text(tr!("Ook als deze nacht al verwerkt is")),
+            };
+            if r.clicked() {
+                sh.auto_run(ctx, true, tr!("opnieuw, met de hand gestart"));
             }
             if let Some((_, Some((d, ..)))) = &sh.auto.found {
-                if ui.button(tr!("Map openen")).clicked() {
+                if normal(ui, p, tr!("Map openen")).clicked() {
                     crate::stack_page::open_folder(d);
                 }
             }
         });
-        if let Some(e) = &sh.auto.error {
-            ui.label(RichText::new(e).color(p.critical));
+        if let Some(e) = sh.auto.error.clone() {
+            ui.add_space(8.0);
+            notice(ui, p, NoticeKind::Error, &e, None);
         }
-        ui.add_space(6.0);
-        card(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            section(ui, p, tr!("VOORTGANG"));
+        // voortgang: stappen en de huidige stap
+        if sh.auto.running {
+            ui.add_space(12.0);
+            let stage = crate::stack_page::run_stage(&sh.auto.log);
+            let steps = auto_steps(cfg);
+            // stap 3 (stapel klaar) telt hier als begin van afwerken
+            let idx = match stage.step {
+                0..=2 => stage.step,
+                3 | 4 => 3.min(steps.len() - 1),
+                _ => steps.len() - 1,
+            };
+            stepper(ui, p, &steps, idx, true);
+            ui.add_space(8.0);
+            let label = if stage.line.is_empty() {
+                tr!("Nacht zoeken…").to_string()
+            } else {
+                stage.line.clone()
+            };
+            crate::fx::progress_bar(ui, p, stage.fraction, &label);
+            ui.add_space(4.0);
+            help_text(
+                ui,
+                p,
+                tr!(
+                    "Een volle nacht kan een tijd duren; je kunt intussen gewoon verder in de app."
+                ),
+            );
+        }
+        ui.add_space(8.0);
+        egui::CollapsingHeader::new(
+            RichText::new(if sh.auto.log.is_empty() {
+                tr!("Logboek").to_string()
+            } else {
+                tr!("Logboek ({a} regels)", a = sh.auto.log.len())
+            })
+            .size(12.5)
+            .color(p.accent),
+        )
+        .id_salt("auto-logboek")
+        .default_open(false)
+        .show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("auto-log")
                 .max_height(200.0)
                 .stick_to_bottom(true)
-                .auto_shrink([false, true])
                 .show(ui, |ui| {
                     if sh.auto.log.is_empty() {
                         ui.label(RichText::new(tr!("Nog niets gestart.")).color(p.muted));
@@ -439,20 +550,11 @@ fn right_column(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig, ct
                             .truncate(),
                         );
                     }
-                    if sh.auto.running {
-                        ui.horizontal(|ui| {
-                            ui.spinner();
-                            ui.label(
-                                RichText::new(tr!("Bezig… een volle nacht kan een tijd duren."))
-                                    .color(p.muted),
-                            );
-                        });
-                    }
                 });
         });
-        ui.add_space(8.0);
-        result_card(ui, p, sh);
-    }
+    });
+    ui.add_space(12.0);
+    result_card(ui, p, sh);
 }
 
 fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
@@ -460,10 +562,13 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
         ui.set_width(ui.available_width());
         section(ui, p, tr!("AUTOMATISCHE NACHT"));
         let mut on = cfg.enabled;
-        if check(ui, p, &mut on, tr!("Elke nacht vanzelf verwerken")).changed() {
-            set(sh, "nacht", "aan", json!(on));
-        }
-        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if switch(ui, p, &mut on).changed() {
+                set(sh, "nacht", "aan", json!(on));
+            }
+            ui.label(RichText::new(tr!("Elke nacht vanzelf verwerken")).color(p.ink));
+        });
+        ui.add_space(10.0);
         let folder_label = if sh.settings.nina_enabled() {
             tr!("Map waarin NINA de opnames bewaart")
         } else {
@@ -480,10 +585,10 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             let r = ui.add(
                 egui::TextEdit::singleline(&mut f)
                     .hint_text(hint)
-                    .desired_width(ui.available_width() - 90.0),
+                    .desired_width((ui.available_width() - 100.0).max(120.0)),
             );
             let mut changed = r.changed();
-            if ui.button(tr!("Bladeren…")).clicked() {
+            if normal(ui, p, tr!("Bladeren…")).clicked() {
                 if let Some(d) = crate::files::pick_folder(&f) {
                     f = d;
                     changed = true;
@@ -494,46 +599,19 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
                 sh.auto.found = None;
             }
         });
-        match &sh.auto.found {
-            Some((_, Some((d, n, done, seq)))) => {
-                let name = d.file_name().unwrap_or_default().to_string_lossy();
-                ui.horizontal_wrapped(|ui| {
-                    dot(ui, if *done { p.good } else { p.accent });
-                    ui.label(
-                        RichText::new(if *done {
-                            tr!(
-                                "Laatste nacht: {a} ({n} opnames) · al verwerkt",
-                                a = name,
-                                n = n
-                            )
-                        } else {
-                            tr!(
-                                "Laatste nacht: {a} ({n} opnames) · nog niet verwerkt",
-                                a = name,
-                                n = n
-                            )
-                        })
-                        .size(12.0),
-                    );
-                    if let Some(plan) = seq {
-                        ui.label(
-                            RichText::new(tr!("· van de sequencer (plan {a})", a = plan.clone()))
-                                .size(12.0)
-                                .color(p.muted),
-                        );
-                    }
-                });
-            }
-            Some((f, None)) if !f.is_empty() => {
-                ui.label(
-                    RichText::new(tr!("Geen opnames gevonden in deze map."))
-                        .size(12.0)
-                        .color(p.warning),
+        if let Some((f, None)) = &sh.auto.found {
+            if !f.is_empty() {
+                ui.add_space(4.0);
+                notice(
+                    ui,
+                    p,
+                    NoticeKind::Warning,
+                    tr!("Geen opnames gevonden in deze map."),
+                    None,
                 );
             }
-            _ => {}
         }
-        ui.add_space(6.0);
+        ui.add_space(12.0);
         ui.label(RichText::new(tr!("Starten")).color(p.muted));
         let mut trig = cfg.trigger;
         let mut changed = false;
@@ -580,7 +658,7 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             }
             ui.label(
                 RichText::new(tr!("(UU:MM, tot vier uur later ingehaald)"))
-                    .size(11.5)
+                    .size(12.0)
                     .color(p.muted),
             );
         });
@@ -597,9 +675,10 @@ fn night_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
                      dit tabblad niet nog een keer."
                 )
             };
-            ui.label(RichText::new(text).size(11.5).color(p.muted));
+            ui.add_space(2.0);
+            help_text(ui, p, text);
         }
-        ui.add_space(6.0);
+        ui.add_space(12.0);
         task_row(ui, p, sh, cfg);
     });
 }
@@ -615,15 +694,17 @@ fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             })
         })
     });
-    ui.label(
-        RichText::new(tr!(
+    ui.label(RichText::new(tr!("Als de app dicht is")).color(p.muted));
+    help_text(
+        ui,
+        p,
+        tr!(
             "Is Nightgazer 's ochtends dicht? Zet dan een taak in de Windows Taakplanner; die \
              draait op de vaste tijd 'nachtwacht-cli nacht'. Een nacht die de app al deed, \
              slaat hij over."
-        ))
-        .size(11.5)
-        .color(p.muted),
+        ),
     );
+    ui.add_space(4.0);
     ui.horizontal(|ui| {
         let can = cfg!(windows) && cli.as_ref().is_some_and(|c| c.exists());
         let why = if cfg!(windows) {
@@ -631,8 +712,7 @@ fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
         } else {
             tr!("Alleen op Windows; gebruik op Linux cron met 'nachtwacht-cli nacht'")
         };
-        if ui
-            .add_enabled(can, egui::Button::new(tr!("Taak aanmaken")))
+        if btn(ui, p, BtnKind::Normal, can, tr!("Taak aanmaken"))
             .on_disabled_hover_text(why)
             .clicked()
         {
@@ -653,9 +733,15 @@ fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
                 Err(e) => (e, true),
             });
         }
-        if ui
-            .add_enabled(cfg!(windows), egui::Button::new(tr!("Taak verwijderen")))
-            .clicked()
+        if btn(
+            ui,
+            p,
+            BtnKind::Normal,
+            cfg!(windows),
+            tr!("Taak verwijderen"),
+        )
+        .on_disabled_hover_text(why)
+        .clicked()
         {
             sh.auto.task_msg = Some(match schtasks(&["/Delete", "/F", "/TN", TASK]) {
                 Ok(_) => (tr!("Taak verwijderd.").into(), false),
@@ -663,12 +749,14 @@ fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             });
         }
     });
-    if let Some((m, err)) = &sh.auto.task_msg {
-        ui.label(
-            RichText::new(m)
-                .size(12.0)
-                .color(if *err { p.warning } else { p.good }),
-        );
+    if let Some((m, err)) = sh.auto.task_msg.clone() {
+        ui.add_space(4.0);
+        let kind = if err {
+            NoticeKind::Warning
+        } else {
+            NoticeKind::Good
+        };
+        notice(ui, p, kind, &m, None);
     }
 }
 
@@ -713,13 +801,18 @@ fn finish_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(tr!("Dezelfde opties als in het tabblad Stapelen."))
-                    .size(11.5)
+                    .size(12.5)
                     .color(p.muted),
             );
-            if ui.small_button(tr!("Aanpassen")).clicked() {
+            if compact(ui, tr!("Aanpassen"))
+                .on_hover_text(tr!("Naar het tabblad Stapelen"))
+                .clicked()
+            {
                 sh.goto = Some(crate::Page::Stack);
             }
         });
+        ui.add_space(12.0);
+        ui.separator();
         ui.add_space(8.0);
         section(ui, p, tr!("AFWERKEN"));
         let mut fin = cfg.finish;
@@ -770,7 +863,7 @@ fn finish_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             } else {
                 tr!("Je eigen werkstroom uit Bewerken, op het volle beeld.")
             };
-            ui.label(RichText::new(text).size(11.5).color(p.muted));
+            help_text(ui, p, text);
         });
     });
 }
@@ -789,11 +882,15 @@ fn mail_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
         ui.set_width(ui.available_width());
         section(ui, p, tr!("E-MAIL"));
         let mut m = cfg.mail;
-        if check(ui, p, &mut m, tr!("Het eindbeeld mailen")).changed() {
-            set(sh, "nacht", "mailen", json!(m));
-        }
         ui.horizontal(|ui| {
-            ui.label(tr!("Dienst"));
+            if switch(ui, p, &mut m).changed() {
+                set(sh, "nacht", "mailen", json!(m));
+            }
+            ui.label(RichText::new(tr!("Het eindbeeld mailen")).color(p.ink));
+        });
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr!("Dienst")).color(p.muted));
             egui::ComboBox::from_id_salt("mail-dienst")
                 .selected_text(tr!("Kies om in te vullen…"))
                 .width(200.0)
@@ -807,12 +904,13 @@ fn mail_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
                     }
                 });
         });
+        ui.add_space(4.0);
         egui::Grid::new("mail-grid")
             .num_columns(2)
-            .spacing([10.0, 6.0])
+            .spacing([12.0, 8.0])
             .min_col_width(90.0)
             .show(ui, |ui| {
-                text_row(ui, sh, tr!("Server"), "mail", "server", "smtp.gmail.com");
+                text_row(ui, p, sh, tr!("Server"), "mail", "server", "smtp.gmail.com");
                 ui.label(RichText::new(tr!("Poort")).color(p.muted));
                 ui.horizontal(|ui| {
                     let sec = Security::from_key(
@@ -845,7 +943,7 @@ fn mail_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
                     }
                 });
                 ui.end_row();
-                text_row(ui, sh, tr!("Gebruiker"), "mail", "gebruiker", "naam@gmail.com");
+                text_row(ui, p, sh, tr!("Gebruiker"), "mail", "gebruiker", "naam@gmail.com");
                 ui.label(RichText::new(tr!("Wachtwoord")).color(p.muted));
                 if ui
                     .add(
@@ -861,38 +959,41 @@ fn mail_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
                     let _ = sh.settings.save();
                 }
                 ui.end_row();
-                text_row(ui, sh, tr!("Van"), "mail", "van", tr!("leeg = gebruiker"));
-                text_row(ui, sh, tr!("Naar"), "mail", "aan", tr!("adres; meerdere met komma's"));
+                text_row(ui, p, sh, tr!("Van"), "mail", "van", tr!("leeg = gebruiker"));
+                text_row(ui, p, sh, tr!("Naar"), "mail", "aan", tr!("adres; meerdere met komma's"));
             });
-        ui.label(
-            RichText::new(if cfg!(windows) {
+        ui.add_space(6.0);
+        help_text(
+            ui,
+            p,
+            if cfg!(windows) {
                 tr!("Bij Gmail heb je een app-wachtwoord nodig (Google-account > Beveiliging > App-wachtwoorden). Het wachtwoord wordt versleuteld bewaard; alleen jouw Windows-account kan het lezen.")
             } else {
                 tr!("Bij Gmail heb je een app-wachtwoord nodig (Google-account > Beveiliging > App-wachtwoorden). Laat het veld leeg om de omgevingsvariabele ASTRO_SMTP_PASSWORD te gebruiken.")
-            })
-            .size(11.5)
-            .color(p.muted),
+            },
         );
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(!sh.auto.mail_testing, egui::Button::new(tr!("Testmail sturen")))
-                .clicked()
-            {
+            let testing = sh.auto.mail_testing;
+            if btn(ui, p, BtnKind::Normal, !testing, tr!("Testmail sturen")).clicked() {
                 sh.auto_test_mail(&ctx);
             }
-            if sh.auto.mail_testing {
-                ui.spinner();
-            }
-            match &sh.auto.mail_test {
-                Some(Ok(m)) => {
-                    ui.label(RichText::new(m).size(12.0).color(p.good));
-                }
-                Some(Err(e)) => {
-                    ui.label(RichText::new(e).size(12.0).color(p.warning));
-                }
-                None => {}
+            if testing {
+                crate::fx::orbit_spinner(ui, p, 18.0);
+                ui.label(RichText::new(tr!("Versturen…")).size(12.5).color(p.muted));
             }
         });
+        match sh.auto.mail_test.clone() {
+            Some(Ok(m)) => {
+                ui.add_space(4.0);
+                notice(ui, p, NoticeKind::Good, &m, None);
+            }
+            Some(Err(e)) => {
+                ui.add_space(4.0);
+                notice(ui, p, NoticeKind::Warning, &e, None);
+            }
+            None => {}
+        }
     });
 }
 
@@ -902,12 +1003,13 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             section(ui, p, tr!("LAATSTE RESULTAAT"));
-            ui.label(
-                RichText::new(tr!(
+            help_text(
+                ui,
+                p,
+                tr!(
                     "Nog niets verwerkt. Na een nacht staat hier het eindbeeld, met per object \
                      hoeveel subs er gebruikt zijn."
-                ))
-                .color(p.muted),
+                ),
             );
         });
         return;
@@ -958,21 +1060,20 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if !o.filters.is_empty()
-                        && ui
-                            .small_button(tr!("Combineren"))
+                        && compact(ui, tr!("Combineren"))
                             .on_hover_text(tr!("De masters per filter in het tabblad Combineren zetten (RGB, LRGB of een smalbandpalet)"))
                             .clicked()
                     {
                         sh.combine_from_outcome(&ctx, o);
                         sh.goto = Some(crate::Page::Combine);
                     }
-                    if ui.small_button(tr!("Bewerken")).clicked() {
+                    if compact(ui, tr!("Bewerken")).clicked() {
                         sh.edit.path = o.stack.display().to_string();
                         sh.edit_open(&ctx);
                         sh.goto = Some(crate::Page::Edit);
                     }
                     if let Some(j) = jpg {
-                        if ui.small_button(tr!("Bekijken")).clicked() {
+                        if compact(ui, tr!("Bekijken")).clicked() {
                             if let Some(t) = load_preview(&ctx, j) {
                                 sh.auto.preview = Some((j.clone(), t));
                             }
@@ -997,35 +1098,29 @@ fn result_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         }
         for (name, why) in &r.failed {
-            ui.label(
-                RichText::new(tr!(
-                    "Niet gelukt: {a} ({b})",
-                    a = name.clone(),
-                    b = why.clone()
-                ))
-                .size(12.0)
-                .color(p.warning),
+            ui.add_space(4.0);
+            notice(
+                ui,
+                p,
+                NoticeKind::Warning,
+                &tr!("Niet gelukt: {a} ({b})", a = name.clone(), b = why.clone()),
+                None,
             );
         }
         match &r.mail {
             Some(Ok(m)) => {
-                ui.label(
-                    RichText::new(format!("E-mail: {m}"))
-                        .size(12.0)
-                        .color(p.good),
-                );
+                ui.add_space(4.0);
+                notice(ui, p, NoticeKind::Good, &format!("E-mail: {m}"), None);
             }
             Some(Err(e)) => {
-                ui.label(
-                    RichText::new(format!("E-mail: {e}"))
-                        .size(12.0)
-                        .color(p.warning),
-                );
+                ui.add_space(4.0);
+                notice(ui, p, NoticeKind::Warning, &format!("E-mail: {e}"), None);
             }
             None => {}
         }
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if ui.small_button(tr!("Map openen")).clicked() {
+            if compact(ui, tr!("Map openen")).clicked() {
                 crate::stack_page::open_folder(&r.folder.join(session::OUT_DIR));
             }
         });

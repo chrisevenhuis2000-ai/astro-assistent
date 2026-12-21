@@ -21,6 +21,7 @@ pub fn focuser_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             section(ui, p, tr!("FOCUSER"));
             if moving {
                 chip(ui, p, tr!("Beweegt"), p.accent);
+                crate::fx::orbit_spinner(ui, p, 18.0);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(t) = st.temperature_c {
@@ -69,8 +70,7 @@ pub fn focuser_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             {
                 sh.devices.focus_follow = false;
             }
-            if ui
-                .add_enabled(caps.absolute, primary(p, tr!("Ga")))
+            if btn(ui, p, BtnKind::Primary, caps.absolute, tr!("Ga"))
                 .on_disabled_hover_text(tr!("Deze focuser kent alleen stappen in en uit"))
                 .clicked()
             {
@@ -79,10 +79,7 @@ pub fn focuser_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
                 sh.devices.focus_follow = true;
             }
-            if ui
-                .add_enabled(moving, stop_button(p, tr!("Stop"), false))
-                .clicked()
-            {
+            if btn(ui, p, BtnKind::Danger, moving, tr!("Stop")).clicked() {
                 if let Some(h) = &hub {
                     h.focus_halt();
                 }
@@ -153,6 +150,7 @@ pub fn wheel_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             section(ui, p, tr!("FILTERWIEL"));
             if target.is_some() || st.position.is_none() {
                 chip(ui, p, tr!("Draait"), p.accent);
+                crate::fx::orbit_spinner(ui, p, 18.0);
             } else if let Some(n) = st.position.and_then(|i| st.names.get(i)) {
                 chip(ui, p, n, p.good_text);
             }
@@ -165,44 +163,45 @@ pub fn wheel_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let w = ((ui.available_width() - 4.0 * (n as f32 - 1.0)) / n as f32).clamp(36.0, 64.0);
         let mut pick = None;
         ui.spacing_mut().button_padding = egui::vec2(4.0, 4.0);
-        egui::Grid::new("filters")
-            .num_columns(n)
-            .spacing([4.0, 2.0])
-            .show(ui, |ui| {
-                for (i, name) in st.names.iter().enumerate() {
-                    let active = st.position == Some(i);
-                    let going = target == Some(i);
-                    let mut b = egui::Button::new(RichText::new(name).strong().color(if active {
-                        p.ink
-                    } else {
-                        p.muted
-                    }))
-                    .min_size(egui::vec2(w, 32.0));
-                    if active {
-                        b = b
-                            .fill(p.accent_soft)
-                            .stroke(egui::Stroke::new(1.5, p.accent));
-                    } else if going {
-                        b = b.stroke(egui::Stroke::new(1.0, p.accent.gamma_multiply(0.6)));
-                    }
-                    if ui.add(b).clicked() && !active {
-                        pick = Some(i);
-                    }
+        // vaste breedtes (geen Grid): de kaart wordt nooit breder, ook niet net na het
+        // vergroten van het venster
+        ui.spacing_mut().item_spacing = egui::vec2(4.0, 2.0);
+        ui.horizontal(|ui| {
+            for (i, name) in st.names.iter().enumerate() {
+                let active = st.position == Some(i);
+                let going = target == Some(i);
+                let mut b = egui::Button::new(RichText::new(name).strong().color(if active {
+                    p.ink
+                } else {
+                    p.muted
+                }))
+                .min_size(egui::vec2(w, 32.0));
+                if active {
+                    b = b
+                        .fill(p.accent_soft)
+                        .stroke(egui::Stroke::new(1.5, p.accent));
+                } else if going {
+                    b = b.stroke(egui::Stroke::new(1.0, p.accent.gamma_multiply(0.6)));
                 }
-                ui.end_row();
-                for i in 0..n {
-                    let off = st.focus_offsets.get(i).copied().unwrap_or(0);
-                    ui.vertical_centered(|ui| {
-                        ui.label(
-                            RichText::new(format!("{off:+}"))
-                                .size(11.0)
-                                .family(egui::FontFamily::Monospace)
-                                .color(p.faint),
-                        );
-                    });
+                if ui.add(b).clicked() && !active {
+                    pick = Some(i);
                 }
-                ui.end_row();
-            });
+            }
+        });
+        ui.horizontal(|ui| {
+            for i in 0..n {
+                let off = st.focus_offsets.get(i).copied().unwrap_or(0);
+                ui.add_sized(
+                    egui::vec2(w, 14.0),
+                    egui::Label::new(
+                        RichText::new(format!("{off:+}"))
+                            .size(11.0)
+                            .family(egui::FontFamily::Monospace)
+                            .color(p.faint),
+                    ),
+                );
+            }
+        });
         ui.label(
             RichText::new(tr!("Onder elk filter: focusverschil in stappen"))
                 .size(11.0)
@@ -240,13 +239,13 @@ pub fn safety_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             tr!("Balkonhorizon gebruiken"),
         )
         .changed();
-        ui.label(
-            RichText::new(tr!(
+        help_text(
+            ui,
+            p,
+            tr!(
                 "Nightgazer richt niet naar een doel onder deze grens en stopt de montering \
                  als hij tijdens volgen of handbediening eronder zakt."
-            ))
-            .size(12.0)
-            .color(p.muted),
+            ),
         );
         if sh.devices.use_horizon
             && ui
@@ -300,12 +299,10 @@ pub fn simulator_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         section(ui, p, tr!("SIMULATOR"));
-        ui.label(
-            RichText::new(tr!(
-                "Stel het weer en de opstelling van de simulator in om functies uit te proberen."
-            ))
-            .size(12.0)
-            .color(p.muted),
+        help_text(
+            ui,
+            p,
+            tr!("Stel het weer en de opstelling van de simulator in om functies uit te proberen."),
         );
         ui.spacing_mut().slider_width = (ui.available_width() - 200.0).max(60.0);
         egui::Grid::new("sim")
@@ -450,8 +447,7 @@ pub fn log_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.horizontal(|ui| {
             section(ui, p, tr!("LOGBOEK"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled(!rows.is_empty(), egui::Button::new(tr!("Bewaren…")))
+                if btn(ui, p, BtnKind::Normal, !rows.is_empty(), tr!("Bewaren…"))
                     .on_hover_text(tr!("Bewaren als tekstbestand"))
                     .clicked()
                 {
@@ -470,16 +466,13 @@ pub fn log_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         });
                     }
                 }
-                if ui
-                    .add_enabled(!rows.is_empty(), egui::Button::new(tr!("Kopiëren")))
-                    .clicked()
-                {
+                if btn(ui, p, BtnKind::Normal, !rows.is_empty(), tr!("Kopiëren")).clicked() {
                     ui.ctx().copy_text(text());
                     msg = Some(tr!("Logboek gekopieerd").to_string());
                 }
                 egui::ComboBox::from_id_salt("log-filter")
                     .selected_text(nachtwacht_i18n::t(FILTERS[filter as usize]))
-                    .width(170.0)
+                    .width(150.0)
                     .show_ui(ui, |ui| {
                         for (i, f) in FILTERS.iter().enumerate() {
                             ui.selectable_value(&mut new_filter, i as u8, nachtwacht_i18n::t(f));
@@ -498,26 +491,42 @@ pub fn log_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 if rows.is_empty() {
                     ui.label(RichText::new(tr!("Nog geen meldingen")).color(p.faint));
                 }
-                egui::Grid::new("log-rijen")
-                    .num_columns(3)
-                    .spacing([12.0, 3.0])
-                    .show(ui, |ui| {
-                        for e in rows.iter().take(300) {
-                            ui.label(
+                // vaste kolommen voor tijd en bron; de melding loopt door op een nieuwe regel
+                // in plaats van de kaart breder te maken
+                for e in rows.iter().take(300) {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        ui.add_sized(
+                            egui::vec2(60.0, 16.0),
+                            egui::Label::new(
                                 RichText::new(hms(e.time))
                                     .size(11.5)
                                     .family(egui::FontFamily::Monospace)
                                     .color(p.faint),
-                            );
-                            ui.label(RichText::new(source(e)).size(12.0).color(p.muted));
-                            let col = match e.level {
-                                EventLevel::Info => p.ink,
-                                l => level_color(p, l),
-                            };
-                            ui.label(RichText::new(&e.text).size(12.5).color(col));
-                            ui.end_row();
-                        }
+                            ),
+                        );
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(84.0, 16.0),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_width(84.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(source(e)).size(12.0).color(p.muted),
+                                    )
+                                    .truncate(),
+                                );
+                            },
+                        );
+                        let col = match e.level {
+                            EventLevel::Info => p.ink,
+                            l => level_color(p, l),
+                        };
+                        ui.add(
+                            egui::Label::new(RichText::new(&e.text).size(12.5).color(col)).wrap(),
+                        );
                     });
+                }
             });
         if new_filter != filter {
             sh.devices.log_filter = new_filter;

@@ -150,6 +150,18 @@ pub fn kpi(ui: &mut Ui, p: &Palette, label: &str, value: &str, sub: &str, dot: O
     });
 }
 
+/// Kaartje met een kerncijfer dat nog laadt: het label en schimmerende plaatshouders.
+pub fn kpi_loading(ui: &mut Ui, p: &Palette, label: &str) {
+    card(p).show(ui, |ui| {
+        ui.set_min_height(78.0);
+        ui.set_width(ui.available_width());
+        section(ui, p, label);
+        ui.add_space(4.0);
+        crate::fx::skeleton(ui, p, vec2(90.0, 20.0));
+        crate::fx::skeleton(ui, p, vec2((ui.available_width() * 0.8).min(200.0), 10.0));
+    });
+}
+
 /// Ronde meter 0..100.
 pub fn score_ring(ui: &mut Ui, p: &Palette, score: Option<f64>, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
@@ -1175,7 +1187,7 @@ pub fn step_list(
                         } else {
                             (tr!("Opnieuw beginnen"), 0)
                         };
-                        if ui.small_button(label).clicked() {
+                        if compact(ui, label).clicked() {
                             go = Some(next);
                         }
                     });
@@ -1203,6 +1215,755 @@ pub fn step_list(
         ui.data_mut(|d| d.insert_temp(id.with("t"), now));
     }
     ui.data_mut(|d| d.insert_temp(id, active));
+}
+
+// ==========================================================================================
+// Bouwstenen voor alle schermen. Ze staan in een eigen module zodat de tabbladen ze stap voor
+// stap kunnen overnemen; wat nog nergens gebruikt wordt, geeft geen waarschuwing.
+pub use kit::*;
+
+#[allow(dead_code)]
+mod kit {
+    use super::*;
+
+    // Bouwstenen voor alle schermen: knoppen, schakelaar, keuzestrook, meldingen, uitleg,
+    // lege toestanden, paden en een stappenbalk. Kleuren komen altijd uit het palet.
+
+    /// Hoogte van een gewone knop en van een compacte knop.
+    pub const BTN_H: f32 = 28.0;
+    pub const BTN_H_COMPACT: f32 = 24.0;
+    /// Afronding van knoppen, invoervelden en meldingen.
+    pub const RADIUS: u8 = 6;
+    /// Tekstkleur op een accentvlak (donker op blauw of rood).
+    pub const ON_ACCENT: Color32 = Color32::from_rgb(11, 11, 20);
+
+    /// Soort knop: één hoofdactie per scherm, gewone knoppen, en gevaarlijke acties.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum BtnKind {
+        Primary,
+        Normal,
+        Danger,
+    }
+
+    /// Een knop van deze soort als `egui::Button`, voor `ui.add(...)` of `ui.add_enabled(...)`.
+    /// `enabled` kiest de uitgeschakelde stijl (leesbaar grijs in plaats van half doorzichtig blauw
+    /// of rood); geef dezelfde waarde aan `add_enabled`.
+    pub fn button_of<'a>(
+        ui: &Ui,
+        p: &Palette,
+        kind: BtnKind,
+        enabled: bool,
+        text: &str,
+    ) -> egui::Button<'a> {
+        // hover van het vorige beeld, zodat ook gekleurde knoppen oplichten
+        let hovered = ui
+            .ctx()
+            .read_response(ui.next_auto_id())
+            .is_some_and(|r| r.hovered());
+        let base = |t: RichText| {
+            egui::Button::new(t)
+                .min_size(vec2(0.0, BTN_H))
+                .corner_radius(CornerRadius::same(RADIUS))
+        };
+        match (kind, enabled) {
+            (BtnKind::Normal, _) => base(RichText::new(text)),
+            (_, false) => base(RichText::new(text).color(p.muted))
+                .fill(p.surface3)
+                .stroke(Stroke::new(1.0, p.border)),
+            (BtnKind::Primary, true) => base(
+                RichText::new(text)
+                    .color(ON_ACCENT)
+                    .family(crate::theme::semibold()),
+            )
+            .fill(if hovered {
+                p.accent.lerp_to_gamma(p.ink, 0.14)
+            } else {
+                p.accent
+            })
+            .stroke(Stroke::NONE),
+            (BtnKind::Danger, true) => base(RichText::new(text).color(p.critical))
+                .fill(p.critical.gamma_multiply(if hovered { 0.26 } else { 0.14 }))
+                .stroke(Stroke::new(1.0, p.critical.gamma_multiply(0.65))),
+        }
+    }
+
+    /// Knop van een soort, aan of uit.
+    pub fn btn(
+        ui: &mut Ui,
+        p: &Palette,
+        kind: BtnKind,
+        enabled: bool,
+        text: &str,
+    ) -> egui::Response {
+        let b = button_of(ui, p, kind, enabled, text);
+        ui.add_enabled(enabled, b)
+    }
+
+    /// De hoofdactie van een scherm (blauw; in de rode modus rood). Eén per scherm.
+    pub fn primary(ui: &mut Ui, p: &Palette, text: &str) -> egui::Response {
+        let on = ui.is_enabled();
+        btn(ui, p, BtnKind::Primary, on, text)
+    }
+
+    /// Een gewone knop (zelfde als `ui.button`, maar altijd minstens 28 px hoog).
+    pub fn normal(ui: &mut Ui, p: &Palette, text: &str) -> egui::Response {
+        let on = ui.is_enabled();
+        btn(ui, p, BtnKind::Normal, on, text)
+    }
+
+    /// Een knop voor iets dat je niet ongedaan maakt (stoppen, verwijderen): rode tekst en rand.
+    pub fn danger(ui: &mut Ui, p: &Palette, text: &str) -> egui::Response {
+        let on = ui.is_enabled();
+        btn(ui, p, BtnKind::Danger, on, text)
+    }
+
+    /// Compacte knop van 24 px hoog, voor in rijen en tabellen (vervangt `ui.small_button`).
+    pub fn compact<'a>(ui: &mut Ui, text: impl egui::IntoAtoms<'a>) -> egui::Response {
+        ui.add(
+            egui::Button::new(text)
+                .small()
+                .min_size(vec2(BTN_H_COMPACT, BTN_H_COMPACT))
+                .corner_radius(CornerRadius::same(RADIUS)),
+        )
+    }
+
+    /// Vierkante knop van 24 px met alleen een icoon; de uitleg verschijnt bij hover.
+    pub fn icon_button(
+        ui: &mut Ui,
+        p: &Palette,
+        icon: crate::icons::Icon,
+        hover: &str,
+    ) -> egui::Response {
+        let r = ui.add(
+            egui::Button::new("")
+                .small()
+                .min_size(vec2(BTN_H_COMPACT, BTN_H_COMPACT))
+                .corner_radius(CornerRadius::same(RADIUS))
+                .frame_when_inactive(false),
+        );
+        let col = if !ui.is_enabled() {
+            p.faint
+        } else if r.hovered() {
+            p.ink
+        } else {
+            p.muted
+        };
+        crate::icons::paint(
+            ui.painter(),
+            Rect::from_center_size(r.rect.center(), vec2(14.0, 14.0)),
+            icon,
+            col,
+        );
+        if hover.is_empty() {
+            r
+        } else {
+            r.on_hover_text(hover)
+        }
+    }
+
+    /// Aan/uit-schakelaar (32 × 18). Geeft de response; `changed()` als hij omging.
+    pub fn switch(ui: &mut Ui, p: &Palette, on: &mut bool) -> egui::Response {
+        let (rect, mut resp) = ui.allocate_exact_size(vec2(32.0, 18.0), Sense::click());
+        if resp.clicked() {
+            *on = !*on;
+            resp.mark_changed();
+        }
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, true, *on, ""));
+        let t = ui.ctx().animate_bool_with_time(resp.id, *on, 0.12);
+        let track = p.surface3.lerp_to_gamma(p.accent, t);
+        let painter = ui.painter();
+        painter.rect(
+            rect,
+            CornerRadius::same(9),
+            track,
+            Stroke::new(1.0, if resp.hovered() { p.accent } else { p.border }),
+            egui::StrokeKind::Inside,
+        );
+        let x = egui::lerp(rect.left() + 9.0..=rect.right() - 9.0, t);
+        painter.circle_filled(
+            pos2(x, rect.center().y),
+            6.0,
+            p.muted.lerp_to_gamma(ON_ACCENT, t),
+        );
+        resp
+    }
+
+    /// Keuzestrook met een paar knoppen naast elkaar; de gekozen knop is gemarkeerd.
+    /// Geeft `true` als de keuze veranderde.
+    pub fn segmented<T: PartialEq + Copy>(
+        ui: &mut Ui,
+        p: &Palette,
+        value: &mut T,
+        options: &[(T, &str)],
+    ) -> bool {
+        let mut changed = false;
+        egui::Frame::new()
+            .fill(p.surface2)
+            .stroke(Stroke::new(1.0, p.border))
+            .corner_radius(CornerRadius::same(RADIUS + 1))
+            .inner_margin(egui::Margin::same(2))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    for (v, label) in options {
+                        let sel = *value == *v;
+                        let b = egui::Button::new(RichText::new(*label).color(if sel {
+                            p.ink
+                        } else {
+                            p.muted
+                        }))
+                        .min_size(vec2(0.0, BTN_H_COMPACT))
+                        .corner_radius(CornerRadius::same(RADIUS - 1));
+                        let b = if sel {
+                            b.fill(p.accent_soft).stroke(Stroke::new(1.0, p.accent))
+                        } else {
+                            b.frame_when_inactive(false)
+                        };
+                        if ui.add(b).clicked() && !sel {
+                            *value = *v;
+                            changed = true;
+                        }
+                    }
+                });
+            });
+        changed
+    }
+
+    /// Soort melding.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum NoticeKind {
+        Info,
+        Warning,
+        Error,
+        Good,
+    }
+
+    impl NoticeKind {
+        fn look(self, p: &Palette) -> (Color32, crate::icons::Icon) {
+            use crate::icons::Icon;
+            match self {
+                NoticeKind::Info => (p.accent, Icon::Info),
+                NoticeKind::Warning => (p.warning, Icon::Warning),
+                NoticeKind::Error => (p.critical, Icon::Error),
+                NoticeKind::Good => (p.good_text, Icon::Good),
+            }
+        }
+    }
+
+    /// Meldingsbalk over de volle breedte: icoon, getinte achtergrond, tekst en eventueel een
+    /// knop rechts. Geeft `true` als op de knop geklikt is.
+    pub fn notice(
+        ui: &mut Ui,
+        p: &Palette,
+        kind: NoticeKind,
+        text: &str,
+        action: Option<&str>,
+    ) -> bool {
+        let (col, icon) = kind.look(p);
+        let mut clicked = false;
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.10))
+            .stroke(Stroke::new(1.0, col.gamma_multiply(0.45)))
+            .corner_radius(CornerRadius::same(RADIUS))
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    crate::icons::icon(ui, icon, 16.0, col);
+                    // ruimte voor de knop rechts vrijhouden; de tekst loopt door op een
+                    // nieuwe regel
+                    let btn_w = action.map_or(0.0, |a| {
+                        let font = egui::TextStyle::Button.resolve(ui.style());
+                        ui.painter()
+                            .layout_no_wrap(a.to_string(), font, p.ink)
+                            .size()
+                            .x
+                            + 2.0 * ui.spacing().button_padding.x
+                            + 2.0 * ui.spacing().item_spacing.x
+                    });
+                    let w = (ui.available_width() - btn_w).max(80.0);
+                    ui.scope(|ui| {
+                        ui.set_max_width(w);
+                        ui.add(egui::Label::new(RichText::new(text).color(p.ink)).wrap());
+                    });
+                    if let Some(a) = action {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            clicked = compact(ui, a).clicked();
+                        });
+                    }
+                });
+            });
+        clicked
+    }
+
+    /// Uitlegtekst: gedempt, links uitgelijnd (nooit uitgevuld), hooguit ~560 px breed.
+    pub fn help_text(ui: &mut Ui, p: &Palette, text: &str) -> egui::Response {
+        let w = ui.available_width().min(560.0);
+        ui.allocate_ui_with_layout(
+            vec2(w, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| ui.add(egui::Label::new(RichText::new(text).size(12.5).color(p.muted)).wrap()),
+        )
+        .inner
+    }
+
+    /// Ingeklapte "Meer uitleg" met een langere uitleg erin. `id_salt` maakt hem uniek.
+    pub fn more_help(ui: &mut Ui, p: &Palette, id_salt: &str, text: &str) {
+        egui::CollapsingHeader::new(RichText::new(tr!("Meer uitleg")).size(12.5).color(p.accent))
+            .id_salt(("meer-uitleg", id_salt))
+            .default_open(false)
+            .show(ui, |ui| {
+                help_text(ui, p, text);
+            });
+    }
+
+    /// Een lang pad korter maken door het midden weg te laten: het begin (schijf of eerste map)
+    /// en het eind (de laatste mappen en de bestandsnaam) blijven staan, liefst vanaf een
+    /// scheidingsteken. Hooguit `max_chars` tekens.
+    pub fn short_path(path: &str, max_chars: usize) -> String {
+        let chars: Vec<char> = path.chars().collect();
+        if chars.len() <= max_chars || max_chars < 5 {
+            return path.to_string();
+        }
+        let keep = max_chars - 1; // één teken voor "…"
+        let head_n = (keep / 3).max(1);
+        let tail_n = keep - head_n;
+        let mut tail_start = chars.len() - tail_n;
+        // het eind laten beginnen bij een scheidingsteken, als er een in de eerste helft zit
+        if let Some(i) =
+            (tail_start..chars.len() - tail_n / 2).find(|&i| chars[i] == '/' || chars[i] == '\\')
+        {
+            tail_start = i;
+        }
+        let mut head_end = head_n;
+        // het begin laten eindigen na een scheidingsteken, als dat kan
+        if let Some(i) = (1..head_n)
+            .rev()
+            .find(|&i| chars[i] == '/' || chars[i] == '\\')
+        {
+            if i + 1 >= head_n / 2 {
+                head_end = i + 1;
+            }
+        }
+        let head: String = chars[..head_end].iter().collect();
+        let tail: String = chars[tail_start..].iter().collect();
+        let tail = tail.trim_start_matches(['/', '\\']);
+        let sep = if path.contains('\\') && !path.contains('/') {
+            '\\'
+        } else {
+            '/'
+        };
+        if head.ends_with(['/', '\\']) {
+            format!("{head}…{sep}{tail}")
+        } else {
+            format!("{head}…{tail}")
+        }
+    }
+
+    /// Een pad als label, ingekort met [`short_path`]; het hele pad staat in de hover.
+    pub fn path_label(ui: &mut Ui, p: &Palette, path: &str, max_chars: usize) -> egui::Response {
+        let short = short_path(path, max_chars);
+        let r = ui.add(
+            egui::Label::new(RichText::new(&short).size(12.0).color(p.muted))
+                .wrap_mode(egui::TextWrapMode::Extend),
+        );
+        if short != path {
+            r.on_hover_text(path)
+        } else {
+            r
+        }
+    }
+
+    /// Stappenbalk voor een proces in een paar stappen (1 Apparatuur — 2 Drie punten — …).
+    /// `steps` zijn al vertaalde namen; `active` is de huidige stap (0-gebaseerd; `steps.len()`
+    /// = alles klaar). Met `busy` pulseert de huidige stap zacht.
+    pub fn stepper(ui: &mut Ui, p: &Palette, steps: &[&str], active: usize, busy: bool) {
+        let h = 30.0;
+        let w = ui.available_width().min(760.0);
+        let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+        if !ui.is_rect_visible(rect) || steps.is_empty() {
+            return;
+        }
+        let painter = ui.painter_at(rect.expand(8.0));
+        let n = steps.len();
+        let seg = w / n as f32;
+        let t = if busy {
+            crate::fx::loader_clock(ui.ctx())
+        } else {
+            0.0
+        };
+        for (i, name) in steps.iter().enumerate() {
+            let c = pos2(rect.left() + seg * i as f32 + 12.0, rect.center().y);
+            let label_col = if i == active { p.ink } else { p.muted };
+            let galley =
+                painter.layout_no_wrap(name.to_string(), FontId::proportional(12.5), label_col);
+            let text_w = galley.size().x;
+            if i + 1 < n {
+                let x1 = rect.left() + seg * (i + 1) as f32 + 2.0;
+                let x0 = c.x + 22.0 + text_w;
+                if x1 > x0 {
+                    painter.line_segment(
+                        [pos2(x0, c.y), pos2(x1 - 2.0, c.y)],
+                        Stroke::new(1.0, if i < active { p.accent } else { p.border }),
+                    );
+                }
+            }
+            if i == active && busy && t > 0.0 {
+                let f = crate::fx::phase(t, 1.6);
+                painter.circle_filled(c, 11.0 + 6.0 * f, p.accent.gamma_multiply(0.30 * (1.0 - f)));
+            }
+            if i < active {
+                painter.circle_filled(c, 11.0, p.surface3);
+                crate::icons::paint(
+                    &painter,
+                    Rect::from_center_size(c, vec2(12.0, 12.0)),
+                    crate::icons::Icon::Check,
+                    p.good_text,
+                );
+            } else {
+                let (fill, ink) = if i == active {
+                    (p.accent, ON_ACCENT)
+                } else {
+                    (p.surface, p.muted)
+                };
+                painter.circle_filled(c, 11.0, fill);
+                if i > active {
+                    painter.circle_stroke(c, 11.0, Stroke::new(1.0, p.border));
+                }
+                painter.text(
+                    c,
+                    Align2::CENTER_CENTER,
+                    format!("{}", i + 1),
+                    FontId::monospace(11.5),
+                    ink,
+                );
+            }
+            painter.galley(
+                pos2(c.x + 16.0, c.y - galley.size().y / 2.0),
+                galley,
+                label_col,
+            );
+        }
+    }
+
+    /// Tekening voor een lege toestand.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Illustration {
+        /// Planeet met ring en een maantje dat eromheen draait.
+        Planet,
+        /// Stapel opnames.
+        Frames,
+        /// Spiraalstelsel dat langzaam draait.
+        Galaxy,
+        /// Telescoop op een statief met een twinkelende ster.
+        Telescope,
+        /// Sterrenbeeld waarvan de lijnen zich tekenen.
+        Constellation,
+    }
+
+    /// Lege toestand: gecentreerde tekening op een sterrenveld, een titel, één gedempte zin en
+    /// eventueel een hoofdknop. Geeft `true` als op de knop geklikt is.
+    pub fn empty_state(
+        ui: &mut Ui,
+        p: &Palette,
+        art: Illustration,
+        title: &str,
+        text: &str,
+        action: Option<&str>,
+    ) -> bool {
+        let mut clicked = false;
+        let w = ui.available_width();
+        ui.vertical_centered(|ui| {
+            ui.add_space(14.0);
+            let (rect, _) = ui.allocate_exact_size(vec2(w.min(420.0), 150.0), Sense::hover());
+            if ui.is_rect_visible(rect) {
+                let painter = ui.painter_at(rect);
+                crate::fx::starfield_oval(&painter, p, rect, art as u64 + 11);
+                illustration(&painter, p, rect.center(), art);
+            }
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(title)
+                    .size(17.0)
+                    .family(crate::theme::semibold())
+                    .color(p.ink),
+            );
+            ui.add_space(2.0);
+            ui.allocate_ui_with_layout(
+                vec2(w.min(440.0), 0.0),
+                egui::Layout::top_down(egui::Align::Center),
+                |ui| {
+                    ui.add(egui::Label::new(RichText::new(text).color(p.muted)).wrap());
+                },
+            );
+            if let Some(a) = action {
+                ui.add_space(10.0);
+                clicked = primary(ui, p, a).clicked();
+            }
+            ui.add_space(14.0);
+        });
+        clicked
+    }
+
+    /// Tekent een illustratie rond `c` (ongeveer 180 × 130 px). Beweegt zacht als het decor
+    /// mag bewegen (zie `fx`).
+    pub fn illustration(painter: &egui::Painter, p: &Palette, c: egui::Pos2, art: Illustration) {
+        let t = crate::fx::decor_clock(painter.ctx(), p);
+        match art {
+            Illustration::Planet => {
+                let tilt = -0.28f32;
+                let rot = |v: egui::Vec2| {
+                    vec2(
+                        v.x * tilt.cos() - v.y * tilt.sin(),
+                        v.x * tilt.sin() + v.y * tilt.cos(),
+                    )
+                };
+                let ellipse = |rx: f32, ry: f32, a0: f32, a1: f32| -> Vec<egui::Pos2> {
+                    (0..=40)
+                        .map(|i| {
+                            let a = a0 + (a1 - a0) * i as f32 / 40.0;
+                            c + rot(vec2(rx * a.cos(), ry * a.sin()))
+                        })
+                        .collect()
+                };
+                let ring = Stroke::new(1.6, p.accent.gamma_multiply(0.8));
+                let orbit = Stroke::new(1.0, p.border);
+                // achterkant van de ring en van de baan
+                painter.add(Shape::line(ellipse(50.0, 12.0, PI, 2.0 * PI), ring));
+                painter.add(Shape::line(ellipse(78.0, 24.0, PI, 2.0 * PI), orbit));
+                let a = 0.6 + t * 0.45;
+                let moon = c + rot(vec2(78.0 * a.cos(), 24.0 * a.sin()));
+                let front = a.sin() > 0.0;
+                if !front {
+                    painter.circle_filled(moon, 5.0, p.moon.gamma_multiply(0.7));
+                }
+                painter.circle_filled(c, 28.0, p.surface3);
+                painter.circle_stroke(c, 28.0, Stroke::new(1.5, p.accent));
+                // banden en een lichte kant
+                for dy in [-9.0f32, 4.0] {
+                    let half = (28.0f32.powi(2) - dy * dy).sqrt() - 3.0;
+                    painter.line_segment(
+                        [c + rot(vec2(-half, dy)), c + rot(vec2(half, dy))],
+                        Stroke::new(1.0, p.accent.gamma_multiply(0.35)),
+                    );
+                }
+                painter.add(Shape::line(
+                    (0..=12)
+                        .map(|i| {
+                            let a = PI * (1.1 + 0.35 * i as f32 / 12.0);
+                            c + vec2(a.cos(), a.sin()) * 23.0
+                        })
+                        .collect(),
+                    Stroke::new(1.2, p.ink.gamma_multiply(0.35)),
+                ));
+                painter.add(Shape::line(ellipse(50.0, 12.0, 0.0, PI), ring));
+                painter.add(Shape::line(ellipse(78.0, 24.0, 0.0, PI), orbit));
+                if front {
+                    painter.circle_filled(moon, 5.5, p.moon);
+                }
+            }
+            Illustration::Frames => {
+                let size = vec2(76.0, 54.0);
+                let lift = 3.0 * (t * 1.3).sin();
+                for k in (0..4).rev() {
+                    let off = vec2(-14.0 + 9.0 * k as f32, 14.0 - 9.0 * k as f32);
+                    let off = if k == 0 { off + vec2(0.0, lift) } else { off };
+                    let r = Rect::from_center_size(c - off + vec2(10.0, -10.0), size);
+                    painter.rect(
+                        r,
+                        CornerRadius::same(5),
+                        if k == 0 { p.night } else { p.surface2 },
+                        Stroke::new(
+                            1.3,
+                            if k == 0 {
+                                p.accent
+                            } else {
+                                p.border.lerp_to_gamma(p.muted, 0.2)
+                            },
+                        ),
+                        egui::StrokeKind::Inside,
+                    );
+                    if k == 0 {
+                        // een paar sterren en een nevel in de bovenste opname
+                        for (i, (x, y, s)) in [
+                            (-24.0, -12.0, 1.2),
+                            (18.0, -16.0, 1.6),
+                            (26.0, 10.0, 1.0),
+                            (-10.0, 14.0, 1.3),
+                            (-28.0, 8.0, 0.9),
+                        ]
+                        .iter()
+                        .enumerate()
+                        {
+                            let tw = 0.65 + 0.35 * (t * 1.7 + i as f32 * 1.3).sin();
+                            painter.circle_filled(
+                                r.center() + vec2(*x, *y),
+                                *s,
+                                p.ink.gamma_multiply(tw),
+                            );
+                        }
+                        painter.circle_filled(
+                            r.center() + vec2(2.0, 0.0),
+                            9.0,
+                            p.series3.gamma_multiply(0.12),
+                        );
+                        painter.circle_filled(
+                            r.center() + vec2(2.0, 0.0),
+                            4.5,
+                            p.series3.gamma_multiply(0.25),
+                        );
+                    }
+                }
+            }
+            Illustration::Galaxy => {
+                let tilt = -0.4f32;
+                painter.circle_filled(c, 18.0, p.accent.gamma_multiply(0.08));
+                painter.circle_filled(c, 9.0, p.accent.gamma_multiply(0.18));
+                painter.circle_filled(c, 3.5, p.ink.gamma_multiply(0.85));
+                let n = 64;
+                for arm in 0..2 {
+                    for i in 0..n {
+                        let k = i as f32 / n as f32;
+                        let a = k * 3.0 * PI + arm as f32 * PI + t * 0.12;
+                        let rad = 7.0 + k * 62.0;
+                        let v = vec2(rad * a.cos(), rad * a.sin() * 0.5);
+                        let v = vec2(
+                            v.x * tilt.cos() - v.y * tilt.sin(),
+                            v.x * tilt.sin() + v.y * tilt.cos(),
+                        );
+                        let col = if i % 5 == 0 {
+                            p.series3
+                        } else {
+                            p.accent.lerp_to_gamma(p.muted, k)
+                        };
+                        let tw = 0.7 + 0.3 * (t * 1.3 + i as f32).sin();
+                        painter.circle_filled(
+                            c + v,
+                            0.6 + 1.6 * (1.0 - k),
+                            col.gamma_multiply((1.0 - k * 0.8) * 0.85 * tw),
+                        );
+                    }
+                }
+            }
+            Illustration::Telescope => {
+                let dir = vec2((-38f32).to_radians().cos(), (-38f32).to_radians().sin());
+                let nrm = vec2(-dir.y, dir.x);
+                let base = c + vec2(-22.0, 10.0);
+                let len = 78.0;
+                let tube = |w0: f32, w1: f32, a: f32, b: f32| -> Vec<egui::Pos2> {
+                    vec![
+                        base + dir * a + nrm * w0,
+                        base + dir * b + nrm * w1,
+                        base + dir * b - nrm * w1,
+                        base + dir * a - nrm * w0,
+                    ]
+                };
+                // statief
+                let mount = base + dir * 26.0 + nrm * 8.0;
+                let st = Stroke::new(1.6, p.muted);
+                for foot in [vec2(-34.0, 48.0), vec2(26.0, 48.0), vec2(-4.0, 52.0)] {
+                    painter.line_segment([mount, mount + foot], st);
+                }
+                painter.circle_filled(mount, 4.0, p.muted);
+                painter.add(Shape::convex_polygon(
+                    tube(7.0, 9.0, -6.0, len),
+                    p.surface3,
+                    Stroke::new(1.5, p.accent),
+                ));
+                painter.add(Shape::convex_polygon(
+                    tube(9.5, 10.5, len - 10.0, len + 2.0),
+                    p.surface2,
+                    Stroke::new(1.5, p.accent),
+                ));
+                painter.add(Shape::convex_polygon(
+                    tube(3.0, 3.0, -16.0, -6.0),
+                    p.surface2,
+                    Stroke::new(1.3, p.muted),
+                ));
+                // de ster waar hij op richt
+                let star = base + dir * (len + 34.0);
+                let tw = 0.75 + 0.25 * (t * 2.1).sin();
+                let s = 7.0 * tw;
+                let sc = p.ink.gamma_multiply(0.9);
+                painter.line_segment(
+                    [star - vec2(s, 0.0), star + vec2(s, 0.0)],
+                    Stroke::new(1.3, sc),
+                );
+                painter.line_segment(
+                    [star - vec2(0.0, s), star + vec2(0.0, s)],
+                    Stroke::new(1.3, sc),
+                );
+                painter.circle_filled(star, 2.2, sc);
+                painter.circle_filled(star, 8.0 * tw, p.accent.gamma_multiply(0.12));
+            }
+            Illustration::Constellation => {
+                let pts: [egui::Vec2; 7] = [
+                    vec2(-74.0, -22.0),
+                    vec2(-44.0, -30.0),
+                    vec2(-16.0, -18.0),
+                    vec2(8.0, -4.0),
+                    vec2(14.0, 26.0),
+                    vec2(58.0, 30.0),
+                    vec2(66.0, -2.0),
+                ];
+                let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 3)];
+                // lijnen tekenen zich één voor één, dan blijft het beeld even staan
+                let drawn = if t > 0.0 {
+                    let f = crate::fx::phase(t, 9.0) * 9.0 / 5.0;
+                    f.min(1.0) * edges.len() as f32
+                } else {
+                    edges.len() as f32
+                };
+                for (i, (a, b)) in edges.iter().enumerate() {
+                    let f = (drawn - i as f32).clamp(0.0, 1.0);
+                    if f <= 0.0 {
+                        continue;
+                    }
+                    let (pa, pb) = (c + pts[*a], c + pts[*b]);
+                    painter.line_segment(
+                        [pa, pa + (pb - pa) * f],
+                        Stroke::new(1.2, p.accent.gamma_multiply(0.55)),
+                    );
+                }
+                for (i, v) in pts.iter().enumerate() {
+                    let tw = 0.7 + 0.3 * (t * 1.5 + i as f32 * 2.1).sin();
+                    painter.circle_filled(c + *v, 6.0, p.accent.gamma_multiply(0.10 * tw));
+                    painter.circle_filled(
+                        c + *v,
+                        2.4 + (i % 3) as f32 * 0.4,
+                        p.ink.gamma_multiply(tw),
+                    );
+                }
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod kit_tests {
+        use super::*;
+
+        #[test]
+        fn short_path_keeps_start_and_end() {
+            assert_eq!(short_path("/a/b.fits", 40), "/a/b.fits");
+            let p = "/home/chris/Astro/2026-12-18 M42 Orion/lights/LIGHT_0001.fits";
+            let s = short_path(p, 32);
+            assert!(s.chars().count() <= 32, "{s}");
+            assert!(s.contains('…'));
+            assert!(s.starts_with("/home/"), "{s}");
+            assert!(s.ends_with("LIGHT_0001.fits"), "{s}");
+            let w = r"C:\Users\Chris\Pictures\Astro\2026\M31\lights\IMG_0001.CR2";
+            let s = short_path(w, 30);
+            assert!(s.chars().count() <= 30, "{s}");
+            assert!(s.starts_with("C:\\"), "{s}");
+            assert!(s.ends_with("IMG_0001.CR2"), "{s}");
+            assert!(!s.contains('/'), "{s}");
+            // een lange naam zonder mappen wordt in het midden ingekort
+            let s = short_path(&"x".repeat(100), 20);
+            assert_eq!(s.chars().count(), 20);
+            // te kleine limiet: niets doen
+            assert_eq!(short_path("/abc/def/ghi", 3), "/abc/def/ghi");
+        }
+    }
 }
 
 #[cfg(test)]

@@ -491,7 +491,7 @@ pub fn ioptron_fields(
     let ports = &sh.devices.ports;
     if ports.busy {
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(
                 RichText::new(tr!("Poorten zoeken…"))
                     .size(12.0)
@@ -661,7 +661,7 @@ pub fn ascom_fields(
     }
     if list.busy {
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(
                 RichText::new(tr!("ASCOM-drivers zoeken…"))
                     .size(12.0)
@@ -699,12 +699,17 @@ pub fn ascom_fields(
     let setup = sh.devices.ascom_setup[i].clone();
     ui.horizontal(|ui| {
         let can = !cur.is_empty() && !connected && !setup.open;
-        let r = ui
-            .add_enabled(can, egui::Button::new(tr!("Instellingen van de driver…")))
-            .on_hover_text(tr!(
-                "Opent het instellingenvenster van de ASCOM-driver zelf (poort, model, \
+        let r = btn(
+            ui,
+            p,
+            BtnKind::Normal,
+            can,
+            tr!("Instellingen van de driver…"),
+        )
+        .on_hover_text(tr!(
+            "Opent het instellingenvenster van de ASCOM-driver zelf (poort, model, \
                  locatie …). Nightgazer wacht tot je het sluit."
-            ));
+        ));
         let r = if connected {
             r.on_disabled_hover_text(tr!(
                 "Verbreek eerst de verbinding: veel drivers staan hun instellingen niet toe \
@@ -727,7 +732,7 @@ pub fn ascom_fields(
     });
     if setup.open {
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             small(
                 ui,
                 tr!("Het venster van de driver is open; sluit het om verder te gaan."),
@@ -820,7 +825,7 @@ pub fn canon_fields(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Conte
     let none = list.done && list.cameras.is_empty();
     if list.busy {
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::fx::orbit_spinner(ui, p, 18.0);
             ui.label(
                 RichText::new(tr!("Camera's zoeken…"))
                     .size(12.0)
