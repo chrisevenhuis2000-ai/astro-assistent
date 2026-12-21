@@ -3770,3 +3770,55 @@ nog ongeveer {u} uur	about {u} h left
 scherp bij de passende kaart van je camera	sharp at the fitted chart of your camera
 tijd schatten…	estimating time…
 {n} tegels, ongeveer {s}; {a}″ per pixel, {w}. Inzoomen voorbij dit niveau haalt de rest per doel van internet.	{n} tiles, about {s}; {a}″ per pixel, {w}. Zooming in beyond this level fetches the rest per target from the internet.
+geen nachten om te stapelen	no nights to stack
+Project {a}: {n} nachten	Project {a}: {n} nights
+— {a}: alle nachten samen ({n} nachten, {h} opgenomen)	— {a}: all nights together ({n} nights, {h} captured)
+⚠ Alle nachten samen stapelen mislukt: {e}	⚠ Stacking all nights together failed: {e}
+  Alle nachten samen: {k} nachten, {u} van {n} subs, {h} belichting\n	  All nights together: {k} nights, {u} of {n} subs, {h} exposure\n
+  Doel: {a} van {b} uur ({c}%)\n	  Goal: {a} of {b} hours ({c}%)\n
+    {a}: {u} van {n} subs, {h}\n	    {a}: {u} of {n} subs, {h}\n
+  Beeld van alle nachten: {a}\n	  Image of all nights: {a}\n
+— Nacht {a}: {n} lights	— Night {a}: {n} lights
+Nacht {a}: geen flat; de subs van die nacht gaan zonder flat de stapel in	Night {a}: no flat; the subs of that night go into the stack without a flat
+Nacht {a}: ander beeldformaat; die subs doen niet mee	Night {a}: different image size; those subs are left out
+De nachten hebben niet dezelfde ISO of gain; de subs worden op elkaar genormaliseerd en gewogen op ruis	The nights do not share the same ISO or gain; the subs are normalised to each other and weighted by noise
+één nacht	one night
+nog niet samen gestapeld	not stacked together yet
+nieuwe opnames sinds de laatste stapel	new frames since the last stack
+samen gestapeld op {a}	stacked together on {a}
+Projecten	Projects
+Een doel over meerdere nachten: zien hoeveel er al is en alle nachten samen stapelen	One target over several nights: see how much you have and stack all nights together
+Map met de nachten (een map per nacht)	Folder with the nights (one folder per night)
+De nachtmappen opnieuw doorzoeken; alleen nieuwe of gewijzigde nachten worden gelezen	Scan the night folders again; only new or changed nights are read
+Nachten doorzoeken…	Scanning nights…
+In deze map staan geen nachten met lights waarvan het doel in de header staat. Kies de map waar de sequencer of NINA per nacht een map maakt.	This folder has no nights with lights that carry the target in the header. Choose the folder where the sequencer or NINA makes a folder per night.
+Kies de map waar je opnames per nacht in een eigen map staan. Nightgazer telt per doel de nachten bij elkaar op.	Choose the folder that holds one folder per night. Nightgazer adds up the nights per target.
+Nog geen projecten	No projects yet
+DOELEN	TARGETS
+{a} nachten · {b} lights · {c}	{a} nights · {b} lights · {c}
+{a} van {b} uur	{a} of {b} hours
+opgenomen in {a} nachten	captured in {a} nights
+ uur	 h
+nog {a}	{a} to go
+gehaald	reached
+Het doel is voor jezelf. Wil je dat de sequencer stopt bij een totaal, zet dan bij het doel in Sequentie de stopvoorwaarde Totaal over alle nachten aan.	The goal is for your own overview. To make the sequencer stop at a total, switch on the stop condition Total over all nights for the target in Sequence.
+NACHTEN	NIGHTS
+In de stapel	In the stack
+Zonder flats van deze nacht blijven stof en vignettering van die nacht in de subs zitten. Flats van een andere nacht passen niet als de camera eraf is geweest.	Without flats from this night, its dust and vignetting stay in the subs. Flats from another night do not fit if the camera has been taken off.
+{u} van {n} · FWHM {f} px	{u} of {n} · FWHM {f} px
+{u} van {n}	{u} of {n}
+Alle nachten samen stapelen	Stack all nights together
+Elke nacht wordt met zijn eigen bias, darks en flat gekalibreerd; daarna gaan alle subs samen door het uitlijnen, wegen en stapelen. De stapelopties van het tabblad Stapelen gelden ook hier.	Each night is calibrated with its own bias, darks and flat; then all subs go through alignment, weighting and stacking together. The stacking options of the Stacking tab apply here too.
+LAATSTE STAPEL	LAST STACK
+{d}: {u} van {n} subs uit {k} nachten, {h} belichting	{d}: {u} of {n} subs from {k} nights, {h} exposure
+Er zijn opnames bijgekomen of nachten aan- of uitgezet sinds deze stapel. Stapel opnieuw om ze mee te nemen.	Frames were added or nights switched on or off since this stack. Stack again to include them.
+tot {a} uur over alle nachten	until {a} hours over all nights
+Totaal over alle nachten	Total over all nights
+Stoppen zodra dit doel over alle nachten samen zoveel uur belichting heeft. De lights van eerdere nachten in de uitvoermap tellen mee; is het totaal al gehaald, dan wordt het blok overgeslagen.	Stop once this target has this many hours of exposure over all nights together. The lights of earlier nights in the output folder count; if the total has been reached, the block is skipped.
+{t}: {a} van {b} uur opgenomen in eerdere nachten	{t}: {a} of {b} hours captured in earlier nights
+het totaal van {h} uur over alle nachten is gehaald	the total of {h} hours over all nights has been reached
+{t}: het totaal van {h} uur over alle nachten is al gehaald ({a} uur); dit blok wordt overgeslagen.	{t}: the total of {h} hours over all nights has already been reached ({a} hours); this block is skipped.
+{t}: {a} van {h} uur opgenomen in eerdere nachten; vannacht nog hoogstens {l} uur.	{t}: {a} of {h} hours captured in earlier nights; at most {l} hours more tonight.
+Ook alle nachten van hetzelfde doel samen stapelen	Also stack all nights of the same target together
+Staat een doel ook in eerdere nachtmappen, dan maakt Nightgazer na de nacht ook één stapel van alle nachten samen (elke nacht met zijn eigen flats en darks) en mailt dat beeld mee. Zie het tabblad Projecten.	If a target is also in earlier night folders, Nightgazer also makes one stack of all nights together after the night (each night with its own flats and darks) and mails that image too. See the Projects tab.
+Niet in deze nacht; als de bibliotheek een passende master heeft, wordt die gebruikt	Not in this night; if the library has a matching master, that one is used

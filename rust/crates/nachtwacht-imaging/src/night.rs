@@ -38,6 +38,21 @@ pub struct NightOptions {
     pub stack: session::Options,
     /// Afbreken.
     pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// De hoofdmap met de nachtmappen. Staat de nacht daar direct onder en is een object ook
+    /// in eerdere nachten opgenomen, dan worden na de nacht ook alle nachten samen gestapeld
+    /// en afgewerkt ([`crate::project`]). `None` = niet doen.
+    pub project_root: Option<PathBuf>,
+}
+
+/// De stapel over alle nachten van een object, gemaakt na de nacht.
+#[derive(Debug, Clone)]
+pub struct ProjectResult {
+    pub outcome: Outcome,
+    pub jpg: Option<PathBuf>,
+    pub tif: Option<PathBuf>,
+    pub mail_jpg: Option<PathBuf>,
+    /// Het doel in uren, als dat is ingesteld.
+    pub goal_hours: Option<f64>,
 }
 
 /// Uitkomst voor één object.
@@ -53,6 +68,8 @@ pub struct TargetResult {
     pub mail_jpg: Option<PathBuf>,
     /// Stappen van de afwerking, voor het verslag.
     pub steps: Vec<String>,
+    /// Alle nachten van dit object samen (alleen als er eerdere nachten zijn).
+    pub project: Option<ProjectResult>,
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +79,19 @@ pub struct NightResult {
     /// Objecten die niet lukten, met de reden.
     pub failed: Vec<(String, String)>,
     pub seconds: f64,
+}
+
+impl NightResult {
+    /// De beelden voor de mail: per object dat van vannacht en, als het er is, dat van alle
+    /// nachten samen.
+    pub fn mail_images(&self) -> Vec<PathBuf> {
+        let mut v = vec![];
+        for t in &self.targets {
+            v.extend(t.mail_jpg.clone());
+            v.extend(t.project.as_ref().and_then(|p| p.mail_jpg.clone()));
+        }
+        v
+    }
 }
 
 /// Wanneer de automatische nacht in de app start.
@@ -88,6 +118,8 @@ pub struct NightConfig {
     pub workflow: String,
     pub finish: bool,
     pub mail: bool,
+    /// Na de nacht ook alle nachten van hetzelfde object samen stapelen (`projecten`).
+    pub projects: bool,
 }
 
 impl NightConfig {
@@ -109,6 +141,7 @@ impl NightConfig {
             workflow: s("werkstroom"),
             finish: b("afwerken", true),
             mail: b("mailen", true),
+            projects: b("projecten", true),
         }
     }
 
@@ -119,6 +152,11 @@ impl NightConfig {
             return None;
         }
         serde_json::from_value(bewerken["werkstromen"][&self.workflow].clone()).ok()
+    }
+
+    /// De hoofdmap voor projecten bij deze instellingen (`None` = uit of geen map).
+    pub fn project_root(&self) -> Option<PathBuf> {
+        (self.projects && !self.folder.is_empty()).then(|| PathBuf::from(&self.folder))
     }
 }
 
@@ -427,6 +465,7 @@ pub fn run(
             tif: None,
             mail_jpg: None,
             steps: vec![],
+            project: None,
         };
         if o.finish {
             let wf = o
@@ -455,6 +494,9 @@ pub fn run(
                 }
             }
         }
+        if let (Some(root), Some(name)) = (o.project_root.as_deref(), object.as_deref()) {
+            t.project = run_project(root, dir, name, lib, o, &mut progress);
+        }
         targets.push(t);
     }
     if targets.is_empty() {
@@ -479,6 +521,74 @@ pub fn run(
         serde_json::to_string_pretty(&marker).unwrap_or_default(),
     );
     Ok(res)
+}
+
+/// Alle nachten van `object` samen stapelen, als deze nacht één van meerdere nachtmappen
+/// direct onder de hoofdmap `root` is en het object in minstens twee daarvan staat. Mislukt het, dan
+/// blijft het resultaat van de nacht gewoon staan (met een regel in het logboek).
+fn run_project(
+    root: &Path,
+    dir: &Path,
+    object: &str,
+    lib: &mut Library,
+    o: &NightOptions,
+    mut progress: impl FnMut(&str),
+) -> Option<ProjectResult> {
+    use crate::project;
+    if dir.parent() != Some(root) || !project::night_dirs(root).iter().any(|d| d == dir) {
+        return None;
+    }
+    let p = project::find(root, object)?;
+    let state = project::load_states(root)
+        .get(&p.key)
+        .cloned()
+        .unwrap_or_default();
+    if p.active(&state).count() < 2 {
+        return None;
+    }
+    progress(&tr!(
+        "— {a}: alle nachten samen ({n} nachten, {h} opgenomen)",
+        a = p.object.clone(),
+        n = p.active(&state).count(),
+        h = hm(p.active(&state).map(|n| n.seconds).sum())
+    ));
+    let outcome = match project::run(root, &p, lib, &o.stack, o.cancel.clone(), &mut progress) {
+        Ok(oc) => oc,
+        Err(e) => {
+            progress(&tr!(
+                "⚠ Alle nachten samen stapelen mislukt: {e}",
+                e = e.to_string()
+            ));
+            return None;
+        }
+    };
+    let mut r = ProjectResult {
+        outcome,
+        jpg: None,
+        tif: None,
+        mail_jpg: None,
+        goal_hours: state.goal_hours,
+    };
+    if o.finish {
+        let wf = o
+            .workflow
+            .clone()
+            .unwrap_or_else(|| Workflow::standard(r.outcome.hdr));
+        let name = format!("{}_project_{}", session::safe_name(object), date_tag());
+        match finish(&r.outcome.stack, &wf, &name, &mut progress) {
+            Ok((jpg, tif, mail, _)) => {
+                progress(&tr!(
+                    "Af: {a}",
+                    a = jpg.file_name().unwrap_or_default().to_string_lossy()
+                ));
+                r.jpg = Some(jpg);
+                r.tif = Some(tif);
+                r.mail_jpg = Some(mail);
+            }
+            Err(e) => progress(&tr!("✗ Afwerken mislukt: {e}", e = e)),
+        }
+    }
+    Some(r)
 }
 
 fn hm(secs: f64) -> String {
@@ -559,6 +669,39 @@ pub fn summary(r: &NightResult) -> (String, String) {
                 "  Voor verder bewerken: {a}\n",
                 a = p.display().to_string()
             ));
+        }
+        if let Some(p) = &t.project {
+            let po = &p.outcome;
+            b.push_str(&tr!(
+                "  Alle nachten samen: {k} nachten, {u} van {n} subs, {h} belichting\n",
+                k = po.nights.len(),
+                u = po.used,
+                n = po.total,
+                h = hm(po.integration)
+            ));
+            if let Some(g) = p.goal_hours.filter(|g| *g > 0.0) {
+                b.push_str(&tr!(
+                    "  Doel: {a} van {b} uur ({c}%)\n",
+                    a = format!("{:.1}", po.integration / 3600.0),
+                    b = format!("{g:.1}"),
+                    c = format!("{:.0}", (po.integration / 3600.0 / g * 100.0).min(999.0))
+                ));
+            }
+            for nt in &po.nights {
+                b.push_str(&tr!(
+                    "    {a}: {u} van {n} subs, {h}\n",
+                    a = nt.name.clone(),
+                    u = nt.used,
+                    n = nt.total,
+                    h = hm(nt.integration)
+                ));
+            }
+            if let Some(j) = &p.jpg {
+                b.push_str(&tr!(
+                    "  Beeld van alle nachten: {a}\n",
+                    a = j.display().to_string()
+                ));
+            }
         }
         b.push('\n');
     }
@@ -652,6 +795,45 @@ mod tests {
             ..o.clone()
         };
         assert!(run(&night, &mut lib, &force, |_| {}).is_err());
+    }
+
+    #[test]
+    fn second_night_also_stacks_the_project() {
+        use crate::session::tests::write_frame;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("opnames");
+        let (n1, n2) = (root.join("2026-12-17"), root.join("2026-12-19"));
+        for (d, tag) in [(&n1, "a"), (&n2, "b")] {
+            std::fs::create_dir_all(d).unwrap();
+            for i in 0..3 {
+                write_frame(d, &format!("{tag}{i}.fits"), "LIGHT", 120.0, 0.1, true);
+            }
+        }
+        let mut lib = Library::open(tmp.path().join("bib"));
+        let o = NightOptions {
+            finish: true,
+            project_root: Some(root.clone()),
+            ..Default::default()
+        };
+        let mut log = vec![];
+        let r = run(&n2, &mut lib, &o, |m| log.push(m.to_string())).unwrap();
+        let t = &r.targets[0];
+        assert_eq!(t.outcome.total, 3);
+        let p = t.project.as_ref().expect("project gestapeld");
+        assert_eq!(p.outcome.total, 6, "{log:?}");
+        assert_eq!(p.outcome.nights.len(), 2);
+        assert!(p.jpg.as_ref().unwrap().exists());
+        assert_eq!(r.mail_images().len(), 2);
+        let (_, body) = summary(&r);
+        assert!(body.contains("Alle nachten samen: 2 nachten"), "{body}");
+        // een losse map buiten de hoofdmap doet geen project
+        let o2 = NightOptions {
+            force: true,
+            project_root: Some(tmp.path().join("elders")),
+            ..o.clone()
+        };
+        let r2 = run(&n2, &mut lib, &o2, |_| {}).unwrap();
+        assert!(r2.targets[0].project.is_none());
     }
 
     #[test]

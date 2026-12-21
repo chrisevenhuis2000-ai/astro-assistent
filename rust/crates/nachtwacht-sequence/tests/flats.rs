@@ -268,7 +268,8 @@ fn twilight_flats_follow_the_darkening_sky() {
     // de belichting groeit mee met het donker worden
     let first = s.frames.first().unwrap().0;
     let last = s.frames.last().unwrap().0;
-    assert!(last > first * 1.2, "{:?}", s.frames);
+    // minstens één stap op de sluitertijdentabel (0,25 → 0,3 s is precies 1,2×)
+    assert!(last > first * 1.15, "{:?}", s.frames);
     assert!(s.rejected <= 3, "{} afgekeurd", s.rejected);
 }
 

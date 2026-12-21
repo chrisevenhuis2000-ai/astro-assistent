@@ -197,6 +197,11 @@ pub struct Conditions {
     /// Stoppen na zoveel minuten belichting (lights) in dit blok.
     #[serde(rename = "max_integratie_min", skip_serializing_if = "Option::is_none")]
     pub max_integration_min: Option<f64>,
+    /// Stoppen zodra dit doel over alle nachten samen zoveel uur belichting heeft: de lights
+    /// van eerdere nachten in de uitvoermap (hetzelfde `OBJECT`) tellen mee. Is het totaal al
+    /// gehaald, dan wordt het blok overgeslagen.
+    #[serde(rename = "project_uren", skip_serializing_if = "Option::is_none")]
+    pub project_hours: Option<f64>,
     /// Stoppen zodra het volgende blok kan beginnen.
     #[serde(rename = "tot_volgend_doel")]
     pub until_next_target: bool,
@@ -213,6 +218,7 @@ impl Default for Conditions {
             moon: None,
             max_loops: None,
             max_integration_min: None,
+            project_hours: None,
             until_next_target: false,
         }
     }

@@ -128,6 +128,7 @@ achter de muur zou eindigen, begint niet.
 | `uurhoek` | `{van_uur, tot_uur}`, negatief = oost van de meridiaan |
 | `maan` | `{"regel": "onder"}`, `{"regel": "op"}` of `{"regel": "afstand", "min_graden": 40}` |
 | `max_rondes`, `max_integratie_min` | tellers (vooral als stopvoorwaarde) |
+| `project_uren` | stopvoorwaarde: stoppen zodra dit doel **over alle nachten samen** zoveel uur belichting heeft. De lights van eerdere nachten in de uitvoermap (zelfde `OBJECT`, bij een mozaïek alle panelen samen) tellen mee; nachten die je bij *Projecten* hebt uitgezet niet. Is het totaal al gehaald, dan wordt het blok overgeslagen. De controle meldt hoeveel er al is en hoeveel er vannacht nog bij kan |
 | `tot_volgend_doel` | stoppen zodra het volgende blok kan beginnen |
 
 **Opties (`opties`).**

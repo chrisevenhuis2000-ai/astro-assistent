@@ -20,6 +20,7 @@ pub enum Icon {
     Sequence,
     Monitor,
     Stack,
+    Projects,
     Combine,
     Image,
     Sliders,
@@ -47,7 +48,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 32] = [
+    pub const ALL: [Icon; 33] = [
         Icon::Moon,
         Icon::Target,
         Icon::Checklist,
@@ -58,6 +59,7 @@ impl Icon {
         Icon::Sequence,
         Icon::Monitor,
         Icon::Stack,
+        Icon::Projects,
         Icon::Combine,
         Icon::Image,
         Icon::Sliders,
@@ -223,6 +225,18 @@ fn prims(icon: Icon) -> Vec<Prim> {
             Closed(vec![[8.0, 1.8], [14.5, 5.0], [8.0, 8.2], [1.5, 5.0]]),
             Line(vec![[1.5, 8.2], [8.0, 11.4], [14.5, 8.2]]),
             Line(vec![[1.5, 11.4], [8.0, 14.6], [14.5, 11.4]]),
+        ],
+        // kalender: meerdere nachten
+        Icon::Projects => vec![
+            Closed(rounded(1.8, 3.2, 14.2, 14.2, 1.5)),
+            Line(vec![[1.8, 6.6], [14.2, 6.6]]),
+            Line(vec![[5.0, 1.6], [5.0, 4.4]]),
+            Line(vec![[11.0, 1.6], [11.0, 4.4]]),
+            Line(vec![[4.6, 9.4], [6.2, 9.4]]),
+            Line(vec![[7.2, 9.4], [8.8, 9.4]]),
+            Line(vec![[9.8, 9.4], [11.4, 9.4]]),
+            Line(vec![[4.6, 11.8], [6.2, 11.8]]),
+            Line(vec![[7.2, 11.8], [8.8, 11.8]]),
         ],
         Icon::Combine => vec![Ring([5.8, 8.0], 4.4), Ring([10.2, 8.0], 4.4)],
         Icon::Image => vec![

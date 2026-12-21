@@ -301,6 +301,9 @@ fn cond_text(c: &Conditions) -> Vec<String> {
     if let Some(m) = c.max_integration_min {
         v.push(format!("hoogstens {m:.0} min belichting"));
     }
+    if let Some(h) = c.project_hours {
+        v.push(format!("tot {h:.1} uur over alle nachten"));
+    }
     if c.until_next_target {
         v.push("tot het volgende doel kan".into());
     }
@@ -440,7 +443,17 @@ fn check(a: &Args, s: &Settings) -> Result<(), String> {
     let probe = existing_parent(&root);
     let free = nachtwacht_sequence::clock::free_bytes(&probe);
     let forecast = planner::cached_forecast(&site);
-    let r = planner::analyse(&plan, &site, date, &equip, free, forecast.as_deref());
+    let night_dir = nachtwacht_sequence::night_dir(&plan, &StartOptions::new(root.clone()), date);
+    let earlier = planner::earlier_integration(&plan, &night_dir);
+    let r = planner::analyse_with(
+        &plan,
+        &site,
+        date,
+        &equip,
+        free,
+        forecast.as_deref(),
+        &earlier,
+    );
     print!("{}", planner::describe(&r));
     let order = planner::suggest_order(&plan, &site, date);
     if order.iter().enumerate().any(|(i, &k)| i != k) {

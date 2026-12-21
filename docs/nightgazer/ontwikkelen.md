@@ -122,7 +122,7 @@ toestand zonder klikken:
 
 | Variabele | Effect |
 |---|---|
-| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `apparatuur`, `nina`, `stapelen`, `combineren`, `pipeline` (= *Automatisch*), `instellingen`, `kadreren`, `sequentie` |
+| `NACHTWACHT_PAGE` | open op een ander tabblad dan Vannacht: `doelen`, `checklist`, `pool`, `collimatie`, `beeld`, `bewerken`, `apparatuur`, `nina`, `stapelen`, `projecten`, `combineren`, `pipeline` (= *Automatisch*), `instellingen`, `kadreren`, `sequentie` |
 | `NACHTWACHT_RED=1` | rode modus |
 | `NACHTWACHT_OFFLINE=1` | geen netwerk gebruiken (geen updatecontrole, geen weer ophalen; het bewaarde weer uit `weer-cache.json` wordt wel getoond) |
 | `NACHTWACHT_UPDATE_DEMO=<versie>` | doe alsof die update klaarstaat (melding bovenaan); met `NACHTWACHT_UPDATE_DEMO_PHASE=downloading` of `installed` een latere stap |

@@ -366,10 +366,11 @@ fn gauss(mut a: Vec<Vec<f64>>, n: usize) -> Option<Vec<f64>> {
             return None;
         }
         a.swap(col, piv);
-        for row in col + 1..n {
-            let f = a[row][col] / a[col][col];
-            for k in col..=n {
-                a[row][k] -= f * a[col][k];
+        let pivot = a[col].clone();
+        for row in a.iter_mut().take(n).skip(col + 1) {
+            let f = row[col] / pivot[col];
+            for (x, p) in row[col..=n].iter_mut().zip(&pivot[col..=n]) {
+                *x -= f * p;
             }
         }
     }
