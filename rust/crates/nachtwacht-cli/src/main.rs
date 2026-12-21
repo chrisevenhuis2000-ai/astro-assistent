@@ -12,6 +12,7 @@ use nachtwacht_imaging::{
 use std::process::ExitCode;
 
 mod devices_cmd;
+mod extra_cmd;
 mod flats_cmd;
 mod focus_cmd;
 mod guiding_cmd;
@@ -491,13 +492,18 @@ fn run(args: &[String]) -> Result<(), String> {
         Some(c) if flats_cmd::COMMANDS.contains(&c) => flats_cmd::run(c, &args[1..], &s)?,
         Some(c) if project_cmd::COMMANDS.contains(&c) => project_cmd::run(&args[1..], &s)?,
         Some(c) if sky_cmd::COMMANDS.contains(&c) => sky_cmd::run(c, &args[1..], &s)?,
+        Some(c) if extra_cmd::COMMANDS.contains(&c) => {
+            let (pos, fl) = split_flags(&args[1..], &[], &[])?;
+            let mut s = s;
+            extra_cmd::run(c, &pos, &fl, &mut s)?
+        }
         Some(c) if subs_cmd::COMMANDS.contains(&c) => {
             let (pos, fl) = split_flags(&args[1..], &["opzij", "veld"], &[])?;
             subs_cmd::run(&pos, &fl)?
         }
         _ => {
             return Err(format!(
-                "{HELP}\n{}{}{}{}{}{}{}{}{}",
+                "{HELP}\n{}{}{}{}{}{}{}{}{}{}",
                 devices_cmd::HELP,
                 focus_cmd::HELP,
                 flats_cmd::HELP,
@@ -506,6 +512,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 solve_cmd::HELP,
                 sky_cmd::HELP,
                 subs_cmd::HELP,
+                extra_cmd::HELP,
                 sequence_cmd::HELP
             ))
         }

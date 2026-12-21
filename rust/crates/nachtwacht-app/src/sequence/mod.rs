@@ -20,6 +20,7 @@
 
 mod check;
 mod editor;
+mod live;
 mod run;
 
 use std::path::{Path, PathBuf};
@@ -469,6 +470,8 @@ pub enum SeqMsg {
     DryDone(Result<Box<DryResult>, String>),
     /// Voorbeeld van een opname: pad, grijswaarden (breedte, hoogte, pixels).
     Thumb(PathBuf, Result<(usize, usize, Vec<u8>), String>),
+    /// De live stapel is bijgewerkt.
+    Live(Box<live::Update>),
 }
 
 /// Een lopende of afgelopen nacht.
@@ -484,6 +487,10 @@ pub struct RunCtx {
     pub started: Instant,
     pub thumb: Option<(PathBuf, egui::TextureHandle, (usize, usize))>,
     thumb_loading: Option<PathBuf>,
+    /// Live stapel: de stand, de werkdraad en of de kaart hem toont.
+    pub live: live::LiveView,
+    live_tx: Option<std::sync::mpsc::Sender<live::Job>>,
+    pub show_live: bool,
     /// De gesimuleerde opstelling van een demo (houdt hub en PHD2 in leven).
     demo: Option<Demo>,
     /// "Nu stoppen" gevraagd: bevestigen.
@@ -1034,6 +1041,11 @@ impl Shared {
                         Err(e) => self.seq.dry_error = Some(e),
                     }
                 }
+                SeqMsg::Live(u) => {
+                    if let Some(run) = self.seq.run.as_mut() {
+                        run.live.apply(ctx, *u);
+                    }
+                }
                 SeqMsg::Thumb(path, r) => {
                     if let Some(run) = self.seq.run.as_mut() {
                         if run.thumb_loading.as_ref() == Some(&path) {
@@ -1284,6 +1296,22 @@ impl Shared {
             run.seen = e.seq;
             if let EventKind::FrameSaved(r) = &e.kind {
                 run.frames.push((**r).clone());
+                // goede lights gaan meteen naar de live stapel van dit doel
+                if r.kind == nachtwacht_sequence::model::FrameKind::Light
+                    && !r.retaken
+                    && !r.clouded
+                {
+                    if let Some(path) = r.paths.first() {
+                        let jtx = run
+                            .live_tx
+                            .get_or_insert_with(|| live::spawn(tx.clone(), ctx.clone()));
+                        let _ = jtx.send(live::Job {
+                            key: format!("{} {} · {}", r.target, r.field, r.set),
+                            path: path.clone(),
+                            exposure_s: r.exposure_s,
+                        });
+                    }
+                }
             }
             run.events.push(e);
         }
@@ -1519,6 +1547,10 @@ impl RunCtx {
             started: Instant::now(),
             thumb: None,
             thumb_loading: None,
+            live: Default::default(),
+            live_tx: None,
+            // voor schermafdrukken: meteen de live stapel tonen
+            show_live: std::env::var_os("NACHTWACHT_SEQ_LIVE").is_some(),
             demo,
             confirm_stop: false,
             confirm_skip: false,

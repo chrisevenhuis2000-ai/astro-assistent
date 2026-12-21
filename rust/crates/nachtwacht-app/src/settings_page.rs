@@ -208,6 +208,75 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     }
 }
 
+/// Opstellingen: optiek, namen en apparatuur onder een naam bewaren en ertussen wisselen.
+/// Geeft `true` als er gewisseld is (de rest van de app moet dan opnieuw rekenen).
+fn profile_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
+    let names = sh.settings.profile_names();
+    let active = sh.settings.active_profile();
+    let busy = sh.seq.running();
+    let name_id = egui::Id::unique("opstelling-naam");
+    let mut typed: String = ui.data(|d| d.get_temp(name_id)).unwrap_or_default();
+    let mut switched = false;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr!("Opstelling")).strong());
+        let mut pick = active.clone();
+        ui.add_enabled_ui(!busy && !names.is_empty(), |ui| {
+            egui::ComboBox::from_id_salt("opstelling")
+                .selected_text(
+                    active
+                        .clone()
+                        .unwrap_or_else(|| tr!("nog niet bewaard").into()),
+                )
+                .show_ui(ui, |ui| {
+                    for n in &names {
+                        ui.selectable_value(&mut pick, Some(n.clone()), n);
+                    }
+                });
+        });
+        if pick != active {
+            if let Some(n) = pick {
+                switched = sh.settings.switch_profile(&n);
+            }
+        }
+        if let Some(a) = &active {
+            if crate::widgets::compact(ui, tr!("Verwijderen"))
+                .on_hover_text(tr!(
+                    "Deze opstelling uit de lijst halen; de waarden hieronder blijven staan"
+                ))
+                .clicked()
+            {
+                sh.settings.delete_profile(a);
+                let _ = sh.settings.save();
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut typed)
+                .hint_text(tr!("naam, bijvoorbeeld Mak-Newt + 6D"))
+                .desired_width(220.0),
+        );
+        let name = typed.trim().to_string();
+        let exists = names.iter().any(|n| *n == name);
+        let label = if exists {
+            tr!("Overschrijven")
+        } else {
+            tr!("Bewaren als nieuwe opstelling")
+        };
+        if btn(ui, p, BtnKind::Normal, !name.is_empty(), label).clicked() {
+            sh.settings.save_profile(&name);
+            let _ = sh.settings.save();
+            typed.clear();
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(name_id, typed));
+    help_text(ui, p, tr!("Een opstelling onthoudt de optiek hieronder en de gekozen apparaten van het tabblad Apparatuur. Handig als je wisselt tussen telescoop en lens, of tussen twee camera's. Verbreek de verbinding met de apparatuur voordat je wisselt."));
+    if switched {
+        let _ = sh.settings.save();
+    }
+    switched
+}
+
 /// Melding op de opbouwschermen als de NINA-koppeling nog aan staat, met een knop om alles
 /// in Nightgazer zelf te doen. Geeft `true` als de koppeling net is uitgezet.
 pub fn nina_off_notice(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
@@ -416,6 +485,8 @@ fn display_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
 fn equipment_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
     use nachtwacht_core::settings::CAMERAS;
     section(ui, p, tr!("UITRUSTING"));
+    let switched = profile_row(ui, p, sh);
+    ui.add_space(8.0);
     let mut eq = sh.settings.equipment();
     let mut o = sh.settings.optics();
     let (mut ch_eq, mut ch_o) = (false, false);
@@ -538,7 +609,7 @@ fn equipment_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
     if ch_eq || ch_o {
         let _ = sh.settings.save();
     }
-    ch_o
+    ch_o || switched
 }
 
 /// De horizon vanaf je plek. Geeft `true` als hij veranderde.
@@ -727,6 +798,110 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     }
     ui.add_space(6.0);
     help_text(ui, p, tr!("Alleen lezen, zonder knoppen. Telefoon en laptop moeten op hetzelfde wifi zitten. Windows vraagt de eerste keer of Nightgazer het netwerk op mag: kies \"Particuliere netwerken\"."));
+    ui.add_space(12.0);
+    ui.separator();
+    ui.add_space(8.0);
+    push_card(ui, p, sh);
+}
+
+/// Meldingen op de telefoon via ntfy (zie `nachtwacht_core::push`).
+fn push_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    use nachtwacht_core::push::{self, Event, PushConfig};
+    section(ui, p, tr!("MELDINGEN OP JE TELEFOON"));
+    let mut c = PushConfig::from_settings(&sh.settings.data["meldingen"]);
+    let before = c.clone();
+    ui.horizontal(|ui| {
+        switch(ui, p, &mut c.enabled);
+        ui.label(
+            RichText::new(tr!("Een melding sturen als er 's nachts iets gebeurt")).color(p.ink),
+        );
+    });
+    if c.enabled && c.topic.trim().is_empty() {
+        c.topic = push::suggest_topic();
+    }
+    if c.enabled {
+        let w = (ui.available_width() - 170.0).max(140.0);
+        egui::Grid::new("meldingen")
+            .num_columns(2)
+            .spacing([14.0, 8.0])
+            .show(ui, |ui| {
+                ui.label(tr!("Onderwerp"));
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut c.topic).desired_width(w - 70.0));
+                    if crate::widgets::compact(ui, tr!("Nieuw"))
+                        .on_hover_text(tr!("Een nieuw willekeurig onderwerp verzinnen"))
+                        .clicked()
+                    {
+                        c.topic = push::suggest_topic();
+                    }
+                });
+                ui.end_row();
+                ui.label(tr!("Server"));
+                ui.add(egui::TextEdit::singleline(&mut c.server).desired_width(w));
+                ui.end_row();
+                ui.label(tr!("Toegangstoken"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut c.token)
+                        .password(true)
+                        .hint_text(tr!("alleen voor een afgeschermd onderwerp"))
+                        .desired_width(w),
+                );
+                ui.end_row();
+            });
+        ui.add_space(4.0);
+        ui.label(RichText::new(tr!("Melden bij")).size(12.5).color(p.muted));
+        ui.horizontal_wrapped(|ui| {
+            for e in Event::ALL {
+                let label = match e {
+                    Event::Finished => tr!("nacht klaar"),
+                    Event::Problem => tr!("probleem"),
+                    Event::Question => tr!("vraag aan jou"),
+                    Event::Clouds => tr!("wolken"),
+                    Event::Target => tr!("volgend doel"),
+                    Event::Flip => tr!("meridian flip"),
+                };
+                let mut on = !c.off.iter().any(|k| k == e.key());
+                if check(ui, p, &mut on, label).changed() {
+                    c.set_wanted(e, on);
+                }
+            }
+        });
+        ui.add_space(6.0);
+        let id = egui::Id::unique("melding-proef");
+        ui.horizontal(|ui| {
+            if btn(
+                ui,
+                p,
+                BtnKind::Normal,
+                push::valid_topic(c.topic.trim()),
+                tr!("Proefmelding sturen"),
+            )
+            .clicked()
+            {
+                let r = push::send_test(&c);
+                ui.data_mut(|d| d.insert_temp(id, Some(r)));
+            }
+        });
+        let last: Option<Result<(), String>> = ui.data(|d| d.get_temp(id)).flatten();
+        match last {
+            Some(Ok(())) => {
+                notice(ui, p, NoticeKind::Good, tr!("Verstuurd. Komt hij niet aan, controleer dan of het onderwerp in de app precies hetzelfde is."), None);
+            }
+            Some(Err(e)) => {
+                notice(ui, p, NoticeKind::Error, &e, None);
+            }
+            None => {}
+        }
+        ui.add_space(6.0);
+        help_text(ui, p, tr!("Zet de gratis app ntfy op je telefoon (Android of iPhone), kies daar \"Abonneren op onderwerp\" en vul hetzelfde onderwerp in. Wie het onderwerp kent kan meelezen, dus houd de willekeurige naam. De berichten gaan via de server van ntfy; er staat alleen in wat er met de nacht gebeurt, geen locatie."));
+    } else {
+        ui.add_space(4.0);
+        help_text(ui, p, tr!("Werkt ook buiten je wifi, anders dan de telefoonpagina: je krijgt een bericht bij wolken, een probleem, een vraag of als de nacht klaar is."));
+    }
+    if c != before {
+        *sh.settings.section_mut("meldingen") = c.to_json();
+        let _ = sh.settings.save();
+    }
 }
 
 /// Instellingen uit "prestaties" toepassen (bij het starten en na een wijziging).
