@@ -161,14 +161,16 @@ if (Test-Path $k) {
   if ($v -and $v -ieq $old) { Set-ItemProperty -LiteralPath $k -Name DisplayIcon -Value $new }
 }
 "#;
+    // Als -EncodedCommand (UTF-16LE, base64): aanhalingstekens en regeleinden in een gewoon
+    // -Command-argument komen niet heel aan bij PowerShell 5.1.
     let mut c = std::process::Command::new("powershell");
     c.args([
         "-NoProfile",
         "-NonInteractive",
         "-ExecutionPolicy",
         "Bypass",
-        "-Command",
-        SCRIPT,
+        "-EncodedCommand",
+        &encode_command(SCRIPT),
     ])
     .env("NG_OLD", old)
     .env("NG_NEW", new)
@@ -181,6 +183,26 @@ if (Test-Path $k) {
         c.creation_flags(0x0800_0000); // geen consolevenster
     }
     let _ = c.status();
+}
+
+/// Script voor `powershell -EncodedCommand`: UTF-16LE, daarna base64.
+fn encode_command(script: &str) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for ch in bytes.chunks(3) {
+        let n = (u32::from(ch[0]) << 16)
+            | (u32::from(*ch.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*ch.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            if i <= ch.len() {
+                out.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -287,6 +309,14 @@ mod tests {
             target.eq_ignore_ascii_case(&new.to_string_lossy()),
             "{target}"
         );
+    }
+
+    #[test]
+    fn encoded_command_is_utf16le_base64() {
+        // "ab" = 61 00 62 00; "a" = 61 00
+        assert_eq!(encode_command("ab"), "YQBiAA==");
+        assert_eq!(encode_command("a"), "YQA=");
+        assert_eq!(encode_command("abc"), "YQBiAGMA");
     }
 
     #[test]
