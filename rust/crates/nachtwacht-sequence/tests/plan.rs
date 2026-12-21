@@ -674,3 +674,85 @@ fn suggested_order_puts_the_first_to_set_first() {
     // de stopvoorwaarden blijven zoals ze waren
     assert!(p.blocks.iter().all(|b| !b.stop.until_next_target));
 }
+
+// ───────────────────────────── totaal over meerdere nachten ─────────────────────────────
+
+fn project_plan(hours: f64) -> NightPlan {
+    NightPlan::builder("Orion over meerdere nachten")
+        .utc_offset_min(60)
+        .block(
+            TargetBlock::new(Target::new("M42", m42().0, m42().1))
+                .set(CaptureSet::lights(120.0, 200).iso(800))
+                .stop(Conditions {
+                    project_hours: Some(hours),
+                    ..Conditions::default()
+                }),
+        )
+        .build()
+}
+
+#[test]
+fn project_total_limits_tonight_and_skips_when_reached() {
+    let plan = project_plan(2.0);
+    // de sleutel staat in het bestand en komt terug
+    let v: Value = serde_json::from_str(&plan.to_json()).unwrap();
+    assert_eq!(v["blokken"][0]["stop"]["project_uren"], 2.0);
+    assert_eq!(NightPlan::from_json(&plan.to_json()).unwrap(), plan);
+    let eq = Equipment::simulator();
+    let run = |earlier: f64| {
+        planner::analyse_with(&plan, &utrecht(), date(), &eq, None, None, &[earlier])
+    };
+    // nog niets: hoogstens twee uur
+    let r = run(0.0);
+    assert!(r.blocks[0].integration_s <= 2.0 * 3600.0 + 1.0);
+    assert!(r.blocks[0].integration_s > 1.5 * 3600.0, "{r:?}");
+    // anderhalf uur gedaan: nog een half uur
+    let r = run(1.5 * 3600.0);
+    assert!(r.blocks[0].integration_s <= 1800.0 + 1.0, "{r:?}");
+    assert!(r.blocks[0].integration_s > 1200.0, "{r:?}");
+    assert!(has(&r, IssueLevel::Info, "1.5 van 2.0 uur"));
+    // klaar: overslaan zonder fout
+    let r = run(2.5 * 3600.0);
+    assert_eq!(r.blocks[0].frames, 0);
+    assert!(has(&r, IssueLevel::Info, "al gehaald"));
+    assert!(
+        !r.issues.iter().any(|i| i.level == IssueLevel::Error),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn earlier_nights_are_counted_from_the_output_folder() {
+    use nachtwacht_imaging::fits::{self, Header};
+    use nachtwacht_imaging::Image;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let write = |night: &str, name: &str, object: &str, exp: f64| {
+        let d = root.join(night).join(object).join("LIGHT_120s_ISO800");
+        std::fs::create_dir_all(&d).unwrap();
+        let mut h = Header::default();
+        h.set("SIMPLE", "T");
+        h.set("IMAGETYP", "LIGHT");
+        h.set("EXPTIME", format!("{exp}"));
+        h.set("OBJECT", object);
+        fits::write(d.join(name), &Image::new(8, 8, 1), Some(&h)).unwrap();
+    };
+    for i in 0..5 {
+        write("2026-01-10", &format!("a{i}.fits"), "M42", 120.0);
+        write("2026-01-12", &format!("b{i}.fits"), "M42", 120.0);
+        write("2026-01-12", &format!("c{i}.fits"), "M31", 120.0);
+    }
+    let plan = project_plan(2.0);
+    // vannacht (de 12e) telt niet mee: die houdt de sequencer zelf bij
+    let e = planner::earlier_integration(&plan, &root.join("2026-01-12"));
+    assert_eq!(e, vec![600.0]);
+    let e = planner::earlier_integration(&plan, &root.join("2026-01-15"));
+    assert_eq!(e, vec![1200.0]);
+    // zonder `project_uren` wordt er niet gezocht
+    let mut plain = plan.clone();
+    plain.blocks[0].stop.project_hours = None;
+    assert_eq!(
+        planner::earlier_integration(&plain, &root.join("2026-01-15")),
+        vec![0.0]
+    );
+}

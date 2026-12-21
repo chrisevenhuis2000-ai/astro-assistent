@@ -1656,7 +1656,18 @@ pub fn analyse_plan(
 ) -> Analysis {
     let site = Site::from_settings(settings);
     let forecast = planner::cached_forecast(&site);
-    let report = planner::analyse(&plan, &site, date, equip, free, forecast.as_deref());
+    let night_dir =
+        nachtwacht_sequence::night_dir(&plan, &StartOptions::from_settings(settings), date);
+    let earlier = planner::earlier_integration(&plan, &night_dir);
+    let report = planner::analyse_with(
+        &plan,
+        &site,
+        date,
+        equip,
+        free,
+        forecast.as_deref(),
+        &earlier,
+    );
     let order = planner::suggest_order(&plan, &site, date);
     let night = NightTimes::compute(&site, date, plan.options.utc_offset_min);
     let mut times = Vec::new();

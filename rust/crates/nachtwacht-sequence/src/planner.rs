@@ -213,6 +213,68 @@ pub fn analyse(
     free_bytes: Option<u64>,
     forecast: Option<&[Hour]>,
 ) -> PlanReport {
+    analyse_with(plan, site, date, equip, free_bytes, forecast, &[])
+}
+
+/// Per blok de belichting (seconden) die er van dat doel al is uit eerdere nachten: de
+/// nachtmappen naast `night_dir`, zonder `night_dir` zelf. Alleen voor blokken met
+/// `project_uren`; de andere krijgen 0. Bij een mozaïek tellen de panelen samen.
+pub fn earlier_integration(plan: &NightPlan, night_dir: &std::path::Path) -> Vec<f64> {
+    use nachtwacht_imaging::project;
+    let Some(root) = night_dir.parent() else {
+        return vec![0.0; plan.blocks.len()];
+    };
+    let mut found: Option<Vec<project::Project>> = None;
+    plan.blocks
+        .iter()
+        .map(|b| {
+            if b.stop.project_hours.is_none() {
+                return 0.0;
+            }
+            let all = found.get_or_insert_with(|| project::discover(root));
+            let states = project::load_states(root);
+            let mut keys: Vec<String> = b
+                .target
+                .fields()
+                .iter()
+                .map(|f| project::object_key(&field_label(&b.target.name, &f.name)))
+                .collect();
+            keys.dedup();
+            all.iter()
+                .filter(|p| keys.contains(&p.key))
+                .map(|p| {
+                    let st = states.get(&p.key).cloned().unwrap_or_default();
+                    p.active(&st)
+                        .filter(|n| n.dir != night_dir)
+                        .map(|n| n.seconds)
+                        .sum::<f64>()
+                })
+                .sum()
+        })
+        .collect()
+}
+
+/// De naam van een veld zoals hij in `OBJECT` komt: het doel, met het paneel erachter bij een
+/// mozaïek.
+pub fn field_label(target: &str, panel: &str) -> String {
+    if panel.is_empty() {
+        target.to_string()
+    } else {
+        format!("{target} {panel}")
+    }
+}
+
+/// Zoals [`analyse`], met per blok de belichting uit eerdere nachten
+/// ([`earlier_integration`]) voor blokken met `project_uren`.
+pub fn analyse_with(
+    plan: &NightPlan,
+    site: &Site,
+    date: NaiveDate,
+    equip: &Equipment,
+    free_bytes: Option<u64>,
+    forecast: Option<&[Hour]>,
+    earlier: &[f64],
+) -> PlanReport {
     let night = NightTimes::compute(site, date, plan.options.utc_offset_min);
     let mut issues = Vec::new();
     let start = plan
@@ -573,6 +635,7 @@ pub fn analyse(
                     ));
                 }
             } else {
+                let mut goal_reached = false;
                 let mut avail = (z - begin).num_seconds() as f64 - ACQUIRE_S;
                 // flip voorspellen
                 if let Some(tr) = transit {
@@ -602,23 +665,55 @@ pub fn analyse(
                 } else {
                     need_s.min(avail.max(0.0))
                 };
+                // klokseconden per seconde belichting
+                let ratio = if need_s > 0.0 {
+                    let int: f64 = lights
+                        .iter()
+                        .map(|s| s.exposure_s * s.count as f64)
+                        .sum::<f64>()
+                        * fields as f64;
+                    if int > 0.0 {
+                        need_s / int
+                    } else {
+                        1.0
+                    }
+                } else {
+                    1.0
+                };
                 let dur = match b.stop.max_integration_min {
-                    Some(m) => {
-                        let ratio = if need_s > 0.0 {
-                            let int: f64 = lights
-                                .iter()
-                                .map(|s| s.exposure_s * s.count as f64)
-                                .sum::<f64>()
-                                * fields as f64;
-                            if int > 0.0 {
-                                need_s / int
-                            } else {
-                                1.0
-                            }
+                    Some(m) => dur.min(m * 60.0 * ratio),
+                    None => dur,
+                };
+                let dur = match b.stop.project_hours {
+                    Some(h) => {
+                        let had = earlier.get(i).copied().unwrap_or(0.0);
+                        let left = (h * 3600.0 - had).max(0.0);
+                        if left <= 0.0 {
+                            goal_reached = true;
+                            issues.push(Issue::new(
+                                IssueLevel::Info,
+                                Some(i),
+                                tr!(
+                                    "{t}: het totaal van {h} uur over alle nachten is al gehaald ({a} uur); dit blok wordt overgeslagen.",
+                                    t = label.clone(),
+                                    h = format!("{h:.1}"),
+                                    a = format!("{:.1}", had / 3600.0)
+                                ),
+                            ));
                         } else {
-                            1.0
-                        };
-                        dur.min(m * 60.0 * ratio)
+                            issues.push(Issue::new(
+                                IssueLevel::Info,
+                                Some(i),
+                                tr!(
+                                    "{t}: {a} van {h} uur opgenomen in eerdere nachten; vannacht nog hoogstens {l} uur.",
+                                    t = label.clone(),
+                                    a = format!("{:.1}", had / 3600.0),
+                                    h = format!("{h:.1}"),
+                                    l = format!("{:.1}", left / 3600.0)
+                                ),
+                            ));
+                        }
+                        dur.min(left * ratio)
                     }
                     None => dur,
                 };
@@ -636,7 +731,9 @@ pub fn analyse(
                         }
                     }
                 }
-                if !lights.is_empty() && frames == 0 {
+                if goal_reached {
+                    // niets te doen vannacht; geen fout
+                } else if !lights.is_empty() && frames == 0 {
                     let shortest = lights
                         .iter()
                         .map(|s| s.exposure_s)

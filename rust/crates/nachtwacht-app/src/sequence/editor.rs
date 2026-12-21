@@ -1011,6 +1011,9 @@ pub fn cond_summary(c: &Conditions, def_min: f64, is_stop: bool) -> String {
     if let Some(m) = c.max_integration_min {
         v.push(tr!("{a} integratie", a = dur(m * 60.0)));
     }
+    if let Some(h) = c.project_hours {
+        v.push(tr!("tot {a} uur over alle nachten", a = format!("{h:.1}")));
+    }
     if c.until_next_target {
         v.push(tr!("tot het volgende doel kan").to_string());
     }
@@ -1183,6 +1186,26 @@ fn cond_editor(
                         egui::DragValue::new(v)
                             .range(1.0..=1440.0)
                             .suffix(tr!(" min")),
+                    );
+                } else {
+                    ui.label("");
+                }
+                ui.end_row();
+                let mut on = c.project_hours.is_some();
+                if check(ui, p, &mut on, tr!("Totaal over alle nachten"))
+                    .on_hover_text(tr!(
+                        "Stoppen zodra dit doel over alle nachten samen zoveel uur belichting heeft. De lights van eerdere nachten in de uitvoermap tellen mee; is het totaal al gehaald, dan wordt het blok overgeslagen."
+                    ))
+                    .changed()
+                {
+                    c.project_hours = on.then_some(10.0);
+                }
+                if let Some(v) = c.project_hours.as_mut() {
+                    ui.add(
+                        egui::DragValue::new(v)
+                            .range(0.5..=500.0)
+                            .speed(0.5)
+                            .suffix(tr!(" uur")),
                     );
                 } else {
                     ui.label("");

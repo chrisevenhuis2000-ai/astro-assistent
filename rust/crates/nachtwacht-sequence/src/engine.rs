@@ -806,6 +806,8 @@ struct Runner<'a> {
     frames_retaken: u32,
     /// Gevonden belichting van sets met automatische flats ("blok/veld/set").
     flat_exposures: HashMap<String, f64>,
+    /// Per blok de belichting (s) van dit doel uit eerdere nachten, voor `project_uren`.
+    earlier_s: Vec<f64>,
 }
 
 impl<'a> Runner<'a> {
@@ -828,6 +830,7 @@ impl<'a> Runner<'a> {
             frames_saved: 0,
             frames_retaken: 0,
             flat_exposures: HashMap::new(),
+            earlier_s: vec![],
         }
     }
 
@@ -1191,6 +1194,19 @@ impl<'a> Runner<'a> {
                 d = n.local_hm(self.night_end)
             );
             self.info(text);
+        }
+        // doelen met een totaal over meerdere nachten: wat is er al
+        self.earlier_s = crate::planner::earlier_integration(&self.plan, &self.dir);
+        for (bi, b) in self.plan.blocks.clone().iter().enumerate() {
+            if let Some(h) = b.stop.project_hours {
+                let had = self.earlier_s[bi] / 3600.0;
+                self.info(tr!(
+                    "{t}: {a} van {b} uur opgenomen in eerdere nachten",
+                    t = b.target.name.clone(),
+                    a = format!("{had:.1}"),
+                    b = format!("{h:.1}")
+                ));
+            }
         }
         if let Err(Halt::Abort(e)) = self.save_checkpoint() {
             return Outcome::Failed(e);
@@ -1814,6 +1830,15 @@ impl<'a> Runner<'a> {
                 return Err(Halt::Skip(tr!(
                     "{m} minuten belicht",
                     m = format!("{:.0}", bp.integration_s / 60.0)
+                )));
+            }
+        }
+        if let Some(h) = b.stop.project_hours {
+            let earlier = self.earlier_s.get(bi).copied().unwrap_or(0.0);
+            if earlier + bp.integration_s + exp > h * 3600.0 + 1e-6 {
+                return Err(Halt::Skip(tr!(
+                    "het totaal van {h} uur over alle nachten is gehaald",
+                    h = format!("{h:.1}")
                 )));
             }
         }
