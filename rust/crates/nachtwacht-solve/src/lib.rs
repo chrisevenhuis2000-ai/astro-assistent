@@ -58,6 +58,7 @@ pub mod coords;
 pub mod download;
 pub mod framing;
 pub mod hips;
+pub mod mosaic;
 pub mod polar;
 pub mod prepare;
 mod quad;
