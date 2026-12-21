@@ -15,6 +15,7 @@ mod devices_cmd;
 mod flats_cmd;
 mod focus_cmd;
 mod guiding_cmd;
+mod project_cmd;
 mod sequence_cmd;
 mod solve_cmd;
 
@@ -93,6 +94,7 @@ Gebruik:
       [--werkstroom NAAM|BESTAND.json] eigen afwerking (standaard die uit de app, anders de
                                        ingebouwde standaardafwerking)
       [--geen-afwerking] [--geen-mail] [--opnieuw] (ook als de nacht al verwerkt is)
+      [--geen-project]                 niet ook alle nachten van hetzelfde doel samen stapelen
   nachtwacht testmail                  testbericht met de mailinstellingen uit de app
 
   Stapelen:
@@ -485,12 +487,14 @@ fn run(args: &[String]) -> Result<(), String> {
         Some(c) if focus_cmd::COMMANDS.contains(&c) => focus_cmd::run(c, &args[1..], &s)?,
         Some(c) if solve_cmd::COMMANDS.contains(&c) => solve_cmd::run(c, &args[1..], &s)?,
         Some(c) if flats_cmd::COMMANDS.contains(&c) => flats_cmd::run(c, &args[1..], &s)?,
+        Some(c) if project_cmd::COMMANDS.contains(&c) => project_cmd::run(&args[1..], &s)?,
         _ => {
             return Err(format!(
-                "{HELP}\n{}{}{}{}{}{}",
+                "{HELP}\n{}{}{}{}{}{}{}",
                 devices_cmd::HELP,
                 focus_cmd::HELP,
                 flats_cmd::HELP,
+                project_cmd::HELP,
                 guiding_cmd::HELP,
                 solve_cmd::HELP,
                 sequence_cmd::HELP
@@ -1137,6 +1141,7 @@ fn night_cmd(args: &[String]) -> Result<(), String> {
         &[
             "geen-mail",
             "geen-afwerking",
+            "geen-project",
             "opnieuw",
             STACK_BARE[0],
             STACK_BARE[1],

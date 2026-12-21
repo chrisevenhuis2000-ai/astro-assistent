@@ -823,6 +823,20 @@ fn finish_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
         {
             set(sh, "nacht", "afwerken", json!(fin));
         }
+        let mut proj = cfg.projects;
+        if check(
+            ui,
+            p,
+            &mut proj,
+            tr!("Ook alle nachten van hetzelfde doel samen stapelen"),
+        )
+        .on_hover_text(tr!(
+            "Staat een doel ook in eerdere nachtmappen, dan maakt Nightgazer na de nacht ook één stapel van alle nachten samen (elke nacht met zijn eigen flats en darks) en mailt dat beeld mee. Zie het tabblad Projecten."
+        ))
+        .changed()
+        {
+            set(sh, "nacht", "projecten", json!(proj));
+        }
         let names: Vec<String> = sh.edit_workflows().into_iter().map(|w| w.0).collect();
         let std_label = tr!("Standaardafwerking");
         let shown = if cfg.workflow.is_empty() {
