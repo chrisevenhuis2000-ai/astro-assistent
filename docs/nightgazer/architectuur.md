@@ -80,6 +80,17 @@ stapelen; `session::Options` (instellingen onder `stapelen`) heeft er `select` (
 `afgekeurd` over. In de app: `subs_page.rs` (tabel, blink, veldkaart); op de opdrachtregel:
 `subs_cmd.rs` (`keur`).
 
+Rond de nacht (0.39): `core::push` stuurt meldingen via ntfy (`PushConfig` uit de instellingen
+onder `meldingen`, `Event` bepaalt prioriteit en of hij aan staat); de sequencer roept
+`EndHooks::push` aan, de app en de opdrachtregel vullen dat in met `SettingsHooks`.
+`core::settings` bewaart opstellingen onder `profielen` (`PROFILE_SECTIONS`: de secties
+`optics`, `equipment` en `apparatuur`). `imaging::exposure` rekent het belichtingsadvies uit
+twee bias-opnamen en een light. `imaging::livestack` is de snelle stapel; in de app draait
+hij op een eigen thread (`sequence/live.rs`) en krijgt hij de lights van `seq_follow`. De
+wolkenwacht zit in `sequence::engine` (`CloudTrack`, `wait_for_sky`, opties
+`model::CloudGuard`). Opdrachtregel: `extra_cmd.rs` (`belichting`, `live`, `melding`,
+`opstelling`).
+
 Grote stappen rekenen parallel via `par`, een eigen hulp op `std::thread::scope` (geen
 rayon) met vaste stukken, zodat de uitkomst bij elk aantal threads bit voor bit gelijk is; de
 regels staan in [ontwikkelen.md](ontwikkelen.md#parallel-rekenen). Het aantal threads komt

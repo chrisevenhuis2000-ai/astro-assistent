@@ -238,6 +238,20 @@ instellingen), zodat een run vanuit de sequencer precies zo werkt als met de kno
 | `bij_mislukken` | `doorgaan` | een mislukte run zet de focuser terug op de beginstand; doorgaan met die stand is meestal beter dan stoppen. Of `doel_overslaan`, `nacht_stoppen` |
 | `handmatig_wachten_min` | 10 | zonder motorfocuser: hoe lang de vraag blijft staan |
 
+### Wolken (`opties.wolken`)
+
+| Sleutel | Standaard | Waarom |
+|---|---|---|
+| `aan` | aan | bewolkte opnamen kosten alleen maar schijfruimte en bederven het gemiddelde |
+| `sterren_deel` | 0,4 | bewolkt als een opname minder dan dit deel van het gewone aantal sterren heeft. Het gewone aantal is het hoogste van de set tot nu toe, dat langzaam zakt (2% per opname) zodat een doel dat naar de horizon zakt geen alarm geeft |
+| `proef_elke_s` | 120 | tijdens het wachten om de zoveel seconden een proefopname met de belichting van de set |
+| `opgeven_na_min` | 60 | daarna gaat het plan door met het volgende doel; leeg = wachten tot het doel of de nacht voorbij is |
+
+De wacht werkt vanaf de vierde opname van een set en alleen als het gewone aantal sterren
+minstens 25 is. Een bewolkte opname gaat naar `.afgekeurd` en telt niet mee. In de voortgang
+staat de stand *wachten op helder weer*; met meldingen aan krijg je een bericht bij het begin
+en bij het opklaren.
+
 Met een motorfocuser met absolute stand doet een trigger een autofocusrun (stand *Autofocus*
 in de voortgang, met de V-curve live in *Sequentie › Nacht*). Elke run komt in de
 scherpstelgeschiedenis (`scherpstellen-historie.json` in de gegevensmap), ook die van de

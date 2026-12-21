@@ -489,6 +489,7 @@ pub enum Msg {
     SubsProgress(usize, usize),
     SubsRow(Box<subs_page::Raw>),
     SubsSkipped(String),
+    SubsAdvice(Result<nachtwacht_imaging::exposure::Advice, String>),
     SubsDone(Result<(), String>),
     MosaicDone(Result<Box<mosaic_page::Done>, String>),
     ProjectDone(
@@ -1632,6 +1633,7 @@ impl eframe::App for App {
                 Msg::SubsProgress(a, b) => self.sh.subs.progress = (a, b),
                 Msg::SubsRow(r) => self.sh.subs_row(ctx, *r),
                 Msg::SubsSkipped(l) => self.sh.subs.skipped.push(l),
+                Msg::SubsAdvice(a) => self.sh.subs.advice = Some(a),
                 Msg::SubsDone(r) => self.sh.subs_done(r),
                 Msg::MosaicDone(res) => self.sh.mosaic_done(res),
                 Msg::ProjectDone(k, res) => self.sh.project_done(k, res),

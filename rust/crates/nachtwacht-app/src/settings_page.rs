@@ -257,7 +257,7 @@ fn profile_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
                 .desired_width(220.0),
         );
         let name = typed.trim().to_string();
-        let exists = names.iter().any(|n| *n == name);
+        let exists = names.contains(&name);
         let label = if exists {
             tr!("Overschrijven")
         } else {
