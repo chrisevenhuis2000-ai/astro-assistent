@@ -68,6 +68,31 @@ is (uit de nacht of uit de bibliotheek). Losse frames: `cosmetisch`.
 en integreert. Schonere subs tellen zwaarder (gewicht naar ruis of FWHM), uitschieters zoals
 satellietsporen worden weggeclipt. Met `--max-fwhm 1.5` vallen subs met wazige sterren weg.
 
+### Meerdere nachten
+
+Een doel dat je over meerdere nachten opneemt, stapel je in *Projecten* (of met
+`nachtwacht-cli project stapel`). De volgorde is: elke nacht kalibreren met zijn **eigen**
+masters, en pas daarna alles samen uitlijnen en stapelen.
+
+- **Waarom eigen flats per nacht.** Stof verschuift en de camera zit na het opbouwen nooit
+  precies hetzelfde gedraaid; een flat van een andere nacht laat donuts achter of maakt nieuwe.
+  Heeft een nacht geen flats, dan gaan die subs zonder flat mee (met een waarschuwing).
+- **Waarom alle subs in één stapel.** Het verwerpen van uitschieters heeft per pixel zoveel
+  mogelijk waarden nodig; 3 × 30 subs samen werkt beter dan drie stapels van 30 die je daarna
+  middelt. Elke sub krijgt een gewicht naar zijn ruis, zodat een heldere nacht zwaarder telt
+  dan een nacht met maanlicht.
+- **Darks en bias** komen uit de nacht zelf, anders uit de bibliotheek (zelfde ISO, belichting
+  en formaat).
+- **Achtergrond.** De hemel is elke nacht anders. De gewone normalisatie trekt het niveau
+  gelijk; met *Lokale normalisatie* aan worden ook de verschillen in gradiënt tussen de
+  nachten weggewerkt vóór het verwerpen.
+- **Belichtingen en filters.** Subs met (bijna) dezelfde belichting uit verschillende nachten
+  vormen één groep; ver uiteenliggende belichtingen blijven aparte groepen en worden als HDR
+  samengevoegd; elk filter krijgt zijn eigen master over alle nachten.
+
+De gekalibreerde subs staan per nacht in `…\nightgazer\projecten\<doel>\gekalibreerd\<nacht>\`.
+Die map mag je weggooien als de stapel klaar is; bij opnieuw stapelen wordt hij weer gemaakt.
+
 ### Lokale normalisatie
 
 Voor het clippen moeten alle subs dezelfde achtergrond hebben. Standaard krijgt elke sub één

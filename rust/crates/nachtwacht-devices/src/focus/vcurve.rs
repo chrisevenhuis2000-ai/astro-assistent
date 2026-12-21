@@ -325,11 +325,12 @@ fn poly(pts: &[VPoint], w: &[f64], deg: usize) -> Option<Vec<f64>> {
             return None;
         }
         a.swap(col, piv);
-        for r in 0..n {
+        let pivot = a[col].clone();
+        for (r, row) in a.iter_mut().enumerate().take(n) {
             if r != col {
-                let f = a[r][col] / a[col][col];
-                for c in col..=n {
-                    a[r][c] -= f * a[col][c];
+                let f = row[col] / pivot[col];
+                for (x, p) in row[col..=n].iter_mut().zip(&pivot[col..=n]) {
+                    *x -= f * p;
                 }
             }
         }

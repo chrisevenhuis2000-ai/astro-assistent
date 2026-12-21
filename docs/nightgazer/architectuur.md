@@ -52,6 +52,16 @@ filter een eigen deelplan (`Plan::filters`), en `run_with` stapelt die na elkaar
 master darks en bias (`MasterCache`) en legt de masters daarna met `channels::align_images` op
 één referentie.
 
+`run_nights` is hetzelfde voor meerdere nachten van één object: een `Plan` per nacht, elk met
+zijn eigen masters (in `<nacht>/nightgazer/`); de gekalibreerde subs van alle nachten gaan per
+belichtingsgroep en per filter samen `stack::stack` in. `run_with` is `run_nights` met één
+plan. `project` zoekt de nachten per object onder een hoofdmap (`discover`, met de inhoud van
+een nacht bewaard in `nightgazer/inhoud.json`), bewaart doel, uitgezette nachten en de
+laatste stapel in `<hoofdmap>/nightgazer/projecten.json` en schrijft het resultaat in
+`<hoofdmap>/nightgazer/projecten/<object>/`. `night::run` roept het aan na een nacht
+(`NightOptions::project_root`), en `nachtwacht_sequence::planner::earlier_integration` telt er
+de eerdere nachten mee voor de stopvoorwaarde `project_uren`.
+
 Grote stappen rekenen parallel via `par`, een eigen hulp op `std::thread::scope` (geen
 rayon) met vaste stukken, zodat de uitkomst bij elk aantal threads bit voor bit gelijk is; de
 regels staan in [ontwikkelen.md](ontwikkelen.md#parallel-rekenen). Het aantal threads komt

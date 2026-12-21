@@ -42,6 +42,22 @@ nachtwacht-cli sessie D:\Astro\2026-12-17 --auto-heet 6 --auto-koud 6  # ook per
 nachtwacht-cli cosmetisch gekal-cfa ruw\lights --dark masters\dark.fits # losse frames (mozaïek, vóór het debayeren)
 ```
 
+Een doel over meerdere nachten (zie *Projecten* in [tabbladen.md](tabbladen.md)); de map is
+die met een map per nacht, standaard de map van *Automatisch*:
+
+```powershell
+nachtwacht-cli project                              # per doel: nachten, lights, uren, doel
+nachtwacht-cli project toon M42                     # de nachten van M42 met flats, darks en bias
+nachtwacht-cli project doel M42 10                  # doel: 10 uur belichting (0 = geen doel)
+nachtwacht-cli project nacht M42 2026-01-12 uit     # een nacht niet mee laten doen
+nachtwacht-cli project stapel M42                   # alle nachten samen -> ...\nightgazer\projecten\M42\M42_stapel.fits
+nachtwacht-cli project stapel M42 --lokaal 128 --afwerken --map D:\Astro\opnames
+```
+
+`project stapel` kalibreert elke nacht met zijn eigen bias, darks en flat en stapelt daarna
+alle subs in één keer; de stapelopties van `sessie` gelden ook hier. `nacht` doet dit vanzelf
+voor doelen die al in eerdere nachten staan (uit te zetten met `--geen-project`).
+
 Na het stapelen toont `sessie` per sub de verschuiving (`dx,dy`, dus of het ditheren werkte) en
 de vervangen pixels, met daaronder de samenvatting van cosmetisch, lokale normalisatie,
 dithering en drizzle.
@@ -559,6 +575,7 @@ Gebruik:
       [--werkstroom NAAM|BESTAND.json] eigen afwerking (standaard die uit de app, anders de
                                        ingebouwde standaardafwerking)
       [--geen-afwerking] [--geen-mail] [--opnieuw] (ook als de nacht al verwerkt is)
+      [--geen-project]                 niet ook alle nachten van hetzelfde doel samen stapelen
   nachtwacht testmail                  testbericht met de mailinstellingen uit de app
 
   Stapelen:

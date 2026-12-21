@@ -365,6 +365,23 @@ pub struct LastStack {
     /// Lights in het project toen er gestapeld werd (om te zien of er nieuwe bij zijn).
     #[serde(rename = "lights")]
     pub lights: usize,
+    /// Per nacht wat er in de stapel zit.
+    #[serde(rename = "per_nacht")]
+    pub shares: Vec<Share>,
+}
+
+/// Het aandeel van één nacht in de laatste stapel.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Share {
+    #[serde(rename = "nacht")]
+    pub name: String,
+    #[serde(rename = "gebruikt")]
+    pub used: usize,
+    #[serde(rename = "totaal")]
+    pub total: usize,
+    /// Mediaan van de FWHM van de gebruikte subs in pixels (0 = onbekend).
+    pub fwhm: f32,
 }
 
 /// Wat je over een project hebt ingesteld en wat er het laatst mee gedaan is.
@@ -491,6 +508,16 @@ pub fn run(
         integration: outcome.integration,
         nights: project.active(&state).map(|n| n.name.clone()).collect(),
         lights: project.active(&state).map(|n| n.lights).sum(),
+        shares: outcome
+            .nights
+            .iter()
+            .map(|n| Share {
+                name: n.name.clone(),
+                used: n.used,
+                total: n.total,
+                fwhm: n.fwhm,
+            })
+            .collect(),
     });
     let _ = save_state(root, &project.key, &state);
     Ok(outcome)
@@ -634,6 +661,8 @@ mod tests {
         let last = st.last.clone().unwrap();
         assert_eq!(last.total, 7);
         assert_eq!(last.nights.len(), 2);
+        assert_eq!(last.shares.len(), 2);
+        assert_eq!(last.shares[1].total, 3);
         assert!(!st.stale(&p));
         write_frame(
             &root.join("2026-01-12").join("lights"),

@@ -2,7 +2,7 @@
 
 Links in de zijbalk staan de tabbladen, gegroepeerd in de volgorde van een avond: *Plannen*
 (Vannacht, Doelen), *Opbouwen* (Checklist, Pooluitlijning, Collimatie), *Opnemen* (Apparatuur, Kadreren, Sequentie, en NINA
-als de NINA-koppeling aan staat) en *Verwerken* (Stapelen, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
+als de NINA-koppeling aan staat) en *Verwerken* (Stapelen, Projecten, Combineren, Beeld, Bewerken, Automatisch). *Instellingen* staat onderaan. Onderaan zet je de rode modus aan (`Ctrl+R`): alles
 wordt dan rood op zwart, zodat je ogen aan het donker gewend blijven. Hoe fel het rood is, stel
 je in bij *Instellingen*. Nightgazer onthoudt de grootte van het venster en het laatste tabblad.
 
@@ -239,6 +239,50 @@ uit een oude map (FITS of CR2) er in één keer in.
 Over CR2: Nightgazer leest het ruwe sensorbeeld zelf (alleen het actieve deel), met belichting,
 ISO en tijdstip uit de EXIF. Dit is nieuw en nog niet op veel camera's getest; meld het als een
 bestand niet opent.
+
+## Projecten
+
+Een doel over meerdere nachten. In Nederland haal je zelden genoeg uren in één nacht; hier zie
+je per doel hoeveel je al hebt en maak je van alle nachten samen één stapel.
+
+Er valt niets aan te maken: een **project** is een doel (`OBJECT` in de header) met alle nachten
+waarin er lights van zijn. Bovenaan staat de **map met de nachten**: de map waarin elke nacht
+een eigen map heeft (`…\2026-01-15\`), standaard die van *Automatisch* of van de sequencer.
+*Vernieuwen* doorzoekt hem opnieuw; alleen nieuwe of gewijzigde nachten worden gelezen (de
+inhoud van een nacht staat in `<nacht>\nightgazer\inhoud.json`). Namen als `M 42`, `m42` en
+`M-42` tellen als hetzelfde doel.
+
+- **Doelen** (links): per doel de opgenomen belichting, het aantal nachten en lights, en of er
+  al samen gestapeld is. Oranje betekent dat er werk ligt: *nog niet samen gestapeld* of *nieuwe
+  opnames sinds de laatste stapel*. Met een doel in uren staat er een voortgangsbalk onder.
+- **Doel** (rechts): vink *Doel* aan en vul in hoeveel uur belichting je wilt. De balk en *nog
+  3,5 u* laten zien hoe ver je bent. Dit doel is voor je eigen overzicht; de sequencer stopt
+  pas vanzelf als je daar bij het doel de stopvoorwaarde *Totaal over alle nachten* aanzet
+  (zie [Sequentie](#sequentie)).
+- **Nachten**: per nacht de lights, de belichting en hoeveel flats, darks en bias er in die
+  nacht zitten. *geen* bij Flats (oranje) betekent dat de subs van die nacht zonder flat de
+  stapel in gaan; een streepje bij Darks of Bias dat de bibliotheek wordt gebruikt als die een
+  passende master heeft. Met het vinkje zet je een nacht uit (bijvoorbeeld een nacht met
+  sluierbewolking); hij telt dan ook niet mee in het totaal. Na het stapelen staat in de
+  laatste kolom hoeveel subs van die nacht zijn gebruikt en de mediaan van hun FWHM.
+- **Alle nachten samen stapelen**: elke nacht wordt met zijn **eigen** bias, darks en flat
+  gekalibreerd; daarna gaan alle subs samen door het uitlijnen, wegen en stapelen. Dat is beter
+  dan de stapels per nacht middelen: het wegwerken van satellieten en vliegtuigen werkt beter
+  met meer subs tegelijk, en een heldere nacht telt vanzelf zwaarder dan een nacht met maan.
+  De stapelopties van *Stapelen* (cosmetische correctie, lokale normalisatie, drizzle) gelden
+  ook hier. Korte en lange belichtingen blijven aparte groepen (HDR) en filters aparte
+  masters, net als bij één nacht. *Afbreken* stopt na het frame waar hij mee bezig is.
+- **Laatste stapel**: het resultaat met *Bewerken* en *Bekijken*, en bij meerdere filters
+  *Combineren…*. Het staat in `<map>\nightgazer\projecten\<doel>\`; de masters van een
+  nacht staan in `<nacht>\nightgazer\`. Daaronder de kwaliteit per sub.
+
+Staat bij *Automatisch* **Ook alle nachten van hetzelfde doel samen stapelen** aan (standaard),
+dan gebeurt dit vanzelf na elke nacht waarin een doel voorkomt dat je al eerder opnam, en zit
+het beeld van alle nachten samen ook in de mail.
+
+Let op: lokale normalisatie is bij meerdere nachten vaak de moeite waard (elke nacht heeft een
+andere hemelachtergrond), en een nacht met een ander beeldformaat (andere camera of uitsnede)
+doet niet mee. Nachten met een andere ISO mogen wel; de subs worden op elkaar genormaliseerd.
 
 ## Combineren
 
@@ -1118,7 +1162,11 @@ de darks en de verwerking, en zegt of de controle iets vond.
   een set toe. Meer sets (bijvoorbeeld kort en lang voor HDR) gaan set na set of om de beurt.
 - **Voorwaarden.** Een regel zegt wanneer het doel begint (*Start: alles moet gelden*:
   hoogte, horizon, vanaf, maan, uurhoek) en stopt (*Stop: zodra één niet meer geldt*: tot,
-  integratie, hoogte). *Voorwaarden aanpassen* klapt de velden open.
+  integratie, hoogte). *Voorwaarden aanpassen* klapt de velden open. Met de stopvoorwaarde
+  **Totaal over alle nachten** stopt het doel zodra het over alle nachten samen zoveel uur
+  belichting heeft (de eerdere nachten in de opnamemap tellen mee) en slaat de sequencer het
+  over als dat totaal al gehaald is; zo kun je hetzelfde plan elke heldere nacht starten tot
+  het doel vol is. Zie [Projecten](#projecten).
 - **Opties** per doel: richten, centreren, geleiden, ditheren, de driftcontrole, herhalen en
   wat er met slechte opnames gebeurt; ook weer eerst als één regel, met *Opties aanpassen*.
 - **Einde van de nacht**: geleiden stoppen, parkeren, de camera, darks (per belichting en ISO
@@ -1264,6 +1312,12 @@ pagina rood (onthouden op de telefoon). Windows vraagt de eerste keer om netwerk
 
 Na de nacht vanzelf stapelen, afwerken en mailen, helemaal in Nightgazer (geen Python of Siril
 nodig). 's Ochtends staat het eindbeeld in je mail.
+
+**Meerdere nachten.** Met *Ook alle nachten van hetzelfde doel samen stapelen* (standaard aan)
+maakt Nightgazer na de nacht ook één stapel van alle nachten waarin dat doel in dezelfde map
+voorkomt, werkt die af en mailt hem mee. De mail zegt per nacht hoeveel subs zijn gebruikt en,
+als je bij *Projecten* een doel in uren hebt ingevuld, hoe ver je bent. Zie
+[Projecten](#projecten).
 
 **Automatische nacht.** Vink *Elke nacht vanzelf verwerken* aan en kies de map met je opnames
 (de opnamemap van de sequencer, of de map waarin NINA de opnames bewaart). Nightgazer pakt daarin

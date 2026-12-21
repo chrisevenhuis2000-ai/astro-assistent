@@ -311,10 +311,18 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     }
 
     let top = egui::Layout::top_down(egui::Align::Min);
-    ui.columns(2, |cols| {
-        let (l, r) = cols.split_at_mut(1);
-        l[0].with_layout(top, |ui| list_card(ui, p, sh));
-        r[0].with_layout(top, |ui| {
+    // lijst smal, details breed: de tabel met nachten heeft de ruimte nodig
+    let gap = ui.spacing().item_spacing.x;
+    let total = ui.available_width();
+    let left = (total * 0.34).clamp(240.0, 400.0);
+    let right = (total - left - gap).max(200.0);
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(egui::vec2(left, 0.0), top, |ui| {
+            ui.set_width(left);
+            list_card(ui, p, sh);
+        });
+        ui.allocate_ui_with_layout(egui::vec2(right, 0.0), top, |ui| {
+            ui.set_width(right);
             let sel = sh
                 .projects
                 .selected
@@ -523,26 +531,20 @@ fn detail_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, pr: &Project, ctx: &eg
                     } else {
                         ui.label(format!("{}", n.flats));
                     }
-                    let lib = |k: usize| {
+                    for k in [n.darks, n.bias] {
                         if k == 0 {
-                            tr!("bibliotheek").to_string()
+                            ui.label(RichText::new("–").color(p.muted)).on_hover_text(tr!(
+                                "Niet in deze nacht; als de bibliotheek een passende master heeft, wordt die gebruikt"
+                            ));
                         } else {
-                            format!("{k}")
+                            ui.label(format!("{k}"));
                         }
-                    };
-                    ui.label(RichText::new(lib(n.darks)).color(if n.darks == 0 {
-                        p.muted
-                    } else {
-                        p.ink
-                    }));
-                    ui.label(RichText::new(lib(n.bias)).color(if n.bias == 0 {
-                        p.muted
-                    } else {
-                        p.ink
-                    }));
-                    let share = outcome
+                    }
+                    let share = st
+                        .last
                         .as_ref()
-                        .and_then(|o| o.nights.iter().find(|x| x.name == n.name));
+                        .filter(|_| !st.stale(pr))
+                        .and_then(|l| l.shares.iter().find(|x| x.name == n.name));
                     match share {
                         Some(s) => {
                             let text = if s.fwhm > 0.0 {

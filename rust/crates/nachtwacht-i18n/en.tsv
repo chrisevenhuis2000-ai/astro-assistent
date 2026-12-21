@@ -3821,3 +3821,4 @@ het totaal van {h} uur over alle nachten is gehaald	the total of {h} hours over 
 {t}: {a} van {h} uur opgenomen in eerdere nachten; vannacht nog hoogstens {l} uur.	{t}: {a} of {h} hours captured in earlier nights; at most {l} hours more tonight.
 Ook alle nachten van hetzelfde doel samen stapelen	Also stack all nights of the same target together
 Staat een doel ook in eerdere nachtmappen, dan maakt Nightgazer na de nacht ook één stapel van alle nachten samen (elke nacht met zijn eigen flats en darks) en mailt dat beeld mee. Zie het tabblad Projecten.	If a target is also in earlier night folders, Nightgazer also makes one stack of all nights together after the night (each night with its own flats and darks) and mails that image too. See the Projects tab.
+Niet in deze nacht; als de bibliotheek een passende master heeft, wordt die gebruikt	Not in this night; if the library has a matching master, that one is used
