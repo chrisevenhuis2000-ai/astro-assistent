@@ -18,7 +18,7 @@
 //! Alles is herhaalbaar: lukt een stap niet (bestand nog in gebruik), dan volgt hij bij een
 //! volgende start. Een nieuwe installatiewizard doet hetzelfde in één keer.
 
-use crate::{exe_name, launcher_exe, legacy_exe_name, Store};
+use crate::{cli_exe_name, exe_name, launcher_exe, legacy_cli_exe_name, legacy_exe_name, Store};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -53,9 +53,20 @@ fn with_suffix(p: &Path, suffix: &str) -> PathBuf {
 /// Zet installatiemap `dir` om naar de nieuwe naam. `this_exe` is het draaiende programma
 /// (nieuwe naam) en `shim` het doorstartprogramma dat erbij hoort, als dat er is.
 pub fn migrate_dir(dir: &Path, this_exe: &Path, shim: Option<&Path>) -> io::Result<Report> {
+    migrate_named(dir, this_exe, shim, exe_name(), legacy_exe_name())
+}
+
+/// Als [`migrate_dir`], voor een willekeurig paar namen (ook de opdrachtregel).
+pub fn migrate_named(
+    dir: &Path,
+    this_exe: &Path,
+    shim: Option<&Path>,
+    new_name: &str,
+    legacy_name: &str,
+) -> io::Result<Report> {
     let mut r = Report::default();
-    let new = dir.join(exe_name());
-    let old = dir.join(legacy_exe_name());
+    let new = dir.join(new_name);
+    let old = dir.join(legacy_name);
     let parked = with_suffix(&old, ".oud");
     // restje van een eerdere keer
     if parked.exists() && std::fs::remove_file(&parked).is_err() {
@@ -117,21 +128,92 @@ pub fn after_boot() {
     if !is_installed(&dir) {
         return;
     }
-    let shim = this.parent().map(|d| d.join(legacy_exe_name()));
-    // Alleen kopiëren als dit programma een update is (anders staat het al in de map).
-    let from_update = Store::default_store().contains(&this) || !dir.join(exe_name()).is_file();
-    if !from_update && size(&dir.join(legacy_exe_name())).is_none_or(|n| n <= SHIM_MAX_BYTES) {
-        return;
+    let here = this.parent().map(Path::to_path_buf).unwrap_or_default();
+    let from_update = Store::default_store().contains(&this);
+
+    // het venster
+    if needs_migration(&dir, from_update, exe_name(), legacy_exe_name()) {
+        let shim = here.join(legacy_exe_name());
+        match migrate_dir(&dir, &this, Some(&shim)) {
+            Ok(r) => {
+                if r.copied || r.shimmed {
+                    let log = fix_shortcuts(&dir.join(legacy_exe_name()), &dir.join(exe_name()));
+                    eprintln!("overgang naar {}: {r:?}\n{log}", exe_name());
+                }
+            }
+            Err(e) => eprintln!("overgang naar {} mislukt: {e}", exe_name()),
+        }
     }
-    match migrate_dir(&dir, &this, shim.as_deref()) {
-        Ok(r) => {
-            if r.copied || r.shimmed {
-                let log = fix_shortcuts(&dir.join(legacy_exe_name()), &dir.join(exe_name()));
-                eprintln!("overgang naar {}: {r:?}\n{log}", exe_name());
+
+    // de opdrachtregel (die naast het venster in de update zit)
+    let cli = here.join(cli_exe_name());
+    if cli.is_file() && needs_migration(&dir, from_update, cli_exe_name(), legacy_cli_exe_name()) {
+        let shim = here.join(legacy_cli_exe_name());
+        if let Err(e) = migrate_named(
+            &dir,
+            &cli,
+            Some(&shim),
+            cli_exe_name(),
+            legacy_cli_exe_name(),
+        ) {
+            eprintln!("overgang naar {} mislukt: {e}", cli_exe_name());
+        }
+    }
+
+    // de taak in de Taakplanner naar de opdrachtregel in de installatiemap
+    let target = dir.join(cli_exe_name());
+    if target.is_file() {
+        let marker = Store::default_store().root.join("taak.txt");
+        let want = long_path(&target).to_string_lossy().to_string();
+        if std::fs::read_to_string(&marker).ok().as_deref() != Some(want.as_str()) {
+            let log = fix_task(&target);
+            eprintln!("taak: {log}");
+            if log.contains("taak:ok") || log.contains("taak:geen") {
+                let _ = std::fs::write(&marker, &want);
             }
         }
-        Err(e) => eprintln!("overgang naar {} mislukt: {e}", exe_name()),
     }
+}
+
+/// Moet installatiemap `dir` nog naar `new_name` (met doorstarter onder `legacy_name`)?
+fn needs_migration(dir: &Path, from_update: bool, new_name: &str, legacy_name: &str) -> bool {
+    let missing = !dir.join(new_name).is_file();
+    let big_old = size(&dir.join(legacy_name)).is_some_and(|n| n > SHIM_MAX_BYTES);
+    (from_update && missing) || big_old
+}
+
+/// Naam van de taak die *Automatisch* in de Windows Taakplanner zet.
+pub const TASK_NAME: &str = "Nightgazer automatische nacht";
+
+/// Laat de taak [`TASK_NAME`] (als die bestaat) `cli` starten met `nacht`. Tot en met 0.34
+/// wees hij naar de opdrachtregel in de map van de update die toen draaide; die map wordt na
+/// twee updates opgeruimd. Geeft de uitvoer van PowerShell terug (`taak:ok`, `taak:geen` of
+/// een fout).
+pub fn fix_task(cli: &Path) -> String {
+    fix_task_named(TASK_NAME, cli)
+}
+
+fn fix_task_named(name: &str, cli: &Path) -> String {
+    const SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+try {
+  $t = Get-ScheduledTask -TaskName $env:NG_TASK -ErrorAction SilentlyContinue
+  if (-not $t) { 'taak:geen'; exit 0 }
+  $a = $t.Actions | Select-Object -First 1
+  if ($a.Execute -ieq $env:NG_CLI) { 'taak:ok'; exit 0 }
+  $arg = if ($a.Arguments) { $a.Arguments } else { 'nacht' }
+  $new = New-ScheduledTaskAction -Execute $env:NG_CLI -Argument $arg
+  Set-ScheduledTask -TaskName $env:NG_TASK -TaskPath $t.TaskPath -Action $new | Out-Null
+  'taak:ok'
+} catch { "fout: $_" }
+"#;
+    run_ps(
+        SCRIPT,
+        &[
+            ("NG_TASK", name.into()),
+            ("NG_CLI", long_path(cli).into_os_string()),
+        ],
+    )
 }
 
 /// Snelkoppelingen en het icoon in Windows-instellingen > Apps naar de nieuwe naam laten wijzen.
@@ -165,8 +247,20 @@ if (Test-Path $k) {
 }
 foreach ($e in $Error) { "fout: $e" }
 "#;
-    // Als -EncodedCommand (UTF-16LE, base64): aanhalingstekens en regeleinden in een gewoon
-    // -Command-argument komen niet heel aan bij PowerShell 5.1.
+    run_ps(
+        SCRIPT,
+        &[
+            ("NG_OLD", old.as_os_str().to_owned()),
+            ("NG_OLD_LONG", long_path(old).into_os_string()),
+            ("NG_NEW", long_path(new).into_os_string()),
+        ],
+    )
+}
+
+/// Draai een PowerShell-script zonder venster en geef stdout en stderr terug. Als
+/// -EncodedCommand (UTF-16LE, base64): aanhalingstekens en regeleinden in een gewoon
+/// -Command-argument komen niet heel aan bij PowerShell 5.1.
+fn run_ps(script: &str, env: &[(&str, std::ffi::OsString)]) -> String {
     let mut c = std::process::Command::new("powershell");
     c.args([
         "-NoProfile",
@@ -174,12 +268,12 @@ foreach ($e in $Error) { "fout: $e" }
         "-ExecutionPolicy",
         "Bypass",
         "-EncodedCommand",
-        &encode_command(SCRIPT),
+        &encode_command(script),
     ])
-    .env("NG_OLD", old)
-    .env("NG_OLD_LONG", long_path(old))
-    .env("NG_NEW", long_path(new))
     .stdin(std::process::Stdio::null());
+    for (k, v) in env {
+        c.env(k, v);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -340,6 +434,85 @@ mod tests {
         assert_eq!(encode_command("ab"), "YQBiAA==");
         assert_eq!(encode_command("a"), "YQA=");
         assert_eq!(encode_command("abc"), "YQBiAGMA");
+    }
+
+    #[test]
+    fn cli_gets_new_name_and_shim() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("app");
+        let upd = t.path().join("versions/0.35.0");
+        let big = SHIM_MAX_BYTES as usize + 10;
+        write(&dir.join(legacy_cli_exe_name()), big);
+        write(&upd.join(cli_exe_name()), big + 1);
+        write(&upd.join(legacy_cli_exe_name()), 900);
+        assert!(needs_migration(
+            &dir,
+            true,
+            cli_exe_name(),
+            legacy_cli_exe_name()
+        ));
+        let r = migrate_named(
+            &dir,
+            &upd.join(cli_exe_name()),
+            Some(&upd.join(legacy_cli_exe_name())),
+            cli_exe_name(),
+            legacy_cli_exe_name(),
+        )
+        .unwrap();
+        assert!(r.copied && r.shimmed && !r.pending);
+        assert_eq!(size(&dir.join(legacy_cli_exe_name())), Some(900));
+        assert!(!needs_migration(
+            &dir,
+            true,
+            cli_exe_name(),
+            legacy_cli_exe_name()
+        ));
+        assert!(!needs_migration(
+            &dir,
+            false,
+            cli_exe_name(),
+            legacy_cli_exe_name()
+        ));
+    }
+
+    /// Echte taak in de Taakplanner (eigen naam; alleen op Windows, in CI).
+    #[cfg(windows)]
+    #[test]
+    fn task_is_repointed() {
+        let t = tempfile::tempdir().unwrap();
+        let old = t.path().join("versions").join(legacy_cli_exe_name());
+        let new = t.path().join(cli_exe_name());
+        write(&old, 10);
+        write(&new, 10);
+        let name = "Nightgazer test overgang";
+        let tr = format!("\"{}\" nacht", old.display());
+        let made = std::process::Command::new("schtasks")
+            .args([
+                "/Create", "/F", "/SC", "DAILY", "/ST", "08:00", "/TN", name, "/TR", &tr,
+            ])
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+        let log = fix_task_named(name, &new);
+        let q = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "$a=(Get-ScheduledTask -TaskName $env:NG_T).Actions[0]; $a.Execute + '|' + $a.Arguments",
+            ])
+            .env("NG_T", name)
+            .output()
+            .unwrap();
+        let _ = std::process::Command::new("schtasks")
+            .args(["/Delete", "/F", "/TN", name])
+            .output();
+        let got = String::from_utf8_lossy(&q.stdout).trim().to_string();
+        let want = format!("{}|nacht", long_path(&new).display());
+        assert!(
+            got.eq_ignore_ascii_case(&want),
+            "{got}\nverwacht {want}\n{log}"
+        );
+        assert!(fix_task_named("Bestaat niet 123", &new).contains("taak:geen"));
     }
 
     #[test]

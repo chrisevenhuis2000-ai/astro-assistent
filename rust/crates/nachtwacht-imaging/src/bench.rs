@@ -1,4 +1,4 @@
-//! Snelheidsmeting (`nachtwacht-cli snelheid`): synthetische, vaste testbeelden en de tijd
+//! Snelheidsmeting (`nightgazer-cli snelheid`): synthetische, vaste testbeelden en de tijd
 //! van elke stap. Dezelfde meting geeft de cijfers vóór en na een optimalisatie.
 
 use crate::debayer::{self, Bayer, Method};

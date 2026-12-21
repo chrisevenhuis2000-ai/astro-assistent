@@ -11,7 +11,7 @@ nachtwacht-app ──┬── nachtwacht-core      (astronomie, weer, NINA, ins
                  ├── nachtwacht-sequence  (sequencer: een hele nacht onbemand; nachtplannen .ngseq;
                  │                         gebruikt core + imaging + devices + solve)
                  └── nachtwacht-update    (GitHub Releases, installeren, terugvallen)
-nachtwacht-cli ──┴── core + imaging + devices + solve + sequence
+nightgazer-cli ──┴── core + imaging + devices + solve + sequence
 nachtwacht-i18n       (taal: Nederlands → Engels; gebruikt door app, core, imaging, devices, solve en sequence)
 ```
 
@@ -67,7 +67,7 @@ rayon) met vaste stukken, zodat de uitkomst bij elk aantal threads bit voor bit 
 regels staan in [ontwikkelen.md](ontwikkelen.md#parallel-rekenen). Het aantal threads komt
 uit *Instellingen › Prestaties*, `NACHTWACHT_THREADS` of het aantal kernen. `display` zet een
 beeld met de schermstretch om naar 8 bit (parallel, met een tabel per kanaal die exact
-dezelfde bytes geeft als de rekenformule), `bench` is de meting achter `nachtwacht-cli
+dezelfde bytes geeft als de rekenformule), `bench` is de meting achter `nightgazer-cli
 snelheid`. Stapelen leest
 subs in stroken, zodat vijftig subs van 20 MP in het geheugen passen; ook met lokale
 normalisatie (alleen een grof rooster per sub in het geheugen). Drizzle houdt het hele
@@ -76,7 +76,7 @@ boven 4 GB.
 
 `workflow` beschrijft de stappen van het tabblad Bewerken als JSON (serde, `"stap": "ruis"`,
 enzovoort). Dezelfde JSON draait in de app (op een verkleinde kopie voor het voorbeeld) en in
-`nachtwacht-cli werkstroom` (op het volle beeld). Elke stap is een `Task`: de `Step` plus een
+`nightgazer-cli werkstroom` (op het volle beeld). Elke stap is een `Task`: de `Step` plus een
 optioneel `masker`. `mask` bouwt een masker (helderheid, sterren, bereik, kleur) uit het beeld
 van dat moment en mengt voor en na (`blend`). `region` rekent de previews op volle resolutie, en
 alleen hun venster: `region::window` loopt de stappen van achter naar voren en legt om de
@@ -472,7 +472,7 @@ de lettertypen (Inter, JetBrains Mono) en de vormen; `widgets.rs` de gedeelde on
 tekstkleuren, legenda of directe labels, geen overlap, en schermafbeeldingen in normale en
 rode modus.
 
-## nachtwacht-cli
+## nightgazer-cli
 
 Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`, de sequencer in `sequence_cmd.rs`, scherpte meten en autofocus in `focus_cmd.rs`, de flats-assistent in `flats_cmd.rs`). Geen
 venster, dus ook bruikbaar op een server of vanuit NINA's *External Script*.

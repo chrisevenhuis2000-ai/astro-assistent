@@ -49,16 +49,16 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
    Al klaar: **Multiscale Gradient Correction** naar de methode van Vicent Peris (2020):
    een groothoekopname van hetzelfde veld (bv. de 6D met een gewoon objectief) als
    referentie voor de gradiënten, ook achter grote nevels waar een polynoommodel faalt
-   (`nachtwacht-cli gradient T1.fits T2.fits uit.fits --k 0.2 --lagen 8`). T2 moet nu nog
+   (`nightgazer-cli gradient T1.fits T2.fits uit.fits --k 0.2 --lagen 8`). T2 moet nu nog
    vooraf op T1 uitgelijnd zijn; de registratie uit deze stap maakt dat automatisch.
    Ook klaar: **defecte kolommen en rijen** naar het idee van Peris' LinearDefectDetection
    en LinearPatternSubtraction (eigen implementatie, geen PixInsight-code). Uit een
-   gemiddelde van ruwe subframes (`nachtwacht-cli lijnen referentie`) zoekt
+   gemiddelde van ruwe subframes (`nightgazer-cli lijnen referentie`) zoekt
    `lijnen zoek ref.fits tabel.txt --deels 150` hele en deels defecte lijnen en schrijft
    een defectentabel (`Col x y0 y1`, CosmeticCorrection-formaat). `lijnen corrigeer` haalt
    die lijnen per subframe weg, elk stuk ten opzichte van de buurlijnen, zodat sterren en
    nevels blijven staan. Voor de 6D gaat het vooral om **rij-banding**:
-   `nachtwacht-cli banding sub.fits uit.fits` corrigeert alle rijen (op 6D-formaat
+   `nightgazer-cli banding sub.fits uit.fits` corrigeert alle rijen (op 6D-formaat
    een paar seconden per frame; in de test zakt de rijspreiding van 0,0032 naar 0,0006).
    Bij een drempel van 4σ zijn er op 5472 kolommen een paar valse lijnen; die kosten niets,
    want de correctie trekt alleen het verschil met de buren af.
@@ -71,7 +71,7 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       (k met kleinste kwadraten op de fijnste schaal), handig voor de ongekoelde 6D.
       Debayeren met Malvar-He-Cutler (standaard), bilineair of superpixel. Frames worden in
       stroken gelezen, dus ook vijftig subs van 20 MP passen in het geheugen.
-      `nachtwacht-cli master bias|dark|flat`, `kalibreer`, `debayer`.
+      `nightgazer-cli master bias|dark|flat`, `kalibreer`, `debayer`.
    2. **Registratie en stapelen** (klaar, v0.7.0): sterren vinden (zwaartepunt met
       Gaussisch venster, FWHM, rondheid; hete pixels en strepen vallen af), koppelen met
       vierhoek-descriptoren (zoals de polygonen van StarAlignment en de quads van
@@ -80,7 +80,7 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       integreren, dus er komen geen uitgelijnde tussenbestanden op schijf. Achtergrond
       additief gelijkgetrokken, gewicht 1/ruis², Winsorized sigma-clipping (satellietsporen
       weg), optioneel subs met te hoge FWHM overslaan.
-      `nachtwacht-cli stapel UIT.fits LIGHTS...` (op 6D-formaat 5 subs in 13 s).
+      `nightgazer-cli stapel UIT.fits LIGHTS...` (op 6D-formaat 5 subs in 13 s).
       Nog niet: distorsiecorrectie met splines (alleen nodig voor mozaïeken).
    3. **Preview met stretch-sliders** (klaar, v0.8.0): nieuw tabblad *Beeld*. FITS openen
       (pad of slepen; een mozaïek wordt voor de weergave per 2×2 samengevoegd), automatische
@@ -100,14 +100,14 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       versterkt middelste lagen alleen waar signaal is; bij kleine details minder dan
       half zoveel donkere ring als unsharp mask. Getest op de testbeelden uit
       Conejero's vergelijking (dubbele gradiënt, nevel met sterren).
-      `nachtwacht-cli ruis` (20 MP RGB: ~23 s) en `verscherp` (~4 s).
+      `nightgazer-cli ruis` (20 MP RGB: ~23 s) en `verscherp` (~4 s).
    5. **Fotometrische kleurkalibratie** (klaar, v0.10.0): werkwijze uit Peris & Conejero's
       PCC-tutorial, eigen implementatie. Plate solve met de benaderde positie uit de
       NINA-header (RA/DEC of OBJCTRA/OBJCTDEC) en de schaal uit FOCALLEN/XPIXSZ (anders
       731 mm + 6D = 1,845"/px), via dezelfde vierhoek-koppeling als het stapelen, met
       draaiing en spiegeling. Sterkleuren uit APASS DR9 via VizieR (gecachet), apertuur-
       fotometrie met ringachtergrond, uitschieters weg met Qn op 3σ, robuuste lijnen
-      B−G/B−V en R−G/r'−V, wit = de zon (G2V). `nachtwacht-cli kleur IN UIT`
+      B−G/B−V en R−G/r'−V, wit = de zon (G2V). `nightgazer-cli kleur IN UIT`
       (`--catalogus` voor een eigen TSV). Synthetisch getest; VizieR is vanuit de
       cloudomgeving niet bereikbaar, dus de download moet op de laptop getest worden.
    6. **Extra's** (klaar, v0.11.0):
@@ -117,12 +117,12 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
         CLAHE (Zuiderveld 1994) met sterren beschermd, en deringing die alleen donkere
         ringen opvult tot de lokale achtergrond. Achtergrond eerst neutraal per kanaal.
         Op een testnevel: 1721 → 4 verzadigde pixels, sterren compact, kern niet
-        uitgebeten. `nachtwacht-cli hdr IN UIT` (20 MP: ~45 s). Stap 1 (HDR-wavelets) en
+        uitgebeten. `nightgazer-cli hdr IN UIT` (20 MP: ~45 s). Stap 1 (HDR-wavelets) en
         8 (gradiëntdomein) nog niet.
       - *Hα + RGB* (Peris, narrowband-tutorial): synthetisch rood `B' = N·glad(B/N)`
         (MMT-drempel, sterren blijven), dan L* uit `Ha(k)GB` en a*b* uit `HaRGB` met
         lineaire Lab (gamma 1,0). Voor de 6D met dualbandfilter: het rode kanaal van die
-        opname is Hα. `nachtwacht-cli ha RGB HA UIT [--k 4]`.
+        opname is Hα. `nightgazer-cli ha RGB HA UIT [--k 4]`.
    7. **Tabblad Bewerken** (klaar, v0.12.0): een PixInsight-achtige werkwijze in
       Nachtwachts eigen stijl (niet hun uiterlijk). Links de processen (rijbanding,
       achtergrond, kleurbalans, ruis, verscherpen, stretch automatisch/masked/HDR, lokaal
@@ -132,7 +132,7 @@ De Python-app blijft gewoon werken en updates krijgen tot de Rust-versie alles k
       van max. 1200 px, 250 ms na de laatste schuifbeweging; schaalgevoelige stappen laten
       daar de fijnste lagen weg. "Opslaan op volle resolutie" draait de stappen op het hele
       beeld en schrijft `.bewerkt.fits`, `.bewerkt.png` (16 bit) en `.werkstroom.json`.
-      Diezelfde JSON draait zonder venster met `nachtwacht-cli werkstroom IN UIT JSON`
+      Diezelfde JSON draait zonder venster met `nightgazer-cli werkstroom IN UIT JSON`
       (bv. vanuit de pipeline). Presets en werkstromen staan in de instellingen onder
       `bewerken`. Designkeuring: tekst in tekstkleuren, waarschuwing met bolletje plus
       tekst, "Voor"/"Na" verdwijnen bij de rand zodat ze niet botsen; geen nieuwe

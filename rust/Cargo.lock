@@ -2170,6 +2170,7 @@ dependencies = [
  "nachtwacht-imaging",
  "nachtwacht-sequence",
  "nachtwacht-solve",
+ "nachtwacht-update",
  "serde_json",
  "tempfile",
 ]

@@ -1,4 +1,4 @@
-//! `nachtwacht sequentie`: nachtplannen (`.ngseq`) maken, tonen, controleren, proefdraaien
+//! `nightgazer-cli sequentie`: nachtplannen (`.ngseq`) maken, tonen, controleren, proefdraaien
 //! tegen de simulator en echt draaien (of hervatten na een onderbreking).
 
 use std::io::BufRead;
@@ -20,23 +20,23 @@ use nachtwacht_solve::{download, SolveService};
 
 pub const HELP: &str =
     "  Sequencer (een hele nacht onbemand; plannen in <gegevensmap>/sequenties of een eigen pad):
-  nachtwacht sequentie nieuw PLAN --doel NAAM [--doel NAAM ...]
+  nightgazer-cli sequentie nieuw PLAN --doel NAAM [--doel NAAM ...]
                                        nieuw plan: per doel een blok lights (naam uit de
                                        catalogus of een bewaarde kadrering)
       [--belichting 180] [--aantal 40] [--iso 800] [--dither 1] [--min-hoogte 30]
       [--darks N] (N darks per combinatie aan het eind) [--onbemand] [--verwerken] [--mailen]
-  nachtwacht sequentie toon [PLAN]     de plannen, of wat een plan doet
-  nachtwacht sequentie controleer PLAN vensters, opnames die passen, flip, schijfruimte,
+  nightgazer-cli sequentie toon [PLAN]  de plannen, of wat een plan doet
+  nightgazer-cli sequentie controleer PLAN vensters, opnames die passen, flip, schijfruimte,
                                        weer (advies) en fouten in het plan
       [--datum JJJJ-MM-DD] [--volgorde] (doelen op volgorde van ondergaan zetten en bewaren)
-  nachtwacht sequentie proef PLAN      de hele nacht versneld tegen de simulator (tijdlijn)
+  nightgazer-cli sequentie proef PLAN  de hele nacht versneld tegen de simulator (tijdlijn)
       [--datum JJJJ-MM-DD] [--uit MAP] (standaard een tijdelijke map)
-  nachtwacht sequentie start PLAN      echt draaien met de apparatuur uit de app
+  nightgazer-cli sequentie start PLAN  echt draaien met de apparatuur uit de app
       [--sim] (de simulator, versneld) [--opnieuw] (niet hervatten) [--onbemand]
       [--uit MAP] (standaard de map van Automatisch)
       Tijdens het draaien (letter + Enter): p pauze, h hervat, s stop na deze opname,
       n nu stoppen, o doel overslaan, j / nee antwoord op een vraag.
-  nachtwacht sequentie hervat PLAN     een onderbroken nacht verder (zelfde opties als start)
+  nightgazer-cli sequentie hervat PLAN  een onderbroken nacht verder (zelfde opties als start)
 ";
 
 /// Pad van een plan: een bestaand pad, of een naam in de plannenmap (`.ngseq` erbij).

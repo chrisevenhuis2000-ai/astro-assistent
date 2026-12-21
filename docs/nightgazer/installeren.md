@@ -71,6 +71,18 @@ heet het `Nightgazer.exe`. Je hoeft daar niets voor te doen:
 Een taakbalkknop die je zelf had vastgezet, kan na de overgang nog even het oude icoon tonen
 totdat Windows Verkenner opnieuw start.
 
+### Van `nachtwacht-cli.exe` naar `nightgazer-cli.exe` (0.35.0)
+
+De opdrachtregel heet vanaf 0.35.0 `nightgazer-cli.exe`. Ook hier hoef je niets te doen: na de
+update zet Nightgazer `nightgazer-cli.exe` in de installatiemap, en `nachtwacht-cli.exe` wordt een
+klein doorstartprogramma dat dezelfde opdracht met `nightgazer-cli.exe` uitvoert.
+
+Had je in *Automatisch* een taak in de Taakplanner gezet, dan wees die tot en met 0.34 naar de
+opdrachtregel in de map van de update die toen draaide (`rust\versions\<versie>`). Die map wordt
+na twee updates opgeruimd, waarna de taak niets meer deed. Nightgazer laat de taak bij de eerste
+start van 0.35.0 naar `nightgazer-cli.exe` in de installatiemap wijzen. Die voert de opdracht zelf
+met de nieuwste update uit, zodat de taak voortaan na elke update blijft werken.
+
 ## Verwijderen
 
 Windows-instellingen > *Apps* > *Geïnstalleerde apps* > **Nightgazer** > *Verwijderen*.

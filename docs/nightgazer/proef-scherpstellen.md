@@ -54,7 +54,7 @@ seeing). Stel eerst grof scherp met live view of de zoeker tot je sterren ziet.
    de loep nog beter kunt draaien. Zo ja, doe dat en ga terug naar stap 1: **→ noteer** de HFR
    daarna (beter, slechter of gelijk?).
 6. **Een opname achteraf.** Maak met de camerakaart een opname van 30 s en bewaar hem. Meet
-   hem met `nachtwacht-cli scherpte BESTAND` (zie [cli](cli.md#scherpstellen)). **→ noteer**
+   hem met `nightgazer-cli scherpte BESTAND` (zie [cli](cli.md#scherpstellen)). **→ noteer**
    de HFR van de opname tegen die in de kaart (ze hoeven niet gelijk te zijn: meer sterren,
    langere belichting).
 7. **Groot.** Klik *Groot*, ga bij de telescoop staan. **→ noteer** of je de cijfers vanaf de

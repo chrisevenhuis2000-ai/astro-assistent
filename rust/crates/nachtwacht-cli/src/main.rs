@@ -22,49 +22,49 @@ mod solve_cmd;
 const HELP: &str = "Nightgazer
 
 Gebruik:
-  nachtwacht vannacht [JJJJ-MM-DD]     duisternis en maan voor vannacht
-  nachtwacht doelen [JJJJ-MM-DD]       beste doelen (op score) boven je balkonhorizon
-  nachtwacht zoek NAAM                 zoek in ruim 4000 objecten (M, NGC, IC, Caldwell, bijnaam)
-  nachtwacht polaris                   klokstand van Polaris in de poolzoeker
-  nachtwacht bewerk IN.fits UIT.fits   achtergrond weg, kleur, groen weg, automatische stretch
+  nightgazer-cli vannacht [JJJJ-MM-DD]  duisternis en maan voor vannacht
+  nightgazer-cli doelen [JJJJ-MM-DD]   beste doelen (op score) boven je balkonhorizon
+  nightgazer-cli zoek NAAM             zoek in ruim 4000 objecten (M, NGC, IC, Caldwell, bijnaam)
+  nightgazer-cli polaris               klokstand van Polaris in de poolzoeker
+  nightgazer-cli bewerk IN.fits UIT.fits  achtergrond weg, kleur, groen weg, automatische stretch
       [--ghs D,b,SP]                   GHS in plaats van de automatische stretch
       [--graad N]                      graad van het achtergrondmodel (1..4, standaard 2)
-  nachtwacht gradient T1.fits T2.fits UIT.fits
+  nightgazer-cli gradient T1.fits T2.fits UIT.fits
                                        Multiscale Gradient Correction (Vicent Peris): T2 is een
                                        groothoekopname van hetzelfde veld, lineair en al op T1
                                        uitgelijnd. Schrijft ook UIT-model.fits.
       [--k 0.2 | --k R,G,B]            schaal van T2 (zoek de beste waarde door te proberen)
       [--lagen N]                      schaal 2^N pixels (standaard 8)
-  nachtwacht collimatie BEELD.fits     meet de schaduw in een onscherpe ster (donut)
+  nightgazer-cli collimatie BEELD.fits  meet de schaduw in een onscherpe ster (donut)
 
   Defecte kolommen/rijen en banding (methode van Vicent Peris):
-  nachtwacht lijnen referentie REF.fits SUB1.fits SUB2.fits ...
+  nightgazer-cli lijnen referentie REF.fits SUB1.fits SUB2.fits ...
                                        gemiddelde van NIET uitgelijnde subframes
-  nachtwacht lijnen zoek REF.fits TABEL.txt
+  nightgazer-cli lijnen zoek REF.fits TABEL.txt
                                        defecte lijnen zoeken; tabel zoals CosmeticCorrection
       [--deels N]                      ook deels defecte lijnen, verschuiving N pixels (50..100)
       [--drempel S] [--deels-drempel S] drempel in sigma (standaard 4 en 4)
-  nachtwacht lijnen corrigeer IN.fits UIT.fits
+  nightgazer-cli lijnen corrigeer IN.fits UIT.fits
       [--tabel TABEL.txt]              alleen deze lijnstukken
       [--alles]                        alle lijnen (bv. banding); met --tabel per stuk
       [--globaal S | --globaal uit]    heldere nevels weggooien boven S sigma (standaard 5)
-  nachtwacht banding IN.fits UIT.fits  kort voor: lijnen corrigeer --rijen --alles
+  nightgazer-cli banding IN.fits UIT.fits  kort voor: lijnen corrigeer --rijen --alles
   Gemeenschappelijk: [--rijen] (rijen in plaats van kolommen) [--lagen N] (standaard 9)
       [--afwijzen S] (sterren per lijn boven S sigma, standaard 2)
 
   Kalibratie (methode van Vicent Peris, Master Calibration Frames):
-  nachtwacht master bias|dark|flat UIT.fits FRAMES... (bestanden of een map)
+  nightgazer-cli master bias|dark|flat UIT.fits FRAMES... (bestanden of een map)
       [--bias MB.fits] [--dark MD.fits] voor flats: bias en geschaalde dark eraf
       [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
                                        standaard winsor 3/3; flats < 15 stuks percentiel 0.1/0.02
-  nachtwacht kalibreer UITMAP LIGHTS... (bestanden of een map)
+  nightgazer-cli kalibreer UITMAP LIGHTS... (bestanden of een map)
       [--bias MB.fits] [--dark MD.fits] [--flat MF.fits]
       [--geen-optimalisatie]           dark niet schalen (k = 1)
       [--debayer [mhc|bilineair|superpixel]] meteen naar RGB (standaard mhc)
-  nachtwacht debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
+  nightgazer-cli debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
 
   Een hele nacht in één keer (lights, darks, flats, bias herkennen; FITS of Canon .CR2):
-  nachtwacht sessie MAP                masters maken of uit de bibliotheek, kalibreren,
+  nightgazer-cli sessie MAP            masters maken of uit de bibliotheek, kalibreren,
                                        debayeren en stapelen; uitvoer in MAP/nightgazer/
       [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
       [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
@@ -85,20 +85,20 @@ Gebruik:
                                        tientallen subs); [--pixfrac F] (standaard 0.8; bayer 1)
       Andere belichtingen van hetzelfde object (bv. 10 s naast 120 s) worden apart gestapeld en
       samengevoegd (HDR), zodat een heldere kern niet uitbrandt.
-  nachtwacht bibliotheek               masters in de bibliotheek tonen
-  nachtwacht bibliotheek importeer MAP darks en bias uit MAP als masters toevoegen
+  nightgazer-cli bibliotheek           masters in de bibliotheek tonen
+  nightgazer-cli bibliotheek importeer MAP darks en bias uit MAP als masters toevoegen
 
   De automatische nacht (zoals in het tabblad Automatisch; ook voor Windows Taakplanner):
-  nachtwacht nacht [MAP]               nieuwste nacht in MAP (standaard de map uit de app)
+  nightgazer-cli nacht [MAP]           nieuwste nacht in MAP (standaard de map uit de app)
                                        per object stapelen, afwerken, JPG + TIFF, mailen
       [--werkstroom NAAM|BESTAND.json] eigen afwerking (standaard die uit de app, anders de
                                        ingebouwde standaardafwerking)
       [--geen-afwerking] [--geen-mail] [--opnieuw] (ook als de nacht al verwerkt is)
       [--geen-project]                 niet ook alle nachten van hetzelfde doel samen stapelen
-  nachtwacht testmail                  testbericht met de mailinstellingen uit de app
+  nightgazer-cli testmail              testbericht met de mailinstellingen uit de app
 
   Stapelen:
-  nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
+  nightgazer-cli stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
       [--referentie N]                 dit frame (vanaf 1) als referentie; anders automatisch
       [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
       [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
@@ -106,23 +106,23 @@ Gebruik:
       [--lokaal PX] [--lokaal-schaal]  lokale normalisatie (rooster PX, 64..512)
       [--drizzle 2|3] [--pixfrac F]    ook UIT-drizzle.fits en UIT-dekking.fits (gedebayerde
                                        frames; Bayer-drizzle kan alleen via `sessie`)
-  nachtwacht cosmetisch UITMAP FRAMES... gekalibreerde frames (mozaïek of mono, vóór het
+  nightgazer-cli cosmetisch UITMAP FRAMES... gekalibreerde frames (mozaïek of mono, vóór het
                                        debayeren): hete, koude en dode pixels vervangen
       [--dark MD.fits] [--flat MF.fits] kaart uit de masters (--dark-sigma, --flat-dood)
       [--auto-heet S] [--auto-koud S]  per frame zoeken (zonder masters standaard 6 en 6)
       [--patroon RGGB]                 als de header geen BAYERPAT heeft
 
   Ruis en scherpte (multiscale median transform, lineair of gestretcht):
-  nachtwacht ruis IN.fits UIT.fits     helderheid en kleurruis apart
+  nightgazer-cli ruis IN.fits UIT.fits  helderheid en kleurruis apart
       [--drempels 3,2.5,2,1.5,1]       per laag in σ (laag 1 = fijnste)
       [--kleur 5,4,3.5,3,2.5 | --kleur uit]
       [--sterkte 0.95]                 1 = ruis helemaal weg
       [--geen-bescherming]             ook sterren en nevelkern volle sterkte
-  nachtwacht verscherp IN.fits UIT.fits [--versterking 0,0.3,0.2,0]
+  nightgazer-cli verscherp IN.fits UIT.fits [--versterking 0,0.3,0.2,0]
                                        per laag; alleen waar signaal is
 
   Kleur (fotometrische kleurkalibratie met APASS-sterren, lineair beeld):
-  nachtwacht kleur IN.fits UIT.fits    beeldmidden en schaal uit de NINA-header
+  nightgazer-cli kleur IN.fits UIT.fits  beeldmidden en schaal uit de NINA-header
       [--ra GRADEN --dec GRADEN]       als de header ze niet heeft
       [--schaal BOOGSEC/PX]            standaard uit FOCALLEN/XPIXSZ, anders 1,845 (731 mm, 6D)
       [--catalogus apass.tsv]          eigen VizieR-TSV in plaats van downloaden
@@ -130,20 +130,20 @@ Gebruik:
       [--verzadiging 0.9]              sterren met hogere piek tellen niet mee
 
   Dynamisch bereik (lineair in, gestretcht uit):
-  nachtwacht hdr IN.fits UIT.fits      masked stretch + kleine schalen, CLAHE, deringing
+  nightgazer-cli hdr IN.fits UIT.fits  masked stretch + kleine schalen, CLAHE, deringing
       [--iteraties 40] [--mediaan 0.25] [--herhalingen 5]
       [--clahe 1.7 | --clahe uit] [--straal 64] [--hoeveelheid 0.5]
       [--deringing 0.15]
 
   Hα + RGB (lineair, geregistreerd; Hα mag het rode kanaal van een dualbandopname zijn):
-  nachtwacht ha RGB.fits HA.fits UIT.fits
+  nightgazer-cli ha RGB.fits HA.fits UIT.fits
       [--k 4]                          Hα-versterking (1 = zoals breedband-rood)
       [--iteraties 2]                  rondes voor het synthetische rood
       [--achtergrond 0.2]              gezamenlijke stretch
       [--lineair HARGB.fits]           ook het lineaire HaRGB opslaan
 
   Gradiënt met steunpunten (thin-plate spline; lineair):
-  nachtwacht gradient-punten IN.fits UIT.fits
+  nightgazer-cli gradient-punten IN.fits UIT.fits
       [--punten x,y;x,y;...]           eigen steunpunten (0..1 van breedte en hoogte);
                                        zonder: automatisch gekozen
       [--per-rij 16] [--tolerantie 2] [--vak 0.02] [--gladheid 0.25]
@@ -151,32 +151,32 @@ Gebruik:
       [--model MODEL.fits]             het achtergrondmodel ook opslaan
 
   Deconvolutie (Richardson-Lucy; lineair):
-  nachtwacht deconvolutie IN.fits UIT.fits
+  nightgazer-cli deconvolutie IN.fits UIT.fits
                                        PSF gemeten aan de sterren in het beeld
       [--fwhm PX [--beta 4]]           eigen PSF (Moffat) in plaats van meten
       [--iteraties 20] [--regularisatie 0.002] [--ruisdrempel 2]
       [--sterbescherming 1] [--hoeveelheid 1] [--per-kanaal]
 
   Ruis met non-local means (naast `ruis`, de MMT-ruisreductie):
-  nachtwacht ruis-nlm IN.fits UIT.fits [--helderheid 0.8] [--kleur 2] [--patch 2]
+  nightgazer-cli ruis-nlm IN.fits UIT.fits [--helderheid 0.8] [--kleur 2] [--patch 2]
       [--zoekstraal 8] [--hoeveelheid 1] [--sterbescherming 0.5]
       [--gestretcht]                   het beeld is al gestretcht (standaard: lineair)
 
   Sterren apart (klassiek, zonder neuraal netwerk):
-  nachtwacht sterren-weg IN.fits STERLOOS.fits STERREN.fits
+  nightgazer-cli sterren-weg IN.fits STERLOOS.fits STERREN.fits
       [--drempel 5] [--groei 1.15] [--rand 2] [--max 80] [--geen-ruis] [--gestretcht]
-  nachtwacht sterren-terug STERLOOS.fits STERREN.fits UIT.fits
+  nightgazer-cli sterren-terug STERLOOS.fits STERREN.fits UIT.fits
       [--hoeveelheid 1] [--menging automatisch|optellen|screen]
       [--gestretcht]                   beide bestanden gestretcht (automatisch = screen)
 
   Kanalen combineren (mono en smalband; lineaire masters, even groot of met --uitlijnen):
-  nachtwacht kanalen UIT.fits --r R.fits --g G.fits --b B.fits [--l L.fits]
+  nightgazer-cli kanalen UIT.fits --r R.fits --g G.fits --b B.fits [--l L.fits]
       [--gelijk uit|achtergrond|fit]   achtergronden gelijk (standaard) of lineaire fit
       [--referentie r|g|b]             kanaal waar de fit naartoe gaat (standaard g)
       [--gewichten 1,1,1]              per kanaal
       [--uitlijnen]                    eerst op elkaar leggen (L, anders Hα, anders de beste)
       Met --l: daarna LRGB (zie hieronder); de uitvoer is dan gestretcht.
-  nachtwacht palet UIT.fits sho|hoo|hso|osh|eigen --ha HA.fits --oiii OIII.fits [--sii SII.fits]
+  nightgazer-cli palet UIT.fits sho|hoo|hso|osh|eigen --ha HA.fits --oiii OIII.fits [--sii SII.fits]
       [--formule 'R;G;B']              eigen formule: per uitgang Hα,OIII,SII, bv.
                                        '0.2,0,0.8;0.7,0.3,0;0,1,0'
       [--balans uit|signaal|stretch]   zwakke OIII/SII op gelijke hoogte (standaard signaal)
@@ -185,11 +185,11 @@ Gebruik:
       [--sterren [--r R --g G --b B] [--sterren-hoeveelheid 1]]
                                        natuurlijke sterkleuren uit RGB, anders witte sterren
       [--uitlijnen]
-  nachtwacht lrgb L.fits RGB.fits UIT.fits
+  nightgazer-cli lrgb L.fits RGB.fits UIT.fits
       [--gewicht 1]                    aandeel van L in de helderheid (0..1)
       [--verzadiging 1] [--kleurruis 0.3] (0..1) [--kleur-vast] [--uitlijnen]
       [--niet-strekken]                weigeren in plaats van lineaire invoer te strekken
-  nachtwacht dualband IN.fits UIT      Hα en OIII uit een kleurenopname met dualbandfilter;
+  nightgazer-cli dualband IN.fits UIT  Hα en OIII uit een kleurenopname met dualbandfilter;
                                        schrijft UIT-ha.fits, UIT-oiii.fits en UIT-hoo.fits
       [--matrix '1,0.06;0.08,0.70;0.03,0.55'] respons R;G;B op Hα,OIII (benadering!)
       [--geen-correctie]               eenvoudig: Hα = R, OIII = (G+B)/2
@@ -198,13 +198,13 @@ Gebruik:
       [--palet hoo|eigen|geen] [--formule ...] [--balans ...] [--sterren]
 
   Werkstroom (bewaard in het tabblad Bewerken):
-  nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json
+  nightgazer-cli werkstroom IN.fits UIT.fits STAPPEN.json
                                        dezelfde stappen op het volle beeld; ook een PNG.
                                        Haalt hij sterren weg zonder ze terug te zetten, dan
                                        komt de sterrenlaag in UIT.sterren.fits.
 
   Snelheid meten (synthetische beelden, niets van jou nodig):
-  nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
+  nightgazer-cli snelheid              tijd van elke stap op een testbeeld van 20 MP
       [--mp 20]                        grootte van het testbeeld in megapixels
       [--stappen stap:ruis,scherm,...] alleen metingen die zo beginnen
       [--frames 6]                     frames voor de kleine stapel (van mp/4 elk)
@@ -296,7 +296,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let q = args[1..].join(" ");
             if q.trim().is_empty() {
                 return Err(
-                    "gebruik: nachtwacht zoek NAAM (bijv. M101, NGC 7000, Rozetnevel)".into(),
+                    "gebruik: nightgazer-cli zoek NAAM (bijv. M101, NGC 7000, Rozetnevel)".into(),
                 );
             }
             for f in catalog::search(&q, 15) {
@@ -512,7 +512,7 @@ fn stem(path: &str) -> String {
     }
 }
 
-/// `nachtwacht lijnen ...`: referentie, zoek, corrigeer.
+/// `nightgazer-cli lijnen ...`: referentie, zoek, corrigeer.
 fn lines_cmd(args: &[String]) -> Result<(), String> {
     let sub = args.first().map(String::as_str);
     if sub == Some("referentie") {
@@ -833,7 +833,7 @@ fn print_extras(out: &nachtwacht_imaging::session::Outcome) {
     }
 }
 
-/// `nachtwacht cosmetisch UITMAP FRAMES...`
+/// `nightgazer-cli cosmetisch UITMAP FRAMES...`
 fn cosmetic_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
     let dir = std::path::PathBuf::from(pos.first().ok_or("UITMAP ontbreekt")?);
@@ -907,7 +907,7 @@ fn cosmetic_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht master bias|dark|flat UIT.fits FRAMES...`
+/// `nightgazer-cli master bias|dark|flat UIT.fits FRAMES...`
 fn master_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
     let kind = match pos.first().map(String::as_str) {
@@ -954,7 +954,7 @@ fn master_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht kalibreer UITMAP LIGHTS...`
+/// `nightgazer-cli kalibreer UITMAP LIGHTS...`
 fn calibrate_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &["geen-optimalisatie"], &["debayer"])?;
     let dir = std::path::PathBuf::from(pos.first().ok_or("UITMAP ontbreekt")?);
@@ -1045,7 +1045,7 @@ fn library_dir(fl: &std::collections::HashMap<String, String>) -> std::path::Pat
         .unwrap_or_else(|| nachtwacht_core::settings::data_dir().join("masters"))
 }
 
-/// `nachtwacht sessie MAP`
+/// `nightgazer-cli sessie MAP`
 fn session_cmd(args: &[String]) -> Result<(), String> {
     use nachtwacht_imaging::session;
     let (pos, fl) = split_flags(args, &["alleen-plan", STACK_BARE[0], STACK_BARE[1]], &[])?;
@@ -1132,7 +1132,7 @@ fn session_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht nacht [MAP]`
+/// `nightgazer-cli nacht [MAP]`
 fn night_cmd(args: &[String]) -> Result<(), String> {
     use nachtwacht_core::mail;
     use nachtwacht_imaging::{night, session, workflow::Workflow};
@@ -1211,7 +1211,7 @@ fn serde_json_value_workflow(
     serde_json::from_value(bewerken["werkstromen"][name].clone()).ok()
 }
 
-/// `nachtwacht testmail`
+/// `nightgazer-cli testmail`
 fn testmail_cmd() -> Result<(), String> {
     use nachtwacht_core::mail;
     let s = Settings::load_default();
@@ -1222,7 +1222,7 @@ fn testmail_cmd() -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht bibliotheek [importeer MAP]`
+/// `nightgazer-cli bibliotheek [importeer MAP]`
 fn library_cmd(args: &[String]) -> Result<(), String> {
     use nachtwacht_imaging::session;
     let (pos, fl) = split_flags(args, &[], &[])?;
@@ -1251,7 +1251,7 @@ fn library_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht stapel UIT.fits LIGHTS...`
+/// `nightgazer-cli stapel UIT.fits LIGHTS...`
 fn stack_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &["lokaal-schaal"], &[])?;
     let out = pos.first().ok_or("UIT.fits ontbreekt")?;
@@ -1393,7 +1393,7 @@ fn list(v: &str) -> Result<Vec<f32>, String> {
         .collect()
 }
 
-/// `nachtwacht ruis IN.fits UIT.fits`
+/// `nightgazer-cli ruis IN.fits UIT.fits`
 fn denoise_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &["geen-bescherming"], &[])?;
     let (inp, out) = match pos.as_slice() {
@@ -1445,7 +1445,7 @@ fn denoise_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht verscherp IN.fits UIT.fits`
+/// `nightgazer-cli verscherp IN.fits UIT.fits`
 fn sharpen_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
     let (inp, out) = match pos.as_slice() {
@@ -1475,7 +1475,7 @@ fn header_scale(hdr: &fits::Header) -> f64 {
     pcc::pixel_scale(focal.unwrap_or(731.0), pix)
 }
 
-/// `nachtwacht kleur IN.fits UIT.fits`
+/// `nightgazer-cli kleur IN.fits UIT.fits`
 fn pcc_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
     let (inp, out) = match pos.as_slice() {
@@ -1563,7 +1563,7 @@ fn pcc_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht hdr IN.fits UIT.fits`
+/// `nightgazer-cli hdr IN.fits UIT.fits`
 fn hdr_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
     let (inp, out) = match pos.as_slice() {
@@ -1609,7 +1609,7 @@ fn hdr_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht ha RGB.fits HA.fits UIT.fits`
+/// `nightgazer-cli ha RGB.fits HA.fits UIT.fits`
 fn ha_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
     let (rgb_p, ha_p, out) = match pos.as_slice() {
@@ -1651,7 +1651,7 @@ fn ha_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json`
+/// `nightgazer-cli werkstroom IN.fits UIT.fits STAPPEN.json`
 fn workflow_cmd(args: &[String]) -> Result<(), String> {
     let (inp, out, steps) = match args {
         [a, b, c] => (a, b, c),
@@ -1751,7 +1751,7 @@ fn usize_flag(
         .transpose()
 }
 
-/// `nachtwacht gradient-punten IN.fits UIT.fits`
+/// `nightgazer-cli gradient-punten IN.fits UIT.fits`
 fn gradient_points_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &["delen"], &[])?;
     let (inp, out) = two_paths(&pos, "gradient-punten IN.fits UIT.fits")?;
@@ -1795,7 +1795,7 @@ fn gradient_points_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht deconvolutie IN.fits UIT.fits`
+/// `nightgazer-cli deconvolutie IN.fits UIT.fits`
 fn deconv_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &["per-kanaal"], &[])?;
     let (inp, out) = two_paths(&pos, "deconvolutie IN.fits UIT.fits")?;
@@ -1844,7 +1844,7 @@ fn deconv_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht ruis-nlm IN.fits UIT.fits`
+/// `nightgazer-cli ruis-nlm IN.fits UIT.fits`
 fn nlm_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &["gestretcht"], &[])?;
     let (inp, out) = two_paths(&pos, "ruis-nlm IN.fits UIT.fits")?;
@@ -1874,7 +1874,7 @@ fn nlm_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht sterren-weg IN.fits STERLOOS.fits STERREN.fits`
+/// `nightgazer-cli sterren-weg IN.fits STERLOOS.fits STERREN.fits`
 fn stars_out_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &["geen-ruis", "gestretcht"], &[])?;
     let (inp, out, stars) = match pos.as_slice() {
@@ -1901,7 +1901,7 @@ fn stars_out_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht sterren-terug STERLOOS.fits STERREN.fits UIT.fits`
+/// `nightgazer-cli sterren-terug STERLOOS.fits STERREN.fits UIT.fits`
 fn stars_back_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
     let (base, stars, out) = match pos.as_slice() {
@@ -1938,7 +1938,7 @@ fn stars_back_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `nachtwacht debayer IN.fits UIT.fits`
+/// `nightgazer-cli debayer IN.fits UIT.fits`
 fn debayer_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &[], &[])?;
     let (inp, out) = match pos.as_slice() {
@@ -1971,6 +1971,10 @@ fn debayer_cmd(args: &[String]) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // staat er een nieuwere update klaar, dan die de opdracht laten doen
+    if let Some(code) = nachtwacht_update::run_newer_cli_if_any(nachtwacht_core::VERSION) {
+        return ExitCode::from(code.clamp(0, 255) as u8);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
@@ -2136,7 +2140,7 @@ fn write_result(
     Ok(())
 }
 
-/// `nachtwacht kanalen UIT.fits --r R --g G --b B [--l L]`
+/// `nightgazer-cli kanalen UIT.fits --r R --g G --b B [--l L]`
 fn channels_cmd(args: &[String]) -> Result<(), String> {
     use channels::Slot;
     let (pos, fl) = split_flags(args, &["uitlijnen", "niet-strekken", "kleur-vast"], &[])?;
@@ -2183,7 +2187,7 @@ fn channels_cmd(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// `nachtwacht palet UIT.fits sho|hoo|hso|osh|eigen --ha HA --oiii O3 [--sii S2]`
+/// `nightgazer-cli palet UIT.fits sho|hoo|hso|osh|eigen --ha HA --oiii O3 [--sii S2]`
 fn palette_cmd(args: &[String]) -> Result<(), String> {
     use channels::Slot;
     let (pos, fl) = split_flags(args, &["uitlijnen", "sterren"], &[])?;
@@ -2245,7 +2249,7 @@ fn palette_cmd(args: &[String]) -> Result<(), String> {
     write_result(out, &res.image, &o.palette.key().to_uppercase(), res.linear)
 }
 
-/// `nachtwacht lrgb L.fits RGB.fits UIT.fits`
+/// `nightgazer-cli lrgb L.fits RGB.fits UIT.fits`
 fn lrgb_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(args, &["niet-strekken", "kleur-vast", "uitlijnen"], &[])?;
     let [l, rgb, out] = pos.as_slice() else {
@@ -2275,7 +2279,7 @@ fn lrgb_cmd(args: &[String]) -> Result<(), String> {
     write_result(out, &r.image, "LRGB", false)
 }
 
-/// `nachtwacht dualband IN.fits UIT`
+/// `nightgazer-cli dualband IN.fits UIT`
 fn dualband_cmd(args: &[String]) -> Result<(), String> {
     let (pos, fl) = split_flags(
         args,

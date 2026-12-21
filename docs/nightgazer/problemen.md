@@ -56,7 +56,7 @@ Zit de kabel erin en staat de montering aan? Klik op het pijltje naast *Poort* o
 zoeken. Een USB-kabel of USB-serieelverloopje heeft een driver voor zijn chip nodig (Prolific,
 FTDI, CH340, CP210x …); kijk in *Apparaatbeheer* onder *Poorten (COM & LPT)*. Staat de poort
 daar met een geel uitroepteken, installeer dan de driver van de fabrikant van de kabel. Een poort
-die niet in de lijst staat, kun je met *Zelf invullen…* intikken. `nachtwacht-cli apparaten
+die niet in de lijst staat, kun je met *Zelf invullen…* intikken. `nightgazer-cli apparaten
 poorten` toont dezelfde lijst.
 
 **Apparatuur: de iOptron-montering antwoordt niet.**
@@ -206,7 +206,7 @@ goed) en het gaat in een paar tellen.
 
 **"De sterrencatalogus ontbreekt" of "is beschadigd".**
 Download hem op de kaart *Plate solving* (≈ 26 MB, één keer) of met
-`nachtwacht-cli catalogus download`. Een onderbroken download gaat de volgende keer verder;
+`nightgazer-cli catalogus download`. Een onderbroken download gaat de volgende keer verder;
 *Controleren* rekent het controlegetal na. Zonder internet aan de telescoop: download hem thuis.
 
 **Sync weigert: "De opgeloste positie ligt … van waar de montering denkt te staan".**
@@ -299,7 +299,7 @@ laptop en niet via een hub. Onder Windows is geen Canon-driver nodig (de camera 
 standaarddriver van Windows; in *Apparaatbeheer* staat hij onder *Draagbare apparaten*). Staat
 hij daar met een geel uitroepteken of als *libusb*/*WinUSB*-apparaat (omdat een ander programma
 de driver verving), zet dan via *Stuurprogramma bijwerken* de standaarddriver (MTP/PTP) terug.
-`nachtwacht-cli apparaten camera's` toont dezelfde lijst.
+`nightgazer-cli apparaten camera's` toont dezelfde lijst.
 
 **Apparatuur: de Canon wordt gevonden maar verbinden mislukt, of hij is "in gebruik".**
 Een camera kan maar door één programma tegelijk bediend worden. Sluit **EOS Utility** (ook het

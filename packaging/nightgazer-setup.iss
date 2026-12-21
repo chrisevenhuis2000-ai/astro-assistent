@@ -67,6 +67,8 @@ Source: "..\PRIVACY.md"; DestDir: "{app}"; DestName: "Privacybeleid.txt"; Flags:
 Source: "{#Bin}\nightgazer.exe"; DestDir: "{app}"; DestName: "Nightgazer.exe"; Flags: ignoreversion
 ; doorstarter onder de oude naam (vervangt bij een oude installatie het volledige programma)
 Source: "{#Bin}\nachtwacht.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Bin}\nightgazer-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
+; doorstarter voor de opdrachtregel onder de oude naam (oude taken en scripts)
 Source: "{#Bin}\nachtwacht-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\rust\crates\nachtwacht-app\assets\fonts\Inter-OFL.txt"; DestDir: "{app}\licenties"; Flags: ignoreversion
 Source: "..\rust\crates\nachtwacht-app\assets\fonts\JetBrainsMono-OFL.txt"; DestDir: "{app}\licenties"; Flags: ignoreversion
@@ -78,6 +80,7 @@ Name: "{autodesktop}\Nightgazer"; Filename: "{app}\Nightgazer.exe"; Tasks: deskt
 [InstallDelete]
 ; restje van de overgang die de app zelf doet (zie nachtwacht-update/src/migrate.rs)
 Type: files; Name: "{app}\nachtwacht.exe.oud"
+Type: files; Name: "{app}\nachtwacht-cli.exe.oud"
 
 [Run]
 Filename: "{app}\Nightgazer.exe"; Description: "Nightgazer nu starten"; Flags: nowait postinstall skipifsilent
@@ -87,4 +90,6 @@ Filename: "{app}\Nightgazer.exe"; Description: "Nightgazer nu starten"; Flags: n
 ; Python-app (zelfde datamap) blijven staan.
 Type: filesandordirs; Name: "{localappdata}\AstroAssistent\rust\versions"
 Type: files; Name: "{localappdata}\AstroAssistent\rust\state.json"
+Type: files; Name: "{localappdata}\AstroAssistent\rust\taak.txt"
 Type: files; Name: "{app}\nachtwacht.exe.oud"
+Type: files; Name: "{app}\nachtwacht-cli.exe.oud"

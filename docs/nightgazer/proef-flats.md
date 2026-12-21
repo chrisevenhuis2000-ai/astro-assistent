@@ -22,7 +22,7 @@ en komt in de stappen terug met **→ noteer**.
    proefopnames met per kleurkanaal een balkje (de groene band is 40–50 %), dan de flats en
    de vraag om af te dekken (*Afgedekt, verder*), dan de bias.
 3. **→ noteer** wat er bij *Controle* staat en in welke map de flats komen.
-4. Of op de opdrachtregel: `nachtwacht-cli flats --sim --aantal 5` (zie [cli](cli.md#flats)).
+4. Of op de opdrachtregel: `nightgazer-cli flats --sim --aantal 5` (zie [cli](cli.md#flats)).
 
 ## B. Met een lichtpaneel of T-shirt
 

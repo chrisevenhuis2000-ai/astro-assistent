@@ -29,7 +29,7 @@ gezet. Bij minder dan 15 flats valt hij terug op percentile clipping.
 
 ## 2. Lijnen en banding (vooral de 6D)
 
-De 6D heeft soms horizontale banding en een enkele defecte kolom. `nachtwacht-cli banding`
+De 6D heeft soms horizontale banding en een enkele defecte kolom. `nightgazer-cli banding`
 haalt rij-banding per sub weg zonder sterren of nevels aan te tasten: elke rij wordt vergeleken
 met zijn buren. Voor vaste defecte lijnen maak je eerst een referentie van niet-uitgelijnde subs
 (`lijnen referentie`), zoek je de lijnen (`lijnen zoek`) en corrigeer je ze per sub
@@ -71,7 +71,7 @@ satellietsporen worden weggeclipt. Met `--max-fwhm 1.5` vallen subs met wazige s
 ### Meerdere nachten
 
 Een doel dat je over meerdere nachten opneemt, stapel je in *Projecten* (of met
-`nachtwacht-cli project stapel`). De volgorde is: elke nacht kalibreren met zijn **eigen**
+`nightgazer-cli project stapel`). De volgorde is: elke nacht kalibreren met zijn **eigen**
 masters, en pas daarna alles samen uitlijnen en stapelen.
 
 - **Waarom eigen flats per nacht.** Stof verschuift en de camera zit na het opbouwen nooit
@@ -422,5 +422,5 @@ door de kleurfilters zelf blijft in beide gevallen; die haalt de responsmatrix w
 
 In **Bewerken** bewaar je de stappen als werkstroom. Bij *Opslaan op volle resolutie* komt er
 een `.werkstroom.json` naast het beeld. Dezelfde stappen pas je met
-`nachtwacht-cli werkstroom IN UIT JSON` toe op een volgend beeld, bijvoorbeeld automatisch
+`nightgazer-cli werkstroom IN UIT JSON` toe op een volgend beeld, bijvoorbeeld automatisch
 aan het einde van de pipeline.

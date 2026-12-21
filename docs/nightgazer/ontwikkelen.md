@@ -16,7 +16,7 @@ cargo run -p nachtwacht-cli -- --help  # de opdrachtregel
 cargo build --release -p nachtwacht-app -p nachtwacht-cli
 ```
 
-De programma's komen in `rust/target/release/` als `nachtwacht(.exe)` en `nachtwacht-cli(.exe)`.
+De programma's komen in `rust/target/release/` als `nachtwacht(.exe)` en `nightgazer-cli(.exe)`.
 
 ## Testen
 
@@ -63,8 +63,8 @@ Meet vóór en na elke optimalisatie, in release en met niets anders dat rekent:
 ```bash
 cd rust
 cargo build --release -p nachtwacht-cli
-./target/release/nachtwacht-cli snelheid --json na.json          # 20 MP, alle metingen
-./target/release/nachtwacht-cli snelheid --mp 2 --stappen stap:ruis
+./target/release/nightgazer-cli snelheid --json na.json          # 20 MP, alle metingen
+./target/release/nightgazer-cli snelheid --mp 2 --stappen stap:ruis
 ```
 
 Voor een vergelijking met de vorige versie: bouw die in een aparte worktree
@@ -97,7 +97,7 @@ eenvoudig vanuit de instellingen te zetten). Regels:
 - **Geen threads in threads.** Een helper die vanuit een helper wordt aangeroepen, draait
   gewoon in die thread; kleine klussen (onder `par::MIN_PAR` elementen) zonder threads.
 - **Aantal threads**: *Instellingen › Prestaties › Aantal kernen* (`par::set_threads`), anders
-  `NACHTWACHT_THREADS`, anders het aantal logische kernen. `nachtwacht-cli snelheid --kernen N`
+  `NACHTWACHT_THREADS`, anders het aantal logische kernen. `nightgazer-cli snelheid --kernen N`
   zet het voor een meting.
 
 **Schermstretch op de GPU: bewust niet.** Een fragment-shader voor de schermstretch zou
@@ -131,7 +131,7 @@ toestand zonder klikken:
 | `NACHTWACHT_EDIT_FILE`, `_STEPS`, `_KIND` | open in *Bewerken*, speel een werkstroom-JSON af, kies een stap |
 | `NACHTWACHT_EDIT_MASK=<soort>` | zet een masker klaar (`helderheid`, `sterren`, `bereik`, `kleur`) en toon het |
 | `NACHTWACHT_EDIT_CMDS` | consoleopdrachten, gescheiden door `;`, die na het laden draaien (bv. `proces ruis; preview 0.3 0.3 0.6 0.6`) |
-| `NACHTWACHT_APASS_FILE` | lees de APASS-sterren uit dit VizieR-TSV-bestand in plaats van ze te downloaden (voor tests en schermafbeeldingen van *Kleurkalibratie*, ook met `NACHTWACHT_OFFLINE=1`). Geldt voor de app en `nachtwacht-cli kleur`. |
+| `NACHTWACHT_APASS_FILE` | lees de APASS-sterren uit dit VizieR-TSV-bestand in plaats van ze te downloaden (voor tests en schermafbeeldingen van *Kleurkalibratie*, ook met `NACHTWACHT_OFFLINE=1`). Geldt voor de app en `nightgazer-cli kleur`. |
 | `NACHTWACHT_EDIT_PROJECT` | open dit `.ngproj` in *Bewerken* |
 | `NACHTWACHT_DONUT_FILE` | meet dit beeld in *Collimatie* |
 | `NACHTWACHT_POLAR_FINDER=1` | toon de zoekkaart in *Pooluitlijning* |
@@ -148,9 +148,9 @@ toestand zonder klikken:
 | `NACHTWACHT_DEVICES_DEMO=1` | *Apparatuur* met alle vier de apparaten op de simulator (20× sneller, zonder wijsfout): ontparkeren, focus naar de beste stand, richten op M42 (of het beste doel boven de grens) en een opname van 30 s. Niets wordt bewaard, ook de driverkeuze niet. |
 | `NACHTWACHT_DEVICES_DIALOG` | met `NACHTWACHT_DEVICES_DEMO=1`: `richten` toont daarna de bevestiging voor richten; `zoeken` zet de camera op Alpaca `127.0.0.1:11111` en start *Zoeken*. Met `NACHTWACHT_IOPTRON_DEMO=1`: `nulstand` toont de bevestiging voor *Huidige stand als nulpositie instellen* |
 | `NACHTWACHT_IOPTRON_DEMO` | *Apparatuur* met de montering op de iOptron-driver over de nagebootste montering (`FakeIoptron`, een CEM25P in Amsterdam die in echte tijd loopt): verbinden, tijd en plaats sturen en naar M42 (of het beste doel) richten, met het paneel *iOptron-instellingen*. `kaart`: alleen de iOptron-keuze, niet verbonden (voor de poortenlijst). Niets wordt bewaard |
-| poort `nep` of `sim` | verborgen poortnamen van de iOptron-driver (`ioptron::DEMO_PORTS`): in de app (*Poort* › *Zelf invullen…*) en in `settings.json` (`"montering": {"driver": "ioptron", "poort": "nep"}`, ook voor `nachtwacht-cli apparaten`, `richt`, `parkeer`) praat de driver dan met één gedeelde `FakeIoptron` per proces in plaats van een seriële poort. Zo is de hele iOptron-weg zonder montering te proberen. Niet voor gebruikers gedocumenteerd |
+| poort `nep` of `sim` | verborgen poortnamen van de iOptron-driver (`ioptron::DEMO_PORTS`): in de app (*Poort* › *Zelf invullen…*) en in `settings.json` (`"montering": {"driver": "ioptron", "poort": "nep"}`, ook voor `nightgazer-cli apparaten`, `richt`, `parkeer`) praat de driver dan met één gedeelde `FakeIoptron` per proces in plaats van een seriële poort. Zo is de hele iOptron-weg zonder montering te proberen. Niet voor gebruikers gedocumenteerd |
 | `NACHTWACHT_PORTS_DEMO` | extra seriële poorten in de iOptron-poortenlijst, als `COM3=Omschrijving;COM4=…` (alleen voor schermafbeeldingen; verbinden met zo'n poort mislukt) |
-| `NACHTWACHT_CANON_DEMO` | *Apparatuur* met de camera op de Canon-driver over de nagebootste 6D (`FakeEos`, id `nep`, echte tijd), met een zoekerbeeld vol sterren; de cameralijst in de app en `nachtwacht-cli apparaten camera's` tonen ook *Canon EOS 6D (demo)*. `1`: verbinden (paneel *Canon EOS-instellingen*); `kaart`: alleen kiezen, niet verbonden (voor de cameralijst); `knop`: de modusknop staat op Av (de waarschuwing); `live`: live view aan met een kader voor 5×; `ophalen`: een opname van 2 s die langzaam binnenkomt (voortgangsbalk) en als CR2 in `<ASTROASSIST_HOME>/opnames` komt. Niets van de keuzes wordt bewaard |
+| `NACHTWACHT_CANON_DEMO` | *Apparatuur* met de camera op de Canon-driver over de nagebootste 6D (`FakeEos`, id `nep`, echte tijd), met een zoekerbeeld vol sterren; de cameralijst in de app en `nightgazer-cli apparaten camera's` tonen ook *Canon EOS 6D (demo)*. `1`: verbinden (paneel *Canon EOS-instellingen*); `kaart`: alleen kiezen, niet verbonden (voor de cameralijst); `knop`: de modusknop staat op Av (de waarschuwing); `live`: live view aan met een kader voor 5×; `ophalen`: een opname van 2 s die langzaam binnenkomt (voortgangsbalk) en als CR2 in `<ASTROASSIST_HOME>/opnames` komt. Niets van de keuzes wordt bewaard |
 | `NACHTWACHT_PHD2_DEMO` | *Apparatuur* met de kaart *Geleiden · PHD2* verbonden met de nagebootste PHD2 (`phd2::fake::FakePhd2`: profielen, lus, ster kiezen, kalibreren, geleiden met ruis, dither en settle, ster kwijt, meldingen; luistert op `127.0.0.1:4400`, of een vrije poort als 4400 bezet is). `1`: geleiden met een volle grafiek (de eerste 90 stappen meteen, daarna in echte tijd); `uit`: niet verbonden; `instellingen`: niet verbonden met de instellingen open; `dither`: steeds een dither met een lange settle (40 s), zodat de voortgang in beeld is; `kwijt`: na 6 s raakt de ster weg (melding van PHD2, herstel wacht en start opnieuw); `omdraaien`: de vraag *Kalibratie omdraaien?*. Gaat voor de andere demo's. Niets wordt bewaard |
 | `NACHTWACHT_SOLVE_DEMO` | *Apparatuur* met alle vier de apparaten op de simulator (20× sneller), een wijsfout van 25′ × −15′ en de camera 12° gedraaid, richten op M42 (of het beste doel). `1`: een opname van 10 s en die oplossen (resultaat, overlay, WCS); `catalogus`: daarna niets (de kaart *Plate solving* met de status van de catalogus; met een verse `ASTROASSIST_HOME` en zonder `NACHTWACHT_STERRENCATALOGUS` is dat *nog niet gedownload*); `centreren`: centreren op het doel, tien keer trager (tempo 2×, 3 s wachttijd), zodat de stappen in beeld komen; `sync`: oplossen en dan *Synchroniseer montering* met een sync-grens van 0,2°, zodat de vraag *Toch synchroniseren?* verschijnt. Gaat na `NACHTWACHT_PHD2_DEMO` en voor de andere demo's. Niets wordt bewaard |
 | `NACHTWACHT_FRAMING_DEMO` | *Kadreren* op een doel: `M31`, met `,mozaiek=2x2` (kolommen × rijen) en `,hoek=125` (camerahoek in graden), bijvoorbeeld `NACHTWACHT_FRAMING_DEMO=M31,mozaiek=2x2,hoek=125`. Combineer met `NACHTWACHT_PAGE=kadreren` |
@@ -160,12 +160,12 @@ toestand zonder klikken:
 | `NACHTWACHT_POLAR_DEMO` | *Pooluitlijning* tegen de simulator (montering en camera, de simulatorhemel als catalogus) met een poolfout van 38′ × −24′ en refractie aan, beginpunt uurhoek −1,5 u en declinatie +20°, 15° naar het oosten, opnames van 4 s. `meten`: in echte tijd (tempo 1×), zodat de drie punten één voor één in beeld komen (na ≈ 25 s staat punt 1); de andere waarden lopen 20× sneller. `resultaat`: na het meten wacht hij op *Bijstellen* (na ≈ 45 s de uitkomst met de knoprichtingen); `bijstellen`: meteen bijstellen en de fout in de simulator per twee opnames kleiner maken (×0,75 hoogte, ×0,8 azimut), zodat de stip met een spoor naar het midden loopt (na ≈ 27 s halverwege, na ≈ 40 s binnen de tolerantie); `klaar`: hetzelfde en daarna *Klaar* (na ≈ 75 s). Een opname die begon terwijl de demo "aan de knoppen draaide" kan mislukken (*niet opgelost*), net als aan de echte knoppen. Combineer met `NACHTWACHT_PAGE=pool`. Niets komt in de geschiedenis |
 | `NACHTWACHT_FLATS_DEMO` | *Apparatuur* met de camera op de simulator in flat-stand (een lichtpaneel met kleur, vignettering en vier stofvlekken) en de kaart *Flats* bovenaan in beeld. `zoeken`: weinig licht en een trage klok (0,05×), zodat de zoektocht naar de belichting te zien is (na ≈ 13 s de eerste proef); `klaar`: tien flats en vijf bias, daarna de controle (na ≈ 40 s); `schemer`: twintig schemerflats terwijl de simulatorhemel donkerder wordt. Opnames in `<tmp>/nightgazer-flats-demo-<pid>/2026-10-03/`. `NACHTWACHT_FLATS_SCROLL=nee` laat het scrollen achterwege. Combineer met `NACHTWACHT_PAGE=apparatuur` |
 | `NACHTWACHT_HIPS_DIR` | map voor de tegels van de hemelfoto in *Kadreren* (DSS2 kleur) in plaats van `<gegevensmap>/hemelfotos`; met `NACHTWACHT_OFFLINE=1` haalt de kaart geen tegels op en toont alleen wat in die map staat |
-| `NACHTWACHT_STERRENCATALOGUS` | pad naar een eigen sterrencatalogus (`.ngsc`) in plaats van die in de gegevensmap; de app downloadt dan niets. Handig voor schermafbeeldingen van *Kadreren* met een kopie van de echte catalogus (ook `nachtwacht-cli oplossen` en `centreer`) |
-| camera-id `nep` of `sim` | verborgen id's van de Canon-driver (`canon::DEMO_IDS`): in `settings.json` (`"camera": {"driver": "canon", "id": "nep"}`, ook voor `nachtwacht-cli apparaten` en `belicht`) praat de driver met één gedeelde `FakeEos` per proces in plaats van een camera. Niet voor gebruikers gedocumenteerd |
+| `NACHTWACHT_STERRENCATALOGUS` | pad naar een eigen sterrencatalogus (`.ngsc`) in plaats van die in de gegevensmap; de app downloadt dan niets. Handig voor schermafbeeldingen van *Kadreren* met een kopie van de echte catalogus (ook `nightgazer-cli oplossen` en `centreer`) |
+| camera-id `nep` of `sim` | verborgen id's van de Canon-driver (`canon::DEMO_IDS`): in `settings.json` (`"camera": {"driver": "canon", "id": "nep"}`, ook voor `nightgazer-cli apparaten` en `belicht`) praat de driver met één gedeelde `FakeEos` per proces in plaats van een camera. Niet voor gebruikers gedocumenteerd |
 | `NACHTWACHT_ASCOM_DEMO` | doe alsof dit Windows met het ASCOM Platform 7.0 is en zet alle vier de kaarten op ASCOM met voorbeelddrivers (de lijst komt uit de app, niet uit het register; verbinden mislukt buiten Windows). `venster`: het instellingenvenster van de montering-driver staat 20 s "open"; `leeg`: platform zonder drivers; `geen`: platform niet geïnstalleerd. Niets wordt bewaard |
 | `NACHTWACHT_LANG` | `en` of `nl`, gaat voor de taal uit de instellingen |
 | `ASTROASSIST_HOME` | andere gegevensmap (laat je echte instellingen ongemoeid) |
-| `NACHTWACHT_THREADS` | aantal threads voor het rekenwerk, als *Instellingen › Prestaties* op automatisch staat (ook voor `nachtwacht-cli`) |
+| `NACHTWACHT_THREADS` | aantal threads voor het rekenwerk, als *Instellingen › Prestaties* op automatisch staat (ook voor `nightgazer-cli`) |
 
 Zonder telescoop de nachtbewaking testen: start `python tools/nep_nina.py` (of `... bad` voor
 slechte guiding). Dat is een nep-Advanced-API op poort 1888 met status, beeldgeschiedenis en een
@@ -305,7 +305,7 @@ installatie bij een upgrade.
 De app heet Nightgazer, maar een paar interne namen blijven zoals ze waren, anders breken
 updates of instellingen van bestaande gebruikers:
 
-- programmanamen `nachtwacht(.exe)` en `nachtwacht-cli(.exe)`;
+- programmanamen `nachtwacht(.exe)` en `nightgazer-cli(.exe)`;
 - release-assets `nachtwacht-rs-<versie>-<platform>.zip` en tags `rust-v<versie>`;
 - gegevensmap `AstroAssistent` / `astro-assistent` en `settings.json`;
 - crate-namen `nachtwacht-*`.

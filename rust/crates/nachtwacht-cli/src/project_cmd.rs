@@ -11,15 +11,15 @@ pub const COMMANDS: [&str; 1] = ["project"];
 pub const HELP: &str =
     "  Projecten: een doel over meerdere nachten (zoals het tabblad Projecten). MAP is de map
   met een map per nacht (standaard die van Automatisch, anders van de sequencer):
-  nachtwacht project [--map MAP]       per doel de nachten, lights en uren, en het doel
-  nachtwacht project toon DOEL         de nachten van één doel (lights, belichting, flats)
-  nachtwacht project stapel DOEL       alle nachten samen stapelen: elke nacht met zijn eigen
+  nightgazer-cli project [--map MAP]       per doel de nachten, lights en uren, en het doel
+  nightgazer-cli project toon DOEL         de nachten van één doel (lights, belichting, flats)
+  nightgazer-cli project stapel DOEL       alle nachten samen stapelen: elke nacht met zijn eigen
                                        bias, darks en flat, daarna alle subs in één stapel.
                                        Resultaat in MAP/nightgazer/projecten/<doel>/
       [--afwerken]                     daarna afwerken (JPG + TIFF) zoals Automatisch
       (de stapelopties van `sessie` gelden ook hier)
-  nachtwacht project doel DOEL UREN    doel in uren belichting (0 = geen doel)
-  nachtwacht project nacht DOEL NACHT aan|uit   een nacht wel of niet mee laten doen
+  nightgazer-cli project doel DOEL UREN    doel in uren belichting (0 = geen doel)
+  nightgazer-cli project nacht DOEL NACHT aan|uit   een nacht wel of niet mee laten doen
 ";
 
 fn root(fl: &crate::Flags, s: &Settings) -> PathBuf {
@@ -31,7 +31,7 @@ fn root(fl: &crate::Flags, s: &Settings) -> PathBuf {
 fn find(root: &Path, name: &str) -> Result<Project, String> {
     project::find(root, name).ok_or_else(|| {
         format!(
-            "geen lights van {name} gevonden onder {} (zie `nachtwacht project`)",
+            "geen lights van {name} gevonden onder {} (zie `nightgazer-cli project`)",
             root.display()
         )
     })

@@ -20,13 +20,13 @@ use crate::devices_cmd::Rig;
 pub const COMMANDS: [&str; 2] = ["scherpte", "autofocus"];
 
 pub const HELP: &str = "  Scherpstellen (zoals Apparatuur › Scherpstellen):
-  nachtwacht scherpte BESTAND          HFR, FWHM, sterren, donuts en contrast van een opname
+  nightgazer-cli scherpte BESTAND      HFR, FWHM, sterren, donuts en contrast van een opname
                                        (FITS of Canon CR2; Bayer op volle resolutie)
       [--deel PCT]                     alleen het middelste deel (standaard 60 %; 100 = alles)
       [bahtinov]                       ook het Bahtinov-masker: fout van de middelste streep
                                        in pixels en micrometer (de helderste ster, of --ster X,Y)
       [--hoek GRADEN]                  hoek tussen de strepen (standaard uit de app, 20)
-  nachtwacht autofocus                 een autofocusrun met de focuser en camera uit de app
+  nightgazer-cli autofocus             een autofocusrun met de focuser en camera uit de app
                                        (V-curve, passing, controle; terug naar het begin als
                                        het mislukt). Instellingen: apparatuur.scherpstellen
       [--sim]                          met de ingebouwde simulator
