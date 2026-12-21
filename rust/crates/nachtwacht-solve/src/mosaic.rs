@@ -24,7 +24,7 @@ use nachtwacht_imaging::fits::{self, Header};
 use nachtwacht_imaging::image::Image;
 use nachtwacht_imaging::mosaic::{self as blend, MapGrid, MosaicOptions, MosaicResult, Panel};
 use nachtwacht_imaging::pcc;
-use nachtwacht_imaging::register::Affine;
+use nachtwacht_imaging::register::{Affine, PointPair};
 use nachtwacht_imaging::stars::{self, DetectOptions};
 
 use crate::solver::{Hints, PositionHint, ScaleHint, SolveOptions};
@@ -168,7 +168,7 @@ pub fn layout(
 
 impl Layout {
     /// Mozaïekpixel → pixel van een paneel volgens zijn WCS.
-    fn to_panel(&self, wcs: &Wcs, x: f64, y: f64) -> Option<(f64, f64)> {
+    fn panel_px(&self, wcs: &Wcs, x: f64, y: f64) -> Option<(f64, f64)> {
         let (ra, dec) = self.wcs.pixel_to_sky(x, y);
         wcs.sky_to_pixel(ra, dec)
     }
@@ -178,13 +178,13 @@ impl Layout {
         let (wcs, fine) = (p.wcs, p.refine);
         let this = *self;
         MapGrid::from_fn(self.size.0, self.size.1, 32, move |x, y| {
-            this.to_panel(&wcs, x, y).map(|(u, v)| fine.apply(u, v))
+            this.panel_px(&wcs, x, y).map(|(u, v)| fine.apply(u, v))
         })
     }
 }
 
 /// Gelijkvormige transformatie (verschuiven, draaien, schaal) met kleinste kwadraten.
-fn fit_similar(pairs: &[((f64, f64), (f64, f64))]) -> Option<Affine> {
+fn fit_similar(pairs: &[PointPair]) -> Option<Affine> {
     if pairs.len() < 2 {
         return None;
     }
@@ -224,7 +224,7 @@ fn nearest(
     measured: &[(f64, f64)],
     model: &Affine,
     radius: f64,
-) -> Vec<((f64, f64), (f64, f64))> {
+) -> Vec<PointPair> {
     let mut cand = vec![];
     for (i, p) in predicted.iter().enumerate() {
         let (x, y) = model.apply(p.0, p.1);
@@ -266,7 +266,7 @@ fn refine_panel(lay: &Layout, p: &mut Placed, own: &[(f64, f64)], placed: &[(f64
     let (pw, ph) = (p.size.0 as f64, p.size.1 as f64);
     let predicted: Vec<(f64, f64)> = placed
         .iter()
-        .filter_map(|m| lay.to_panel(&p.wcs, m.0, m.1))
+        .filter_map(|m| lay.panel_px(&p.wcs, m.0, m.1))
         .filter(|q| q.0 > 4.0 && q.1 > 4.0 && q.0 < pw - 4.0 && q.1 < ph - 4.0)
         .collect();
     let mut model = Affine::IDENTITY;
@@ -451,7 +451,7 @@ pub fn run(
             let (cx, cy) = (first.size.0 as f64 / 2.0, first.size.1 as f64 / 2.0);
             let dist = |p: &Placed| {
                 first
-                    .to_panel(&p.wcs, cx, cy)
+                    .panel_px(&p.wcs, cx, cy)
                     .map(|(x, y)| (x - p.size.0 as f64 / 2.0).hypot(y - p.size.1 as f64 / 2.0))
                     .unwrap_or(f64::MAX)
             };

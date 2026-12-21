@@ -51,6 +51,7 @@
 //! # }
 //! ```
 
+pub mod annotate;
 pub mod catalog;
 pub mod catfile;
 pub mod centre;
