@@ -40,6 +40,16 @@ enum Msg {
     },
     PrefetchProgress(usize, usize),
     PrefetchDone(usize, Option<String>),
+    SkyPlanned {
+        missing: usize,
+        total: usize,
+    },
+    SkyProgress(usize, usize),
+    SkyDone {
+        fetched: usize,
+        err: Option<String>,
+        cancelled: bool,
+    },
     Disk(u64),
 }
 
@@ -71,6 +81,13 @@ pub struct PhotoState {
     pub prefetch_progress: Option<(usize, usize)>,
     pub prefetch_msg: Option<(String, bool)>,
     pub disk: Option<u64>,
+    /// Download van de hele hemel: orde, stopknop, voortgang en melding.
+    pub sky_order: Option<u8>,
+    sky_cancel: Option<Arc<AtomicBool>>,
+    pub sky_planning: bool,
+    /// (gedaan, te doen, totaal aantal tegels in het plan, begonnen)
+    pub sky_progress: Option<(usize, usize, usize, Instant)>,
+    pub sky_msg: Option<(String, bool)>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
 }
@@ -99,6 +116,11 @@ impl Default for PhotoState {
             prefetch_progress: None,
             prefetch_msg: None,
             disk: None,
+            sky_order: None,
+            sky_cancel: None,
+            sky_planning: false,
+            sky_progress: None,
+            sky_msg: None,
             tx,
             rx,
         }
@@ -193,6 +215,44 @@ impl PhotoState {
                     });
                     self.refresh_disk();
                     // het beeld kan nu scherper
+                    self.asked = None;
+                }
+                Msg::SkyPlanned { missing, total } => {
+                    self.sky_planning = false;
+                    self.sky_progress = Some((0, missing, total, Instant::now()));
+                }
+                Msg::SkyProgress(d, t) => {
+                    if let Some(p) = &mut self.sky_progress {
+                        p.0 = d;
+                        p.1 = t;
+                    }
+                }
+                Msg::SkyDone {
+                    fetched,
+                    err,
+                    cancelled,
+                } => {
+                    let total = self.sky_progress.map(|p| p.2).unwrap_or(0);
+                    self.sky_cancel = None;
+                    self.sky_planning = false;
+                    self.sky_progress = None;
+                    self.sky_msg = Some(if cancelled {
+                        (
+                            tr!("Gestopt na {n} tegels. Klik nog eens om verder te gaan; wat er al is, blijft.", n = fetched),
+                            false,
+                        )
+                    } else if let Some(e) = err {
+                        (
+                            tr!("Onderbroken: geen verbinding met de tegelservers ({e}). Gaat bij de volgende start vanzelf verder.", e = e),
+                            true,
+                        )
+                    } else {
+                        (
+                            tr!("Klaar: de hele hemel staat op deze computer ({n} tegels). Kadreren werkt nu overal zonder internet.", n = total),
+                            false,
+                        )
+                    });
+                    self.refresh_disk();
                     self.asked = None;
                 }
                 Msg::Disk(b) => self.disk = Some(b),
@@ -396,6 +456,64 @@ impl PhotoState {
         (n, (n * TILE_KB).div_ceil(1024))
     }
 
+    /// De hele hemel tot en met orde `order` ophalen, op de achtergrond, alleen het deel dat
+    /// vanaf breedte `lat` op kan komen. Slaat over wat al op schijf staat, dus na stoppen of
+    /// een herstart gaat hij verder waar hij was.
+    pub fn download_sky(&mut self, ctx: &egui::Context, order: u8, lat: Option<f64>) {
+        if self.sky_cancel.is_some() {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.sky_cancel = Some(cancel.clone());
+        self.sky_order = Some(order);
+        self.sky_planning = true;
+        self.sky_progress = None;
+        self.sky_msg = None;
+        let tx = self.tx.clone();
+        let cache = self.cache.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let (plan, total) = hips::allsky_plan(&cache, order, lat);
+            let _ = tx.send(Msg::SkyPlanned {
+                missing: plan.len(),
+                total,
+            });
+            ctx.request_repaint();
+            let last = Mutex::new(Instant::now());
+            let tx2 = tx.clone();
+            let ctx2 = ctx.clone();
+            let progress = move |d: usize, t: usize| {
+                let mut l = last.lock().unwrap();
+                if d == t || l.elapsed() > Duration::from_millis(400) {
+                    *l = Instant::now();
+                    let _ = tx2.send(Msg::SkyProgress(d, t));
+                    ctx2.request_repaint();
+                }
+            };
+            let (fetched, err) = if plan.is_empty() {
+                (0, None)
+            } else {
+                hips::fetch_many(&cache, &plan, 8, &cancel, &progress)
+            };
+            let _ = tx.send(Msg::SkyDone {
+                fetched,
+                err,
+                cancelled: cancel.load(Ordering::Relaxed),
+            });
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn sky_downloading(&self) -> bool {
+        self.sky_cancel.is_some()
+    }
+
+    pub fn stop_sky(&mut self) {
+        if let Some(c) = &self.sky_cancel {
+            c.store(true, Ordering::Relaxed);
+        }
+    }
+
     pub fn prefetching(&self) -> bool {
         self.prefetch_cancel.is_some()
     }
@@ -417,6 +535,7 @@ impl PhotoState {
 
     pub fn clear_cache(&mut self) -> std::io::Result<()> {
         self.stop_prefetch();
+        self.stop_sky();
         let r = self.cache.clear();
         self.disk = Some(0);
         self.reset();

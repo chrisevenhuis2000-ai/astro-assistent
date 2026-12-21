@@ -432,6 +432,74 @@ pub fn prefetch_plan(
     out
 }
 
+/// Kan een cel op orde `order` met middelpunt-declinatie `dec_deg` ooit boven de horizon
+/// komen op breedte `lat_deg`? (Met een marge van een celgrootte.)
+pub fn cell_can_rise(order: u8, dec_deg: f64, lat_deg: f64) -> bool {
+    let margin = tile_pixel_deg(order, 1) * 1.5;
+    if lat_deg >= 0.0 {
+        dec_deg + margin >= lat_deg - 90.0
+    } else {
+        dec_deg - margin <= lat_deg + 90.0
+    }
+}
+
+/// Alle tegels van de hele hemel van [`MIN_ORDER`] tot en met `max_order` (grof eerst), alleen
+/// het deel dat op breedte `lat_deg` boven de horizon kan komen (`None`: de hele bol).
+/// Geeft de tegels die nog niet lokaal zijn en het totaal.
+pub fn allsky_plan(
+    cache: &TileCache,
+    max_order: u8,
+    lat_deg: Option<f64>,
+) -> (Vec<TileKey>, usize) {
+    let max_order = max_order.min(cache.survey().max_order);
+    let mut out = Vec::new();
+    let mut total = 0;
+    for k in MIN_ORDER..=max_order {
+        for h in 0..cdshealpix::nested::n_hash(k) {
+            if let Some(lat) = lat_deg {
+                let (_, dec) = cdshealpix::nested::center(k, h);
+                if !cell_can_rise(k, dec.to_degrees(), lat) {
+                    continue;
+                }
+            }
+            total += 1;
+            let key = (k, h);
+            if !cache.is_known(key) {
+                out.push(key);
+            }
+        }
+    }
+    (out, total)
+}
+
+/// Geschatte gemiddelde grootte van een tegel op schijf per orde (kB), gemeten op DSS2 kleur.
+pub fn tile_kb(order: u8) -> f64 {
+    match order {
+        0..=4 => 48.0,
+        5 => 78.0,
+        6 => 86.0,
+        _ => 97.0,
+    }
+}
+
+/// Aantal tegels en geschatte grootte (MB) van de hele hemel tot en met `max_order`, voor het
+/// deel van de bol dat op `lat_deg` op kan komen (`None`: alles). Zonder schijf te lezen.
+pub fn allsky_estimate(max_order: u8, lat_deg: Option<f64>) -> (usize, f64) {
+    // aandeel van de bol boven declinatie δ0 = (1 − sin δ0) / 2
+    let frac = match lat_deg {
+        Some(l) => (1.0 + (90.0 - l.abs()).to_radians().sin()) / 2.0,
+        None => 1.0,
+    };
+    let mut n = 0.0;
+    let mut mb = 0.0;
+    for k in MIN_ORDER..=max_order {
+        let c = cdshealpix::nested::n_hash(k) as f64 * frac;
+        n += c;
+        mb += c * tile_kb(k) / 1024.0;
+    }
+    (n.round() as usize, mb)
+}
+
 /// Orde die bij een kaart van `fov_deg` breed op `screen_px` pixels hoort.
 pub fn order_for_fov(fov_deg: f64, screen_px: f64, survey: &Survey) -> u8 {
     order_for(fov_deg / screen_px.max(1.0), survey)
@@ -450,6 +518,7 @@ pub fn fetch_many(
     let done = std::sync::atomic::AtomicUsize::new(0);
     let ok = std::sync::atomic::AtomicUsize::new(0);
     let fails = std::sync::atomic::AtomicUsize::new(0);
+    let streak = std::sync::atomic::AtomicUsize::new(0);
     let err: Mutex<Option<String>> = Mutex::new(None);
     let total = keys.len();
     std::thread::scope(|s| {
@@ -460,8 +529,11 @@ pub fn fetch_many(
                     if cancel.load(Ordering::Relaxed) {
                         return;
                     }
-                    // na een rij verbindingsfouten zonder één succes: stoppen (offline)
-                    if fails.load(Ordering::Relaxed) >= 4 && ok.load(Ordering::Relaxed) == 0 {
+                    // na een rij verbindingsfouten zonder één succes, of later een lange rij
+                    // fouten achter elkaar: stoppen (geen internet meer)
+                    if (fails.load(Ordering::Relaxed) >= 4 && ok.load(Ordering::Relaxed) == 0)
+                        || streak.load(Ordering::Relaxed) >= 40
+                    {
                         return;
                     }
                     let Some(key) = queue.lock().unwrap().pop_front() else {
@@ -470,10 +542,12 @@ pub fn fetch_many(
                     match cache.fetch(&agent, key) {
                         Ok(_) => {
                             ok.fetch_add(1, Ordering::Relaxed);
+                            streak.store(0, Ordering::Relaxed);
                         }
                         Err(FetchError::NotFound) => {}
                         Err(FetchError::Offline(e)) => {
                             fails.fetch_add(1, Ordering::Relaxed);
+                            streak.fetch_add(1, Ordering::Relaxed);
                             *err.lock().unwrap() = Some(e);
                         }
                     }
@@ -483,7 +557,7 @@ pub fn fetch_many(
             });
         }
     });
-    let e = if ok.load(Ordering::Relaxed) == 0 {
+    let e = if ok.load(Ordering::Relaxed) == 0 || streak.load(Ordering::Relaxed) >= 40 {
         err.into_inner().unwrap()
     } else {
         None
@@ -580,6 +654,23 @@ mod tests {
         std::fs::write(&p, b"x").unwrap();
         let plan2 = prefetch_plan(&cache, 83.82, -5.39, 2.0, 6);
         assert_eq!(plan2.len(), plan.len() - 1);
+    }
+
+    #[test]
+    fn allsky_plan_counts_and_skips_southern_sky() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = TileCache::new(DSS2_COLOR, dir.path());
+        let (all, n_all) = allsky_plan(&cache, 4, None);
+        assert_eq!(n_all, 768 + 3072);
+        assert_eq!(all.len(), n_all);
+        assert!(all.windows(2).all(|w| w[0].0 <= w[1].0));
+        // vanaf 52° noord valt ongeveer een vijfde van de hemel nooit op
+        let (_, n_nl) = allsky_plan(&cache, 4, Some(52.0));
+        let f = n_nl as f64 / n_all as f64;
+        assert!((0.78..0.86).contains(&f), "{f}");
+        let (est, mb) = allsky_estimate(5, Some(52.0));
+        assert!((12_000..14_000).contains(&est), "{est}");
+        assert!((700.0..1000.0).contains(&mb), "{mb}");
     }
 
     /// Vergelijkt het eigen kaartbeeld met de hips2fits-dienst van CDS (online, met de
