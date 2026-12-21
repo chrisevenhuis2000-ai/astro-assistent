@@ -1,13 +1,19 @@
 [package]
 name = "nachtwacht-app"
-description = "Nachtwacht: het venster (egui)"
+description = "Nightgazer: het venster (egui)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "nachtwacht"
+name = "nightgazer"
 path = "src/main.rs"
+
+# Doorstarter onder de oude naam (nachtwacht.exe): start Nightgazer ernaast. Voor oudere
+# versies van de updater, oude snelkoppelingen en vastgezette taakbalkknoppen.
+[[bin]]
+name = "nachtwacht"
+path = "src/bin/nachtwacht.rs"
 
 [dependencies]
 nachtwacht-core = { path = "../nachtwacht-core" }

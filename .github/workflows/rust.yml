@@ -33,8 +33,8 @@ jobs:
         with:
           name: nachtwacht-cli-${{ matrix.os }}
           path: |
-            rust/target/release/nachtwacht
-            rust/target/release/nachtwacht.exe
+            rust/target/release/nachtwacht-cli
+            rust/target/release/nachtwacht-cli.exe
           if-no-files-found: ignore
 
   # Bouwt de Windows-installatiewizard, zodat een fout in packaging/nightgazer-setup.iss al in
@@ -66,20 +66,44 @@ jobs:
           $vi = (Get-Item (Get-ChildItem dist/Nightgazer-Setup-*.exe).FullName).VersionInfo
           Write-Host "ProductName=$($vi.ProductName) ProductVersion=$($vi.ProductVersion)"
           if ($vi.ProductName.Trim() -ne 'Nightgazer' -or $vi.ProductVersion.Trim() -ne '${{ steps.v.outputs.v }}') { throw "versie-informatie van de installer klopt niet" }
+      - name: Over een oude installatie (nachtwacht.exe, 0.32.0) heen installeren
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download rust-v0.32.0 --repo "$env:GITHUB_REPOSITORY" --pattern "Nightgazer-Setup-*.exe" --dir oud
+          Start-Process (Get-ChildItem oud/Nightgazer-Setup-*.exe).FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/TASKS=desktopicon" -Wait
+          $dir = "$env:LOCALAPPDATA\Programs\Nightgazer"
+          if (-not (Test-Path "$dir\nachtwacht.exe")) { throw "oude installatie mislukt" }
+          Start-Process (Get-ChildItem dist/Nightgazer-Setup-*.exe).FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/TASKS=desktopicon" -Wait
+          $sh = New-Object -ComObject WScript.Shell
+          foreach ($lnk in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Nightgazer.lnk", "$([Environment]::GetFolderPath('Desktop'))\Nightgazer.lnk") {
+            $t = $sh.CreateShortcut($lnk).TargetPath
+            if ((Split-Path $t -Leaf) -ne 'Nightgazer.exe') { throw "$lnk wijst naar $t" }
+          }
+          if ((Get-Item "$dir\nachtwacht.exe").Length -gt 2MB) { throw "oude nachtwacht.exe niet vervangen" }
+          $icon = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{FBAE76EC-E57D-41FC-80F0-5821F82C9C9C}_is1').DisplayIcon
+          if ($icon -notlike '*Nightgazer.exe') { throw "icoon in Apps: $icon" }
+          Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+          Start-Sleep -Seconds 3
+          Write-Host "bijwerken over de oude installatie werkt"
       - name: Stil installeren en verwijderen
         shell: pwsh
         run: |
           $setup = (Get-ChildItem dist/Nightgazer-Setup-*.exe).FullName
           Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/TASKS=desktopicon" -Wait
           $dir = "$env:LOCALAPPDATA\Programs\Nightgazer"
-          foreach ($f in "nachtwacht.exe","nachtwacht-cli.exe","unins000.exe") { if (-not (Test-Path "$dir\$f")) { throw "ontbreekt na installatie: $f" } }
+          foreach ($f in "Nightgazer.exe","nachtwacht.exe","nachtwacht-cli.exe","unins000.exe") { if (-not (Test-Path "$dir\$f")) { throw "ontbreekt na installatie: $f" } }
           $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Nightgazer.lnk"
           if (-not (Test-Path $lnk)) { throw "geen snelkoppeling in het Start-menu" }
+          $t = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+          if ((Split-Path $t -Leaf) -ne 'Nightgazer.exe') { throw "snelkoppeling wijst naar $t" }
+          if ((Get-Item "$dir\nachtwacht.exe").Length -gt 2MB) { throw "nachtwacht.exe is geen doorstarter" }
           & "$dir\nachtwacht-cli.exe" polaris
           if ($LASTEXITCODE -ne 0) { throw "nachtwacht-cli start niet na installatie" }
           Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
           Start-Sleep -Seconds 3
-          if (Test-Path "$dir\nachtwacht.exe") { throw "nachtwacht.exe staat er na verwijderen nog" }
+          foreach ($f in "Nightgazer.exe","nachtwacht.exe") { if (Test-Path "$dir\$f") { throw "$f staat er na verwijderen nog" } }
           if (Test-Path $lnk) { throw "snelkoppeling staat er na verwijderen nog" }
           Write-Host "installeren en verwijderen werken"
       - uses: actions/upload-artifact@v4

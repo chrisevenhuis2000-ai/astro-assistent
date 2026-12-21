@@ -3,7 +3,8 @@ name: Rust-release
 # Bouwt een voorproef-release van de Rust-versie zodra de versie in rust/Cargo.toml omhoog gaat
 # op main (of met de hand via "Run workflow"). Tag: rust-v<versie>, gemarkeerd als pre-release
 # en nooit als "latest", zodat de updater van de Python-app er niets van merkt. De Rust-app
-# vindt hem via nachtwacht-rs-<versie>-<platform>.zip (+ .sha256). Voor Windows komt er ook
+# vindt hem via nachtwacht-rs-<versie>-<platform>.zip (+ .sha256). In de zip: Nightgazer.exe
+# (Linux: nightgazer), de opdrachtregel en de doorstarter nachtwacht(.exe) voor oudere updaters. Voor Windows komt er ook
 # een installatiewizard bij: Nightgazer-Setup-<versie>.exe (packaging/nightgazer-setup.iss).
 on:
   push:
@@ -54,6 +55,10 @@ jobs:
           V=${{ needs.version.outputs.v }}
           NAME=nachtwacht-rs-$V-${{ matrix.platform }}.zip
           mkdir -p pkg out
+          # Nightgazer.exe (Linux: nightgazer), opdrachtregel, en de doorstarter onder de oude
+          # naam: updaters tot en met 0.32 zoeken nachtwacht(.exe) in het pakket.
+          if [ "${{ runner.os }}" = "Windows" ]; then MAIN=Nightgazer.exe; else MAIN=nightgazer; fi
+          cp rust/target/release/nightgazer${{ matrix.ext }} pkg/$MAIN
           cp rust/target/release/nachtwacht${{ matrix.ext }} rust/target/release/nachtwacht-cli${{ matrix.ext }} pkg/
           if [ "${{ runner.os }}" = "Windows" ]; then
             (cd pkg && 7z a -tzip ../out/$NAME . >/dev/null)
@@ -125,6 +130,6 @@ jobs:
           body: |
             Voorproef van de Rust-versie van Nightgazer (voorheen Nachtwacht).
             Windows: download `Nightgazer-Setup-${{ needs.version.outputs.v }}.exe` en volg de wizard (Start-menu, bureaublad, verwijderen via Windows-instellingen).
-            Linux of zonder installatie: pak de zip uit en start `nachtwacht`.
+            Linux of zonder installatie: pak de zip uit en start `Nightgazer.exe` (Linux: `nightgazer`).
             Hij gebruikt dezelfde instellingen als de gewone app en werkt zichzelf bij via deze releases.
             De gewone Python-app blijft de standaard-app tot de Rust-versie alles kan.

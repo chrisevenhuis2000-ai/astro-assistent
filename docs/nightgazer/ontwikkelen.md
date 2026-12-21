@@ -174,7 +174,7 @@ laatste opname.
 ```bash
 Xvfb :99 -screen 0 1320x860x24 &
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=bewerken \
-  NACHTWACHT_EDIT_FILE=stack.fits ./target/release/nachtwacht
+  NACHTWACHT_EDIT_FILE=stack.fits ./target/release/nightgazer
 ```
 
 Schermafbeeldingen van het scherpstellen (wacht na de start ongeveer: `handmatig` 45 s,
@@ -184,7 +184,7 @@ pagina te verschuiven.
 
 ```bash
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=apparatuur \
-  NACHTWACHT_FOCUS_DEMO=bahtinov ./target/release/nachtwacht &
+  NACHTWACHT_FOCUS_DEMO=bahtinov ./target/release/nightgazer &
 sleep 70; DISPLAY=:99 xdotool mousemove 5 855; DISPLAY=:99 import -window root bahtinov.png
 ```
 
@@ -205,11 +205,11 @@ schilnevel, flats behalve voor SII, darks, en een dualbandopname als Bayer-moza√
 ```bash
 NACHTWACHT_DEMO_DIR=/tmp/demo cargo test -p nachtwacht-imaging --lib demo_data -- --ignored
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=stapelen \
-  NACHTWACHT_STACK_DIR=/tmp/demo/mono NACHTWACHT_STACK_RUN=1 ./target/release/nachtwacht
+  NACHTWACHT_STACK_DIR=/tmp/demo/mono NACHTWACHT_STACK_RUN=1 ./target/release/nightgazer
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=combineren \
-  NACHTWACHT_COMBINE_DIR=/tmp/demo/mono/nightgazer NACHTWACHT_COMBINE_STARS=1 ./target/release/nachtwacht
+  NACHTWACHT_COMBINE_DIR=/tmp/demo/mono/nightgazer NACHTWACHT_COMBINE_STARS=1 ./target/release/nightgazer
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=combineren \
-  NACHTWACHT_COMBINE_OSC=/tmp/demo/dualband_osc.fits ./target/release/nachtwacht
+  NACHTWACHT_COMBINE_OSC=/tmp/demo/dualband_osc.fits ./target/release/nightgazer
 ```
 
 Pooluitlijning en flats (de wachttijden gelden voor een debug-build op een rustige machine;
@@ -217,10 +217,10 @@ een release-build is sneller, kijk dus naar het beeld):
 
 ```bash
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=pool \
-  NACHTWACHT_POLAR_DEMO=resultaat ./target/debug/nachtwacht &
+  NACHTWACHT_POLAR_DEMO=resultaat ./target/debug/nightgazer &
 sleep 45; DISPLAY=:99 xdotool mousemove 5 855; DISPLAY=:99 import -window root pool.png
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=apparatuur \
-  NACHTWACHT_FLATS_DEMO=klaar ./target/debug/nachtwacht &
+  NACHTWACHT_FLATS_DEMO=klaar ./target/debug/nightgazer &
 sleep 40; DISPLAY=:99 import -window root flats.png
 ```
 
@@ -236,10 +236,10 @@ plaats van te scrollen). Voorbeeld voor het resultaat met overlay (na een paar t
 
 ```bash
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=apparatuur \
-  NACHTWACHT_SOLVE_DEMO=1 ./target/release/nachtwacht
+  NACHTWACHT_SOLVE_DEMO=1 ./target/release/nightgazer
 DISPLAY=:99 ASTROASSIST_HOME=/tmp/ng NACHTWACHT_OFFLINE=1 NACHTWACHT_PAGE=kadreren \
   NACHTWACHT_STERRENCATALOGUS=/tmp/sterren.ngsc NACHTWACHT_FRAMING_DEMO=M31,mozaiek=2x2,hoek=125 \
-  ./target/release/nachtwacht
+  ./target/release/nightgazer
 ```
 
 ## Teksten en vertalen
