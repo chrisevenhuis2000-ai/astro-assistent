@@ -141,7 +141,7 @@ pub fn after_boot() {
 pub fn fix_shortcuts(old: &Path, new: &Path) -> String {
     const SCRIPT: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
-$old = $env:NG_OLD; $new = $env:NG_NEW
+$old = $env:NG_OLD; $old2 = $env:NG_OLD_LONG; $new = $env:NG_NEW
 $sh = New-Object -ComObject WScript.Shell
 $dirs = @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'),
           [Environment]::GetFolderPath('Startup'),
@@ -150,10 +150,9 @@ foreach ($d in $dirs) {
   if (-not $d -or -not (Test-Path $d)) { continue }
   Get-ChildItem -LiteralPath $d -Filter *.lnk -Recurse | ForEach-Object {
     $l = $sh.CreateShortcut($_.FullName)
-    if ($env:NG_DEBUG) { "lnk $($_.FullName) -> [$($l.TargetPath)] old=[$old]" }
-    if ($l.TargetPath -ieq $old) {
+    if ($l.TargetPath -ieq $old -or $l.TargetPath -ieq $old2) {
       $l.TargetPath = $new
-      if ($l.IconLocation -like "$old*") { $l.IconLocation = "$new,0" }
+      if ($l.IconLocation -like "$old*" -or $l.IconLocation -like "$old2*") { $l.IconLocation = "$new,0" }
       $l.Save()
       "omgezet: $($_.FullName)"
     }
@@ -162,7 +161,7 @@ foreach ($d in $dirs) {
 $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{FBAE76EC-E57D-41FC-80F0-5821F82C9C9C}_is1'
 if (Test-Path $k) {
   $v = (Get-ItemProperty -LiteralPath $k).DisplayIcon
-  if ($v -and $v -ieq $old) { Set-ItemProperty -LiteralPath $k -Name DisplayIcon -Value $new }
+  if ($v -and ($v -ieq $old -or $v -ieq $old2)) { Set-ItemProperty -LiteralPath $k -Name DisplayIcon -Value $new }
 }
 foreach ($e in $Error) { "fout: $e" }
 "#;
@@ -178,7 +177,8 @@ foreach ($e in $Error) { "fout: $e" }
         &encode_command(SCRIPT),
     ])
     .env("NG_OLD", old)
-    .env("NG_NEW", new)
+    .env("NG_OLD_LONG", long_path(old))
+    .env("NG_NEW", long_path(new))
     .stdin(std::process::Stdio::null());
     #[cfg(windows)]
     {
@@ -190,6 +190,18 @@ foreach ($e in $Error) { "fout: $e" }
             String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr)
         }
         Err(e) => format!("powershell start niet: {e}"),
+    }
+}
+
+/// Volledig pad zonder korte 8.3-namen (`RUNNER~1`) en zonder `\\?\`-voorvoegsel, zodat het
+/// te vergelijken is met het doel van een snelkoppeling.
+fn long_path(p: &Path) -> PathBuf {
+    match std::fs::canonicalize(p) {
+        Ok(c) => {
+            let s = c.to_string_lossy();
+            PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s).to_string())
+        }
+        Err(_) => p.to_path_buf(),
     }
 }
 
@@ -308,14 +320,15 @@ mod tests {
                 .unwrap()
         };
         run("$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:NG_LNK); $l.TargetPath=$env:NG_T; $l.Save()");
-        std::env::set_var("NG_DEBUG", "1");
         let log = fix_shortcuts(&old, &new);
         let out =
             run("(New-Object -ComObject WScript.Shell).CreateShortcut($env:NG_LNK).TargetPath");
         let _ = std::fs::remove_file(&lnk);
         let target = String::from_utf8_lossy(&out.stdout).trim().to_string();
         assert!(
-            target.eq_ignore_ascii_case(&new.to_string_lossy()),
+            long_path(Path::new(&target))
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&long_path(&new).to_string_lossy()),
             "{target}\nsnelkoppeling {}\nuitvoer: {log}",
             lnk.display()
         );
