@@ -1,9 +1,12 @@
-//! Updates voor de Rust-versie van Nachtwacht, via GitHub Releases.
+//! Updates voor Nightgazer (de Rust-app), via GitHub Releases.
 //!
 //! Zelfde opzet als de Python-app, maar met een programma in plaats van een codepakket:
 //!
 //! 1. Elke release heeft per platform `nachtwacht-rs-<versie>-<platform>.zip` met het
-//!    programma erin, plus `<zelfde naam>.sha256`.
+//!    programma erin, plus `<zelfde naam>.sha256`. Het programma heet `Nightgazer.exe`
+//!    (Linux: `nightgazer`). Tot en met 0.32 heette het `nachtwacht.exe`; oudere versies zoeken
+//!    nog die naam in het pakket, dus daar zit ook een klein doorstartprogramma onder die naam
+//!    in (zie [`migrate`]). De naam van het pakket blijft om dezelfde reden `nachtwacht-rs-`.
 //! 2. Een update wordt gedownload, gecontroleerd en uitgepakt in
 //!    `<datamap>/rust/versions/<versie>/`. Het geïnstalleerde programma wordt niet overschreven.
 //! 3. Bij de start kijkt het geïnstalleerde programma (dat dan als launcher werkt) of er een
@@ -50,13 +53,26 @@ pub fn platform() -> &'static str {
     }
 }
 
+/// Bestandsnaam van het programma.
 pub fn exe_name() -> &'static str {
+    if cfg!(windows) {
+        "Nightgazer.exe"
+    } else {
+        "nightgazer"
+    }
+}
+
+/// Oude bestandsnaam (tot en met 0.32). Staat nog als doorstarter naast [`exe_name`], zodat
+/// oudere versies, snelkoppelingen en taken die deze naam gebruiken blijven werken.
+pub fn legacy_exe_name() -> &'static str {
     if cfg!(windows) {
         "nachtwacht.exe"
     } else {
         "nachtwacht"
     }
 }
+
+pub mod migrate;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReleaseInfo {
@@ -250,8 +266,22 @@ impl Store {
         self.root.join("versions")
     }
 
+    /// Het programma van een gedownloade versie. Versies van vóór de naamswijziging hebben
+    /// alleen de oude naam.
     pub fn exe_of(&self, version: &str) -> PathBuf {
-        self.versions().join(version).join(exe_name())
+        let dir = self.versions().join(version);
+        let new = dir.join(exe_name());
+        let old = dir.join(legacy_exe_name());
+        if !new.is_file() && old.is_file() {
+            old
+        } else {
+            new
+        }
+    }
+
+    /// Ligt `exe` in de map met gedownloade versies (draait dit programma als update)?
+    pub fn contains(&self, exe: &Path) -> bool {
+        exe.starts_with(self.versions())
     }
 
     pub fn load(&self) -> State {
@@ -312,8 +342,9 @@ impl Store {
             let mut data = Vec::new();
             f.read_to_end(&mut data)?;
             std::fs::write(&out, data)?;
-            if rel == Path::new(exe_name()) {
-                found = true;
+            let is_new = rel == Path::new(exe_name());
+            if is_new || rel == Path::new(legacy_exe_name()) {
+                found |= is_new;
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
@@ -563,6 +594,20 @@ mod tests {
         assert!(store.load().bad.contains(&"0.3.0".to_string()));
         assert_eq!(store.rollback(), None);
         assert_eq!(store.choose("0.1.0"), Launch::Here);
+    }
+
+    #[test]
+    fn old_downloads_keep_working_under_old_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        let v = dir.path().join("versions/0.32.0");
+        std::fs::create_dir_all(&v).unwrap();
+        std::fs::write(v.join(legacy_exe_name()), b"x").unwrap();
+        assert_eq!(store.exe_of("0.32.0"), v.join(legacy_exe_name()));
+        std::fs::write(v.join(exe_name()), b"x").unwrap();
+        assert_eq!(store.exe_of("0.32.0"), v.join(exe_name()));
+        assert!(store.contains(&v.join(exe_name())));
+        assert!(!store.contains(Path::new("/elders/Nightgazer.exe")));
     }
 
     #[test]

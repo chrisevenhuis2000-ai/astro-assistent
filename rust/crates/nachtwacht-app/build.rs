@@ -1,4 +1,4 @@
-// Op Windows het Nightgazer-icoon in nachtwacht.exe zetten (bestandsnaam blijft voor de updater).
+// Op Windows het Nightgazer-icoon en de naam in Nightgazer.exe (en de doorstarter nachtwacht.exe) zetten.
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
