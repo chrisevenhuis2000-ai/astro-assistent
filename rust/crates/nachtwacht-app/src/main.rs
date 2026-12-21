@@ -883,6 +883,8 @@ struct App {
     first_frame: bool,
     /// Welkom tonen bij de allereerste start (nog geen instellingenbestand).
     welcome: bool,
+    /// Vinkje in het welkom: de hemelfoto's van de hele hemel downloaden.
+    welcome_sky: bool,
     bar: topbar::TopBar,
 }
 
@@ -991,6 +993,7 @@ impl App {
         sh.dev_env_hooks(&cc.egui_ctx);
         sh.polar_env_hook(&cc.egui_ctx);
         sh.framing_env_hook();
+        sh.framing_sky_resume(&cc.egui_ctx);
         combine_page::env_hooks(&mut sh);
         if std::env::var_os("NACHTWACHT_POLAR_FINDER").is_some() {
             sh.polar_view = 1;
@@ -1059,6 +1062,7 @@ impl App {
             logo,
             first_frame: true,
             welcome,
+            welcome_sky: false,
             bar: topbar::TopBar::default(),
         }
     }
@@ -1316,6 +1320,27 @@ impl App {
                         );
                     });
                 }
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(42.0);
+                    ui.vertical(|ui| {
+                        let (_, mb) = nachtwacht_solve::hips::allsky_estimate(5, Some(loc.lat));
+                        widgets::check(
+                            ui,
+                            p,
+                            &mut self.welcome_sky,
+                            tr!(
+                                "Hemelfoto's van de hele hemel downloaden (ongeveer {s} GB)",
+                                s = crate::framing_page::dec1(mb / 1024.0)
+                            ),
+                        );
+                        widgets::help_text(
+                            ui,
+                            p,
+                            tr!("Voor Kadreren: een echte foto van de hemel achter je beeldveld, ook zonder internet. Loopt op de achtergrond; kan ook later, in Kadreren."),
+                        );
+                    });
+                });
                 ui.add_space(16.0);
                 ui.horizontal(|ui| {
                     if widgets::primary(ui, p, tr!("Naar Instellingen")).clicked() {
@@ -1328,6 +1353,9 @@ impl App {
             });
         if let Some(go) = close {
             self.welcome = false;
+            if self.welcome_sky {
+                self.sh.framing_sky_start(ctx, 5);
+            }
             if let Some(pg) = go {
                 self.page = pg;
             }

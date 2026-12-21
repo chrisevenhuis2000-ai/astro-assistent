@@ -1036,9 +1036,10 @@ anders als cirkel van de gemiddelde maat), een RA/Dec-net met labels, een kompas
 schaalstreep. Het kader is het beeldveld van de camera en brandpuntsafstand uit
 *Instellingen › Uitrusting*.
 
-- **Slepen in het kader** verschuift het kader; **slepen aan het bolletje** draait het;
-  **slepen erbuiten** verschuift de kaart. Het muiswiel zoomt, dubbelklikken zet het kader in
-  het midden.
+- **Slepen** verschuift altijd de kaart, ook binnen het kader. Het kader verplaats je aan de
+  **greep in het midden** (het rondje met vier pijltjes), of door **Shift** ingedrukt te houden
+  en in het kader te slepen. **Slepen aan het bolletje** draait het kader. Het muiswiel zoomt,
+  dubbelklikken zet het kader in het midden.
 - **Laatste opname**: het veld van de laatst opgeloste opname (Apparatuur › Plate solving) als
   stippellijn.
 
@@ -1063,6 +1064,15 @@ schaalstreep. Het kader is het beeldveld van de camera en brandpuntsafstand uit
   keer verder ingezoomd dan de passende kaart (bij aanwijzen staat hoeveel tegels en megabytes;
   voor M33 met de 6D op 731 mm ongeveer 250 tegels, 15 MB). Eronder hoeveel er bewaard is, met
   *Wissen*.
+- *Hele hemel*: alles in één keer, op drie niveaus: *Overzicht* (tot orde 4, ongeveer 150 MB,
+  26″ per pixel, voor grote velden), *Standaard* (tot orde 5, ongeveer 0,9 GB, 13″) en *Scherp*
+  (tot orde 6, ongeveer 4 GB, 6″, scherp bij de passende kaart van de 6D op 731 mm). Met
+  *Alleen wat vanaf … boven de horizon komt* (standaard aan) slaat hij de hemel over die je
+  vanaf je plek nooit ziet; vanuit Nederland scheelt dat ongeveer een vijfde. De download loopt
+  op de achtergrond met voortgang en resterende tijd, slaat over wat al op schijf staat, en gaat
+  na het sluiten van de app bij de volgende start vanzelf verder. *Stoppen* stopt hem tot je
+  opnieuw klikt. Inzoomen voorbij het gekozen niveau haalt de rest per doel van internet. Het
+  welkomstscherm van de eerste start heeft hiervoor een vinkje (*Standaard*).
 - *Acties*: *Richt hierheen en centreer* (bij een mozaïek: *Richt op paneel n en centreer*)
   opent de bevestiging voor richten en centreren op het tabblad *Apparatuur*. *Bewaar als
   doel…* bewaart het kader (midden, camerahoek en mozaïek) als eigen doel; het staat daarna bij

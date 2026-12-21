@@ -164,6 +164,41 @@ impl Shared {
         self.framing_fit();
     }
 
+    /// De hele hemel tot en met `order` gaan downloaden en dat onthouden, zodat het na een
+    /// herstart vanzelf verdergaat.
+    pub fn framing_sky_start(&mut self, ctx: &egui::Context, order: u8) {
+        let k = self.settings.section_mut("kadreren");
+        k["hele_hemel"] = json!(order);
+        let _ = self.settings.save();
+        let lat = self.framing_sky_lat();
+        self.framing.photo.download_sky(ctx, order, lat);
+    }
+
+    /// Breedte waarvoor de onzichtbare hemel wordt overgeslagen (`None`: de hele bol).
+    fn framing_sky_lat(&self) -> Option<f64> {
+        let only_visible = self.settings.data["kadreren"]["hele_hemel_zichtbaar"]
+            .as_bool()
+            .unwrap_or(true);
+        only_visible.then(|| self.settings.location().lat)
+    }
+
+    /// Bij het starten: een onafgemaakte download van de hele hemel weer oppakken.
+    pub fn framing_sky_resume(&mut self, ctx: &egui::Context) {
+        let order = self.settings.data["kadreren"]["hele_hemel"]
+            .as_u64()
+            .unwrap_or(0) as u8;
+        let online = self.settings.data["kadreren"]["hemelfoto_online"]
+            .as_bool()
+            .unwrap_or(true);
+        if order >= nachtwacht_solve::hips::MIN_ORDER
+            && online
+            && std::env::var_os("NACHTWACHT_OFFLINE").is_none()
+        {
+            let lat = self.framing_sky_lat();
+            self.framing.photo.download_sky(ctx, order, lat);
+        }
+    }
+
     /// Kaart passend rond het kader.
     pub fn framing_fit(&mut self) {
         let f = &mut self.framing;
@@ -389,7 +424,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let optics = sh.settings.optics();
     let f = &sh.framing.frame;
     let sub = tr!(
-        "Beeldveld {a}° × {b}° bij {c} mm · sleep het kader, draai aan het bolletje, muiswiel = zoomen: hoe verder in, hoe scherper de hemelfoto",
+        "Beeldveld {a}° × {b}° bij {c} mm · sleep de kaart, verplaats het kader aan de greep in het midden, draai aan het bolletje, muiswiel = zoomen",
         a = format!("{:.2}", f.fov_deg.0),
         b = format!("{:.2}", f.fov_deg.1),
         c = format!("{:.0}", optics.focal_length_mm)
@@ -439,13 +474,25 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
         let f = &mut sh.framing;
         let handle =
             handle_pos(&f.view, &f.frame).map(|(x, y)| pos2(c.x + x as f32, c.y + y as f32));
+        // het kader verplaats je aan de greep in het midden (of met Shift ingedrukt);
+        // gewoon slepen verschuift altijd de kaart, ook binnen het kader
+        let grip = f
+            .view
+            .to_screen(f.frame.ra_deg, f.frame.dec_deg)
+            .map(|(x, y)| pos2(c.x + x as f32, c.y + y as f32));
+        let shift = ui.input(|i| i.modifiers.shift);
+        let on_grip = |q: Pos2| grip.is_some_and(|g| g.distance(q) < GRIP_R + 4.0);
+        let on_handle = |q: Pos2| handle.is_some_and(|hp| hp.distance(q) < 14.0);
         if resp.drag_started() {
-            if let Some(q) = ptr {
+            // waar de knop werd ingedrukt, niet waar de muis is als het slepen begint
+            // (dat is al een paar pixels verder, soms buiten de greep)
+            let start = ui.input(|i| i.pointer.press_origin()).or(ptr);
+            if let Some(q) = start {
                 let (x, y) = rel(q);
                 let (ra, dec) = f.view.to_sky(x, y);
-                f.drag = Some(if handle.is_some_and(|hp| hp.distance(q) < 14.0) {
+                f.drag = Some(if on_handle(q) {
                     DragMode::Rotate
-                } else if f.frame.contains(ra, dec) {
+                } else if on_grip(q) || (shift && f.frame.contains(ra, dec)) {
                     DragMode::Frame
                 } else {
                     DragMode::Pan
@@ -481,21 +528,22 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
                     .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
             }
             let cursor = match f.drag {
-                Some(DragMode::Pan) | Some(DragMode::Frame) => egui::CursorIcon::Grabbing,
+                Some(DragMode::Pan) => egui::CursorIcon::Grabbing,
+                Some(DragMode::Frame) => egui::CursorIcon::Move,
                 Some(DragMode::Rotate) => egui::CursorIcon::Alias,
                 None => match ptr {
-                    Some(q) if handle.is_some_and(|hp| hp.distance(q) < 14.0) => {
-                        egui::CursorIcon::Alias
+                    Some(q) if on_handle(q) => egui::CursorIcon::Alias,
+                    Some(q) if on_grip(q) => egui::CursorIcon::Move,
+                    Some(q)
+                        if shift && {
+                            let (x, y) = rel(q);
+                            let (ra, dec) = f.view.to_sky(x, y);
+                            f.frame.contains(ra, dec)
+                        } =>
+                    {
+                        egui::CursorIcon::Move
                     }
-                    Some(q) => {
-                        let (x, y) = rel(q);
-                        let (ra, dec) = f.view.to_sky(x, y);
-                        if f.frame.contains(ra, dec) {
-                            egui::CursorIcon::Grab
-                        } else {
-                            egui::CursorIcon::Default
-                        }
-                    }
+                    Some(_) => egui::CursorIcon::Grab,
                     None => egui::CursorIcon::Default,
                 },
             };
@@ -631,9 +679,31 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
     }
     // midden, boven en het draaibolletje
     if let Some(m) = to(f.frame.ra_deg, f.frame.dec_deg) {
-        let s = Stroke::new(1.2, p.accent);
-        painter.line_segment([m - vec2(9.0, 0.0), m + vec2(9.0, 0.0)], s);
-        painter.line_segment([m - vec2(0.0, 9.0), m + vec2(0.0, 9.0)], s);
+        // greep om het kader te verplaatsen: rondje met vier pijltjes
+        let hot =
+            f.drag == Some(DragMode::Frame) || ptr.is_some_and(|q| q.distance(m) < GRIP_R + 4.0);
+        let r = if hot { GRIP_R + 1.5 } else { GRIP_R };
+        painter.circle_filled(
+            m,
+            r,
+            if hot {
+                p.accent
+            } else {
+                bg.gamma_multiply(0.85)
+            },
+        );
+        painter.circle_stroke(m, r, Stroke::new(1.5, p.accent));
+        let ink = if hot { bg } else { p.accent };
+        let s = Stroke::new(1.3, ink);
+        let a = r - 3.5;
+        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            let d = vec2(dx, dy);
+            let tip = m + d * a;
+            let side = vec2(-dy, dx) * 2.6;
+            painter.line_segment([m + d * 2.0, tip], s);
+            painter.line_segment([tip, tip - d * 2.6 + side], s);
+            painter.line_segment([tip, tip - d * 2.6 - side], s);
+        }
     }
     if let Some((hx, hy)) = handle_pos(&view, &f.frame) {
         let hp = pos2(c.x + hx as f32, c.y + hy as f32);
@@ -748,13 +818,16 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
     } else {
         ui.label(
             RichText::new(tr!(
-                "Slepen buiten het kader = kaart verschuiven · dubbelklik = kader in het midden"
+                "Slepen = kaart verschuiven · greep in het midden (of Shift + slepen) = kader verplaatsen · dubbelklik = kader in het midden"
             ))
             .size(11.5)
             .color(p.faint),
         );
     }
 }
+
+/// Straal van de greep in het midden van het kader.
+const GRIP_R: f32 = 9.0;
 
 /// Plek van het draaibolletje: boven het midden van de bovenrand, iets erbuiten.
 fn handle_pos(view: &View, f: &Framing) -> Option<(f64, f64)> {
@@ -1556,6 +1629,8 @@ fn photo_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 .wrap(),
             );
         }
+        sky_section(ui, p, &ctx, sh);
+        let fs = &mut sh.framing;
         ui.horizontal(|ui| {
             let size = match fs.photo.disk {
                 Some(b) => format!("{:.1} MB", b as f64 / 1_048_576.0),
@@ -1580,4 +1655,160 @@ fn photo_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             .color(p.faint),
         );
     });
+}
+
+/// Keuze en voortgang voor de hele hemel in één keer.
+fn sky_section(ui: &mut Ui, p: &Palette, ctx: &egui::Context, sh: &mut Shared) {
+    use nachtwacht_solve::hips;
+    ui.add_space(8.0);
+    section(ui, p, tr!("HELE HEMEL"));
+    let k = &sh.settings.data["kadreren"];
+    let mut order = k["hele_hemel_keuze"]
+        .as_u64()
+        .or(k["hele_hemel"].as_u64())
+        .filter(|o| (4..=6).contains(o))
+        .unwrap_or(5) as u8;
+    let mut visible = k["hele_hemel_zichtbaar"].as_bool().unwrap_or(true);
+    let busy = sh.framing.photo.sky_downloading();
+    let mut changed = false;
+    ui.add_enabled_ui(!busy, |ui| {
+        let opts = [
+            (4u8, tr!("Overzicht")),
+            (5u8, tr!("Standaard")),
+            (6u8, tr!("Scherp")),
+        ];
+        changed |= segmented(ui, p, &mut order, &opts);
+        let loc = sh.settings.location();
+        changed |= check(
+            ui,
+            p,
+            &mut visible,
+            tr!(
+                "Alleen wat vanaf {plek} boven de horizon komt",
+                plek = loc.name
+            ),
+        )
+        .changed();
+    });
+    if changed {
+        let k = sh.settings.section_mut("kadreren");
+        k["hele_hemel_keuze"] = json!(order);
+        k["hele_hemel_zichtbaar"] = json!(visible);
+        let _ = sh.settings.save();
+    }
+    let lat = visible.then(|| sh.settings.location().lat);
+    let (n, mb) = hips::allsky_estimate(order, lat);
+    let arcsec = hips::tile_pixel_deg(order, 512) * 3600.0;
+    let size = if mb >= 1000.0 {
+        format!("{} GB", dec1(mb / 1024.0))
+    } else {
+        format!("{:.0} MB", (mb / 50.0).round() * 50.0)
+    };
+    let what = match order {
+        4 => tr!("grof, goed voor grote velden en mozaïeken"),
+        5 => tr!("bij de passende kaart net iets zacht"),
+        _ => tr!("scherp bij de passende kaart van je camera"),
+    };
+    ui.add(
+        egui::Label::new(
+            RichText::new(tr!(
+                "{n} tegels, ongeveer {s}; {a}″ per pixel, {w}. Inzoomen voorbij dit niveau haalt de rest per doel van internet.",
+                n = n,
+                s = size,
+                a = format!("{arcsec:.0}"),
+                w = what
+            ))
+            .size(11.5)
+            .color(p.muted),
+        )
+        .wrap(),
+    );
+    let mut stop = false;
+    let ph = &mut sh.framing.photo;
+    if busy {
+        match ph.sky_progress {
+            Some((d, t, _, started)) if t > 0 => {
+                let el = started.elapsed().as_secs_f64();
+                let eta = if d > 20 && el > 5.0 {
+                    let left = (t - d) as f64 * el / d as f64;
+                    if left > 5400.0 {
+                        tr!("nog ongeveer {u} uur", u = dec1(left / 3600.0))
+                    } else {
+                        tr!(
+                            "nog ongeveer {m} min",
+                            m = format!("{:.0}", (left / 60.0).ceil())
+                        )
+                    }
+                } else {
+                    tr!("tijd schatten…").to_string()
+                };
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::ProgressBar::new(d as f32 / t as f32)
+                            .desired_width(ui.available_width() - 90.0)
+                            .text(format!("{d} / {t}")),
+                    );
+                    if crate::widgets::compact(ui, tr!("Stoppen")).clicked() {
+                        stop = true;
+                    }
+                });
+                ui.label(RichText::new(eta).size(11.5).color(p.muted));
+            }
+            _ => {
+                ui.horizontal(|ui| {
+                    crate::fx::orbit_spinner(ui, p, 16.0);
+                    ui.label(
+                        RichText::new(tr!("Kijken wat er al op schijf staat…"))
+                            .size(11.5)
+                            .color(p.muted),
+                    );
+                });
+            }
+        }
+        ui.label(
+            RichText::new(tr!(
+                "Loopt op de achtergrond, ook als je naar een ander tabblad gaat. Sluit je de app, dan gaat hij bij de volgende start verder."
+            ))
+            .size(11.0)
+            .color(p.faint),
+        );
+    } else {
+        let r = ui
+            .add(
+                egui::Button::new(tr!("Download de hele hemel ({s})", s = size))
+                    .min_size(vec2(ui.available_width(), 28.0)),
+            )
+            .on_hover_text(tr!(
+                "Wat al op schijf staat, wordt overgeslagen. Stoppen kan altijd; daarna gaat hij verder waar hij was."
+            ));
+        if r.clicked() {
+            sh.framing_sky_start(ctx, order);
+        }
+    }
+    if stop {
+        sh.framing.photo.stop_sky();
+        // bewust gestopt: niet bij de volgende start vanzelf verder
+        sh.settings.section_mut("kadreren")["hele_hemel"] = json!(0);
+        let _ = sh.settings.save();
+    }
+    if let Some((m, err)) = &sh.framing.photo.sky_msg {
+        ui.add(
+            egui::Label::new(RichText::new(m).size(11.5).color(if *err {
+                p.warning
+            } else {
+                p.good_text
+            }))
+            .wrap(),
+        );
+    }
+}
+
+/// Getal met één decimaal, met een komma in het Nederlands.
+pub fn dec1(v: f64) -> String {
+    let t = format!("{v:.1}");
+    if nachtwacht_i18n::lang() == nachtwacht_i18n::Lang::Nl {
+        t.replace('.', ",")
+    } else {
+        t
+    }
 }

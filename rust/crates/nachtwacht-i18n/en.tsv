@@ -2430,7 +2430,6 @@ Sterrencatalogus niet gedownload: alleen deep-sky-objecten	Star catalogue not do
 Sterrencatalogus openen…	Opening star catalogue…
 Sterren laden…	Loading stars…
 {n} sterren tot magnitude {m}	{n} stars down to magnitude {m}
-Slepen buiten het kader = kaart verschuiven · dubbelklik = kader in het midden	Drag outside the frame = pan the map · double-click = centre the frame
 N	N
 Zoek een doel: M31, NGC 7000, Rozetnevel	Find a target: M31, NGC 7000, Rosette Nebula
 Midden (J2000)	Centre (J2000)
@@ -3732,7 +3731,6 @@ Klaar: {n} tegels bewaard. Dit doel werkt nu ook zonder internet.	Done: {n} tile
 Hemelfoto: geen internet, alleen wat al bewaard is	Sky photo: no internet, only what is already saved
 Hemelfoto scherper maken… nog {n} tegels	Sharpening sky photo… {n} tiles to go
 Alles voor dit doel staat al op schijf.	Everything for this target is already on disk.
-Beeldveld {a}° × {b}° bij {c} mm · sleep het kader, draai aan het bolletje, muiswiel = zoomen: hoe verder in, hoe scherper de hemelfoto	Field {a}° × {b}° at {c} mm · drag the frame, turn the knob, mouse wheel = zoom: the further in, the sharper the sky photo
 Hemelfoto	Sky photo
 Echte opname van de hemel (DSS2 in kleur) onder de kaart	Real photograph of the sky (DSS2 colour) under the chart
 Sterpunten	Star dots
@@ -3751,3 +3749,24 @@ Bron: Digitized Sky Survey, STScI/NASA; HiPS van CDS Straatsburg (ODbL).	Source:
 De NINA-koppeling staat aan. Wil je alles in Nightgazer zelf doen? Zet hem uit: camera, montering en PHD2 verbind je dan op het tabblad Apparatuur.	The NINA link is on. Want to do everything in Nightgazer itself? Turn it off: you then connect camera, mount and PHD2 on the Equipment tab.
 NINA-koppeling uitzetten	Turn off NINA link
 Hemelfoto DSS2 in kleur · zoom in voor meer detail	Sky photo DSS2 colour · zoom in for more detail
+Slepen = kaart verschuiven · greep in het midden (of Shift + slepen) = kader verplaatsen · dubbelklik = kader in het midden	Drag = move the chart · grip in the centre (or Shift + drag) = move the frame · double-click = frame to the centre
+Beeldveld {a}° × {b}° bij {c} mm · sleep de kaart, verplaats het kader aan de greep in het midden, draai aan het bolletje, muiswiel = zoomen	Field {a}° × {b}° at {c} mm · drag the chart, move the frame by the grip in the centre, turn the knob, mouse wheel = zoom
+Alleen wat vanaf {plek} boven de horizon komt	Only what rises above the horizon from {plek}
+Download de hele hemel ({s})	Download the whole sky ({s})
+Gestopt na {n} tegels. Klik nog eens om verder te gaan; wat er al is, blijft.	Stopped after {n} tiles. Click again to continue; what is already there stays.
+HELE HEMEL	WHOLE SKY
+Hemelfoto's van de hele hemel downloaden (ongeveer {s} GB)	Download sky photos of the whole sky (about {s} GB)
+Kijken wat er al op schijf staat…	Checking what is already on disk…
+Klaar: de hele hemel staat op deze computer ({n} tegels). Kadreren werkt nu overal zonder internet.	Done: the whole sky is on this computer ({n} tiles). Framing now works everywhere without internet.
+Loopt op de achtergrond, ook als je naar een ander tabblad gaat. Sluit je de app, dan gaat hij bij de volgende start verder.	Runs in the background, also when you switch tabs. If you close the app, it continues at the next start.
+Onderbroken: geen verbinding met de tegelservers ({e}). Gaat bij de volgende start vanzelf verder.	Interrupted: no connection to the tile servers ({e}). Continues by itself at the next start.
+Scherp	Sharp
+Voor Kadreren: een echte foto van de hemel achter je beeldveld, ook zonder internet. Loopt op de achtergrond; kan ook later, in Kadreren.	For Framing: a real photo of the sky behind your field of view, also without internet. Runs in the background; can also be done later, in Framing.
+Wat al op schijf staat, wordt overgeslagen. Stoppen kan altijd; daarna gaat hij verder waar hij was.	What is already on disk is skipped. You can stop at any time; it then continues where it left off.
+bij de passende kaart net iets zacht	slightly soft at the fitted chart
+grof, goed voor grote velden en mozaïeken	coarse, good for wide fields and mosaics
+nog ongeveer {m} min	about {m} min left
+nog ongeveer {u} uur	about {u} h left
+scherp bij de passende kaart van je camera	sharp at the fitted chart of your camera
+tijd schatten…	estimating time…
+{n} tegels, ongeveer {s}; {a}″ per pixel, {w}. Inzoomen voorbij dit niveau haalt de rest per doel van internet.	{n} tiles, about {s}; {a}″ per pixel, {w}. Zooming in beyond this level fetches the rest per target from the internet.
