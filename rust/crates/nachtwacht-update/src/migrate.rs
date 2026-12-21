@@ -150,6 +150,7 @@ foreach ($d in $dirs) {
   if (-not $d -or -not (Test-Path $d)) { continue }
   Get-ChildItem -LiteralPath $d -Filter *.lnk -Recurse | ForEach-Object {
     $l = $sh.CreateShortcut($_.FullName)
+    if ($env:NG_DEBUG) { "lnk $($_.FullName) -> [$($l.TargetPath)] old=[$old]" }
     if ($l.TargetPath -ieq $old) {
       $l.TargetPath = $new
       if ($l.IconLocation -like "$old*") { $l.IconLocation = "$new,0" }
@@ -307,6 +308,7 @@ mod tests {
                 .unwrap()
         };
         run("$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:NG_LNK); $l.TargetPath=$env:NG_T; $l.Save()");
+        std::env::set_var("NG_DEBUG", "1");
         let log = fix_shortcuts(&old, &new);
         let out =
             run("(New-Object -ComObject WScript.Shell).CreateShortcut($env:NG_LNK).TargetPath");
