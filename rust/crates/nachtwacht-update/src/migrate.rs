@@ -126,7 +126,8 @@ pub fn after_boot() {
     match migrate_dir(&dir, &this, shim.as_deref()) {
         Ok(r) => {
             if r.copied || r.shimmed {
-                fix_shortcuts(&dir.join(legacy_exe_name()), &dir.join(exe_name()));
+                let log = fix_shortcuts(&dir.join(legacy_exe_name()), &dir.join(exe_name()));
+                eprintln!("overgang naar {}: {r:?}\n{log}", exe_name());
             }
         }
         Err(e) => eprintln!("overgang naar {} mislukt: {e}", exe_name()),
@@ -136,7 +137,8 @@ pub fn after_boot() {
 /// Snelkoppelingen en het icoon in Windows-instellingen > Apps naar de nieuwe naam laten wijzen.
 /// Gaat via PowerShell (WScript.Shell); mislukt dat, dan werkt de oude naam via het
 /// doorstartprogramma nog steeds.
-pub fn fix_shortcuts(old: &Path, new: &Path) {
+/// Geeft de uitvoer van PowerShell terug (voor de test en het logboek).
+pub fn fix_shortcuts(old: &Path, new: &Path) -> String {
     const SCRIPT: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
 $old = $env:NG_OLD; $new = $env:NG_NEW
@@ -152,6 +154,7 @@ foreach ($d in $dirs) {
       $l.TargetPath = $new
       if ($l.IconLocation -like "$old*") { $l.IconLocation = "$new,0" }
       $l.Save()
+      "omgezet: $($_.FullName)"
     }
   }
 }
@@ -160,6 +163,7 @@ if (Test-Path $k) {
   $v = (Get-ItemProperty -LiteralPath $k).DisplayIcon
   if ($v -and $v -ieq $old) { Set-ItemProperty -LiteralPath $k -Name DisplayIcon -Value $new }
 }
+foreach ($e in $Error) { "fout: $e" }
 "#;
     // Als -EncodedCommand (UTF-16LE, base64): aanhalingstekens en regeleinden in een gewoon
     // -Command-argument komen niet heel aan bij PowerShell 5.1.
@@ -174,15 +178,18 @@ if (Test-Path $k) {
     ])
     .env("NG_OLD", old)
     .env("NG_NEW", new)
-    .stdin(std::process::Stdio::null())
-    .stdout(std::process::Stdio::null())
-    .stderr(std::process::Stdio::null());
+    .stdin(std::process::Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000); // geen consolevenster
     }
-    let _ = c.status();
+    match c.output() {
+        Ok(o) => {
+            String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr)
+        }
+        Err(e) => format!("powershell start niet: {e}"),
+    }
 }
 
 /// Script voor `powershell -EncodedCommand`: UTF-16LE, daarna base64.
@@ -300,7 +307,7 @@ mod tests {
                 .unwrap()
         };
         run("$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:NG_LNK); $l.TargetPath=$env:NG_T; $l.Save()");
-        fix_shortcuts(&old, &new);
+        let log = fix_shortcuts(&old, &new);
         let out =
             run("(New-Object -ComObject WScript.Shell).CreateShortcut($env:NG_LNK).TargetPath");
         let _ = std::fs::remove_file(&lnk);
