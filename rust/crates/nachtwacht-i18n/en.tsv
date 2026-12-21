@@ -2430,7 +2430,6 @@ Sterrencatalogus niet gedownload: alleen deep-sky-objecten	Star catalogue not do
 Sterrencatalogus openen…	Opening star catalogue…
 Sterren laden…	Loading stars…
 {n} sterren tot magnitude {m}	{n} stars down to magnitude {m}
-Slepen buiten het kader = kaart verschuiven · dubbelklik = kader in het midden	Drag outside the frame = pan the map · double-click = centre the frame
 N	N
 Zoek een doel: M31, NGC 7000, Rozetnevel	Find a target: M31, NGC 7000, Rosette Nebula
 Midden (J2000)	Centre (J2000)
@@ -3732,7 +3731,6 @@ Klaar: {n} tegels bewaard. Dit doel werkt nu ook zonder internet.	Done: {n} tile
 Hemelfoto: geen internet, alleen wat al bewaard is	Sky photo: no internet, only what is already saved
 Hemelfoto scherper maken… nog {n} tegels	Sharpening sky photo… {n} tiles to go
 Alles voor dit doel staat al op schijf.	Everything for this target is already on disk.
-Beeldveld {a}° × {b}° bij {c} mm · sleep het kader, draai aan het bolletje, muiswiel = zoomen: hoe verder in, hoe scherper de hemelfoto	Field {a}° × {b}° at {c} mm · drag the frame, turn the knob, mouse wheel = zoom: the further in, the sharper the sky photo
 Hemelfoto	Sky photo
 Echte opname van de hemel (DSS2 in kleur) onder de kaart	Real photograph of the sky (DSS2 colour) under the chart
 Sterpunten	Star dots
@@ -3751,3 +3749,5 @@ Bron: Digitized Sky Survey, STScI/NASA; HiPS van CDS Straatsburg (ODbL).	Source:
 De NINA-koppeling staat aan. Wil je alles in Nightgazer zelf doen? Zet hem uit: camera, montering en PHD2 verbind je dan op het tabblad Apparatuur.	The NINA link is on. Want to do everything in Nightgazer itself? Turn it off: you then connect camera, mount and PHD2 on the Equipment tab.
 NINA-koppeling uitzetten	Turn off NINA link
 Hemelfoto DSS2 in kleur · zoom in voor meer detail	Sky photo DSS2 colour · zoom in for more detail
+Slepen = kaart verschuiven · greep in het midden (of Shift + slepen) = kader verplaatsen · dubbelklik = kader in het midden	Drag = move the chart · grip in the centre (or Shift + drag) = move the frame · double-click = frame to the centre
+Beeldveld {a}° × {b}° bij {c} mm · sleep de kaart, verplaats het kader aan de greep in het midden, draai aan het bolletje, muiswiel = zoomen	Field {a}° × {b}° at {c} mm · drag the chart, move the frame by the grip in the centre, turn the knob, mouse wheel = zoom

@@ -1036,9 +1036,10 @@ anders als cirkel van de gemiddelde maat), een RA/Dec-net met labels, een kompas
 schaalstreep. Het kader is het beeldveld van de camera en brandpuntsafstand uit
 *Instellingen › Uitrusting*.
 
-- **Slepen in het kader** verschuift het kader; **slepen aan het bolletje** draait het;
-  **slepen erbuiten** verschuift de kaart. Het muiswiel zoomt, dubbelklikken zet het kader in
-  het midden.
+- **Slepen** verschuift altijd de kaart, ook binnen het kader. Het kader verplaats je aan de
+  **greep in het midden** (het rondje met vier pijltjes), of door **Shift** ingedrukt te houden
+  en in het kader te slepen. **Slepen aan het bolletje** draait het kader. Het muiswiel zoomt,
+  dubbelklikken zet het kader in het midden.
 - **Laatste opname**: het veld van de laatst opgeloste opname (Apparatuur › Plate solving) als
   stippellijn.
 

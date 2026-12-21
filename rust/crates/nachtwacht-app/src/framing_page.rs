@@ -389,7 +389,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let optics = sh.settings.optics();
     let f = &sh.framing.frame;
     let sub = tr!(
-        "Beeldveld {a}° × {b}° bij {c} mm · sleep het kader, draai aan het bolletje, muiswiel = zoomen: hoe verder in, hoe scherper de hemelfoto",
+        "Beeldveld {a}° × {b}° bij {c} mm · sleep de kaart, verplaats het kader aan de greep in het midden, draai aan het bolletje, muiswiel = zoomen",
         a = format!("{:.2}", f.fov_deg.0),
         b = format!("{:.2}", f.fov_deg.1),
         c = format!("{:.0}", optics.focal_length_mm)
@@ -439,13 +439,25 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
         let f = &mut sh.framing;
         let handle =
             handle_pos(&f.view, &f.frame).map(|(x, y)| pos2(c.x + x as f32, c.y + y as f32));
+        // het kader verplaats je aan de greep in het midden (of met Shift ingedrukt);
+        // gewoon slepen verschuift altijd de kaart, ook binnen het kader
+        let grip = f
+            .view
+            .to_screen(f.frame.ra_deg, f.frame.dec_deg)
+            .map(|(x, y)| pos2(c.x + x as f32, c.y + y as f32));
+        let shift = ui.input(|i| i.modifiers.shift);
+        let on_grip = |q: Pos2| grip.is_some_and(|g| g.distance(q) < GRIP_R + 4.0);
+        let on_handle = |q: Pos2| handle.is_some_and(|hp| hp.distance(q) < 14.0);
         if resp.drag_started() {
-            if let Some(q) = ptr {
+            // waar de knop werd ingedrukt, niet waar de muis is als het slepen begint
+            // (dat is al een paar pixels verder, soms buiten de greep)
+            let start = ui.input(|i| i.pointer.press_origin()).or(ptr);
+            if let Some(q) = start {
                 let (x, y) = rel(q);
                 let (ra, dec) = f.view.to_sky(x, y);
-                f.drag = Some(if handle.is_some_and(|hp| hp.distance(q) < 14.0) {
+                f.drag = Some(if on_handle(q) {
                     DragMode::Rotate
-                } else if f.frame.contains(ra, dec) {
+                } else if on_grip(q) || (shift && f.frame.contains(ra, dec)) {
                     DragMode::Frame
                 } else {
                     DragMode::Pan
@@ -481,21 +493,22 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
                     .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
             }
             let cursor = match f.drag {
-                Some(DragMode::Pan) | Some(DragMode::Frame) => egui::CursorIcon::Grabbing,
+                Some(DragMode::Pan) => egui::CursorIcon::Grabbing,
+                Some(DragMode::Frame) => egui::CursorIcon::Move,
                 Some(DragMode::Rotate) => egui::CursorIcon::Alias,
                 None => match ptr {
-                    Some(q) if handle.is_some_and(|hp| hp.distance(q) < 14.0) => {
-                        egui::CursorIcon::Alias
+                    Some(q) if on_handle(q) => egui::CursorIcon::Alias,
+                    Some(q) if on_grip(q) => egui::CursorIcon::Move,
+                    Some(q)
+                        if shift && {
+                            let (x, y) = rel(q);
+                            let (ra, dec) = f.view.to_sky(x, y);
+                            f.frame.contains(ra, dec)
+                        } =>
+                    {
+                        egui::CursorIcon::Move
                     }
-                    Some(q) => {
-                        let (x, y) = rel(q);
-                        let (ra, dec) = f.view.to_sky(x, y);
-                        if f.frame.contains(ra, dec) {
-                            egui::CursorIcon::Grab
-                        } else {
-                            egui::CursorIcon::Default
-                        }
-                    }
+                    Some(_) => egui::CursorIcon::Grab,
                     None => egui::CursorIcon::Default,
                 },
             };
@@ -631,9 +644,31 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
     }
     // midden, boven en het draaibolletje
     if let Some(m) = to(f.frame.ra_deg, f.frame.dec_deg) {
-        let s = Stroke::new(1.2, p.accent);
-        painter.line_segment([m - vec2(9.0, 0.0), m + vec2(9.0, 0.0)], s);
-        painter.line_segment([m - vec2(0.0, 9.0), m + vec2(0.0, 9.0)], s);
+        // greep om het kader te verplaatsen: rondje met vier pijltjes
+        let hot =
+            f.drag == Some(DragMode::Frame) || ptr.is_some_and(|q| q.distance(m) < GRIP_R + 4.0);
+        let r = if hot { GRIP_R + 1.5 } else { GRIP_R };
+        painter.circle_filled(
+            m,
+            r,
+            if hot {
+                p.accent
+            } else {
+                bg.gamma_multiply(0.85)
+            },
+        );
+        painter.circle_stroke(m, r, Stroke::new(1.5, p.accent));
+        let ink = if hot { bg } else { p.accent };
+        let s = Stroke::new(1.3, ink);
+        let a = r - 3.5;
+        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            let d = vec2(dx, dy);
+            let tip = m + d * a;
+            let side = vec2(-dy, dx) * 2.6;
+            painter.line_segment([m + d * 2.0, tip], s);
+            painter.line_segment([tip, tip - d * 2.6 + side], s);
+            painter.line_segment([tip, tip - d * 2.6 - side], s);
+        }
     }
     if let Some((hx, hy)) = handle_pos(&view, &f.frame) {
         let hp = pos2(c.x + hx as f32, c.y + hy as f32);
@@ -748,13 +783,16 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
     } else {
         ui.label(
             RichText::new(tr!(
-                "Slepen buiten het kader = kaart verschuiven · dubbelklik = kader in het midden"
+                "Slepen = kaart verschuiven · greep in het midden (of Shift + slepen) = kader verplaatsen · dubbelklik = kader in het midden"
             ))
             .size(11.5)
             .color(p.faint),
         );
     }
 }
+
+/// Straal van de greep in het midden van het kader.
+const GRIP_R: f32 = 9.0;
 
 /// Plek van het draaibolletje: boven het midden van de bovenrand, iets erbuiten.
 fn handle_pos(view: &View, f: &Framing) -> Option<(f64, f64)> {
