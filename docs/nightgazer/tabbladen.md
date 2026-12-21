@@ -161,8 +161,10 @@ Daaronder, ingeklapt, staat de **handmatige hulp**:
 Voor de Mak-Newton. Eerst grof met laser of Cheshire, dan de sterrentest:
 
 1. Zet een heldere ster in het midden en zet de focus flink uit (een "donut").
-2. *Opname* (met je eigen camera als die op *Apparatuur* verbonden is; met de NINA-koppeling
-   aan heet de knop *Opname via NINA*), of open een bestand, of sleep het op het venster.
+2. *Opname* met de camera die op *Apparatuur* verbonden is, of open een bestand, of sleep het
+   op het venster. (Staat de NINA-koppeling nog aan, dan heet de knop *Opname via NINA* en
+   staat bovenaan een melding met de knop *NINA-koppeling uitzetten*; die melding staat ook op
+   *Checklist* en *Pooluitlijning*.)
 3. Nightgazer meet hoe ver de schaduw van de vangspiegel uit het midden zit en in welke
    richting.
 4. Geef aan wat je deed (*Schroef 1 linksom*, enzovoort) en meet opnieuw. De lijst *Metingen*
@@ -1014,12 +1016,21 @@ opdrachtregel (`nachtwacht-cli flats`, zie [cli](cli.md#flats)). Hoe het zoeken 
 ## Kadreren
 
 Het beeldveld van je camera op de sterrenkaart, om een opname te plannen: waar komt het doel in
-beeld, hoe draai je de camera, en hoeveel panelen heeft een mozaïek nodig. Alles komt uit de
-catalogi op je computer (sterren uit de eigen sterrencatalogus, objecten uit OpenNGC); er
-worden geen hemelbeelden gedownload.
+beeld, hoe draai je de camera, en hoeveel panelen heeft een mozaïek nodig.
 
-**De kaart.** Noord boven, oost links, zoals aan de hemel. Sterren zo helder als bij de zoom
-past (de regel linksboven zegt hoeveel en tot welke magnitude), deep-sky-objecten als ellips
+**De hemelfoto.** Onder de kaart ligt een echte foto van de hemel: de Digitized Sky Survey
+(DSS2) in kleur, de fotografische atlas van de hele hemel van de Palomar- en UK Schmidt-
+telescopen, in tegels (HiPS) van CDS Straatsburg. Net als in Stellarium, KStars of Aladin
+wordt het beeld scherper naarmate je inzoomt, tot ongeveer 1″ per pixel: bij een passende
+kaart zie je de vorm van de nevel of het stelsel, ingezoomd de spiraalarmen en stofbanen.
+Eerst verschijnt wat al op de computer staat (eventueel grover), daarna worden de ontbrekende
+tegels opgehaald; onderaan de kaart staat hoeveel nog. Tegels die je eenmaal zag, blijven
+bewaard in `<gegevensmap>/hemelfotos`, dus een doel dat je thuis bekeek werkt buiten ook zonder
+internet. De heldere kernen (zoals die van M42) zijn op de DSS-platen overbelicht; dat is de
+bron, niet je eigen opname.
+
+**De kaart.** Noord boven, oost links, zoals aan de hemel. Op de foto liggen
+deep-sky-objecten als ellips
 (met de echte positiehoek voor bekende grote stelsels zoals M31, M33, M81, M101, NGC 891,
 anders als cirkel van de gemiddelde maat), een RA/Dec-net met labels, een kompas en een
 schaalstreep. Het kader is het beeldveld van de camera en brandpuntsafstand uit
@@ -1044,7 +1055,14 @@ schaalstreep. Het kader is het beeldveld van de camera en brandpuntsafstand uit
   lijst van panelen met hun midden (J2000) staan eronder; klik op een paneel om het te kiezen.
   Panelen zijn genummerd zoals je het beeld ziet: rij voor rij van boven naar beneden, elke rij
   van links naar rechts.
-- *Weergave*: sterren, objecten, namen, RA/Dec-net en laatste opname aan of uit.
+- *Weergave*: hemelfoto, sterpunten (de sterren uit de eigen sterrencatalogus als punten naar
+  helderheid; standaard uit zolang de hemelfoto aan staat), objecten, namen, RA/Dec-net en
+  laatste opname aan of uit, en de helderheid van de foto. In de rode modus is de foto rood.
+- *Hemelfoto*: *Ontbrekende stukken van internet halen* (uit: alleen wat al op de computer
+  staat). *Bewaar … voor buiten (offline)* haalt vooraf alle tegels rond het kader op, tot vier
+  keer verder ingezoomd dan de passende kaart (bij aanwijzen staat hoeveel tegels en megabytes;
+  voor M33 met de 6D op 731 mm ongeveer 250 tegels, 15 MB). Eronder hoeveel er bewaard is, met
+  *Wissen*.
 - *Acties*: *Richt hierheen en centreer* (bij een mozaïek: *Richt op paneel n en centreer*)
   opent de bevestiging voor richten en centreren op het tabblad *Apparatuur*. *Bewaar als
   doel…* bewaart het kader (midden, camerahoek en mozaïek) als eigen doel; het staat daarna bij

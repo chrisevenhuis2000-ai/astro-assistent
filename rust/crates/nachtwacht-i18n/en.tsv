@@ -3364,7 +3364,7 @@ Alleen zodra de sequencer klaar is	Only as soon as the sequencer has finished
 Start zodra een nacht van het tabblad Sequentie afgelopen is. Staat in het plan de eindactie 'verwerken' aan, dan verwerkt de sequencer zelf en wacht dit tabblad niet nog een keer.	Starts as soon as a night from the Sequence tab has ended. If the plan's end action 'process' is on, the sequencer processes by itself and this tab does not do it again.
 Fijn met plate solving	Fine with plate solving
 Bovenaan deze pagina: drie punten meten, dan bijstellen.	At the top of this page: measure three points, then adjust.
-Nightgazer meet de werkelijke as van de montering uit drie opgeloste opnames en laat zien welke kant de knoppen op moeten. Werk je met NINA, dan kan TPPA daar ook.	Nightgazer measures the mount's real axis from three solved frames and shows which way the knobs have to go. If you work with NINA, TPPA can do this there too.
+Nightgazer meet de werkelijke as van de montering uit drie opgeloste opnames en laat zien welke kant de knoppen op moeten.	Nightgazer measures the mount's real axis from three solved frames and shows which way the knobs have to go.
 Drie punten	Three points
 Uitkomst	Result
 Geschiedenis niet bewaard: {e}	History not saved: {e}
@@ -3454,7 +3454,7 @@ Uit: Nightgazer stuurt je apparatuur zelf aan en het tabblad NINA verdwijnt. Je 
 Nightgazer stuurt montering, camera en focuser zelf aan (tabbladen Apparatuur en Sequentie). NINA is alleen nodig als je liever met NINA opneemt; zet de koppeling dan aan. Bestaande installaties die NINA al gebruikten, houden hem aan.	Nightgazer controls mount, camera and focuser itself (Equipment and Sequence tabs). NINA is only needed if you prefer to capture with NINA; then turn the link on. Existing installations that already used NINA keep it on.
 Bij een melding verschijnt bovenin een balk en knippert Nightgazer in de taakbalk. De bewaking van opnames werkt via NINA; je eigen sequencer meldt zelf problemen op het tabblad Sequentie.	When there is an alert a bar appears at the top and Nightgazer flashes in the taskbar. Frame monitoring works via NINA; your own sequencer reports problems itself on the Sequence tab.
 Weer vernieuwen	Refresh weather
-Opname (met je eigen camera of via NINA), of Live.	Capture (with your own camera or via NINA), or Live.
+Opname met je camera, of Live.	Capture with your camera, or Live.
 Verbind eerst je camera op het tabblad Apparatuur.	Connect your camera on the Equipment tab first.
 De montering flipt rond {a}: laat de kabels genoeg speling.	The mount flips around {a}: leave the cables enough slack.
 {p} % afgekapt	{p} % clipped
@@ -3727,3 +3727,27 @@ Een nachtplan zegt welke doelen de sequencer vannacht opneemt, in welke volgorde
 Importeren… · een .ngseq-bestand van elders in de lijst zetten	Import… · add an .ngseq file from elsewhere to the list
 Meer	More
 Nog geen nachtplan open	No night plan open yet
+Niet gelukt, geen verbinding met de tegelservers ({e}).	Failed, no connection to the tile servers ({e}).
+Klaar: {n} tegels bewaard. Dit doel werkt nu ook zonder internet.	Done: {n} tiles saved. This target now works without internet too.
+Hemelfoto: geen internet, alleen wat al bewaard is	Sky photo: no internet, only what is already saved
+Hemelfoto scherper maken… nog {n} tegels	Sharpening sky photo… {n} tiles to go
+Alles voor dit doel staat al op schijf.	Everything for this target is already on disk.
+Beeldveld {a}° × {b}° bij {c} mm · sleep het kader, draai aan het bolletje, muiswiel = zoomen: hoe verder in, hoe scherper de hemelfoto	Field {a}° × {b}° at {c} mm · drag the frame, turn the knob, mouse wheel = zoom: the further in, the sharper the sky photo
+Hemelfoto	Sky photo
+Echte opname van de hemel (DSS2 in kleur) onder de kaart	Real photograph of the sky (DSS2 colour) under the chart
+Sterpunten	Star dots
+Sterren uit de catalogus als punten, naar helderheid	Catalogue stars as dots, sized by brightness
+Helderheid foto	Photo brightness
+HEMELFOTO	SKY PHOTO
+DSS2 in kleur, de fotografische atlas van de hele hemel (Palomar en UK Schmidt). Zoom in voor meer detail; tot ongeveer 1″ per pixel.	DSS2 in colour, the photographic atlas of the whole sky (Palomar and UK Schmidt). Zoom in for more detail; down to about 1″ per pixel.
+Ontbrekende stukken van internet halen	Fetch missing parts from the internet
+Uit: alleen wat al op deze computer staat (handig zonder wifi buiten)	Off: only what is already on this computer (handy without wifi outside)
+dit kader	this frame
+Bewaar {n} voor buiten (offline)	Save {n} for outside (offline)
+Haalt alle tegels rond het kader op, tot 4× verder ingezoomd, zodat de kaart zonder internet werkt	Fetches all tiles around the frame, up to 4× further zoomed in, so the chart works without internet
+Nog {n} tegels, ongeveer {mb} MB.	{n} tiles to go, about {mb} MB.
+Bewaard: {s}	Saved: {s}
+Bron: Digitized Sky Survey, STScI/NASA; HiPS van CDS Straatsburg (ODbL).	Source: Digitized Sky Survey, STScI/NASA; HiPS by CDS Strasbourg (ODbL).
+De NINA-koppeling staat aan. Wil je alles in Nightgazer zelf doen? Zet hem uit: camera, montering en PHD2 verbind je dan op het tabblad Apparatuur.	The NINA link is on. Want to do everything in Nightgazer itself? Turn it off: you then connect camera, mount and PHD2 on the Equipment tab.
+NINA-koppeling uitzetten	Turn off NINA link
+Hemelfoto DSS2 in kleur · zoom in voor meer detail	Sky photo DSS2 colour · zoom in for more detail

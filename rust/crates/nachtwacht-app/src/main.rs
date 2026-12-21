@@ -11,6 +11,7 @@ mod dome;
 mod edit;
 mod files;
 mod framing_page;
+mod framing_photo;
 mod fx;
 mod icons;
 mod image_page;

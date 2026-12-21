@@ -41,7 +41,7 @@ const STEPS: [(&str, &str, &str); 6] = [
     (
         nachtwacht_i18n::n_("Fijn met plate solving"),
         nachtwacht_i18n::n_("Bovenaan deze pagina: drie punten meten, dan bijstellen."),
-        nachtwacht_i18n::n_("Nightgazer meet de werkelijke as van de montering uit drie opgeloste opnames en laat zien welke kant de knoppen op moeten. Werk je met NINA, dan kan TPPA daar ook."),
+        nachtwacht_i18n::n_("Nightgazer meet de werkelijke as van de montering uit drie opgeloste opnames en laat zien welke kant de knoppen op moeten."),
     ),
     (
         nachtwacht_i18n::n_("Fout wegdraaien"),
@@ -426,6 +426,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             a = sh.settings.equipment().mount
         ),
     );
+    crate::settings_page::nina_off_notice(ui, p, sh);
     // stappenbalk: Apparatuur → Drie punten → Uitkomst → Bijstellen → Klaar
     let step = wizard_step(sh.polar.snap.as_ref());
     let names: Vec<&str> = WIZARD.iter().map(|n| nachtwacht_i18n::t(n)).collect();

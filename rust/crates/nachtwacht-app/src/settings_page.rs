@@ -208,6 +208,29 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     }
 }
 
+/// Melding op de opbouwschermen als de NINA-koppeling nog aan staat, met een knop om alles
+/// in Nightgazer zelf te doen. Geeft `true` als de koppeling net is uitgezet.
+pub fn nina_off_notice(ui: &mut Ui, p: &Palette, sh: &mut Shared) -> bool {
+    if !sh.settings.nina_enabled() {
+        return false;
+    }
+    let off = notice(
+        ui,
+        p,
+        NoticeKind::Info,
+        tr!("De NINA-koppeling staat aan. Wil je alles in Nightgazer zelf doen? Zet hem uit: camera, montering en PHD2 verbind je dan op het tabblad Apparatuur."),
+        Some(tr!("NINA-koppeling uitzetten")),
+    );
+    if off {
+        sh.settings.set_nina_enabled(false);
+        let _ = sh.settings.save();
+        sh.nina.status = None;
+        sh.nina.error = None;
+    }
+    ui.add_space(8.0);
+    off
+}
+
 /// De NINA-koppeling: aan of uit, adres en poort.
 fn nina_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     section(ui, p, "NINA");

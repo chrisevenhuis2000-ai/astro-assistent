@@ -42,7 +42,7 @@ const GUIDE: [(&str, &str, &str); 6] = [
     ),
     (
         nachtwacht_i18n::n_("Meten"),
-        nachtwacht_i18n::n_("Opname (met je eigen camera of via NINA), of Live."),
+        nachtwacht_i18n::n_("Opname met je camera, of Live."),
         nachtwacht_i18n::n_("De app tekent de rand (blauw) en het gat (oranje) en toont hoe ver het gat uit het midden zit."),
     ),
     (
@@ -376,6 +376,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         });
     });
+    crate::settings_page::nina_off_notice(ui, p, sh);
 
     let h = ui.available_height().max(560.0);
     ui.horizontal_top(|ui| {
