@@ -407,7 +407,7 @@ typen of als script draaien.
 - **Werkstroom**: bewaar de stappen onder een naam en pas ze later toe op een ander beeld.
 - **Opslaan op volle resolutie** draait alle stappen op het hele beeld en schrijft naast het
   origineel `.bewerkt.fits`, `.bewerkt.png` (16 bit), `.bewerkt.jpg` en `.werkstroom.json`.
-  Die JSON kun je ook zonder venster draaien met `nachtwacht-cli werkstroom` (zie [cli.md](cli.md)).
+  Die JSON kun je ook zonder venster draaien met `nightgazer-cli werkstroom` (zie [cli.md](cli.md)).
 
 ### Gradiënt, kleur, deconvolutie, ruis en sterren
 
@@ -1010,7 +1010,7 @@ en de bias in `<nachtmap>/bias/BIAS_0s_ISO800`, zodat *Stapelen* en *Automatisch
 vinden (zelfde nachtmap als de lights).
 
 Dezelfde assistent zit in de sequencer (vinkje bij een flat-set, zie [Sequentie](#plan)) en op de
-opdrachtregel (`nachtwacht-cli flats`, zie [cli](cli.md#flats)). Hoe het zoeken werkt staat in
+opdrachtregel (`nightgazer-cli flats`, zie [cli](cli.md#flats)). Hoe het zoeken werkt staat in
 [algoritmen](algoritmen.md#flats).
 
 ## Kadreren
@@ -1289,8 +1289,10 @@ staat op de kaart als *van de sequencer (plan …)*. Kies hier dan dezelfde map 
 uitvoermap van de sequencer (standaard is dat ook zo).
 
 **Ook als Nightgazer dicht is.** *Taak aanmaken* zet een taak in de Windows Taakplanner die op de
-vaste tijd `nachtwacht-cli nacht` draait, met dezelfde instellingen. Een nacht die de app al deed,
-slaat de taak over; draaien ze tegelijk, dan wacht de een op de ander niet maar stopt meteen.
+vaste tijd `nightgazer-cli nacht` draait, met dezelfde instellingen. De taak gebruikt de
+opdrachtregel in de installatiemap; die voert de opdracht zelf uit met de nieuwste update, dus de
+taak blijft na updates werken. Een nacht die de app al deed, slaat de taak over; draaien ze
+tegelijk, dan wacht de een op de ander niet maar stopt meteen.
 
 **Per object.** Staan er meerdere objecten in de nacht (OBJECT in de header van NINA), dan wordt
 elk object apart gestapeld en afgewerkt. Kortere subs van hetzelfde object worden HDR
@@ -1346,7 +1348,7 @@ pipeline staat (*Bladeren…* opent een mapkiezer).
   en de telefoonpagina met poort (standaard 8642).
 - **Rode modus**: helderheid van 20 tot 100%.
 - **Taal · Language**: Nederlands of English, voor de hele app en de telefoonpagina. De wissel
-  werkt direct; `nachtwacht-cli` blijft Nederlands.
+  werkt direct; `nightgazer-cli` blijft Nederlands.
 - **Prestaties**: *Aantal kernen* (automatisch, of 1 tot het aantal dat je computer heeft;
   het gevonden aantal en wat nu in gebruik is staan eronder). Minder kernen houdt de laptop
   koeler en stiller naast de opname; de uitkomst is bij elk aantal precies gelijk, alleen de

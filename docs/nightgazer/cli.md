@@ -1,20 +1,20 @@
-# Opdrachtregel: nachtwacht-cli
+# Opdrachtregel: nightgazer-cli
 
-Naast het venster (`nachtwacht.exe`) installeert Nightgazer `nachtwacht-cli.exe`. Daarmee draai
+Naast het venster (`Nightgazer.exe`) installeert Nightgazer `nightgazer-cli.exe`. Daarmee draai
 je dezelfde berekeningen en beeldstappen zonder venster: handig voor grote batches, scripts,
 de automatische pipeline of een taak die 's nachts na de sequence start.
 
-In de hulptekst heet het programma kortweg `nachtwacht`; het bestand heet `nachtwacht-cli`.
+Het bestand heet `nightgazer-cli` (Windows: `nightgazer-cli.exe`). Tot en met 0.34 heette het `nachtwacht-cli`; die naam werkt nog als doorstarter.
 
 ```
-nachtwacht-cli --help
+nightgazer-cli --help
 ```
 
 Na installatie met de wizard staat het in `%LOCALAPPDATA%\Programs\Nightgazer`. Start het vanuit
 PowerShell met het volle pad, of zet die map in je `PATH`:
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\Nightgazer\nachtwacht-cli.exe" vannacht
+& "$env:LOCALAPPDATA\Programs\Nightgazer\nightgazer-cli.exe" vannacht
 ```
 
 Alle beeldcommando's lezen FITS met BITPIX 8, 16, 32, -32 en -64 (mono of RGB) en schrijven 32-bit float.
@@ -26,20 +26,20 @@ Het kortst: laat Nightgazer de map zelf uitzoeken (FITS of CR2; zie *Stapelen* i
 [tabbladen.md](tabbladen.md)).
 
 ```powershell
-nachtwacht-cli sessie D:\Astro\2026-12-17 --alleen-plan   # eerst kijken wat hij gaat doen
-nachtwacht-cli sessie D:\Astro\2026-12-17                 # -> D:\Astro\2026-12-17\nightgazer\M42_stapel.fits
-nachtwacht-cli bibliotheek importeer D:\Astro\oude-darks   # losse darks/bias als masters bewaren
+nightgazer-cli sessie D:\Astro\2026-12-17 --alleen-plan   # eerst kijken wat hij gaat doen
+nightgazer-cli sessie D:\Astro\2026-12-17                 # -> D:\Astro\2026-12-17\nightgazer\M42_stapel.fits
+nightgazer-cli bibliotheek importeer D:\Astro\oude-darks   # losse darks/bias als masters bewaren
 ```
 
 Cosmetische correctie (hete pixels uit de dark) staat standaard aan als er darks zijn. Lokale
 normalisatie en drizzle zet je er zelf bij (zie [beeldverwerking.md](beeldverwerking.md)):
 
 ```powershell
-nachtwacht-cli sessie D:\Astro\2026-12-17 --lokaal 128                 # wisselende gradiënt (maan, lantaarnpaal)
-nachtwacht-cli sessie D:\Astro\2026-12-17 --drizzle bayer              # kleur uit het mozaïek, zonder debayeren
-nachtwacht-cli sessie D:\Astro\2026-12-17 --drizzle 2 --pixfrac 0.7    # 2× bij onderbemonsterde sterren (dithering!)
-nachtwacht-cli sessie D:\Astro\2026-12-17 --auto-heet 6 --auto-koud 6  # ook per sub hete/koude pixels zoeken
-nachtwacht-cli cosmetisch gekal-cfa ruw\lights --dark masters\dark.fits # losse frames (mozaïek, vóór het debayeren)
+nightgazer-cli sessie D:\Astro\2026-12-17 --lokaal 128                 # wisselende gradiënt (maan, lantaarnpaal)
+nightgazer-cli sessie D:\Astro\2026-12-17 --drizzle bayer              # kleur uit het mozaïek, zonder debayeren
+nightgazer-cli sessie D:\Astro\2026-12-17 --drizzle 2 --pixfrac 0.7    # 2× bij onderbemonsterde sterren (dithering!)
+nightgazer-cli sessie D:\Astro\2026-12-17 --auto-heet 6 --auto-koud 6  # ook per sub hete/koude pixels zoeken
+nightgazer-cli cosmetisch gekal-cfa ruw\lights --dark masters\dark.fits # losse frames (mozaïek, vóór het debayeren)
 ```
 
 Na het stapelen toont `sessie` per sub de verschuiving (`dx,dy`, dus of het ditheren werkte) en
@@ -53,9 +53,9 @@ dan maakt `sessie` per filter een eigen master en legt hij alle masters op één
 (L, anders Hα). Zie [beeldverwerking.md](beeldverwerking.md#mono-smalband-en-dualband).
 
 ```powershell
-nachtwacht-cli sessie D:\Astro\2026-12-17 --alleen-plan                  # plan per filter
-nachtwacht-cli sessie D:\Astro\2026-12-17                                # alle filters
-nachtwacht-cli sessie D:\Astro\2026-12-17 --filter Ha,OIII,SII           # alleen deze filters
+nightgazer-cli sessie D:\Astro\2026-12-17 --alleen-plan                  # plan per filter
+nightgazer-cli sessie D:\Astro\2026-12-17                                # alle filters
+nightgazer-cli sessie D:\Astro\2026-12-17 --filter Ha,OIII,SII           # alleen deze filters
 ```
 
 Uitvoer in `nightgazer\`: `<object>_<filter>_stapel.fits` (per filter, op zijn eigen
@@ -65,11 +65,11 @@ signaalbalans). Daarna combineer je zelf:
 
 ```powershell
 cd D:\Astro\2026-12-17\nightgazer
-nachtwacht-cli kanalen rgb.fits --r NGC_6888_R_uitgelijnd.fits --g NGC_6888_G_uitgelijnd.fits --b NGC_6888_B_uitgelijnd.fits
-nachtwacht-cli lrgb NGC_6888_L_uitgelijnd.fits rgb.fits lrgb.fits --kleurruis 0.4
-nachtwacht-cli palet sho.fits sho --ha NGC_6888_Ha_uitgelijnd.fits --oiii NGC_6888_OIII_uitgelijnd.fits --sii NGC_6888_SII_uitgelijnd.fits --groen 0.5
-nachtwacht-cli palet eigen.fits eigen --ha HA.fits --oiii O3.fits --sii S2.fits --formule "0.3,0,0.7;0.6,0.4,0;0,1,0"
-nachtwacht-cli palet sho-sterren.fits sho --ha HA.fits --oiii O3.fits --sii S2.fits --sterren --r R.fits --g G.fits --b B.fits
+nightgazer-cli kanalen rgb.fits --r NGC_6888_R_uitgelijnd.fits --g NGC_6888_G_uitgelijnd.fits --b NGC_6888_B_uitgelijnd.fits
+nightgazer-cli lrgb NGC_6888_L_uitgelijnd.fits rgb.fits lrgb.fits --kleurruis 0.4
+nightgazer-cli palet sho.fits sho --ha NGC_6888_Ha_uitgelijnd.fits --oiii NGC_6888_OIII_uitgelijnd.fits --sii NGC_6888_SII_uitgelijnd.fits --groen 0.5
+nightgazer-cli palet eigen.fits eigen --ha HA.fits --oiii O3.fits --sii S2.fits --formule "0.3,0,0.7;0.6,0.4,0;0,1,0"
+nightgazer-cli palet sho-sterren.fits sho --ha HA.fits --oiii O3.fits --sii S2.fits --sterren --r R.fits --g G.fits --b B.fits
 ```
 
 Bronnen die niet op elkaar liggen (bijvoorbeeld losse stapels van verschillende nachten): voeg
@@ -79,10 +79,10 @@ Bronnen die niet op elkaar liggen (bijvoorbeeld losse stapels van verschillende 
 Dualband met de 6D (één kleurenopname door een Hα/OIII-filter):
 
 ```powershell
-nachtwacht-cli sessie D:\Astro\2026-12-17                              # gewone kleurstapel
-nachtwacht-cli dualband nightgazer\NGC_7000_stapel.fits ngc7000         # -> ngc7000-ha.fits, -oiii.fits, -hoo.fits
-nachtwacht-cli dualband mozaiek.fits ngc7000 --cfa                      # een nog niet gedebayerd beeld (BAYERPAT), halve resolutie
-nachtwacht-cli dualband stapel.fits ngc7000 --matrix "1,0.05;0.10,0.75;0.02,0.6"   # eigen sensorrespons
+nightgazer-cli sessie D:\Astro\2026-12-17                              # gewone kleurstapel
+nightgazer-cli dualband nightgazer\NGC_7000_stapel.fits ngc7000         # -> ngc7000-ha.fits, -oiii.fits, -hoo.fits
+nightgazer-cli dualband mozaiek.fits ngc7000 --cfa                      # een nog niet gedebayerd beeld (BAYERPAT), halve resolutie
+nightgazer-cli dualband stapel.fits ngc7000 --matrix "1,0.05;0.10,0.75;0.02,0.6"   # eigen sensorrespons
 ```
 
 Uitvoer van `kanalen` (zonder L) en `palet` met de standaardbalans is lineair; `lrgb`, `kanalen`
@@ -95,51 +95,51 @@ Of in één keer tot en met de mail, met de instellingen van het tabblad *Automa
 de taak in de Windows Taakplanner ook):
 
 ```powershell
-nachtwacht-cli testmail                      # controleer de mailinstellingen
-nachtwacht-cli nacht                         # nieuwste nacht in de map van NINA: stapelen, afwerken, mailen
-nachtwacht-cli nacht D:\Astro\NINA --geen-mail --werkstroom mijn-m42
-nachtwacht-cli nacht --opnieuw               # ook als de nacht al verwerkt is
+nightgazer-cli testmail                      # controleer de mailinstellingen
+nightgazer-cli nacht                         # nieuwste nacht in de map van NINA: stapelen, afwerken, mailen
+nightgazer-cli nacht D:\Astro\NINA --geen-mail --werkstroom mijn-m42
+nightgazer-cli nacht --opnieuw               # ook als de nacht al verwerkt is
 ```
 
 Stap voor stap, met alles zelf in de hand:
 
 ```powershell
 # 1. Masters (één keer per sessie of uit je bibliotheek)
-nachtwacht-cli master bias  masters\bias.fits  ruw\bias
-nachtwacht-cli master dark  masters\dark.fits  ruw\darks
-nachtwacht-cli master flat  masters\flat.fits  ruw\flats --bias masters\bias.fits
+nightgazer-cli master bias  masters\bias.fits  ruw\bias
+nightgazer-cli master dark  masters\dark.fits  ruw\darks
+nightgazer-cli master flat  masters\flat.fits  ruw\flats --bias masters\bias.fits
 
 # 2. (6D) rij-banding vinden en wegwerken: zie "Defecte kolommen/rijen" hieronder
 
 # 3. Kalibreren en meteen debayeren
-nachtwacht-cli kalibreer gekal ruw\lights --bias masters\bias.fits --dark masters\dark.fits --flat masters\flat.fits --debayer
+nightgazer-cli kalibreer gekal ruw\lights --bias masters\bias.fits --dark masters\dark.fits --flat masters\flat.fits --debayer
 
 # 4. Uitlijnen en stapelen, slechte subs eruit
-nachtwacht-cli stapel stapel.fits gekal --max-fwhm 1.5
+nightgazer-cli stapel stapel.fits gekal --max-fwhm 1.5
 
 # 5. Kleurkalibratie met sterkleuren (positie uit de NINA-header)
-nachtwacht-cli kleur stapel.fits kleur.fits
+nightgazer-cli kleur stapel.fits kleur.fits
 
 # 6. Ruis eraf, nog lineair
-nachtwacht-cli ruis kleur.fits ruis.fits
+nightgazer-cli ruis kleur.fits ruis.fits
 
 # 7. Stretch met behoud van heldere kernen
-nachtwacht-cli hdr ruis.fits eind.fits
+nightgazer-cli hdr ruis.fits eind.fits
 
 # Of: dezelfde stappen als je in het tabblad Bewerken bewaarde
-nachtwacht-cli werkstroom kleur.fits eind.fits mijn-werkstroom.json
+nightgazer-cli werkstroom kleur.fits eind.fits mijn-werkstroom.json
 ```
 
 De geavanceerde stappen uit *Bewerken* bestaan ook los, bijvoorbeeld om de nevel zonder sterren
 te bewerken:
 
 ```powershell
-nachtwacht-cli gradient-punten stapel.fits vlak.fits --model model.fits   # gradiënt weg (spline)
-nachtwacht-cli kleur vlak.fits kleur.fits                                  # kleur met APASS-sterren
-nachtwacht-cli deconvolutie kleur.fits scherp.fits                         # PSF gemeten aan de sterren
-nachtwacht-cli sterren-weg scherp.fits sterloos.fits sterren.fits         # lineair scheiden
-nachtwacht-cli ruis-nlm sterloos.fits sterloos-nlm.fits                    # ruis op de nevel alleen
-nachtwacht-cli sterren-terug sterloos-nlm.fits sterren.fits terug.fits     # lineair: optellen
+nightgazer-cli gradient-punten stapel.fits vlak.fits --model model.fits   # gradiënt weg (spline)
+nightgazer-cli kleur vlak.fits kleur.fits                                  # kleur met APASS-sterren
+nightgazer-cli deconvolutie kleur.fits scherp.fits                         # PSF gemeten aan de sterren
+nightgazer-cli sterren-weg scherp.fits sterloos.fits sterren.fits         # lineair scheiden
+nightgazer-cli ruis-nlm sterloos.fits sterloos-nlm.fits                    # ruis op de nevel alleen
+nightgazer-cli sterren-terug sterloos-nlm.fits sterren.fits terug.fits     # lineair: optellen
 ```
 
 Wil je tussen *sterren-weg* en *sterren-terug* stretchen, doe dat dan in één werkstroom
@@ -158,20 +158,20 @@ Met `--sim` begint elk commando met een verse simulator (geparkeerd; `richt --si
 zelf), dus de stand van focuser of montering blijft niet bewaard tussen twee commando's.
 
 ```powershell
-nachtwacht-cli apparaten                    # wat is er, wat kan het, waar staat het
-nachtwacht-cli apparaten zoek               # Alpaca-servers op het netwerk
-nachtwacht-cli apparaten poorten            # seriële poorten (voor een iOptron-montering)
-nachtwacht-cli apparaten ascom              # geïnstalleerde ASCOM-drivers per soort (Windows)
-nachtwacht-cli apparaten camera's           # aangesloten Canon-camera's (USB)
-nachtwacht-cli unpark
-nachtwacht-cli richt M42                    # of: richt 05:35:17 -05:23:28 (J2000)
-nachtwacht-cli focus +100                   # of een vaste stand: focus 25000
-nachtwacht-cli filter Ha                    # of een nummer vanaf 1
-nachtwacht-cli belicht 30 iso=800           # bewaard in de opnamemap uit de app
-nachtwacht-cli belicht 30 iso=800 dark uit=D:\darks
-nachtwacht-cli belicht 120 iso=1600 bewaar=beide   # Canon: CR2 én FITS
-nachtwacht-cli parkeer
-nachtwacht-cli richt M42 --sim              # alles ook met de simulator
+nightgazer-cli apparaten                    # wat is er, wat kan het, waar staat het
+nightgazer-cli apparaten zoek               # Alpaca-servers op het netwerk
+nightgazer-cli apparaten poorten            # seriële poorten (voor een iOptron-montering)
+nightgazer-cli apparaten ascom              # geïnstalleerde ASCOM-drivers per soort (Windows)
+nightgazer-cli apparaten camera's           # aangesloten Canon-camera's (USB)
+nightgazer-cli unpark
+nightgazer-cli richt M42                    # of: richt 05:35:17 -05:23:28 (J2000)
+nightgazer-cli focus +100                   # of een vaste stand: focus 25000
+nightgazer-cli filter Ha                    # of een nummer vanaf 1
+nightgazer-cli belicht 30 iso=800           # bewaard in de opnamemap uit de app
+nightgazer-cli belicht 30 iso=800 dark uit=D:\darks
+nightgazer-cli belicht 120 iso=1600 bewaar=beide   # Canon: CR2 én FITS
+nightgazer-cli parkeer
+nightgazer-cli richt M42 --sim              # alles ook met de simulator
 ```
 
 `apparaten` toont per apparaat de driver, naam en mogelijkheden en de status; bij een
@@ -204,15 +204,15 @@ wacht waar nodig tot PHD2 *tot rust* is gekomen (de settle uit de instellingen) 
 weer. PHD2 zelf blijft gewoon draaien en geleiden.
 
 ```powershell
-nachtwacht-cli guiding                      # toestand, profiel, pixelschaal, kalibratie, ster, RMS
-nachtwacht-cli guiding profielen            # profielen in PHD2, * = het gekozen profiel
-nachtwacht-cli guiding start                # lus, ster kiezen, zo nodig kalibreren, geleiden
-nachtwacht-cli guiding dither               # ditheren met de waarde uit de app (5 px)
-nachtwacht-cli guiding dither 3             # of met 3 pixels (van de geleidecamera)
-nachtwacht-cli guiding pauze                # pauzeren, bijvoorbeeld rond een meridiaanwissel
-nachtwacht-cli guiding hervat
-nachtwacht-cli guiding stop                 # geleiden en de opnames van PHD2 stoppen
-nachtwacht-cli guiding --instantie 2        # een tweede PHD2 (phd2 -i 2, poort 4401)
+nightgazer-cli guiding                      # toestand, profiel, pixelschaal, kalibratie, ster, RMS
+nightgazer-cli guiding profielen            # profielen in PHD2, * = het gekozen profiel
+nightgazer-cli guiding start                # lus, ster kiezen, zo nodig kalibreren, geleiden
+nightgazer-cli guiding dither               # ditheren met de waarde uit de app (5 px)
+nightgazer-cli guiding dither 3             # of met 3 pixels (van de geleidecamera)
+nightgazer-cli guiding pauze                # pauzeren, bijvoorbeeld rond een meridiaanwissel
+nightgazer-cli guiding hervat
+nightgazer-cli guiding stop                 # geleiden en de opnames van PHD2 stoppen
+nightgazer-cli guiding --instantie 2        # een tweede PHD2 (phd2 -i 2, poort 4401)
 ```
 
 Zonder opdracht (of met `status`) wacht `guiding` even op een paar geleidestappen en toont dan
@@ -230,14 +230,14 @@ miljoen sterren tot magnitude ≈ 12, uit Hipparcos en Tycho-2; bron en licentie
 wijs je een ander bestand aan.
 
 ```powershell
-nachtwacht-cli catalogus                    # waar hij staat, of hij compleet is
-nachtwacht-cli catalogus download           # downloaden; een onderbroken download gaat verder
-nachtwacht-cli catalogus controleer         # het controlegetal (SHA-256) nagaan
+nightgazer-cli catalogus                    # waar hij staat, of hij compleet is
+nightgazer-cli catalogus download           # downloaden; een onderbroken download gaat verder
+nightgazer-cli catalogus controleer         # het controlegetal (SHA-256) nagaan
 
-nachtwacht-cli oplossen m42.fits            # positie en schaal uit de header (RA/DEC, FOCALLEN, XPIXSZ)
-nachtwacht-cli oplossen m42.fits ra=05:35:17 dec=-05:23:28 straal=5 schaal=1.85
-nachtwacht-cli oplossen IMG_0001.CR2 uit=IMG_0001-wcs.fits   # kopie als FITS met de WCS erin
-nachtwacht-cli oplossen onbekend.fits blind # geen positie: de hele hemel afzoeken
+nightgazer-cli oplossen m42.fits            # positie en schaal uit de header (RA/DEC, FOCALLEN, XPIXSZ)
+nightgazer-cli oplossen m42.fits ra=05:35:17 dec=-05:23:28 straal=5 schaal=1.85
+nightgazer-cli oplossen IMG_0001.CR2 uit=IMG_0001-wcs.fits   # kopie als FITS met de WCS erin
+nightgazer-cli oplossen onbekend.fits blind # geen positie: de hele hemel afzoeken
 ```
 
 Zonder `schaal=` neemt hij de schaal uit de header of uit de optiek in de app; klopt die niet,
@@ -258,12 +258,12 @@ Instellingen voor oplossen en centreren*, met de opties hieronder als uitzonderi
 commando.
 
 ```powershell
-nachtwacht-cli centreer M42                         # doel uit de catalogus of je eigen doelen
-nachtwacht-cli centreer ra=05:35:17 dec=-05:23:28   # of een positie (J2000)
-nachtwacht-cli centreer M31 tolerantie=20 pogingen=6 belichting=8 bin=2
-nachtwacht-cli centreer M42 methode=verschuiven     # zonder sync: verschoven richten
-nachtwacht-cli centreer M42 wachttijd=5             # 5 s wachten na elke beweging
-nachtwacht-cli centreer M42 --sim                   # alles met de simulator
+nightgazer-cli centreer M42                         # doel uit de catalogus of je eigen doelen
+nightgazer-cli centreer ra=05:35:17 dec=-05:23:28   # of een positie (J2000)
+nightgazer-cli centreer M31 tolerantie=20 pogingen=6 belichting=8 bin=2
+nightgazer-cli centreer M42 methode=verschuiven     # zonder sync: verschoven richten
+nightgazer-cli centreer M42 wachttijd=5             # 5 s wachten na elke beweging
+nightgazer-cli centreer M42 --sim                   # alles met de simulator
 ```
 
 Elke stap komt op een eigen regel, met het nummer van de poging ervoor:
@@ -303,9 +303,9 @@ kwaliteit van de meting en een advies (*draai naar binnen* of *naar buiten*) als
 de app geijkt is.
 
 ```powershell
-nachtwacht-cli scherpte D:\opnames\M42_001.fits
-nachtwacht-cli scherpte test.cr2 --deel 100
-nachtwacht-cli scherpte bahtinov.fits bahtinov --ster 2730,1810
+nightgazer-cli scherpte D:\opnames\M42_001.fits
+nightgazer-cli scherpte test.cr2 --deel 100
+nightgazer-cli scherpte bahtinov.fits bahtinov --ster 2730,1810
 ```
 
 ```text
@@ -358,14 +358,14 @@ Nederlandse sleutels; de indeling staat in [sequencer.md](sequencer.md)). Een pl
 staat in `<gegevensmap>/sequenties`.
 
 ```powershell
-nachtwacht-cli sequentie nieuw winter --doel M42 --doel "NGC 2244" --belichting 180 --aantal 40 --darks 20 --verwerken
-nachtwacht-cli sequentie toon                    # alle plannen
-nachtwacht-cli sequentie toon winter             # wat dit plan doet
-nachtwacht-cli sequentie controleer winter       # vensters, wat past, flip, schijf, weer, fouten
-nachtwacht-cli sequentie controleer winter --volgorde   # doelen op volgorde van ondergaan
-nachtwacht-cli sequentie proef winter            # de hele nacht versneld tegen de simulator
-nachtwacht-cli sequentie start winter            # echt, met de apparatuur uit de app
-nachtwacht-cli sequentie hervat winter           # na een crash of stroomstoring verder
+nightgazer-cli sequentie nieuw winter --doel M42 --doel "NGC 2244" --belichting 180 --aantal 40 --darks 20 --verwerken
+nightgazer-cli sequentie toon                    # alle plannen
+nightgazer-cli sequentie toon winter             # wat dit plan doet
+nightgazer-cli sequentie controleer winter       # vensters, wat past, flip, schijf, weer, fouten
+nightgazer-cli sequentie controleer winter --volgorde   # doelen op volgorde van ondergaan
+nightgazer-cli sequentie proef winter            # de hele nacht versneld tegen de simulator
+nightgazer-cli sequentie start winter            # echt, met de apparatuur uit de app
+nightgazer-cli sequentie hervat winter           # na een crash of stroomstoring verder
 ```
 
 `nieuw` maakt per doel een blok lights; de naam komt uit de catalogus of uit een kadrering die
@@ -415,9 +415,9 @@ hebt er geen eigen opnames voor nodig; hetzelfde commando geeft op elke computer
 beelden, dus de cijfers zijn te vergelijken tussen versies en laptops.
 
 ```bash
-nachtwacht-cli snelheid                           # alles, 20 MP (ongeveer 1 à 2 minuten)
-nachtwacht-cli snelheid --mp 5 --stappen stap:ruis,masker,scherm
-nachtwacht-cli snelheid --kernen 1 --json een-kern.json
+nightgazer-cli snelheid                           # alles, 20 MP (ongeveer 1 à 2 minuten)
+nightgazer-cli snelheid --mp 5 --stappen stap:ruis,masker,scherm
+nightgazer-cli snelheid --kernen 1 --json een-kern.json
 ```
 
 Per meting komen de seconden, de megapixels per seconde en (alleen op Linux) het extra
@@ -439,7 +439,7 @@ met Enter. De ISO is standaard die van de lights van vannacht in de nachtmap (an
 exit-code is 1 als het niet lukt (te veel of te weinig licht, gestopt).
 
 ```text
-  nachtwacht flats                     zoekt de belichting (helderste kleurkanaal op ≈ 45 %,
+  nightgazer-cli flats                 zoekt de belichting (helderste kleurkanaal op ≈ 45 %,
                                        niets afgekapt; bij een DSLR alleen sluitertijden uit
                                        de tabel), maakt de flats en daarna bias, en controleert
                                        ze. Bewaart in <nachtmap>/<doel>/FLAT_auto_ISO…
@@ -456,7 +456,7 @@ exit-code is 1 als het niet lukt (te veel of te weinig licht, gestopt).
 ```
 
 ```powershell
-nachtwacht-cli flats --sim --aantal 5 --kalibratie-aantal 3 --map D:\Astro --nacht 2026-12-20 --doel M42
+nightgazer-cli flats --sim --aantal 5 --kalibratie-aantal 3 --map D:\Astro --nacht 2026-12-20 --doel M42
 ```
 
 ```text
@@ -481,55 +481,55 @@ van de camera heeft niets ertussen, dus kiest hij de beste die in de band past. 
 
 ## Alle commando's
 
-Dit is de hulptekst van versie 0.28.0 (`nachtwacht-cli --help`):
+Dit is de hulptekst van versie 0.28.0 (`nightgazer-cli --help`):
 
 ```
 Nightgazer
 
 Gebruik:
-  nachtwacht vannacht [JJJJ-MM-DD]     duisternis en maan voor vannacht
-  nachtwacht doelen [JJJJ-MM-DD]       beste doelen (op score) boven je balkonhorizon
-  nachtwacht zoek NAAM                 zoek in ruim 4000 objecten (M, NGC, IC, Caldwell, bijnaam)
-  nachtwacht polaris                   klokstand van Polaris in de poolzoeker
-  nachtwacht bewerk IN.fits UIT.fits   achtergrond weg, kleur, groen weg, automatische stretch
+  nightgazer-cli vannacht [JJJJ-MM-DD]  duisternis en maan voor vannacht
+  nightgazer-cli doelen [JJJJ-MM-DD]   beste doelen (op score) boven je balkonhorizon
+  nightgazer-cli zoek NAAM             zoek in ruim 4000 objecten (M, NGC, IC, Caldwell, bijnaam)
+  nightgazer-cli polaris               klokstand van Polaris in de poolzoeker
+  nightgazer-cli bewerk IN.fits UIT.fits  achtergrond weg, kleur, groen weg, automatische stretch
       [--ghs D,b,SP]                   GHS in plaats van de automatische stretch
       [--graad N]                      graad van het achtergrondmodel (1..4, standaard 2)
-  nachtwacht gradient T1.fits T2.fits UIT.fits
+  nightgazer-cli gradient T1.fits T2.fits UIT.fits
                                        Multiscale Gradient Correction (Vicent Peris): T2 is een
                                        groothoekopname van hetzelfde veld, lineair en al op T1
                                        uitgelijnd. Schrijft ook UIT-model.fits.
       [--k 0.2 | --k R,G,B]            schaal van T2 (zoek de beste waarde door te proberen)
       [--lagen N]                      schaal 2^N pixels (standaard 8)
-  nachtwacht collimatie BEELD.fits     meet de schaduw in een onscherpe ster (donut)
+  nightgazer-cli collimatie BEELD.fits  meet de schaduw in een onscherpe ster (donut)
 
   Defecte kolommen/rijen en banding (methode van Vicent Peris):
-  nachtwacht lijnen referentie REF.fits SUB1.fits SUB2.fits ...
+  nightgazer-cli lijnen referentie REF.fits SUB1.fits SUB2.fits ...
                                        gemiddelde van NIET uitgelijnde subframes
-  nachtwacht lijnen zoek REF.fits TABEL.txt
+  nightgazer-cli lijnen zoek REF.fits TABEL.txt
                                        defecte lijnen zoeken; tabel zoals CosmeticCorrection
       [--deels N]                      ook deels defecte lijnen, verschuiving N pixels (50..100)
       [--drempel S] [--deels-drempel S] drempel in sigma (standaard 4 en 4)
-  nachtwacht lijnen corrigeer IN.fits UIT.fits
+  nightgazer-cli lijnen corrigeer IN.fits UIT.fits
       [--tabel TABEL.txt]              alleen deze lijnstukken
       [--alles]                        alle lijnen (bv. banding); met --tabel per stuk
       [--globaal S | --globaal uit]    heldere nevels weggooien boven S sigma (standaard 5)
-  nachtwacht banding IN.fits UIT.fits  kort voor: lijnen corrigeer --rijen --alles
+  nightgazer-cli banding IN.fits UIT.fits  kort voor: lijnen corrigeer --rijen --alles
   Gemeenschappelijk: [--rijen] (rijen in plaats van kolommen) [--lagen N] (standaard 9)
       [--afwijzen S] (sterren per lijn boven S sigma, standaard 2)
 
   Kalibratie (methode van Vicent Peris, Master Calibration Frames):
-  nachtwacht master bias|dark|flat UIT.fits FRAMES... (bestanden of een map)
+  nightgazer-cli master bias|dark|flat UIT.fits FRAMES... (bestanden of een map)
       [--bias MB.fits] [--dark MD.fits] voor flats: bias en geschaalde dark eraf
       [--afwijzen winsor|sigma|percentiel|geen] [--laag L] [--hoog H]
                                        standaard winsor 3/3; flats < 15 stuks percentiel 0.1/0.02
-  nachtwacht kalibreer UITMAP LIGHTS... (bestanden of een map)
+  nightgazer-cli kalibreer UITMAP LIGHTS... (bestanden of een map)
       [--bias MB.fits] [--dark MD.fits] [--flat MF.fits]
       [--geen-optimalisatie]           dark niet schalen (k = 1)
       [--debayer [mhc|bilineair|superpixel]] meteen naar RGB (standaard mhc)
-  nachtwacht debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
+  nightgazer-cli debayer IN.fits UIT.fits [--methode mhc|bilineair|superpixel] [--patroon RGGB]
 
   Een hele nacht in één keer (lights, darks, flats, bias herkennen; FITS of Canon .CR2):
-  nachtwacht sessie MAP                masters maken of uit de bibliotheek, kalibreren,
+  nightgazer-cli sessie MAP            masters maken of uit de bibliotheek, kalibreren,
                                        debayeren en stapelen; uitvoer in MAP/nightgazer/
       [--bibliotheek MAP]              masterbibliotheek (standaard <gegevensmap>/masters)
       [--alleen-plan]                  laten zien wat er zou gebeuren, niets doen
@@ -550,19 +550,19 @@ Gebruik:
                                        tientallen subs); [--pixfrac F] (standaard 0.8; bayer 1)
       Andere belichtingen van hetzelfde object (bv. 10 s naast 120 s) worden apart gestapeld en
       samengevoegd (HDR), zodat een heldere kern niet uitbrandt.
-  nachtwacht bibliotheek               masters in de bibliotheek tonen
-  nachtwacht bibliotheek importeer MAP darks en bias uit MAP als masters toevoegen
+  nightgazer-cli bibliotheek           masters in de bibliotheek tonen
+  nightgazer-cli bibliotheek importeer MAP darks en bias uit MAP als masters toevoegen
 
   De automatische nacht (zoals in het tabblad Automatisch; ook voor Windows Taakplanner):
-  nachtwacht nacht [MAP]               nieuwste nacht in MAP (standaard de map uit de app)
+  nightgazer-cli nacht [MAP]           nieuwste nacht in MAP (standaard de map uit de app)
                                        per object stapelen, afwerken, JPG + TIFF, mailen
       [--werkstroom NAAM|BESTAND.json] eigen afwerking (standaard die uit de app, anders de
                                        ingebouwde standaardafwerking)
       [--geen-afwerking] [--geen-mail] [--opnieuw] (ook als de nacht al verwerkt is)
-  nachtwacht testmail                  testbericht met de mailinstellingen uit de app
+  nightgazer-cli testmail              testbericht met de mailinstellingen uit de app
 
   Stapelen:
-  nachtwacht stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
+  nightgazer-cli stapel UIT.fits LIGHTS... (gekalibreerd en gedebayerd; bestanden of een map)
       [--referentie N]                 dit frame (vanaf 1) als referentie; anders automatisch
       [--gewicht ruis|fwhm|geen]       standaard ruis (schonere subs tellen zwaarder)
       [--max-fwhm K]                   subs met FWHM > K × mediaan overslaan (bv. 1.5)
@@ -570,23 +570,23 @@ Gebruik:
       [--lokaal PX] [--lokaal-schaal]  lokale normalisatie (rooster PX, 64..512)
       [--drizzle 2|3] [--pixfrac F]    ook UIT-drizzle.fits en UIT-dekking.fits (gedebayerde
                                        frames; Bayer-drizzle kan alleen via `sessie`)
-  nachtwacht cosmetisch UITMAP FRAMES... gekalibreerde frames (mozaïek of mono, vóór het
+  nightgazer-cli cosmetisch UITMAP FRAMES... gekalibreerde frames (mozaïek of mono, vóór het
                                        debayeren): hete, koude en dode pixels vervangen
       [--dark MD.fits] [--flat MF.fits] kaart uit de masters (--dark-sigma, --flat-dood)
       [--auto-heet S] [--auto-koud S]  per frame zoeken (zonder masters standaard 6 en 6)
       [--patroon RGGB]                 als de header geen BAYERPAT heeft
 
   Ruis en scherpte (multiscale median transform, lineair of gestretcht):
-  nachtwacht ruis IN.fits UIT.fits     helderheid en kleurruis apart
+  nightgazer-cli ruis IN.fits UIT.fits  helderheid en kleurruis apart
       [--drempels 3,2.5,2,1.5,1]       per laag in σ (laag 1 = fijnste)
       [--kleur 5,4,3.5,3,2.5 | --kleur uit]
       [--sterkte 0.95]                 1 = ruis helemaal weg
       [--geen-bescherming]             ook sterren en nevelkern volle sterkte
-  nachtwacht verscherp IN.fits UIT.fits [--versterking 0,0.3,0.2,0]
+  nightgazer-cli verscherp IN.fits UIT.fits [--versterking 0,0.3,0.2,0]
                                        per laag; alleen waar signaal is
 
   Kleur (fotometrische kleurkalibratie met APASS-sterren, lineair beeld):
-  nachtwacht kleur IN.fits UIT.fits    beeldmidden en schaal uit de NINA-header
+  nightgazer-cli kleur IN.fits UIT.fits  beeldmidden en schaal uit de NINA-header
       [--ra GRADEN --dec GRADEN]       als de header ze niet heeft
       [--schaal BOOGSEC/PX]            standaard uit FOCALLEN/XPIXSZ, anders 1,845 (731 mm, 6D)
       [--catalogus apass.tsv]          eigen VizieR-TSV in plaats van downloaden
@@ -594,20 +594,20 @@ Gebruik:
       [--verzadiging 0.9]              sterren met hogere piek tellen niet mee
 
   Dynamisch bereik (lineair in, gestretcht uit):
-  nachtwacht hdr IN.fits UIT.fits      masked stretch + kleine schalen, CLAHE, deringing
+  nightgazer-cli hdr IN.fits UIT.fits  masked stretch + kleine schalen, CLAHE, deringing
       [--iteraties 40] [--mediaan 0.25] [--herhalingen 5]
       [--clahe 1.7 | --clahe uit] [--straal 64] [--hoeveelheid 0.5]
       [--deringing 0.15]
 
   Hα + RGB (lineair, geregistreerd; Hα mag het rode kanaal van een dualbandopname zijn):
-  nachtwacht ha RGB.fits HA.fits UIT.fits
+  nightgazer-cli ha RGB.fits HA.fits UIT.fits
       [--k 4]                          Hα-versterking (1 = zoals breedband-rood)
       [--iteraties 2]                  rondes voor het synthetische rood
       [--achtergrond 0.2]              gezamenlijke stretch
       [--lineair HARGB.fits]           ook het lineaire HaRGB opslaan
 
   Gradiënt met steunpunten (thin-plate spline; lineair):
-  nachtwacht gradient-punten IN.fits UIT.fits
+  nightgazer-cli gradient-punten IN.fits UIT.fits
       [--punten x,y;x,y;...]           eigen steunpunten (0..1 van breedte en hoogte);
                                        zonder: automatisch gekozen
       [--per-rij 16] [--tolerantie 2] [--vak 0.02] [--gladheid 0.25]
@@ -615,32 +615,32 @@ Gebruik:
       [--model MODEL.fits]             het achtergrondmodel ook opslaan
 
   Deconvolutie (Richardson-Lucy; lineair):
-  nachtwacht deconvolutie IN.fits UIT.fits
+  nightgazer-cli deconvolutie IN.fits UIT.fits
                                        PSF gemeten aan de sterren in het beeld
       [--fwhm PX [--beta 4]]           eigen PSF (Moffat) in plaats van meten
       [--iteraties 20] [--regularisatie 0.002] [--ruisdrempel 2]
       [--sterbescherming 1] [--hoeveelheid 1] [--per-kanaal]
 
   Ruis met non-local means (naast `ruis`, de MMT-ruisreductie):
-  nachtwacht ruis-nlm IN.fits UIT.fits [--helderheid 0.8] [--kleur 2] [--patch 2]
+  nightgazer-cli ruis-nlm IN.fits UIT.fits [--helderheid 0.8] [--kleur 2] [--patch 2]
       [--zoekstraal 8] [--hoeveelheid 1] [--sterbescherming 0.5]
       [--gestretcht]                   het beeld is al gestretcht (standaard: lineair)
 
   Sterren apart (klassiek, zonder neuraal netwerk):
-  nachtwacht sterren-weg IN.fits STERLOOS.fits STERREN.fits
+  nightgazer-cli sterren-weg IN.fits STERLOOS.fits STERREN.fits
       [--drempel 5] [--groei 1.15] [--rand 2] [--max 80] [--geen-ruis] [--gestretcht]
-  nachtwacht sterren-terug STERLOOS.fits STERREN.fits UIT.fits
+  nightgazer-cli sterren-terug STERLOOS.fits STERREN.fits UIT.fits
       [--hoeveelheid 1] [--menging automatisch|optellen|screen]
       [--gestretcht]                   beide bestanden gestretcht (automatisch = screen)
 
   Kanalen combineren (mono en smalband; lineaire masters, even groot of met --uitlijnen):
-  nachtwacht kanalen UIT.fits --r R.fits --g G.fits --b B.fits [--l L.fits]
+  nightgazer-cli kanalen UIT.fits --r R.fits --g G.fits --b B.fits [--l L.fits]
       [--gelijk uit|achtergrond|fit]   achtergronden gelijk (standaard) of lineaire fit
       [--referentie r|g|b]             kanaal waar de fit naartoe gaat (standaard g)
       [--gewichten 1,1,1]              per kanaal
       [--uitlijnen]                    eerst op elkaar leggen (L, anders Hα, anders de beste)
       Met --l: daarna LRGB (zie hieronder); de uitvoer is dan gestretcht.
-  nachtwacht palet UIT.fits sho|hoo|hso|osh|eigen --ha HA.fits --oiii OIII.fits [--sii SII.fits]
+  nightgazer-cli palet UIT.fits sho|hoo|hso|osh|eigen --ha HA.fits --oiii OIII.fits [--sii SII.fits]
       [--formule 'R;G;B']              eigen formule: per uitgang Hα,OIII,SII, bv.
                                        '0.2,0,0.8;0.7,0.3,0;0,1,0'
       [--balans uit|signaal|stretch]   zwakke OIII/SII op gelijke hoogte (standaard signaal)
@@ -649,11 +649,11 @@ Gebruik:
       [--sterren [--r R --g G --b B] [--sterren-hoeveelheid 1]]
                                        natuurlijke sterkleuren uit RGB, anders witte sterren
       [--uitlijnen]
-  nachtwacht lrgb L.fits RGB.fits UIT.fits
+  nightgazer-cli lrgb L.fits RGB.fits UIT.fits
       [--gewicht 1]                    aandeel van L in de helderheid (0..1)
       [--verzadiging 1] [--kleurruis 0.3] (0..1) [--kleur-vast] [--uitlijnen]
       [--niet-strekken]                weigeren in plaats van lineaire invoer te strekken
-  nachtwacht dualband IN.fits UIT      Hα en OIII uit een kleurenopname met dualbandfilter;
+  nightgazer-cli dualband IN.fits UIT  Hα en OIII uit een kleurenopname met dualbandfilter;
                                        schrijft UIT-ha.fits, UIT-oiii.fits en UIT-hoo.fits
       [--matrix '1,0.06;0.08,0.70;0.03,0.55'] respons R;G;B op Hα,OIII (benadering!)
       [--geen-correctie]               eenvoudig: Hα = R, OIII = (G+B)/2
@@ -662,13 +662,13 @@ Gebruik:
       [--palet hoo|eigen|geen] [--formule ...] [--balans ...] [--sterren]
 
   Werkstroom (bewaard in het tabblad Bewerken):
-  nachtwacht werkstroom IN.fits UIT.fits STAPPEN.json
+  nightgazer-cli werkstroom IN.fits UIT.fits STAPPEN.json
                                        dezelfde stappen op het volle beeld; ook een PNG.
                                        Haalt hij sterren weg zonder ze terug te zetten, dan
                                        komt de sterrenlaag in UIT.sterren.fits.
 
   Snelheid meten (synthetische beelden, niets van jou nodig):
-  nachtwacht snelheid                  tijd van elke stap op een testbeeld van 20 MP
+  nightgazer-cli snelheid              tijd van elke stap op een testbeeld van 20 MP
       [--mp 20]                        grootte van het testbeeld in megapixels
       [--stappen stap:ruis,scherm,...] alleen metingen die zo beginnen
       [--frames 6]                     frames voor de kleine stapel (van mp/4 elk)
@@ -678,35 +678,35 @@ Gebruik:
   hoogtepunt van die stap.
 
   Apparaten (eigen aansturing zoals het tabblad Apparatuur; drivers uit de app):
-  nachtwacht apparaten                 verbinden en per apparaat info, mogelijkheden en status
-  nachtwacht apparaten zoek            Alpaca-servers en hun apparaten op het netwerk zoeken
-  nachtwacht apparaten poorten         seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
-  nachtwacht apparaten ascom           geïnstalleerde ASCOM-drivers per soort (alleen Windows)
-  nachtwacht apparaten camera's        aangesloten Canon-camera's (USB) voor de driver Canon
-  nachtwacht richt DOEL | RA DEC       richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
+  nightgazer-cli apparaten             verbinden en per apparaat info, mogelijkheden en status
+  nightgazer-cli apparaten zoek        Alpaca-servers en hun apparaten op het netwerk zoeken
+  nightgazer-cli apparaten poorten     seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
+  nightgazer-cli apparaten ascom       geïnstalleerde ASCOM-drivers per soort (alleen Windows)
+  nightgazer-cli apparaten camera's    aangesloten Canon-camera's (USB) voor de driver Canon
+  nightgazer-cli richt DOEL | RA DEC   richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens
-  nachtwacht belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND|MAP]
+  nightgazer-cli belicht SECONDEN [iso=800 | gain=100] [bin=2] [dark] [uit=BESTAND|MAP]
                     [bewaar=cr2|fits|beide]
                                        opname maken, bewaren als 16-bit FITS (Canon: het CR2,
                                        als FITS of allebei; standaard zoals in de app, anders
                                        cr2), cijfers tonen (zonder uit=: in de opnamemap)
-  nachtwacht parkeer | unpark          montering parkeren of ontparkeren
-  nachtwacht focus STAND | +N | -N     focuser naar een stand, of N stappen naar buiten/binnen
-  nachtwacht filter NAAM | NUMMER      filter kiezen (nummer vanaf 1)
+  nightgazer-cli parkeer | unpark      montering parkeren of ontparkeren
+  nightgazer-cli focus STAND | +N | -N  focuser naar een stand, of N stappen naar buiten/binnen
+  nightgazer-cli filter NAAM | NUMMER  filter kiezen (nummer vanaf 1)
   Gemeenschappelijk: [--sim] de ingebouwde simulator in plaats van de drivers uit de app
   Scherpstellen (zoals Apparatuur › Scherpstellen):
-  nachtwacht scherpte BESTAND          HFR, FWHM, sterren, donuts en contrast van een opname
+  nightgazer-cli scherpte BESTAND      HFR, FWHM, sterren, donuts en contrast van een opname
                                        (FITS of Canon CR2; Bayer op volle resolutie)
       [--deel PCT]                     alleen het middelste deel (standaard 60 %; 100 = alles)
       [bahtinov]                       ook het Bahtinov-masker: fout van de middelste streep
                                        in pixels en micrometer (de helderste ster, of --ster X,Y)
       [--hoek GRADEN]                  hoek tussen de strepen (standaard uit de app, 20)
-  nachtwacht autofocus                 een autofocusrun met de focuser en camera uit de app
+  nightgazer-cli autofocus             een autofocusrun met de focuser en camera uit de app
                                        (V-curve, passing, controle; terug naar het begin als
                                        het mislukt). Instellingen: apparatuur.scherpstellen
       [--sim]                          met de ingebouwde simulator
   Flats (zoals Apparatuur › Flats):
-  nachtwacht flats                     zoekt de belichting (helderste kleurkanaal op ≈ 45 %,
+  nightgazer-cli flats                 zoekt de belichting (helderste kleurkanaal op ≈ 45 %,
                                        niets afgekapt; bij een DSLR alleen sluitertijden uit
                                        de tabel), maakt de flats en daarna bias, en controleert
                                        ze. Bewaart in <nachtmap>/<doel>/FLAT_auto_ISO…
@@ -721,16 +721,16 @@ Gebruik:
       [--map MAP] [--nacht JJJJ-MM-DD] waar de nachtmap staat (standaard die van Automatisch)
       [--sim]                          met de ingebouwde simulator (een lichtpaneel)
   Geleiden met PHD2 (PHD2 moet draaien met Tools › Enable Server):
-  nachtwacht guiding                   toestand, profiel, pixelschaal, ster en RMS
-  nachtwacht guiding start             geleiden starten (zo nodig ster kiezen en kalibreren) en
+  nightgazer-cli guiding               toestand, profiel, pixelschaal, ster en RMS
+  nightgazer-cli guiding start         geleiden starten (zo nodig ster kiezen en kalibreren) en
                                        wachten tot het tot rust is
-  nachtwacht guiding stop              geleiden en opnames van PHD2 stoppen
-  nachtwacht guiding dither [PX]       ditheren (standaard uit de instellingen) en wachten
-  nachtwacht guiding pauze | hervat    geleiden pauzeren of hervatten
-  nachtwacht guiding profielen         profielen van PHD2 (* = gekozen)
+  nightgazer-cli guiding stop          geleiden en opnames van PHD2 stoppen
+  nightgazer-cli guiding dither [PX]   ditheren (standaard uit de instellingen) en wachten
+  nightgazer-cli guiding pauze | hervat  geleiden pauzeren of hervatten
+  nightgazer-cli guiding profielen     profielen van PHD2 (* = gekozen)
   Opties: [--host NAAM] [--poort 4400 | --instantie N]; anders zoals in de app
   Plate solving (eigen solver, sterrencatalogus van ≈ 26 MB; zie `catalogus`):
-  nachtwacht oplossen BESTAND          FITS of Canon .CR2: waar aan de hemel is dit?
+  nightgazer-cli oplossen BESTAND      FITS of Canon .CR2: waar aan de hemel is dit?
       [ra=05:35:17 dec=-05:23:28]      geschatte positie (J2000); anders uit de header
       [straal=5]                       zo ver (graden) mag het echte midden ernaast liggen
       [schaal=1.85] [tolerantie=0.05]  boogsec/px; anders uit FOCALLEN/XPIXSZ of de app
@@ -739,11 +739,11 @@ Gebruik:
       [tijd=60]                        hoogstens zoveel seconden
       [uit=KOPIE.fits]                 kopie met de WCS in de header (CR2: als 16-bit FITS)
       [sim]                            de hemel van de simulator in plaats van de catalogus
-  nachtwacht catalogus                 waar de sterrencatalogus staat en of hij compleet is
-  nachtwacht catalogus download        downloaden (hervat een onderbroken download)
-  nachtwacht catalogus controleer      het controlegetal (SHA-256) nagaan
-  nachtwacht catalogus pad             alleen het pad
-  nachtwacht centreer DOEL | ra=… dec=…  richten, opname, oplossen en bijsturen tot het doel
+  nightgazer-cli catalogus             waar de sterrencatalogus staat en of hij compleet is
+  nightgazer-cli catalogus download    downloaden (hervat een onderbroken download)
+  nightgazer-cli catalogus controleer  het controlegetal (SHA-256) nagaan
+  nightgazer-cli catalogus pad         alleen het pad
+  nightgazer-cli centreer DOEL | ra=… dec=…  richten, opname, oplossen en bijsturen tot het doel
                                        in het midden staat (montering en camera uit de app)
       [tolerantie=30]                  klaar binnen zoveel boogseconden
       [pogingen=5]                     hoogstens zoveel opnames
@@ -753,21 +753,21 @@ Gebruik:
       [wachttijd=2]                    seconden wachten na richten
       [--sim]                          de ingebouwde simulator (met wijsfout) en zijn hemel
   Sequencer (een hele nacht onbemand; plannen in <gegevensmap>/sequenties of een eigen pad):
-  nachtwacht sequentie nieuw PLAN --doel NAAM [--doel NAAM ...]
+  nightgazer-cli sequentie nieuw PLAN --doel NAAM [--doel NAAM ...]
                                        nieuw plan: per doel een blok lights (naam uit de
                                        catalogus of een bewaarde kadrering)
       [--belichting 180] [--aantal 40] [--iso 800] [--dither 1] [--min-hoogte 30]
       [--darks N] (N darks per combinatie aan het eind) [--onbemand] [--verwerken] [--mailen]
-  nachtwacht sequentie toon [PLAN]     de plannen, of wat een plan doet
-  nachtwacht sequentie controleer PLAN vensters, opnames die passen, flip, schijfruimte,
+  nightgazer-cli sequentie toon [PLAN]  de plannen, of wat een plan doet
+  nightgazer-cli sequentie controleer PLAN vensters, opnames die passen, flip, schijfruimte,
                                        weer (advies) en fouten in het plan
       [--datum JJJJ-MM-DD] [--volgorde] (doelen op volgorde van ondergaan zetten en bewaren)
-  nachtwacht sequentie proef PLAN      de hele nacht versneld tegen de simulator (tijdlijn)
+  nightgazer-cli sequentie proef PLAN  de hele nacht versneld tegen de simulator (tijdlijn)
       [--datum JJJJ-MM-DD] [--uit MAP] (standaard een tijdelijke map)
-  nachtwacht sequentie start PLAN      echt draaien met de apparatuur uit de app
+  nightgazer-cli sequentie start PLAN  echt draaien met de apparatuur uit de app
       [--sim] (de simulator, versneld) [--opnieuw] (niet hervatten) [--onbemand]
       [--uit MAP] (standaard de map van Automatisch)
       Tijdens het draaien (letter + Enter): p pauze, h hervat, s stop na deze opname,
       n nu stoppen, o doel overslaan, j / nee antwoord op een vraag.
-  nachtwacht sequentie hervat PLAN     een onderbroken nacht verder (zelfde opties als start)
+  nightgazer-cli sequentie hervat PLAN  een onderbroken nacht verder (zelfde opties als start)
 ```

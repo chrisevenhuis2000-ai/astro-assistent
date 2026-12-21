@@ -408,7 +408,7 @@ fn empty_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             p,
             "bewerken-begin",
             tr!(
-                "Open een gestapeld, lineair beeld (tab Stapelen of nachtwacht-cli stapel) of een project (.ngproj). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen (F5) komt de stap in de historie."
+                "Open een gestapeld, lineair beeld (tab Stapelen of nightgazer-cli stapel) of een project (.ngproj). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen (F5) komt de stap in de historie."
             ),
         );
     });

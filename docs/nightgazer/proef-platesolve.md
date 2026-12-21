@@ -18,8 +18,8 @@ hand en schrijf bij elke **→ noteer** op wat je ziet, ook als het klopt.
    montering verbonden is; verbind desnoods de simulatorcamera. Of op de opdrachtregel:
 
    ```powershell
-   nachtwacht-cli catalogus download
-   nachtwacht-cli catalogus controleer
+   nightgazer-cli catalogus download
+   nightgazer-cli catalogus controleer
    ```
 
    **→ noteer** hoe lang het downloaden duurde en wat *Controleren* zegt.
@@ -37,8 +37,8 @@ Open PowerShell in de map met de opnames. Vervang de naam en de positie door die
 (RA en Dec in J2000, zoals in *Doelen*):
 
 ```powershell
-nachtwacht-cli oplossen IMG_0123.CR2 ra=05:35:17 dec=-05:23:28
-nachtwacht-cli oplossen M42_Light_001.fits
+nightgazer-cli oplossen IMG_0123.CR2 ra=05:35:17 dec=-05:23:28
+nightgazer-cli oplossen M42_Light_001.fits
 ```
 
 Een FITS uit NINA heeft de positie en de optiek al in de header; bij een CR2 geef je de positie
@@ -53,15 +53,15 @@ en hoe ver het echte midden van de opgegeven positie lag.
    en wat wel werkte:
 
    ```powershell
-   nachtwacht-cli oplossen IMG_0123.CR2 ra=05:35:17 dec=-05:23:28 straal=15
-   nachtwacht-cli oplossen IMG_0123.CR2 blind tijd=300
+   nightgazer-cli oplossen IMG_0123.CR2 ra=05:35:17 dec=-05:23:28 straal=15
+   nightgazer-cli oplossen IMG_0123.CR2 blind tijd=300
    ```
 
 4. Schrijf een kopie met de oplossing erin en open die in een ander programma dat WCS leest
    (bijvoorbeeld ASTAP of Siril):
 
    ```powershell
-   nachtwacht-cli oplossen IMG_0123.CR2 ra=05:35:17 dec=-05:23:28 uit=IMG_0123-wcs.fits
+   nightgazer-cli oplossen IMG_0123.CR2 ra=05:35:17 dec=-05:23:28 uit=IMG_0123-wcs.fits
    ```
 
    **→ noteer** of dat programma de coördinaten van een paar sterren in de hoeken goed

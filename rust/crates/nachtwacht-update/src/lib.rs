@@ -72,6 +72,24 @@ pub fn legacy_exe_name() -> &'static str {
     }
 }
 
+/// Bestandsnaam van de opdrachtregel.
+pub fn cli_exe_name() -> &'static str {
+    if cfg!(windows) {
+        "nightgazer-cli.exe"
+    } else {
+        "nightgazer-cli"
+    }
+}
+
+/// Oude naam van de opdrachtregel (tot en met 0.34), nu een doorstarter.
+pub fn legacy_cli_exe_name() -> &'static str {
+    if cfg!(windows) {
+        "nachtwacht-cli.exe"
+    } else {
+        "nachtwacht-cli"
+    }
+}
+
 pub mod migrate;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -277,6 +295,26 @@ impl Store {
         } else {
             new
         }
+    }
+
+    /// De opdrachtregel van een gedownloade versie (nieuwe naam, anders de oude).
+    pub fn cli_of(&self, version: &str) -> Option<PathBuf> {
+        let dir = self.versions().join(version);
+        [cli_exe_name(), legacy_cli_exe_name()]
+            .into_iter()
+            .map(|n| dir.join(n))
+            .find(|p| p.is_file())
+    }
+
+    /// Nieuwere, niet afgekeurde update met een opdrachtregel, als die er is. Telt geen
+    /// startpogingen (dat doet alleen het venster).
+    pub fn newer_cli(&self, own_version: &str) -> Option<PathBuf> {
+        let st = self.load();
+        let cur = st.current?;
+        if st.bad.contains(&cur) || !is_newer(&cur, own_version) {
+            return None;
+        }
+        self.cli_of(&cur)
     }
 
     /// Ligt `exe` in de map met gedownloade versies (draait dit programma als update)?
@@ -487,6 +525,28 @@ pub fn launch_newer_if_any(own_version: &str) -> bool {
     }
 }
 
+/// Voor de opdrachtregel, bij de start: staat er een nieuwere update klaar, voer de opdracht
+/// dan daarmee uit (zelfde argumenten, invoer en uitvoer) en geef de afsluitcode terug. Zo
+/// draait een taak in de Taakplanner die naar de geïnstalleerde opdrachtregel wijst altijd de
+/// nieuwste versie.
+pub fn run_newer_cli_if_any(own_version: &str) -> Option<i32> {
+    if std::env::var_os(ENV_LAUNCHED).is_some() {
+        return None;
+    }
+    let store = Store::default_store();
+    let this = std::env::current_exe().ok()?;
+    if store.contains(&this) {
+        return None;
+    }
+    let exe = store.newer_cli(own_version)?;
+    let status = std::process::Command::new(&exe)
+        .args(std::env::args_os().skip(1))
+        .env(ENV_LAUNCHED, own_version)
+        .status()
+        .ok()?;
+    Some(status.code().unwrap_or(1))
+}
+
 /// Het programma dat bij een herstart gestart moet worden: de starter die deze versie
 /// startte, anders dit programma zelf.
 pub fn launcher_exe() -> PathBuf {
@@ -608,6 +668,33 @@ mod tests {
         assert_eq!(store.exe_of("0.32.0"), v.join(exe_name()));
         assert!(store.contains(&v.join(exe_name())));
         assert!(!store.contains(Path::new("/elders/Nightgazer.exe")));
+    }
+
+    #[test]
+    fn newer_cli_only_from_newer_good_update() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        assert_eq!(store.newer_cli("0.1.0"), None);
+        let v = dir.path().join("versions/0.35.0");
+        std::fs::create_dir_all(&v).unwrap();
+        std::fs::write(v.join(legacy_cli_exe_name()), b"x").unwrap();
+        store
+            .save(&State {
+                current: Some("0.35.0".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(
+            store.newer_cli("0.34.0"),
+            Some(v.join(legacy_cli_exe_name()))
+        );
+        std::fs::write(v.join(cli_exe_name()), b"x").unwrap();
+        assert_eq!(store.newer_cli("0.34.0"), Some(v.join(cli_exe_name())));
+        assert_eq!(store.newer_cli("0.35.0"), None, "niet nieuwer");
+        let mut st = store.load();
+        st.bad.push("0.35.0".into());
+        store.save(&st).unwrap();
+        assert_eq!(store.newer_cli("0.34.0"), None, "afgekeurd");
     }
 
     #[test]

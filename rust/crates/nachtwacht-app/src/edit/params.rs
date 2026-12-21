@@ -120,7 +120,7 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
             hint(
                 ui,
                 p,
-                tr!("Fotometrisch met sterren: nachtwacht-cli kleur (vraagt internet)."),
+                tr!("Fotometrisch met sterren: nightgazer-cli kleur (vraagt internet)."),
             );
         }
         Step::Ruis {

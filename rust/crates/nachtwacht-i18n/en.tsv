@@ -71,7 +71,7 @@ Achtergrond neutraal	Neutral background
 Rood ×	Red ×
 Blauw ×	Blue ×
 Groen weg	Remove green
-Fotometrisch met sterren: nachtwacht-cli kleur (vraagt internet).	Photometric with stars: nachtwacht-cli kleur (needs internet).
+Fotometrisch met sterren: nightgazer-cli kleur (vraagt internet).	Photometric with stars: nightgazer-cli kleur (needs internet).
 Sterkte	Strength
 Ook kleurruis	Chroma noise too
 Drempel per laag in σ; 0 = laag ongemoeid.	Threshold per layer in σ; 0 = layer untouched.
@@ -628,12 +628,12 @@ Bijsnijden {a}/{a2}/{a3}/{a4} %	Crop {a}/{a2}/{a3}/{a4} %
 {a}: ongeldige uitkomst	{a}: invalid result
 werkstroom: {e}	workflow: {e}
 Geen darks voor deze belichting en ISO, ook niet in de bibliotheek. Hot pixels blijven dan staan; het stapelen met afwijzing haalt er veel weg.	No darks for this exposure and ISO, not in the library either. Hot pixels stay in; stacking with rejection removes most of them.
-Open een gestapeld, lineair beeld (nachtwacht-cli stapel). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen komt de stap in de historie.	Open a stacked, linear image (nachtwacht-cli stapel). Pick a process on the left, adjust the settings on the right and compare before and after; Apply adds the step to the history.
+Open een gestapeld, lineair beeld (nightgazer-cli stapel). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen komt de stap in de historie.	Open a stacked, linear image (nightgazer-cli stapel). Pick a process on the left, adjust the settings on the right and compare before and after; Apply adds the step to the history.
 Nightgazer zoekt tot drie mappen diep naar FITS- en CR2-bestanden en herkent de soort aan de header van NINA (IMAGETYP) of aan namen als "darks" of "flat_001". Hij gebruikt de lights met de meest voorkomende belichting en ISO. Zijn er geen darks of bias, dan pakt hij een passende master uit de bibliotheek.	Nightgazer searches up to three folders deep for FITS and CR2 files and recognises the type from the NINA header (IMAGETYP) or from names like "darks" or "flat_001". It uses the lights with the most common exposure and ISO. If there are no darks or bias, it takes a matching master from the library.
 Master darks en bias per ISO, belichting en formaat. Ze worden gebruikt als een nacht zelf geen darks of bias heeft.	Master darks and bias per ISO, exposure and size. They are used when a night has no darks or bias of its own.
-Een gestapeld resultaat (nachtwacht-cli stapel) of een losse sub. Een Bayer-mozaïek wordt voor de weergave samengevoegd per 2×2.	A stacked result (nachtwacht-cli stapel) or a single sub. A Bayer mosaic is binned 2×2 for display.
+Een gestapeld resultaat (nightgazer-cli stapel) of een losse sub. Een Bayer-mozaïek wordt voor de weergave samengevoegd per 2×2.	A stacked result (nightgazer-cli stapel) or a single sub. A Bayer mosaic is binned 2×2 for display.
 Het doel komt in de eerste target-container van de sequence die nu in NINA geladen is. Wat daar staat, wordt vervangen.	The target goes into the first target container of the sequence currently loaded in NINA. Whatever is there is replaced.
-Geldt voor de hele app, direct. De opdrachtregel (nachtwacht-cli) blijft Nederlands.	Applies to the whole app, right away. The command line (nachtwacht-cli) stays Dutch.
+Geldt voor de hele app, direct. De opdrachtregel (nightgazer-cli) blijft Nederlands.	Applies to the whole app, right away. The command line (nightgazer-cli) stays Dutch.
 Poort {port} is niet vrij ({e}). Kies een andere poort.	Port {port} is not free ({e}). Choose another port.
 Bijgewerkt {a}	Updated {a}
 NINA niet verbonden	NINA not connected
@@ -936,7 +936,7 @@ Onbekende opdracht: {a} (typ help)	Unknown command: {a} (type help)
 Ongedaan: {a}	Undone: {a}
 Ook submappen	Include subfolders
 Op het beeld toepassen	Apply to the image
-Open een gestapeld, lineair beeld (tab Stapelen of nachtwacht-cli stapel) of een project (.ngproj). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen (F5) komt de stap in de historie.	Open a stacked, linear image (Stacking tab or nachtwacht-cli stapel) or a project (.ngproj). Pick a process on the left, move the settings on the right and compare before and after; Apply (F5) adds the step to the history.
+Open een gestapeld, lineair beeld (tab Stapelen of nightgazer-cli stapel) of een project (.ngproj). Kies links een proces, schuif rechts aan de instellingen en vergelijk voor en na; met Toepassen (F5) komt de stap in de historie.	Open a stacked, linear image (Stacking tab or nightgazer-cli stapel) or a project (.ngproj). Pick a process on the left, move the settings on the right and compare before and after; Apply (F5) adds the step to the history.
 Open eerst een beeld	Open an image first
 Openen: {a}	Opening: {a}
 Openen…  (Ctrl+J)	Open…  (Ctrl+J)
@@ -1139,9 +1139,9 @@ Alleen op de vaste tijd	Only at the fixed time
 Vaste tijd	Fixed time
 (UU:MM, tot vier uur later ingehaald)	(HH:MM, caught up to four hours later)
 Nightgazer vraagt NINA elke halve minuut of de montering geparkeerd is. Zet aan het eind van je NINA-sequence dus 'Park Scope'.	Nightgazer asks NINA every half minute whether the mount is parked, so put 'Park Scope' at the end of your NINA sequence.
-Is Nightgazer 's ochtends dicht? Zet dan een taak in de Windows Taakplanner; die draait op de vaste tijd 'nachtwacht-cli nacht'. Een nacht die de app al deed, slaat hij over.	Is Nightgazer closed in the morning? Then add a task to Windows Task Scheduler; it runs 'nachtwacht-cli nacht' at the fixed time. A night the app already did is skipped.
-nachtwacht-cli.exe staat niet naast Nightgazer	nachtwacht-cli.exe is not next to Nightgazer
-Alleen op Windows; gebruik op Linux cron met 'nachtwacht-cli nacht'	Windows only; on Linux use cron with 'nachtwacht-cli nacht'
+Is Nightgazer 's ochtends dicht? Zet dan een taak in de Windows Taakplanner; die draait op de vaste tijd 'nightgazer-cli nacht'. Een nacht die de app al deed, slaat hij over.	Is Nightgazer closed in the morning? Then add a task to Windows Task Scheduler; it runs 'nightgazer-cli nacht' at the fixed time. A night the app already did is skipped.
+nightgazer-cli.exe staat niet naast Nightgazer	nightgazer-cli.exe is not next to Nightgazer
+Alleen op Windows; gebruik op Linux cron met 'nightgazer-cli nacht'	Windows only; on Linux use cron with 'nightgazer-cli nacht'
 Taak aanmaken	Create task
 Taak '{a}' staat elke dag om {b}.	Task '{a}' runs every day at {b}.
 Taak verwijderen	Remove task

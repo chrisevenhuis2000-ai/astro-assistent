@@ -1,5 +1,5 @@
 //! Centreren: richten, opname, oplossen, bijsturen, tot het doel binnen de tolerantie in het
-//! midden staat. Dit is wat het tabblad Apparatuur, `nachtwacht-cli centreer` en straks de
+//! midden staat. Dit is wat het tabblad Apparatuur, `nightgazer-cli centreer` en straks de
 //! sequencer en de meridian flip aanroepen: één blokkerende functie
 //! ([`centre_on_target_and_wait`]) met een [`CancelToken`] en een [`CentreReport`] als
 //! uitkomst (met het stappenlogboek).

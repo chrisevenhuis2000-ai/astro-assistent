@@ -599,7 +599,7 @@ pub fn read_info(path: impl AsRef<Path>) -> Result<Cr2Info, Cr2Error> {
     info(&buf)
 }
 
-/// Synthetische CR2-bestanden (voor tests en `nachtwacht-cli snelheid`).
+/// Synthetische CR2-bestanden (voor tests en `nightgazer-cli snelheid`).
 #[doc(hidden)]
 pub mod synth {
     /// Minimale lossless-JPEG-encoder (predictor 1) voor tests en de snelheidsmeting: één Huffman-tabel met

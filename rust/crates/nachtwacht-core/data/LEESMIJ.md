@@ -10,7 +10,7 @@
 ## Sterrencatalogus voor plate solving
 
 - `nightgazer-sterren-1.ngsc` (≈ 26 MB, 2 557 501 sterren, magnitude −1,4 … 15,4, meest tot
-  ≈ 12) staat **niet** in git: de app en `nachtwacht-cli catalogus download` halen hem bij de
+  ≈ 12) staat **niet** in git: de app en `nightgazer-cli catalogus download` halen hem bij de
   GitHub-release `sterrencatalogus-1` en controleren grootte en SHA-256 (zie
   `nachtwacht-solve/src/download.rs`).
 - Gemaakt met `tools/make_star_catalog.py` uit **Big Sky** 0.4.1

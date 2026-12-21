@@ -19,7 +19,7 @@ use crate::devices_cmd::Rig;
 pub const COMMANDS: [&str; 1] = ["flats"];
 
 pub const HELP: &str = "  Flats (zoals Apparatuur › Flats):
-  nachtwacht flats                     zoekt de belichting (helderste kleurkanaal op ≈ 45 %,
+  nightgazer-cli flats                 zoekt de belichting (helderste kleurkanaal op ≈ 45 %,
                                        niets afgekapt; bij een DSLR alleen sluitertijden uit
                                        de tabel), maakt de flats en daarna bias, en controleert
                                        ze. Bewaart in <nachtmap>/<doel>/FLAT_auto_ISO…
