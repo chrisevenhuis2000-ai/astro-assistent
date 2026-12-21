@@ -63,6 +63,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             progress_ring(ui, p, done as f32 / total.max(1) as f32, all);
         });
     });
+    if crate::settings_page::nina_off_notice(ui, p, sh) {
+        return;
+    }
     let mut changed = false;
     {
         let store = sh.settings.section_mut("checklist");

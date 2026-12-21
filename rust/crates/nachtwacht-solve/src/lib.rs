@@ -18,7 +18,8 @@
 //! - [`centre`]: centreren op een doel (richten, opname, oplossen, bijsturen) met een
 //!   rapport, voor het tabblad Apparatuur, de CLI en de sequencer;
 //! - [`framing`]: rekenwerk voor de kadreerhulp (veld, mozaïek, slepen, draaien);
-//! - [`polar`]: pooluitlijning met plate solving (drie punten, bijstellen, geschiedenis).
+//! - [`polar`]: pooluitlijning met plate solving (drie punten, bijstellen, geschiedenis);
+//! - [`hips`]: hemelfoto's (DSS2 kleur) uit HiPS-tegels voor de kadreerhulp, met cache.
 //!
 //! De werkwijze en de bronnen staan in `docs/nightgazer/algoritmen.md`.
 //!
@@ -56,6 +57,7 @@ pub mod centre;
 pub mod coords;
 pub mod download;
 pub mod framing;
+pub mod hips;
 pub mod polar;
 pub mod prepare;
 mod quad;

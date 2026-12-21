@@ -3,7 +3,9 @@
 //! stelsels en hopen met hun maat), met een RA/Dec-net. Het kader is te verslepen en te
 //! draaien (de camerahoek is een advies: er is geen rotator, dus de app zegt hoe ver je de
 //! camera moet draaien ten opzichte van de laatst opgeloste opname), optioneel als mozaïek
-//! met overlap. Geen online beelden: alles komt uit de catalogi op schijf.
+//! met overlap. Onder de kaart ligt een echte hemelfoto (DSS2 in kleur, HiPS-tegels; zie
+//! `framing_photo`): hoe verder je inzoomt, hoe scherper. Tegels die je eenmaal zag (of
+//! vooraf ophaalde) staan op schijf, dus buiten werkt het ook zonder internet.
 //!
 //! Het rekenwerk (veld, panelen, slepen, draaien) staat in `nachtwacht_solve::framing` en is
 //! daar getest; dit scherm tekent en verwerkt de muis. Sterren laden gebeurt in een
@@ -64,6 +66,7 @@ pub struct FramingState {
     pub show_names: bool,
     pub show_grid: bool,
     pub show_last: bool,
+    pub photo: crate::framing_photo::PhotoState,
     pub save_name: Option<String>,
     pub message: Option<(String, bool)>,
     catalog: Option<Arc<CatalogFile>>,
@@ -88,11 +91,12 @@ impl Default for FramingState {
             query: String::new(),
             mosaic: false,
             selected: 0,
-            show_stars: true,
+            show_stars: false,
             show_dso: true,
             show_names: true,
             show_grid: true,
             show_last: true,
+            photo: Default::default(),
             save_name: None,
             message: None,
             catalog: None,
@@ -133,6 +137,20 @@ impl Shared {
         let fov = nachtwacht_core::astro::fov_deg(&self.settings.optics());
         self.framing.frame.fov_deg = fov;
         let v = &self.settings.data["kadreren"];
+        if let Some(b) = v["hemelfoto"].as_bool() {
+            self.framing.photo.enabled = b;
+        }
+        if let Some(b) = v["hemelfoto_online"].as_bool() {
+            self.framing.photo.online = b;
+        }
+        if let Some(d) = v["hemelfoto_helderheid"].as_f64() {
+            self.framing.photo.dim = d.clamp(0.2, 1.0) as f32;
+        }
+        // zonder foto blijven de catalogussterren de kaart
+        self.framing.show_stars = v["sterren"]
+            .as_bool()
+            .unwrap_or(!self.framing.photo.enabled);
+        self.framing.photo.refresh_disk();
         if let Some(n) = v["doel"].as_str() {
             if let Some(f) = catalog::search(n, 1).into_iter().next() {
                 self.framing_set_target(
@@ -371,7 +389,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let optics = sh.settings.optics();
     let f = &sh.framing.frame;
     let sub = tr!(
-        "Beeldveld {a}° × {b}° bij {c} mm · sleep het kader, draai aan het bolletje, muiswiel = zoomen · alleen uit de catalogi, geen internet",
+        "Beeldveld {a}° × {b}° bij {c} mm · sleep het kader, draai aan het bolletje, muiswiel = zoomen: hoe verder in, hoe scherper de hemelfoto",
         a = format!("{:.2}", f.fov_deg.0),
         b = format!("{:.2}", f.fov_deg.1),
         c = format!("{:.0}", optics.focal_length_mm)
@@ -412,6 +430,8 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
     let radius = half_diag / sh.framing.view.px_per_deg;
     let ctx = ui.ctx().clone();
     sh.framing_need_stars(&ctx, radius);
+    let view_now = sh.framing.view;
+    sh.framing.photo.tick(&ctx, &view_now, rect.size());
     // muis
     let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
     let rel = |q: Pos2| ((q.x - c.x) as f64, (q.y - c.y) as f64);
@@ -493,6 +513,8 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
             .map(|(x, y)| pos2(c.x + x as f32, c.y + y as f32))
     };
     let inside = rect.expand(40.0);
+    // hemelfoto
+    f.photo.draw(&painter, c, &view, red);
     // RA/Dec-net
     if f.show_grid {
         grid(&painter, p, &view, rect, radius);
@@ -637,7 +659,11 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
         fmt_dec(f.frame.dec_deg),
         f.frame.rotation_deg
     );
-    let note = if f.catalog.is_none() {
+    let note = if f.photo.enabled && !f.show_stars {
+        f.photo.status().unwrap_or_else(|| {
+            tr!("Hemelfoto DSS2 in kleur · zoom in voor meer detail").to_string()
+        })
+    } else if f.catalog.is_none() {
         if f.cat_error.is_some() {
             tr!("Sterrencatalogus niet gedownload: alleen deep-sky-objecten").to_string()
         } else {
@@ -678,6 +704,31 @@ fn canvas(ui: &mut Ui, p: &Palette, sh: &mut Shared, w: f32) {
     );
     painter.galley(pos_head, g_head, p.ink);
     painter.galley(pos_note, g_note, p.muted);
+    // bron van de foto en hoe ver hij is
+    if f.photo.enabled && f.photo.has_image() {
+        let mut t = format!("{} · {}", tr!("Hemelfoto"), f.photo.credit());
+        if let (Some(s), true) = (f.photo.status(), f.show_stars) {
+            t = format!("{s}  ·  {t}");
+        }
+        let g = painter.layout_no_wrap(t, FontId::proportional(10.5), p.muted);
+        let at = pos2(
+            rect.center().x - g.size().x / 2.0,
+            rect.bottom() - g.size().y - 8.0,
+        );
+        painter.rect_filled(
+            Rect::from_min_size(at - vec2(6.0, 3.0), g.size() + vec2(12.0, 6.0)),
+            4.0,
+            bg.gamma_multiply(0.75),
+        );
+        painter.galley(at, g, p.muted);
+    } else if let Some(s) = f.photo.status() {
+        let g = painter.layout_no_wrap(s, FontId::proportional(10.5), p.muted);
+        let at = pos2(
+            rect.center().x - g.size().x / 2.0,
+            rect.bottom() - g.size().y - 8.0,
+        );
+        painter.galley(at, g, p.muted);
+    }
     painter.rect_stroke(
         rect,
         6.0,
@@ -1266,16 +1317,48 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.set_width(ui.available_width());
         section(ui, p, tr!("WEERGAVE"));
         let fs = &mut sh.framing;
+        let mut changed = false;
         ui.horizontal(|ui| {
-            check(ui, p, &mut fs.show_stars, tr!("Sterren"));
+            changed |= check(ui, p, &mut fs.photo.enabled, tr!("Hemelfoto"))
+                .on_hover_text(tr!(
+                    "Echte opname van de hemel (DSS2 in kleur) onder de kaart"
+                ))
+                .changed();
+            changed |= check(ui, p, &mut fs.show_stars, tr!("Sterpunten"))
+                .on_hover_text(tr!("Sterren uit de catalogus als punten, naar helderheid"))
+                .changed();
             check(ui, p, &mut fs.show_dso, tr!("Objecten"));
-            check(ui, p, &mut fs.show_names, tr!("Namen"));
         });
         ui.horizontal(|ui| {
+            check(ui, p, &mut fs.show_names, tr!("Namen"));
             check(ui, p, &mut fs.show_grid, tr!("RA/Dec-net"));
             check(ui, p, &mut fs.show_last, tr!("Laatste opname"));
         });
-        if fs.cat_error.is_some() {
+        if fs.photo.enabled {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(tr!("Helderheid foto"))
+                        .size(12.0)
+                        .color(p.muted),
+                );
+                changed |= ui
+                    .add(egui::Slider::new(&mut fs.photo.dim, 0.2..=1.0).show_value(false))
+                    .changed();
+            });
+        }
+        if changed {
+            if !fs.photo.enabled {
+                fs.photo.reset();
+            }
+            let (on, stars, dim) = (fs.photo.enabled, fs.show_stars, fs.photo.dim);
+            let k = sh.settings.section_mut("kadreren");
+            k["hemelfoto"] = json!(on);
+            k["sterren"] = json!(stars);
+            k["hemelfoto_helderheid"] = json!((dim * 100.0).round() / 100.0);
+            let _ = sh.settings.save();
+        }
+        let fs = &mut sh.framing;
+        if fs.cat_error.is_some() && fs.show_stars {
             // geen lang pad in oranje meer: een melding met de weg naar de download
             ui.add_space(4.0);
             // de kolom is smal: de actie onder de melding in plaats van ernaast
@@ -1383,5 +1466,118 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             );
         }
         ui.label(RichText::new(sources).size(10.5).color(p.faint));
+    });
+    ui.add_space(10.0);
+    photo_card(ui, p, sh);
+}
+
+/// Kaartje HEMELFOTO: online aan/uit, het doel vooraf bewaren voor buiten, de cache.
+fn photo_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let ctx = ui.ctx().clone();
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("HEMELFOTO"));
+        ui.add(
+            egui::Label::new(
+                RichText::new(tr!(
+                    "DSS2 in kleur, de fotografische atlas van de hele hemel (Palomar en UK Schmidt). Zoom in voor meer detail; tot ongeveer 1″ per pixel."
+                ))
+                .size(11.5)
+                .color(p.muted),
+            )
+            .wrap(),
+        );
+        let fs = &mut sh.framing;
+        if check(ui, p, &mut fs.photo.online, tr!("Ontbrekende stukken van internet halen"))
+            .on_hover_text(tr!(
+                "Uit: alleen wat al op deze computer staat (handig zonder wifi buiten)"
+            ))
+            .changed()
+        {
+            let on = fs.photo.online;
+            fs.photo.reset();
+            sh.settings.section_mut("kadreren")["hemelfoto_online"] = json!(on);
+            let _ = sh.settings.save();
+        }
+        let fs = &mut sh.framing;
+        // vooraf bewaren: het kader met marge, diep genoeg om 4× verder in te zoomen
+        let (w, h) = fs.frame.total_size();
+        let radius = (w.hypot(h) * 0.9).max(0.3);
+        let deg_per_px = w.max(h * 1.4).max(0.05) / 560.0 / 4.0;
+        let (ra, dec) = (fs.frame.ra_deg, fs.frame.dec_deg);
+        ui.add_space(4.0);
+        if let Some((d, t)) = fs.photo.prefetch_progress {
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::ProgressBar::new(d as f32 / t.max(1) as f32)
+                        .desired_width(ui.available_width() - 90.0)
+                        .text(format!("{d} / {t}")),
+                );
+                if crate::widgets::compact(ui, tr!("Stoppen")).clicked() {
+                    fs.photo.stop_prefetch();
+                }
+            });
+        } else {
+            let name = if fs.name.is_empty() {
+                tr!("dit kader").to_string()
+            } else {
+                fs.name.clone()
+            };
+            let r = ui
+                .add(
+                    egui::Button::new(tr!("Bewaar {n} voor buiten (offline)", n = name))
+                        .min_size(vec2(ui.available_width(), 28.0)),
+                )
+                .on_hover_text(tr!(
+                    "Haalt alle tegels rond het kader op, tot 4× verder ingezoomd, zodat de kaart zonder internet werkt"
+                ));
+            if r.hovered() && fs.photo.prefetch_msg.is_none() {
+                let (n, mb) = fs.photo.prefetch_estimate(ra, dec, radius, deg_per_px);
+                fs.photo.prefetch_msg = Some((
+                    if n == 0 {
+                        tr!("Alles voor dit doel staat al op schijf.").to_string()
+                    } else {
+                        tr!("Nog {n} tegels, ongeveer {mb} MB.", n = n, mb = mb.max(1))
+                    },
+                    false,
+                ));
+            }
+            if r.clicked() {
+                fs.photo.prefetch(&ctx, ra, dec, radius, deg_per_px);
+            }
+        }
+        if let Some((m, err)) = &fs.photo.prefetch_msg {
+            ui.add(
+                egui::Label::new(RichText::new(m).size(11.5).color(if *err {
+                    p.warning
+                } else {
+                    p.muted
+                }))
+                .wrap(),
+            );
+        }
+        ui.horizontal(|ui| {
+            let size = match fs.photo.disk {
+                Some(b) => format!("{:.1} MB", b as f64 / 1_048_576.0),
+                None => "…".into(),
+            };
+            ui.label(
+                RichText::new(tr!("Bewaard: {s}", s = size))
+                    .size(11.5)
+                    .color(p.faint),
+            )
+            .on_hover_text(fs.photo.cache_dir().to_string_lossy());
+            if !fs.photo.prefetching() && crate::widgets::compact(ui, tr!("Wissen")).clicked() {
+                let _ = fs.photo.clear_cache();
+                fs.photo.prefetch_msg = None;
+            }
+        });
+        ui.label(
+            RichText::new(tr!(
+                "Bron: Digitized Sky Survey, STScI/NASA; HiPS van CDS Straatsburg (ODbL)."
+            ))
+            .size(10.5)
+            .color(p.faint),
+        );
     });
 }
