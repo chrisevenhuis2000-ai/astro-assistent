@@ -1067,7 +1067,44 @@ pub struct PlanOptions {
     pub max_rms_arcsec: Option<f64>,
     #[serde(rename = "scherpstellen")]
     pub autofocus: AutofocusPlan,
+    #[serde(rename = "wolken")]
+    pub clouds: CloudGuard,
 }
+
+/// Wolkenwacht: zakt het aantal sterren in een opname ver onder wat gewoon is voor dit doel,
+/// dan telt de opname niet mee en wacht de sequencer tot het weer opklaart.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CloudGuard {
+    #[serde(rename = "aan")]
+    pub enabled: bool,
+    /// Bewolkt als er minder dan dit deel van het gewone aantal sterren is (0..1).
+    #[serde(rename = "sterren_deel")]
+    pub star_fraction: f64,
+    /// Tijdens het wachten om de zoveel seconden een proefopname.
+    #[serde(rename = "proef_elke_s")]
+    pub probe_every_s: f64,
+    /// Na zoveel minuten wachten dit doel opgeven; leeg = wachten tot het doel of de nacht
+    /// voorbij is.
+    #[serde(rename = "opgeven_na_min", skip_serializing_if = "Option::is_none")]
+    pub give_up_min: Option<f64>,
+}
+
+impl Default for CloudGuard {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            star_fraction: 0.4,
+            probe_every_s: 120.0,
+            give_up_min: Some(60.0),
+        }
+    }
+}
+
+/// Minder sterren dan dit in een gewone opname: te weinig om wolken aan af te lezen.
+pub const CLOUD_MIN_STARS: f64 = 25.0;
+/// Zoveel goede opnames van een set zijn nodig voordat de wolkenwacht oordeelt.
+pub const CLOUD_MIN_FRAMES: u32 = 3;
 
 impl Default for PlanOptions {
     fn default() -> Self {
@@ -1081,6 +1118,7 @@ impl Default for PlanOptions {
             errors: ErrorPolicies::default(),
             max_rms_arcsec: None,
             autofocus: AutofocusPlan::default(),
+            clouds: CloudGuard::default(),
         }
     }
 }

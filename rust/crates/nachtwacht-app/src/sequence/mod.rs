@@ -2107,6 +2107,7 @@ mod tests {
             guiding_lost: false,
             unsettled: false,
             retaken,
+            clouded: false,
             pier_side: None,
         }))
     }

@@ -21,6 +21,7 @@ pub mod deconv;
 pub mod display;
 pub mod drizzle;
 pub mod dualband;
+pub mod exposure;
 pub mod finish;
 pub mod fits;
 pub mod gradient;

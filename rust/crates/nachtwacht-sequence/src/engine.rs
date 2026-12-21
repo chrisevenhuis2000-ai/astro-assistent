@@ -306,6 +306,8 @@ pub enum RunState {
     Recovering,
     DriftCheck,
     Autofocus,
+    /// Bewolkt: wachten tot er weer sterren zijn.
+    Clouds,
     Paused,
     WaitingForUser,
     EndActions,
@@ -328,6 +330,7 @@ impl RunState {
             RunState::Recovering => tr!("geleiden herstellen"),
             RunState::DriftCheck => tr!("driftcontrole"),
             RunState::Autofocus => tr!("autofocus"),
+            RunState::Clouds => tr!("wachten op helder weer"),
             RunState::Paused => tr!("gepauzeerd"),
             RunState::WaitingForUser => tr!("wacht op jou"),
             RunState::EndActions => tr!("eindacties"),
@@ -397,6 +400,8 @@ pub struct FrameRecord {
     pub unsettled: bool,
     /// Wordt overgedaan (verplaatst naar `.afgekeurd`).
     pub retaken: bool,
+    /// Bewolkt: veel minder sterren dan gewoon (verplaatst naar `.afgekeurd`, telt niet mee).
+    pub clouded: bool,
     pub pier_side: Option<PierSide>,
 }
 
@@ -788,6 +793,33 @@ struct FieldState {
     last_light: Option<Arc<Frame>>,
     /// Scherpstellen: zie `engine_af.rs`.
     af: af::AfTrack,
+    /// Wolkenwacht per set (sets met een andere belichting hebben een ander aantal sterren).
+    clouds: HashMap<usize, CloudTrack>,
+    /// Sinds wanneer er op helder weer gewacht wordt.
+    cloud_wait: Option<DateTime<Utc>>,
+}
+
+/// Wat gewoon is voor één set: het beste aantal sterren, dat langzaam meezakt (het doel
+/// zakt, de hemel wordt lichter) en meteen meestijgt met een betere opname.
+#[derive(Debug, Clone, Copy, Default)]
+struct CloudTrack {
+    best: f64,
+    frames: u32,
+}
+
+impl CloudTrack {
+    fn note(&mut self, stars: usize) {
+        self.best = (self.best * 0.98).max(stars as f64);
+        self.frames += 1;
+    }
+
+    /// Bewolkt volgens `g`? Zonder genoeg goede opnames of sterren valt er niets te zeggen.
+    fn clouded(&self, stars: usize, g: &crate::model::CloudGuard) -> bool {
+        g.enabled
+            && self.frames >= crate::model::CLOUD_MIN_FRAMES
+            && self.best >= crate::model::CLOUD_MIN_STARS
+            && (stars as f64) < g.star_fraction * self.best
+    }
 }
 
 struct Runner<'a> {
@@ -979,6 +1011,13 @@ impl<'a> Runner<'a> {
             Some(r) => tr!("Gepauzeerd: {r}. Hervat als het opgelost is.", r = r),
             None => tr!("Gepauzeerd na de opname.").to_string(),
         });
+        if let Some(r) = &reason {
+            self.push(
+                nachtwacht_core::push::Event::Problem,
+                tr!("De nacht is gepauzeerd").to_string(),
+                tr!("Gepauzeerd: {r}. Hervat als het opgelost is.", r = r),
+            );
+        }
         loop {
             {
                 let c = lock(&self.sh.ctl);
@@ -1232,6 +1271,12 @@ impl<'a> Runner<'a> {
             _ => None,
         };
         self.end_actions(&outcome, stop_kind);
+        let (subject, body) = self.summary(&outcome);
+        let event = match outcome {
+            Outcome::Aborted(_) | Outcome::Failed(_) => nachtwacht_core::push::Event::Problem,
+            _ => nachtwacht_core::push::Event::Finished,
+        };
+        self.push(event, subject, body);
         outcome
     }
 
@@ -1384,6 +1429,16 @@ impl<'a> Runner<'a> {
         if b.sets.iter().all(|s| !s.enabled || s.count == 0) {
             return Err(Halt::Skip(tr!("geen opnames ingesteld").to_string()));
         }
+        self.push(
+            nachtwacht_core::push::Event::Target,
+            tr!("Volgende doel: {t}", t = b.target.name.clone()),
+            tr!(
+                "Doel {t}: {n} set(s), {f} veld(en)",
+                t = b.target.name.clone(),
+                n = b.sets.iter().filter(|s| s.enabled).count(),
+                f = fields.len()
+            ),
+        );
         for (fi, f) in fields.iter().enumerate() {
             if self.field_done(&b, bi, fi) {
                 continue;
@@ -1759,6 +1814,11 @@ impl<'a> Runner<'a> {
             if self.plan.options.flip.enabled && b.options.slew {
                 self.flip_if_due(b, f, fs, exp)?;
             }
+            if fs.cloud_wait.is_some() {
+                // bewolkt: niet ditheren, scherpstellen of het geleiden herstellen (dat lukt
+                // toch niet); wachten en dan een proefopname
+                return self.wait_for_sky(b, bi, f, fs, exp, next);
+            }
             if fs.guiding {
                 self.ensure_guiding(fs)?;
             }
@@ -1780,6 +1840,45 @@ impl<'a> Runner<'a> {
         }
         self.update_eta(b, bi, fi, exp, fs);
         Ok(())
+    }
+
+    /// Bewolkt: wacht tot de volgende proefopname, of geef het doel op.
+    fn wait_for_sky(
+        &mut self,
+        b: &TargetBlock,
+        bi: usize,
+        f: &Panel,
+        fs: &mut FieldState,
+        exp: f64,
+        next: Option<usize>,
+    ) -> Flow {
+        let g = self.plan.options.clouds;
+        let since = fs.cloud_wait.unwrap_or_else(|| self.now());
+        if let Some(max) = g.give_up_min {
+            if self.now() - since >= secs(max * 60.0) {
+                return Err(Halt::Skip(tr!(
+                    "na {m} minuten nog steeds bewolkt",
+                    m = format!("{max:.0}")
+                )));
+            }
+        }
+        self.set_state(RunState::Clouds);
+        let until = self.now() + secs(g.probe_every_s.max(10.0));
+        self.wait_until(until, true)?;
+        self.safety()?;
+        if self.now() + secs(exp + DOWNLOAD_MARGIN_S) > self.night_end {
+            return Err(Halt::NightOver(tr!(
+                "de volgende opname zou na het einde van de nacht ({t}) eindigen",
+                t = self.night().local_hm(self.night_end)
+            )));
+        }
+        self.stop_conditions(b, bi, f, exp, next)
+    }
+
+    /// Melding voor de telefoon, op een eigen draad (de server kan traag zijn).
+    fn push(&self, event: nachtwacht_core::push::Event, title: String, body: String) {
+        let hooks = self.rig.hooks.clone();
+        std::thread::spawn(move || hooks.push(event, &title, &body));
     }
 
     fn exposure_seconds(&self, set: &CaptureSet) -> f64 {
@@ -2118,6 +2217,11 @@ impl<'a> Runner<'a> {
                 self.start_guiding(fs)?;
             }
         }
+        self.push(
+            nachtwacht_core::push::Event::Flip,
+            tr!("Meridian flip klaar").to_string(),
+            tr!("Meridian flip klaar voor {t}", t = label.clone()),
+        );
         self.finished(Step::Flip, tr!("Meridian flip klaar voor {t}", t = label));
         Ok(())
     }
@@ -2503,8 +2607,13 @@ impl<'a> Runner<'a> {
         let max_adu = self.camera_caps().map(|c| c.max_adu).unwrap_or(0);
         let st = capture::stats(&frame, max_adu);
         let bad = lost || unsettled || too_rough;
+        // wolkenwacht
+        let track = fs.clouds.get(&si).copied().unwrap_or_default();
+        let clouded =
+            set.kind == FrameKind::Light && track.clouded(st.stars, &self.plan.options.clouds);
         let bp = &self.cp.blocks[bi];
-        let retake = bad
+        let retake = !clouded
+            && bad
             && b.options.retake_bad_frames
             && set.kind == FrameKind::Light
             && bp.retakes < b.options.max_retakes;
@@ -2528,11 +2637,19 @@ impl<'a> Runner<'a> {
             guiding_lost: lost,
             unsettled: unsettled || too_rough,
             retaken: retake,
+            clouded,
             pier_side: info.pier_side,
         };
         // voortgang
         let sp = &mut self.cp.blocks[bi].fields[fi].sets[si];
-        if retake {
+        if clouded {
+            // telt niet mee en gaat opzij; de gewone grens op overdoen blijft buiten spel
+            let moved = move_rejected(&paths, &dir);
+            rec.paths = moved.clone();
+            sp.retaken
+                .extend(moved.iter().map(|p| p.display().to_string()));
+            self.frames_retaken += 1;
+        } else if retake {
             let moved = move_rejected(&paths, &dir);
             rec.paths = moved.clone();
             sp.retaken
@@ -2553,13 +2670,52 @@ impl<'a> Runner<'a> {
             fs.lights_since_dither += 1;
             fs.lights_since_drift += 1;
             fs.last_light = Some(frame.clone());
-            if !retake {
+            if !retake && !clouded {
                 self.note_focus_hfr(fs, st.hfr_px);
+                fs.clouds.entry(si).or_default().note(st.stars);
             }
+        }
+        match (clouded, fs.cloud_wait) {
+            (true, None) => {
+                fs.cloud_wait = Some(self.now());
+                let text = tr!(
+                    "Bewolkt bij {t}: {a} sterren tegen gewoonlijk {b}. Wachten tot het opklaart; elke {s} s een proefopname.",
+                    t = label.clone(),
+                    a = st.stars,
+                    b = format!("{:.0}", track.best),
+                    s = format!("{:.0}", self.plan.options.clouds.probe_every_s)
+                );
+                self.warn(text.clone());
+                self.push(
+                    nachtwacht_core::push::Event::Clouds,
+                    tr!("Bewolkt: de nacht wacht").to_string(),
+                    text,
+                );
+            }
+            (false, Some(since)) if set.kind == FrameKind::Light => {
+                fs.cloud_wait = None;
+                fs.lights_since_dither = 0;
+                let text = tr!(
+                    "Opgeklaard na {m} minuten: {t} gaat verder.",
+                    m = format!("{:.0}", (self.now() - since).num_seconds() as f64 / 60.0),
+                    t = label.clone()
+                );
+                self.info(text.clone());
+                self.push(
+                    nachtwacht_core::push::Event::Clouds,
+                    tr!("Opgeklaard: de nacht gaat verder").to_string(),
+                    text,
+                );
+            }
+            _ => {}
         }
         self.save_checkpoint()?;
         let text = frame_text(&rec);
-        let level = if bad { Level::Warn } else { Level::Info };
+        let level = if bad || clouded {
+            Level::Warn
+        } else {
+            Level::Info
+        };
         self.snap(|s| s.last_frame = Some(rec.clone()));
         self.say(level, EventKind::FrameSaved(Box::new(rec)), text);
         Ok(())
@@ -2697,6 +2853,11 @@ impl<'a> Runner<'a> {
             deadline,
         };
         lock(&self.sh.ctl).answer = None;
+        self.push(
+            nachtwacht_core::push::Event::Question,
+            tr!("Nightgazer wacht op jou").to_string(),
+            text.clone(),
+        );
         let prev = lock(&self.sh.inner).snap.state;
         self.set_state(RunState::WaitingForUser);
         self.snap(|s| s.prompt = Some(p.clone()));
@@ -3028,6 +3189,7 @@ impl<'a> Runner<'a> {
                     guiding_lost: false,
                     unsettled: false,
                     retaken: false,
+                    clouded: false,
                     pier_side: None,
                 };
                 let text = frame_text(&rec);
@@ -3307,6 +3469,9 @@ fn frame_text(r: &FrameRecord) -> String {
     }
     if r.retaken {
         t.push_str(tr!(" · wordt overgedaan"));
+    }
+    if r.clouded {
+        t.push_str(tr!(" · bewolkt, telt niet mee"));
     }
     t
 }
