@@ -41,6 +41,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::practice::route::Step;
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
@@ -285,6 +286,11 @@ impl DevicesState {
 // ───────────────────────────── instellingen ─────────────────────────────
 
 impl Shared {
+    /// Lees de keuzes ook als het tabblad nog niet open is geweest.
+    pub fn dev_ensure_loaded(&mut self) {
+        self.dev_load();
+    }
+
     fn dev_load(&mut self) {
         if self.devices.loaded {
             return;
@@ -365,7 +371,7 @@ impl Shared {
         d.focus.load(&a);
         d.mount.nudge_mult = a["nudge_snelheid"].as_f64().unwrap_or(16.0);
         if d.cam.save_dir.is_empty() {
-            d.cam.save_dir = nachtwacht_core::settings::data_dir()
+            d.cam.save_dir = nachtwacht_core::settings::user_dir()
                 .join("opnames")
                 .display()
                 .to_string();
@@ -436,6 +442,13 @@ impl Shared {
         if !choice.is_set() {
             return;
         }
+        if self.practice.is_some() && choice != DriverChoice::Sim {
+            self.devices.notice = Some((
+                tr!("In de oefenmodus werkt alleen de simulator. Stop met oefenen om je eigen apparatuur te gebruiken.").to_string(),
+                true,
+            ));
+            return;
+        }
         let hub = self.dev_hub();
         if self.devices.attached[i].as_ref() != Some(&choice) || !hub.is_attached(kind) {
             let ok = match kind {
@@ -469,7 +482,12 @@ impl Shared {
             DriverChoice::Ioptron { poort, .. } if nachtwacht_devices::ioptron::is_demo_port(poort));
         if kind == DeviceKind::Mount && (self.devices.choices[i] == DriverChoice::Sim || fake) {
             let loc = self.settings.location();
-            hub.sync_time_and_site(chrono::Utc::now(), loc.lat, loc.lon, loc.elevation);
+            hub.sync_time_and_site(
+                nachtwacht_core::clock::now(),
+                loc.lat,
+                loc.lon,
+                loc.elevation,
+            );
         }
         self.devices.snap = hub.snapshot();
     }
@@ -689,7 +707,7 @@ impl Shared {
             .map(|p| (p.target.name.clone(), p.target.ra_h, p.target.dec_d))
             .collect();
         move || {
-            let now = chrono::Utc::now();
+            let now = nachtwacht_core::clock::now();
             let above = |ra: f64, dec: f64| {
                 let (r, d) = nachtwacht_devices::manager::j2000_to_jnow(ra, dec, now);
                 let (alt, az) = limits.alt_az(r, d, now);
@@ -1112,7 +1130,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 connect::unchosen_card(ui, p, sh);
                 ui.add_space(10.0);
             }
-            if sh.devices.choices.contains(&DriverChoice::Sim) {
+            // in de oefenmodus zit dit in de virtuele telescoop
+            if sh.practice.is_none() && sh.devices.choices.contains(&DriverChoice::Sim) {
                 other::simulator_card(ui, p, sh);
                 ui.add_space(10.0);
             }
@@ -1240,6 +1259,7 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
     } else {
         if d.connected(DeviceKind::Mount) {
+            sh.practice_jump(ui, &[Step::Unpark, Step::Centre]);
             mount::panel(ui, p, sh);
             ui.add_space(10.0);
             if sh.devices.iopt.control.is_some() {
@@ -1248,14 +1268,17 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         }
         if sh.devices.connected(DeviceKind::Camera) {
+            sh.practice_jump(ui, &[Step::Test]);
             camera::panel(ui, p, sh);
             ui.add_space(10.0);
             if sh.devices.canon.control.is_some() {
                 canon_panel::panel(ui, p, sh);
                 ui.add_space(10.0);
             }
+            sh.practice_jump(ui, &[Step::Focus]);
             focus::aid_card(ui, p, sh);
             ui.add_space(10.0);
+            sh.practice_jump(ui, &[Step::Flats]);
             flats::card_ui(ui, p, sh);
             ui.add_space(10.0);
         }
@@ -1263,6 +1286,7 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             platesolve::card_ui(ui, p, sh);
             ui.add_space(10.0);
         }
+        sh.practice_jump(ui, &[Step::Guide]);
         guiding::card_ui(ui, p, sh);
         ui.add_space(10.0);
         let foc = sh.devices.connected(DeviceKind::Focuser);
@@ -1392,7 +1416,7 @@ pub fn confirm_centre(name: String, ra_h: f64, dec: f64) -> mount::Confirm {
 
 /// Seconden tot een tijdstip (voor de aftelling van opnieuw verbinden).
 pub fn secs_until(t: chrono::DateTime<chrono::Utc>) -> i64 {
-    (t - chrono::Utc::now()).num_seconds().max(0)
+    (t - nachtwacht_core::clock::now()).num_seconds().max(0)
 }
 
 /// Kort lokaal tijdstip met seconden.

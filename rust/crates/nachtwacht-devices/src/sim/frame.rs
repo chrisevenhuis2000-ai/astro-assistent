@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use nachtwacht_core::ephem::{self, Equatorial};
 
 use super::render::{self, Disk, RenderJob, Spot};
-use super::{sky, stars_in_cone, ExpState, SimConfig, ARCSEC_PER_RAD, ISO, ZERO_POINT_E};
+use super::{scene, sky, stars_in_cone, ExpState, SimConfig, ARCSEC_PER_RAD, ISO, ZERO_POINT_E};
 use crate::{Frame, SensorType};
 
 pub(super) struct FrameMeta {
@@ -130,12 +130,11 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
     let mut disks = Vec::new();
     let mut sky_e = [0.0; 3];
     let mut flat = None;
-    if let (true, Some(f), Some(rate)) = (e.light, cfg.flat.as_ref(), job.flat_e_per_s) {
-        // een paneel (of T-shirt, of de schemerhemel) voor de opening: geen sterren
-        let wv = weights(f.tint, filt, bayer);
-        let k = rate * e.seconds * bf * bf;
+    let mut glow = None;
+    // vignettering en stof zitten in de telescoop: in flats en in gewone opnames op dezelfde plek
+    let shade = |vignetting: f64, n: usize, e: [f64; 3]| {
         let mut rng = sky::Rng::new(sky::mix(cfg.seed ^ 0xD057));
-        let dust = (0..f.dust)
+        let dust = (0..n)
             .map(|_| {
                 let (x, y) = (
                     rng.f64() * cfg.sensor_width as f64,
@@ -146,14 +145,23 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
                 (ox, oy, r / bf, 0.45 * r / bf, 0.03 + 0.05 * rng.f64())
             })
             .collect();
-        let (ocx, ocy) = to_out(cx, cy);
-        flat = Some(render::FlatJob {
-            e: [k * wv[0] as f64, k * wv[1] as f64, k * wv[2] as f64],
-            centre: (ocx, ocy),
+        render::FlatJob {
+            e,
+            centre: to_out(cx, cy),
             radius: cx.hypot(cy) / bf,
-            vignetting: f.vignetting.clamp(0.0, 0.95),
+            vignetting: vignetting.clamp(0.0, 0.95),
             dust,
-        });
+        }
+    };
+    if let (true, Some(f), Some(rate)) = (e.light, cfg.flat.as_ref(), job.flat_e_per_s) {
+        // een paneel (of T-shirt, of de schemerhemel) voor de opening: geen sterren
+        let wv = weights(f.tint, filt, bayer);
+        let k = rate * e.seconds * bf * bf;
+        flat = Some(shade(
+            f.vignetting,
+            f.dust,
+            [k * wv[0] as f64, k * wv[1] as f64, k * wv[2] as f64],
+        ));
     } else if e.light {
         // hemelachtergrond: licht van lichtvervuiling, oranje getint; wolken kaatsen het terug
         let sky_px = photons_mag0
@@ -181,7 +189,31 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
         if extent < 10.0 {
             let (c_ra2000_h, c_dec2000) =
                 crate::manager::jnow_to_j2000(c0.ra / 15.0, c0.dec, job.t_mid);
-            let stars = stars_in_cone(c_ra2000_h * 15.0, c_dec2000, half_diag + extent + 0.05);
+            let (c_ra2000, radius) = (c_ra2000_h * 15.0, half_diag + extent + 0.05);
+            let stars = match &cfg.sky {
+                Some(s) => s.0.stars(c_ra2000, c_dec2000, radius),
+                None => stars_in_cone(c_ra2000, c_dec2000, radius),
+            };
+            if let Some(g) = cfg
+                .sky
+                .as_ref()
+                .and_then(|s| s.0.glow(c_ra2000, c_dec2000, radius))
+            {
+                // elektronen per pixel bij de helderheid van GLOW_MAG
+                let e1 = photons_mag0
+                    * 10f64.powf(-0.4 * super::GLOW_MAG)
+                    * (pix_arcsec * bf).powi(2)
+                    * e.seconds
+                    * (1.0 - cloud);
+                let wg = weights([1.0 / 3.0; 3], filt, bayer);
+                glow = scene::GlowJob::place(
+                    g,
+                    (c0.ra, c0.dec, c0.rot),
+                    job.t_mid,
+                    |r, up| to_out(cx + r / pix_rad, cy - up / pix_rad),
+                    wg.map(|w| e1 as f32 * w),
+                );
+            }
             // verschuiving van het brandpunt (µm, met teken) en de vlek van de opening
             let shift_um = (e.focus_real - job.best_focus) * cfg.focus_step_um;
             let defocus_um = shift_um.abs() / (cfg.focal_length_mm / cfg.aperture_mm);
@@ -294,7 +326,12 @@ pub(super) fn build_frame(job: JobInput, meta: FrameMeta) -> Frame {
         max_adu: cfg.max_adu,
         bayer: bayer.then_some(((ox & 1) as u8, (oy & 1) as u8)),
         seed: sky::mix(cfg.seed.wrapping_mul(0x1000_0000_01B3) ^ e.frame_no),
+        shade: cfg
+            .shading
+            .filter(|_| flat.is_none() && e.light)
+            .map(|(v, n)| shade(v, n, [0.0; 3])),
         flat,
+        glow,
     };
     let data = render::render(&job_r);
     Frame {

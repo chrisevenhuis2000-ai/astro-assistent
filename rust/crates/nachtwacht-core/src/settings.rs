@@ -5,6 +5,7 @@ use nachtwacht_i18n::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Map voor instellingen, updates en logs (blijft staan bij updates).
 ///
@@ -27,6 +28,33 @@ pub fn data_dir() -> PathBuf {
     };
     let _ = std::fs::create_dir_all(&base);
     base
+}
+
+/// Naam van de map met alles van de oefenmodus, in [`data_dir`].
+pub const PRACTICE_DIR: &str = "oefenen";
+
+static PRACTICE: AtomicBool = AtomicBool::new(false);
+
+/// Oefenmodus aan of uit. Aan: [`user_dir`] is een eigen map, zodat oefenen nooit iets
+/// verandert aan je eigen instellingen, plannen, opnames, masters en geschiedenis.
+pub fn set_practice(on: bool) {
+    PRACTICE.store(on, Ordering::SeqCst);
+}
+
+pub fn is_practice() -> bool {
+    PRACTICE.load(Ordering::SeqCst)
+}
+
+/// Map voor wat van de gebruiker is: instellingen, sequenties, opnames, masters, historie.
+/// Gelijk aan [`data_dir`], behalve in de oefenmodus. Wat je maar één keer wilt downloaden
+/// (sterrencatalogus, hemelfoto's, updates) staat altijd in [`data_dir`].
+pub fn user_dir() -> PathBuf {
+    if !is_practice() {
+        return data_dir();
+    }
+    let d = data_dir().join(PRACTICE_DIR);
+    let _ = std::fs::create_dir_all(&d);
+    d
 }
 
 fn home() -> PathBuf {
@@ -258,7 +286,7 @@ pub struct Settings {
 
 impl Settings {
     pub fn load_default() -> Self {
-        Self::load(data_dir().join("settings.json"))
+        Self::load(user_dir().join("settings.json"))
     }
 
     pub fn load(path: impl Into<PathBuf>) -> Self {

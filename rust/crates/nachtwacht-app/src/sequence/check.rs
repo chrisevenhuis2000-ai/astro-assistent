@@ -129,7 +129,7 @@ fn date_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
         let today = nachtwacht_sequence::NightTimes::date_for(
             &nachtwacht_sequence::Site::from_settings(&sh.settings),
-            Utc::now(),
+            nachtwacht_core::clock::now(),
         );
         if sh.seq.date != today && normal(ui, p, tr!("Vannacht")).clicked() {
             sh.seq.date = today;

@@ -78,7 +78,7 @@ pub fn remember_dither(settings: &mut nachtwacht_core::settings::Settings, o: &s
 }
 
 pub fn library() -> Library {
-    Library::open(nachtwacht_core::settings::data_dir().join("masters"))
+    Library::open(nachtwacht_core::settings::user_dir().join("masters"))
 }
 
 impl Shared {

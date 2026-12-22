@@ -14,6 +14,7 @@ Rust-versie nog als voorproef wordt uitgebracht, blijft de Python-app de standaa
 |---|---|
 | [Installeren en bijwerken](installeren.md) | Setup-wizard, updates, terugzetten, verwijderen, waar je gegevens staan |
 | [Eerste stappen](eerste-stappen.md) | Locatie instellen, apparatuur verbinden, je eerste avond, en NINA koppelen als je dat liever gebruikt |
+| [Oefenen zonder telescoop](oefenmodus.md) | Een hele nacht nadoen met een nagebootste telescoop, camera en PHD2: de route in elf stappen, de virtuele telescoop, weer en pech, wat echt is en wat niet |
 | [De eerste nacht](eerste-nacht.md) | De hele nacht met de 152 Mak-Newton, 6D, CEM25P en PHD2: de proeven binnen in volgorde, dan Apparatuur → Pooluitlijning → Scherpstellen → Kadreren → Sequentie → Automatisch en flats, en wat je terugstuurt |
 | [De app, tabblad voor tabblad](tabbladen.md) | Vannacht, Doelen, Checklist, Pooluitlijning (meten met plate solving en bijstellen), Collimatie, Stapelen, Projecten (een doel over meerdere nachten), Mozaïek (velden samenvoegen, namen op het beeld), Combineren, Beeld, Bewerken, Apparatuur (met plate solving, centreren, scherpstellen, autofocus en flats), Kadreren, Sequentie (een hele nacht onbemand), NINA (optioneel), Automatisch, Instellingen |
 | [Beeldverwerking](beeldverwerking.md) | Van ruwe subs naar eindbeeld: kalibreren, cosmetische correctie, stapelen (lokale normalisatie, drizzle), mono en smalband per filter, RGB/LRGB, paletten, dualband, gradiënt, kleur, deconvolutie, ruis, sterren apart, stretch |

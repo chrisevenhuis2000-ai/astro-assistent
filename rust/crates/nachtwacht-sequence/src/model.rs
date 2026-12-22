@@ -1340,7 +1340,7 @@ pub fn safe_name(s: &str) -> String {
 
 /// Map met de nachtplannen: `<gegevensmap>/sequenties`.
 pub fn plans_dir() -> PathBuf {
-    nachtwacht_core::settings::data_dir().join("sequenties")
+    nachtwacht_core::settings::user_dir().join("sequenties")
 }
 
 /// Alle `.ngseq`-bestanden in een map, op naam.

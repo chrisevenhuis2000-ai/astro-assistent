@@ -56,7 +56,7 @@ impl Shared {
         let root = nachtwacht_sequence::StartOptions::from_settings(&self.settings).output_root;
         let date = nachtwacht_sequence::NightTimes::date_for(
             &nachtwacht_sequence::Site::from_settings(&self.settings),
-            chrono::Utc::now(),
+            nachtwacht_core::clock::now(),
         );
         root.join(date.format("%Y-%m-%d").to_string())
     }

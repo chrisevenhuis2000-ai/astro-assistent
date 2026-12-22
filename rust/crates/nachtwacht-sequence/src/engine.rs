@@ -184,7 +184,7 @@ impl StartOptions {
             .trim()
             .to_string();
         let root = if m.is_empty() {
-            nachtwacht_core::settings::data_dir().join("opnames")
+            nachtwacht_core::settings::user_dir().join("opnames")
         } else {
             PathBuf::from(m)
         };
@@ -725,7 +725,9 @@ impl Drop for Engine {
 fn emit(sh: &Shared, now: Option<DateTime<Utc>>, level: Level, kind: EventKind, text: String) {
     let mut g = lock(&sh.inner);
     g.seq += 1;
-    let time = now.or(g.snap.now).unwrap_or_else(Utc::now);
+    let time = now
+        .or(g.snap.now)
+        .unwrap_or_else(nachtwacht_core::clock::now);
     let e = SeqEvent {
         seq: g.seq,
         time,
@@ -819,7 +821,7 @@ impl<'a> Runner<'a> {
             rig,
             opts,
             night: None,
-            night_end: Utc::now(),
+            night_end: nachtwacht_core::clock::now(),
             dir: PathBuf::new(),
             cp: Checkpoint::default(),
             unattended,
@@ -2869,8 +2871,16 @@ impl<'a> Runner<'a> {
             }
             self.mark_end(EndStep::Notify);
         }
-        self.cp.complete =
-            !matches!(outcome, Outcome::Stopped) || stop == Some(StopKind::AfterFrame);
+        // na afbreken (lege accu, kabel los) moet je kunnen hervatten als het verholpen is;
+        // verwerken en melden horen dan opnieuw bij het echte einde
+        self.cp.complete = match outcome {
+            Outcome::Aborted(_) => false,
+            Outcome::Stopped => stop == Some(StopKind::AfterFrame),
+            _ => true,
+        };
+        if matches!(outcome, Outcome::Aborted(_)) {
+            self.cp.end_done.clear();
+        }
         let _ = self.save_checkpoint();
     }
 

@@ -13,7 +13,6 @@ use crate::skyview::{self, Entry, Ready};
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
-use chrono::Utc;
 use eframe::egui::{self, pos2, vec2, Align2, FontId, RichText, Sense, Stroke, Ui};
 use nachtwacht_core::astro::{clock_str, polaris_position};
 use nachtwacht_core::skyimages::{self as sky, POLARIS};
@@ -762,7 +761,8 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             StartPoint::HaDec { ha_h, dec_deg } => (ha_h * 15.0, dec_deg),
             StartPoint::Current => {
                 let lst = st.sidereal_time_h.unwrap_or_else(|| {
-                    nachtwacht_core::ephem::last_deg(Utc::now(), o.site.lon_deg) / 15.0
+                    nachtwacht_core::ephem::last_deg(nachtwacht_core::clock::now(), o.site.lon_deg)
+                        / 15.0
                 });
                 ((lst - st.ra_h) * 15.0, st.dec_deg)
             }
@@ -776,7 +776,7 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             dec,
             o.step_deg,
             o.direction,
-            Utc::now(),
+            nachtwacht_core::clock::now(),
             o.exposure_s + 22.0,
             o.margin_deg,
         ) {
@@ -1525,7 +1525,7 @@ fn manual_section(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     }
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs(1));
-    let now = Utc::now();
+    let now = nachtwacht_core::clock::now();
     let pos = polaris_position(loc.lat, loc.lon, now);
     let pole = sky::pole_of_date_j2000(now);
     let ctx = ui.ctx().clone();
@@ -1680,7 +1680,7 @@ mod tests {
             log: vec![],
             tolerance_arcmin: 1.0,
             exposure_progress: None,
-            started: Utc::now(),
+            started: nachtwacht_core::clock::now(),
             entry: None,
         };
         assert_eq!(wizard_step(Some(&s)), 1);

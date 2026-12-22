@@ -614,7 +614,7 @@ impl Default for SeqState {
             picker_tab: 0,
             query: String::new(),
             coord: Default::default(),
-            date: Utc::now().date_naive(),
+            date: nachtwacht_core::clock::now().date_naive(),
             analysis: None,
             analysing: None,
             gen: 0,
@@ -828,7 +828,7 @@ impl Shared {
         self.seq.loaded = true;
         self.seq.prefs = SeqPrefs::from_settings(&self.settings);
         let site = Site::from_settings(&self.settings);
-        self.seq.date = NightTimes::date_for(&site, Utc::now());
+        self.seq.date = NightTimes::date_for(&site, nachtwacht_core::clock::now());
         self.seq_refresh_list();
         let want = self.seq.store.dir.join(&self.seq.prefs.plan);
         let pick = if !self.seq.prefs.plan.is_empty() && want.is_file() {
@@ -1207,7 +1207,7 @@ impl Shared {
             }
         }
         let site = Site::from_settings(&self.settings);
-        let date = NightTimes::date_for(&site, Utc::now());
+        let date = NightTimes::date_for(&site, nachtwacht_core::clock::now());
         let opts = StartOptions::from_settings(&self.settings);
         let dir = engine::night_dir(&self.seq.plan, &opts, date);
         let v = Checkpoint::load_for(&self.seq.plan, date, &dir)
@@ -1215,7 +1215,12 @@ impl Shared {
             .map(|cp| {
                 let n: usize = cp.blocks.iter().map(|b| b.frames()).sum::<usize>()
                     + cp.darks.iter().map(|d| d.files.len()).sum::<usize>();
-                (n, cp.updated.or(cp.started).unwrap_or_else(Utc::now))
+                (
+                    n,
+                    cp.updated
+                        .or(cp.started)
+                        .unwrap_or_else(nachtwacht_core::clock::now),
+                )
             });
         self.seq.resume = Some((Instant::now(), v));
         v
@@ -1256,7 +1261,7 @@ impl Shared {
             ctx: ctx.clone(),
         });
         let site = rig.site.clone();
-        let date = NightTimes::date_for(&site, Utc::now());
+        let date = NightTimes::date_for(&site, nachtwacht_core::clock::now());
         let mut opts = StartOptions::from_settings(&self.settings);
         opts.night = Some(date);
         opts.resume = mode;
@@ -1381,7 +1386,7 @@ impl Shared {
         a["camera"] = json!({"driver": "sim"});
         a["montering"] = json!({"driver": "sim"});
         let site = Site::from_settings(&self.settings);
-        let date = NightTimes::date_for(&site, Utc::now());
+        let date = NightTimes::date_for(&site, nachtwacht_core::clock::now());
         self.seq.date = date;
         let plan = demo_plan(how, &site, date);
         // een lijstje plannen om te tonen (niet op schijf)
@@ -2075,7 +2080,7 @@ mod tests {
     fn ev(seq: u64, min: i64, kind: EventKind, text: &str) -> SeqEvent {
         SeqEvent {
             seq,
-            time: Utc::now() + chrono::Duration::minutes(min),
+            time: nachtwacht_core::clock::now() + chrono::Duration::minutes(min),
             level: Level::Info,
             kind,
             text: text.into(),
@@ -2092,7 +2097,7 @@ mod tests {
             index: 1,
             of: 3,
             paths: vec![],
-            start: Utc::now(),
+            start: nachtwacht_core::clock::now(),
             exposure_s: 180.0,
             hfr_px: Some(2.0),
             stars: 100,

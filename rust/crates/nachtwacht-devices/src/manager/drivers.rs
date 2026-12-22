@@ -169,13 +169,16 @@ impl MountDriver {
             MountCmd::Stop => {
                 let r = self.dev.abort_slew();
                 self.nudging = false;
+                // eerst de toestand, dan pas het antwoord (zie `finish`): anders staat er na
+                // het stoppen nog even "richt". Mislukt de vraag, dan meldt de volgende poll het
+                let _ = self.fresh_status(cx);
+                cx.activity(Activity::Idle);
                 if let Some(j) = self.job.take() {
                     answer(
                         j.reply,
                         Err(DeviceError::Cancelled(tr!("Gestopt").to_string())),
                     );
                 }
-                cx.activity(Activity::Idle);
                 cx.log(EventLevel::Warn, tr!("Montering gestopt").to_string());
                 r
             }
