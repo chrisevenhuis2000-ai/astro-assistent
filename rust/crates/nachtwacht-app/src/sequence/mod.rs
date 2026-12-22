@@ -1150,9 +1150,13 @@ impl Shared {
         self.seq.dry_error = None;
         self.seq.dry_events.clear();
         let plan = self.seq.plan.clone();
+        // de proef heeft dezelfde extra apparaten als de eigen opstelling
+        let equip = self.seq_equipment();
         let o = SimOptions {
             site: Site::from_settings(&self.settings),
             night: Some(self.seq.date),
+            flat_panel: equip.flat_panel,
+            rotator: equip.rotator,
             ..SimOptions::default()
         };
         let tx = self.seq.tx.clone();

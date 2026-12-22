@@ -824,6 +824,14 @@ beide. Tijdens het ophalen van een Canon-beeld zie je hoeveel MB er al binnen is
 *Stop* en temperatuurcompensatie, en onderaan *Autofocus* (zie [Scherpstellen](#scherpstellen)). **Filterwiel.** Een knop per filter, met de focusverschillen
 eronder.
 
+**Rotator.** De stand in graden, een doelhoek met *Draai*, *Stop*, en *Gelijkzetten*: daarmee zeg
+je dat de huidige stand de ingevulde hoek is (bijvoorbeeld de camerahoek uit plate solving),
+zonder dat er iets draait. De sequencer gebruikt de rotator voor de camerahoek van een
+kadrering. **Flatpaneel.** Helderheid met *Lamp aan* en *Lamp uit*, en *Klep open* en *Klep
+dicht* als het paneel een klep heeft. Bij flats zet de sequencer de lamp zelf aan en uit, en met
+een klep maakt hij darks zonder dat je hoeft af te dekken (zie
+[sequencer](sequencer.md#flatpaneel-en-rotator)).
+
 **Logboek.** Elke opdracht, elk resultaat, elke fout en elke veiligheidsactie, nieuwste
 bovenaan; ook wat PHD2 meldt (bron *Geleiden*). Filter op waarschuwingen of fouten, kopieer, of bewaar als tekstbestand.
 

@@ -440,6 +440,7 @@ nightgazer-cli sequentie toon winter             # wat dit plan doet
 nightgazer-cli sequentie controleer winter       # vensters, wat past, flip, schijf, weer, fouten
 nightgazer-cli sequentie controleer winter --volgorde   # doelen op volgorde van ondergaan
 nightgazer-cli sequentie proef winter            # de hele nacht versneld tegen de simulator
+nightgazer-cli sequentie proef winter --flatpaneel --rotator   # met die apparaten erbij
 nightgazer-cli sequentie start winter            # echt, met de apparatuur uit de app
 nightgazer-cli sequentie hervat winter           # na een crash of stroomstoring verder
 ```
@@ -839,7 +840,8 @@ Gebruik:
   nightgazer-cli sequentie controleer PLAN vensters, opnames die passen, flip, schijfruimte,
                                        weer (advies) en fouten in het plan
       [--datum JJJJ-MM-DD] [--volgorde] (doelen op volgorde van ondergaan zetten en bewaren)
-  nightgazer-cli sequentie proef PLAN  de hele nacht versneld tegen de simulator (tijdlijn)
+  nightgazer-cli sequentie proef PLAN  de hele nacht versneld tegen de simulator (tijdlijn);
+                                       met --flatpaneel en --rotator doet de simulator die erbij
       [--datum JJJJ-MM-DD] [--uit MAP] (standaard een tijdelijke map)
   nightgazer-cli sequentie start PLAN  echt draaien met de apparatuur uit de app
       [--sim] (de simulator, versneld) [--opnieuw] (niet hervatten) [--onbemand]

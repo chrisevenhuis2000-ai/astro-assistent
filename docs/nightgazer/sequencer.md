@@ -102,13 +102,13 @@ sequencer na het centreren hoeveel je zou moeten draaien) en `panelen` (een moza
 
 | Sleutel | Standaard | |
 |---|---|---|
-| `soort` | `light` | `light`, `dark`, `bias`, `flat` (bij flats vraagt hij eerst om het flatpaneel) |
+| `soort` | `light` | `light`, `dark`, `bias`, `flat`. Bij flats vraagt hij eerst om het flatpaneel, tenzij er een flatpaneel verbonden is: zie [Flatpaneel en rotator](#flatpaneel-en-rotator) |
 | `belichting_s` | 120 | langer dan 30 s op een Canon: bulb (`controleer` herinnert aan de modusknop) |
 | `automatisch` | false | alleen bij `flat`: na de vraag om het flatpaneel zoekt de flats-assistent zelf de belichting (helderste kanaal ≈ 45 %); de gevonden tijd geldt voor de rest van de nacht voor deze set. De map heet dan `FLAT_auto_ISO800`. Uit (of weggelaten): de vaste `belichting_s`, zoals vroeger |
 | `iso` / `gain` / `offset` | ISO 800 | ISO wordt de juiste stand van de camera; `gain` voor astrocamera's |
 | `aantal` | 20 | per ronde |
 | `binning` | 1 | |
-| `filter` | – | voor later (filterwiel) |
+| `filter` | – | naam van het filter. Met een verbonden filterwiel draait de sequencer het filter voor de camera en stelt hij de focus bij met het verschil in focusoffset; zonder wiel gaat alleen de naam de header en de mapnaam in. `H-alpha` en `Ha` zijn hetzelfde filter. Zit het filter niet in het wiel, dan wordt alleen die set overgeslagen |
 | `opslaan` | `fits` | `fits`, `cr2` of `beide`. FITS omdat alleen daarin het doel (`OBJECT`) staat en de automatische verwerking per doel stapelt. Bij `beide` staat het FITS in de map van de set en het originele CR2 in de submap `.origineel/` (die slaat het stapelen over, zodat elke opname één keer telt). Een nieuwe set in de app of met `sequentie nieuw` krijgt bij een Canon `beide`, anders `fits`; alleen `cr2` geeft bij meer doelen met *verwerken* een waarschuwing in de controle |
 | `aan` | true | |
 
@@ -259,6 +259,32 @@ sequencer. **Zonder** motorfocuser (handmatig scherpstellen, zoals met de 6D en 
 focuser) wordt dezelfde trigger een vraag: de nacht pauzeert, je stelt scherp met
 *Apparatuur › Scherpstellen* en bevestigt. Onbemand worden de vragen alleen gemeld. De
 triggers tellen per veld; na een run (of een bevestiging) beginnen ze opnieuw.
+
+## Flatpaneel en rotator
+
+**Flatpaneel.** Is er bij *Apparatuur* een flatpaneel verbonden (Alpaca of ASCOM
+*CoverCalibrator*, of de simulator), dan regelt de sequencer het licht zelf:
+
+- vóór een set **flats**: klep dicht (als het paneel een klep heeft) en de lamp aan op
+  `opties.flatpaneel_pct` procent van de hoogste helderheid (standaard 50). De vraag "Leg het
+  flatpaneel op de telescoop" vervalt; met `automatisch` zoekt de flats-assistent daarna de
+  belichting;
+- vóór **darks en bias** (een set in een blok, of de darks aan het eind): lamp uit en klep
+  dicht. De vraag om de telescoop af te dekken vervalt, ook onbemand. Heeft het paneel geen
+  klep, dan blijft die vraag;
+- vóór **lights**: lamp uit en klep weer open;
+- aan het eind van de nacht gaat de lamp uit; een dichte klep blijft dicht (stof en dauw).
+
+Lukt een opdracht aan het paneel niet, dan staat dat in het logboek en valt de sequencer terug
+op de vraag aan jou.
+
+**Rotator.** Heeft een doel een `camerahoek` (uit *Kadreren*) en staat centreren aan, dan
+draait de rotator na het centreren naar die hoek. De rotator krijgt eerst de gemeten hoek van de
+plate solve als stand, draait het verschil, en een nieuwe plate solve (met opnieuw centreren)
+controleert het; hooguit drie keer, tot binnen 1°. Een kader op 180° verder is hetzelfde kader,
+dus de draai is nooit meer dan 90°. Blijft de hoek fout, dan gaat de nacht door met een melding;
+meestal draait de rotator dan de andere kant op en moet in zijn driver *omkeren* aan. Zonder
+rotator meldt de sequencer alleen het verschil.
 
 ## Voortgang en hervatten
 
