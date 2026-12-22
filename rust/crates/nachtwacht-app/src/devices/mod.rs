@@ -1090,7 +1090,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         ui.add_space(8.0);
     }
     let full = ui.available_width();
-    let left_w = LEFT_W.min(full * 0.36);
+    let left_w = LEFT_W.min((full * 0.36).max(306.0));
     let gap = ui.spacing().item_spacing.x;
     ui.horizontal_top(|ui| {
         // geen tussenruimte van egui tussen de kolommen: alleen COL_GAP
@@ -1170,7 +1170,11 @@ fn header(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         .count();
     let sub = subtitle(sh);
     ui.horizontal(|ui| {
-        ui.vertical(|ui| page_header(ui, p, tr!("Apparatuur"), &sub));
+        ui.vertical(|ui| {
+            // de ondertitel loopt om vóór de knoppen rechts
+            ui.set_max_width((ui.available_width() - 370.0).max(240.0));
+            page_header(ui, p, tr!("Apparatuur"), &sub)
+        });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let attached = sh.devices.any_attached();
             let guiding = sh.devices.guide.guider.is_some();
@@ -1351,7 +1355,7 @@ fn start_hint(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             sh.dev_try_simulator();
         }
         ui.vertical_centered(|ui| {
-            ui.set_max_width(560.0);
+            ui.set_max_width(ui.available_width().min(560.0));
             more_help(
                 ui,
                 p,

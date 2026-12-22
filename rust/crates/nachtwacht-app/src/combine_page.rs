@@ -1088,14 +1088,27 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     ui.add_space(12.0);
     let top = egui::Layout::top_down(egui::Align::Min);
     let mut pick = false;
-    ui.columns(2, |cols| {
-        let (l, r) = cols.split_at_mut(1);
-        l[0].with_layout(top, |ui| {
+    // links minstens 460 px: smaller passen de paletten en schuiven niet op hun regel
+    let full = ui.available_width();
+    let gap = 16.0;
+    let left_w = ((full - gap) * 0.5)
+        .max(460.0)
+        .min(full - gap - 280.0)
+        .floor();
+    let right_w = (full - gap - left_w).max(0.0);
+    ui.horizontal_top(|ui| {
+        let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing.x);
+        ui.allocate_ui_with_layout(egui::vec2(left_w, 0.0), top, |ui| {
+            ui.spacing_mut().item_spacing.x = spacing;
+            ui.set_width(left_w);
             sources_card(ui, p, sh);
             ui.add_space(12.0);
             options_card(ui, p, &mut sh.combine);
         });
-        r[0].with_layout(top, |ui| {
+        ui.add_space(gap);
+        ui.allocate_ui_with_layout(egui::vec2(right_w, 0.0), top, |ui| {
+            ui.spacing_mut().item_spacing.x = spacing;
+            ui.set_width(right_w);
             pick = preview_card(ui, p, sh);
             ui.add_space(12.0);
             result_card(ui, p, sh, &ctx);

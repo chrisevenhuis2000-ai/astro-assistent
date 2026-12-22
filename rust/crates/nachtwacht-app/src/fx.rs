@@ -230,6 +230,40 @@ pub fn fade_in(ui: &mut Ui, id: egui::Id) -> f32 {
     fade_from(ui, start, 0.18)
 }
 
+/// Hoe ver iets in beeld is sinds het (opnieuw) verscheen: 0..1 over `dur` seconden, vloeiend
+/// uitlopend. Voor lijnen die zich tekenen en ringen die vollopen. Eén aanroep per `id` per beeld.
+pub fn appear(ctx: &egui::Context, id: egui::Id, dur: f32) -> f32 {
+    let now = ctx.input(|i| i.time);
+    let pass = ctx.cumulative_pass_nr();
+    let key = id.with("fx-appear");
+    let start = ctx.data_mut(|d| {
+        let (start, last): (f64, u64) = d.get_temp(key).unwrap_or((now, pass));
+        let start = if last + 1 < pass { now } else { start };
+        d.insert_temp(key, (start, pass));
+        start
+    });
+    if !loaders_move() {
+        return 1.0;
+    }
+    let f = fade_progress(now, start, dur);
+    if f < 1.0 {
+        ctx.request_repaint();
+    }
+    ease_out_cubic(f)
+}
+
+/// Mag er een korte aanloop spelen als een scherm voor het eerst opengaat?
+/// Kijkt niet naar de focus: bij het starten krijgt het venster die pas na de eerste beelden.
+pub fn intro_allowed() -> bool {
+    level() == Level::Full && !night_running() && frozen_time().is_none()
+}
+
+/// Om een volgend beeld vragen terwijl iets wordt afgespeeld waar je zelf op klikte (≤ 30 per
+/// seconde, op elk niveau).
+pub fn play_tick(ctx: &egui::Context) {
+    repaint_at(ctx, 30.0);
+}
+
 // ------------------------------------------------------------------------------------------
 // Sterrenveld
 

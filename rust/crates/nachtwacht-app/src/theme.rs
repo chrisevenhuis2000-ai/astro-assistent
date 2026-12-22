@@ -149,11 +149,13 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
     let mut v = Visuals::dark();
     v.panel_fill = p.page;
     v.window_fill = p.surface;
-    v.extreme_bg_color = p.surface2;
+    // invoervelden liggen verdiept in de kaart
+    v.extreme_bg_color = if is_red(p) { p.surface2 } else { p.page };
     v.faint_bg_color = p.surface2;
     v.override_text_color = Some(p.ink);
     v.hyperlink_color = p.accent;
-    v.selection.bg_fill = p.accent_soft;
+    // ook de vulling van schuifregelaars en de gekozen rij in een tabel
+    v.selection.bg_fill = p.accent_soft.lerp_to_gamma(p.accent, 0.22);
     v.selection.stroke = Stroke::new(1.0, p.accent);
     v.window_stroke = Stroke::new(1.0, p.border);
     // één afronding voor knoppen, invoervelden en keuzelijsten
@@ -170,23 +172,43 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
         w.corner_radius = r;
         w.bg_stroke = Stroke::new(1.0, p.border);
         w.fg_stroke = Stroke::new(1.0, p.ink);
+        w.expansion = 0.0;
     }
+    // `bg_fill` tekent de baan van een schuifregelaar en het rondje van een keuzerondje: die
+    // moeten ook op een kaart te zien zijn (knoppen gebruiken `weak_bg_fill`)
+    let groove = p.border.lerp_to_gamma(p.faint, 0.35);
+    v.widgets.inactive.bg_fill = groove;
+    v.widgets.hovered.bg_fill = groove.lerp_to_gamma(p.accent, 0.35);
+    v.widgets.active.bg_fill = groove.lerp_to_gamma(p.accent, 0.55);
+    // een knop zakt iets donkerder weg als je hem indrukt
+    v.widgets.active.weak_bg_fill = p.accent_soft;
+    v.widgets.active.bg_stroke = Stroke::new(1.0, p.accent);
+    v.slider_trailing_fill = true;
+    v.handle_shape = egui::style::HandleShape::Rect { aspect_ratio: 0.36 };
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.ink);
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent);
     v.widgets.inactive.bg_stroke = Stroke::new(1.0, p.border);
-    v.menu_corner_radius = CornerRadius::same(6);
-    v.window_corner_radius = CornerRadius::same(6);
+    v.menu_corner_radius = CornerRadius::same(8);
+    v.window_corner_radius = CornerRadius::same(crate::widgets::CARD_RADIUS);
     // uitgeschakeld blijft leesbaar: minder doorzichtig dan de standaard (0,5)
     v.disabled_alpha = 0.62;
     v.interact_cursor = Some(egui::CursorIcon::PointingHand);
-    v.window_shadow = egui::Shadow::NONE;
-    v.popup_shadow = egui::Shadow::NONE;
+    // vensters en lijsten liggen boven de pagina; kaarten niet
+    let lift = |blur: u8, y: i8| egui::Shadow {
+        offset: [0, y],
+        blur,
+        spread: 0,
+        color: Color32::from_black_alpha(130),
+    };
+    v.window_shadow = lift(40, 14);
+    v.popup_shadow = lift(18, 6);
     ctx.set_visuals(v);
     ctx.global_style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(10.0, 8.0);
         s.spacing.button_padding = egui::vec2(12.0, 6.0);
         // elke knop (ook een gewone `ui.button`) is minstens 28 px hoog
         s.spacing.interact_size.y = crate::widgets::BTN_H;
+        s.spacing.slider_rail_height = 4.0;
         // schuifbalken krijgen hun eigen strook: ze liggen nooit over de inhoud
         s.spacing.scroll.floating_allocated_width = 8.0;
         s.spacing.scroll.bar_width = 8.0;
@@ -197,7 +219,7 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
             (TextStyle::Button, FontId::new(13.0, medium())),
             (
                 TextStyle::Small,
-                FontId::new(11.0, FontFamily::Proportional),
+                FontId::new(11.5, FontFamily::Proportional),
             ),
             (
                 TextStyle::Monospace,

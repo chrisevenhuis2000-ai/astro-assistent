@@ -134,6 +134,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     sh.prefetch_sky(ui.ctx());
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
+            ui.set_max_width((ui.available_width() - 260.0).max(300.0));
             page_header(
                 ui,
                 p,
@@ -255,14 +256,29 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     card(p).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
         let mut clicked: Option<String> = None;
         let mut new_sort: Option<SortKey> = None;
-        TableBuilder::new(ui)
+        // gekozen rij: rustig vlak met gewone tekst (accent op accent leest slecht)
+        ui.visuals_mut().selection.bg_fill = p.accent_soft;
+        ui.visuals_mut().selection.stroke.color = p.ink;
+        // in een smal venster vervalt het hoogtelijntje; dezelfde grafiek staat groot eronder
+        let wide = ui.available_width() > 960.0;
+        let mut table = TableBuilder::new(ui)
             .striped(true)
+            .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
             .sense(egui::Sense::click())
             .min_scrolled_height(0.0)
             .max_scroll_height((avail_h * 0.36).max(160.0))
             .column(Column::exact(44.0))
-            .column(Column::remainder().at_least(220.0))
-            .columns(Column::remainder(), 7)
+            .column(
+                Column::remainder()
+                    .at_least(if wide { 190.0 } else { 150.0 })
+                    .clip(true),
+            )
+            .column(Column::remainder());
+        if wide {
+            table = table.column(Column::exact(92.0));
+        }
+        table
+            .columns(Column::remainder(), 6)
             .header(28.0, |mut h| {
                 h.col(|ui| {
                     ui.label(
@@ -276,13 +292,17 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 for (t, k) in [
                     (tr!("Doel"), Some(SortKey::Name)),
                     (tr!("Score"), Some(SortKey::Score)),
+                    (tr!("Hoogte"), None),
                     (tr!("Bruikbaar"), Some(SortKey::Usable)),
                     (tr!("Venster"), None),
                     (tr!("Meridian flip"), Some(SortKey::Flip)),
                     (tr!("Max hoogte"), Some(SortKey::MaxAlt)),
                     (tr!("Maan-afstand"), Some(SortKey::Moon)),
                     (tr!("In beeld"), Some(SortKey::Fill)),
-                ] {
+                ]
+                .into_iter()
+                .filter(|(t, _)| wide || *t != tr!("Hoogte"))
+                {
                     h.col(|ui| {
                         let r = ui.add(
                             egui::Label::new(RichText::new(t).size(11.5).strong().color(p.muted))
@@ -303,8 +323,12 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                 egui::Stroke::NONE,
                             ));
                         }
-                        let r = r.on_hover_text(tr!("Klik om te sorteren"));
-                        if r.clicked() {
+                        let r = if k.is_some() {
+                            r.on_hover_text(tr!("Klik om te sorteren"))
+                        } else {
+                            r
+                        };
+                        if r.clicked() && k.is_some() {
                             new_sort = k;
                         }
                     });
@@ -342,6 +366,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             word = word
                         ));
                     });
+                    if wide {
+                        row.col(|ui| altitude_spark(ui, p, &night, pl));
+                    }
                     row.col(|ui| {
                         let c = if pl.usable_hours >= 3.0 {
                             p.good_text
