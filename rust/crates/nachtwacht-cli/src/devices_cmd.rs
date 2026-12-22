@@ -370,9 +370,26 @@ fn status(r: &Rig) -> Result<(), String> {
             }
             DeviceKind::FlatPanel => {
                 if let Some(st) = snap.flat_panel.as_ref().and_then(|v| v.status.as_ref()) {
+                    use nachtwacht_devices::{CoverState as C, LightState as L};
+                    let light = match st.light {
+                        L::NotPresent => "geen",
+                        L::Off => "uit",
+                        L::NotReady => "komt op",
+                        L::Ready => "aan",
+                        L::Unknown => "onbekend",
+                        L::Error => "fout",
+                    };
+                    let cover = match st.cover {
+                        C::NotPresent => "geen",
+                        C::Closed => "dicht",
+                        C::Moving => "beweegt",
+                        C::Open => "open",
+                        C::Unknown => "onbekend",
+                        C::Error => "fout",
+                    };
                     println!(
-                        "  lamp {:?}, helderheid {} van {}, klep {:?}",
-                        st.light, st.brightness, st.max_brightness, st.cover
+                        "  lamp {light}, helderheid {} van {}, klep {cover}",
+                        st.brightness, st.max_brightness
                     );
                 }
             }

@@ -232,7 +232,7 @@ fn new_plan(a: &Args, s: &Settings) -> Result<(), String> {
     println!("Plan bewaard: {}", path.display());
     print!("{}", describe_plan(&plan));
     println!(
-        "Controleren: nachtwacht sequentie controleer {}",
+        "Controleren: nightgazer-cli sequentie controleer {}",
         path.display()
     );
     Ok(())
