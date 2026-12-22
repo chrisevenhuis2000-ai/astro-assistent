@@ -4,7 +4,6 @@
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::{Msg, Shared};
-use chrono::Local;
 use eframe::egui::{
     self, pos2, vec2, Align2, ColorImage, CornerRadius, FontId, Rect, RichText, Stroke, Ui,
 };
@@ -278,7 +277,9 @@ impl Shared {
             .map(|prev| col::effect(prev.frac, r.offset_frac))
             .unwrap_or("");
         c.history.push(Row {
-            time: Local::now().format("%H:%M:%S").to_string(),
+            time: nachtwacht_core::clock::local()
+                .format("%H:%M:%S")
+                .to_string(),
             frac: r.offset_frac,
             dir: col::direction_word(r.angle_deg),
             note: String::new(),

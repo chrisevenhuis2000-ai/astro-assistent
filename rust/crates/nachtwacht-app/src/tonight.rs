@@ -83,7 +83,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let best = weather::best_window(&dark);
     // de nachtklok: één moment voor de ring, de koepel en alle grafieken
     let t_sel = {
-        let now = chrono::Utc::now();
+        let now = nachtwacht_core::clock::now();
         let t = if now > n.sunset && now < n.sunrise {
             now
         } else {

@@ -461,6 +461,9 @@ fn low_camera_battery_aborts_and_parks() {
         "{log}"
     );
     assert!(parked(&run), "{log}");
+    // met een volle accu kan dezelfde nacht verder
+    let cp = nachtwacht_sequence::Checkpoint::load(&run.night_dir()).unwrap();
+    assert!(!cp.complete && cp.end_done.is_empty(), "{cp:?}");
 }
 
 /// Schijf bijna vol met beleid "pauzeren": de engine pauzeert en gaat na hervatten verder.

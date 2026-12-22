@@ -138,6 +138,33 @@ fn snapshot_is_idle_as_soon_as_slew_and_wait_returns() {
     }
 }
 
+/// Zodra de montering na een stop vrij is, zegt dezelfde momentopname ook niet meer "richt".
+#[test]
+fn snapshot_no_longer_slews_as_soon_as_a_stop_is_done() {
+    let w = world(1.0);
+    let hub = mount_hub(&w);
+    hub.unpark();
+    hub.wait_idle(DeviceKind::Mount, T, &CancelToken::new())
+        .unwrap();
+    for i in 0..40 {
+        let (ra, dec) = j2000_at(if i % 2 == 0 { 3.0 } else { -3.0 }, 45.0);
+        hub.slew_to_j2000(ra, dec);
+        wait_for("richten", T, || {
+            hub.snapshot().mount.unwrap().status.unwrap().slewing
+        });
+        hub.stop();
+        let end = Instant::now() + T;
+        loop {
+            let m = hub.snapshot().mount.unwrap();
+            if m.state.queued == 0 && m.state.activity == Activity::Idle {
+                assert!(!m.status.unwrap().slewing, "ronde {i}");
+                break;
+            }
+            assert!(Instant::now() < end, "stop niet gezien");
+        }
+    }
+}
+
 #[test]
 fn slew_refused_when_parked_or_below_limit() {
     let w = world(20.0);

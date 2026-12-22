@@ -65,7 +65,10 @@ fn start_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 ui.set_width(ui.available_width());
                 section(ui, p, tr!("Controle vooraf"));
                 ui.add_space(4.0);
+                // de laatste kolom krijgt de rest; een Grid laat die anders smal afbreken
+                let rest = (ui.available_width() - 170.0).max(140.0);
                 egui::Grid::new("seq-preflight")
+                    .min_col_width(0.0)
                     .spacing(vec2(10.0, 8.0))
                     .show(ui, |ui| {
                         for it in &items {
@@ -77,11 +80,16 @@ fn start_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             };
                             ui.label(RichText::new(icon).strong().monospace().color(col));
                             ui.label(RichText::new(nachtwacht_i18n::t(it.label)).strong().color(p.ink));
-                            ui.add(
-                                egui::Label::new(RichText::new(&it.detail).size(12.5).color(
-                                    if it.state == PreState::Ok { p.muted } else { col },
-                                ))
-                                .wrap(),
+                            wide_label(
+                                ui,
+                                rest,
+                                RichText::new(&it.detail).size(12.5).color(
+                                    if it.state == PreState::Ok {
+                                        p.muted
+                                    } else {
+                                        col
+                                    },
+                                ),
                             );
                             ui.end_row();
                         }
@@ -92,7 +100,7 @@ fn start_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         };
                         ui.label(RichText::new(icon).strong().monospace().color(col));
                         ui.label(RichText::new(tr!("Plan")).strong().color(p.ink));
-                        ui.add(egui::Label::new(RichText::new(text).size(12.5).color(col)).wrap());
+                        wide_label(ui, rest, RichText::new(text).size(12.5).color(col));
                         ui.end_row();
                     });
                 if crate::widgets::compact(ui, tr!("Naar Apparatuur")).clicked() {
@@ -1102,7 +1110,7 @@ pub fn prompt_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
     let Some(q) = run.snap.prompt.clone() else {
         return;
     };
-    let now = run.snap.now.unwrap_or_else(Utc::now);
+    let now = run.snap.now.unwrap_or_else(nachtwacht_core::clock::now);
     let left = (q.deadline - now).num_seconds().max(0);
     let engine = run.engine.clone();
     egui::Modal::new(egui::Id::unique(("seq-prompt", q.id))).show(ctx, |ui| {
@@ -1130,6 +1138,9 @@ pub fn prompt_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             if primary(ui, p, tr!("Gedaan, ga door")).clicked() {
+                if sh.practice.is_some() {
+                    nachtwacht_devices::sim::World::shared().set_lens_cap(true);
+                }
                 engine.confirm(q.id, true);
             }
             if normal(ui, p, tr!("Overslaan")).clicked() {
@@ -1210,4 +1221,13 @@ pub fn close_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
     if sh.seq.closing.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
+}
+/// Tekst in een cel van een Grid die over de volle `width` mag lopen voor hij afbreekt.
+fn wide_label(ui: &mut Ui, width: f32, text: RichText) {
+    ui.vertical(|ui| {
+        ui.set_max_width(width);
+        ui.set_min_width(width);
+        ui.add_space(6.0);
+        ui.add(egui::Label::new(text).wrap());
+    });
 }

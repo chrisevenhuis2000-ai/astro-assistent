@@ -29,11 +29,12 @@ pub struct SystemClock;
 
 impl NightClock for SystemClock {
     fn now(&self) -> DateTime<Utc> {
-        Utc::now()
+        nachtwacht_core::clock::now()
     }
 
     fn tick(&self, max_s: f64) {
-        let s = max_s.clamp(0.005, 0.25);
+        // in de oefenmodus loopt de klok van de app sneller: even vaak kijken, in nachttijd
+        let s = (max_s / nachtwacht_core::clock::rate()).clamp(0.005, 0.25);
         std::thread::sleep(Duration::from_secs_f64(s));
     }
 }

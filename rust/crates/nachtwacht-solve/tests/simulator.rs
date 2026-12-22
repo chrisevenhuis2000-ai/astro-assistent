@@ -151,3 +151,74 @@ fn full_6d_frame_timing() {
         assert!(dt < 5.0, "{dt} s");
     }
 }
+
+/// De oefenhemel zonder sterrencatalogus en zonder internet: ook dan moet een opname op te
+/// lossen zijn, met een getekend stelsel midden in beeld.
+#[test]
+fn practice_sky_without_a_star_catalogue_is_solvable() {
+    use nachtwacht_devices::sim::SkySource;
+    use nachtwacht_solve::practice::{InventedCatalog, PracticeSky};
+    use nachtwacht_solve::service::{OpticsHint, SolveService, SolveSettings};
+    use std::sync::Arc;
+    // bij deze uurhoek hoort een RA; M31 staat op +41, de lege hemel ernaast op +20
+    for (name, ra_h, dec) in [("M31", 0.712, 41.27), ("leeg", 2.9, 20.0)] {
+        let base = SimConfig::default();
+        let pixel_um = base.pixel_um * base.sensor_width as f64 / 2736.0;
+        let cfg = SimConfig {
+            clock: SimClock::manual(Utc.with_ymd_and_hms(2026, 12, 21, 17, 40, 0).unwrap()),
+            sensor_width: 2736,
+            sensor_height: 1826,
+            pixel_um,
+            sky: Some(SkySource(Arc::new(PracticeSky::new(
+                Arc::new(InventedCatalog),
+                None,
+                false,
+            )))),
+            pointing_error_arcmin: (14.0, -9.0),
+            seeing_arcsec: 2.2,
+            shading: Some((0.3, 4)),
+            polar_error_arcmin: (0.8, -0.6),
+            refraction: true,
+            periodic_error: (6.0, 600.0),
+            realistic_defocus: true,
+            obstruction: 0.3,
+            rotation_deg: 8.0,
+            focuser_start: base.best_focus,
+            ..base.clone()
+        };
+        let lst = {
+            let w = World::new(cfg.clone());
+            let mut m = SimMount::new(w);
+            m.connect().unwrap();
+            m.status().unwrap().sidereal_time_h.unwrap()
+        };
+        let shot = shoot(cfg, lst - ra_h, dec, 5.0);
+        // zoals de app het doet, met de standaardinstellingen
+        let set = SolveSettings::default();
+        let rec = SolveService::new(Arc::new(InventedCatalog))
+            .solve_frame(
+                &shot.frame,
+                Some(jnow_to_j2000(shot.reported.0, shot.reported.1, shot.when)),
+                &OpticsHint {
+                    focal_mm: base.focal_length_mm,
+                    pixel_um,
+                },
+                &set,
+                &set.solve_options(&Default::default(), None),
+            )
+            .unwrap();
+        assert!(!rec.solution.blind, "{name}");
+        let off = separation_deg(
+            rec.solution.ra_deg,
+            rec.solution.dec_deg,
+            shot.truth.ra2000_deg,
+            shot.truth.dec2000_deg,
+        );
+        assert!(off * 3600.0 < 8.0, "{name}: {off}");
+        assert!(
+            rec.solution.matched > 100,
+            "{name}: {}",
+            rec.solution.matched
+        );
+    }
+}

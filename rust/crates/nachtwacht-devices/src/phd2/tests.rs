@@ -773,6 +773,36 @@ fn the_monitor_recovers_by_itself_only_while_guiding_is_wanted() {
     g.close();
 }
 
+/// De sequencer vraagt om herstel terwijl de bewaker daar al mee bezig is: meedoen, geen fout.
+#[test]
+fn recovery_by_the_monitor_is_joined_not_refused() {
+    let fake = fast_fake();
+    let c = connected(&fake);
+    let mut set = GuidingSettings::default();
+    set.recovery.wait_s = 5.0;
+    let g = Guider::new(c.clone(), set);
+    g.start_monitor(Duration::from_millis(5));
+    let cancel = CancelToken::new();
+    g.start_guiding_and_wait(settle(), false, &cancel).unwrap();
+    fake.lose_star(100_000);
+    wait_for("bewaker herstelt", || g.op() == Some(GuiderOp::Recovering));
+    let g2 = g.clone();
+    let t = std::thread::spawn(move || g2.ensure_guiding(&CancelToken::new()));
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(!t.is_finished(), "wacht op de bewaker");
+    fake.lose_star(0);
+    t.join().unwrap().unwrap();
+    assert_eq!(c.state(), AppState::Guiding);
+    // afbreken tijdens het meewachten blijft kunnen
+    fake.lose_star(100_000);
+    wait_for("bewaker herstelt weer", || {
+        g.op() == Some(GuiderOp::Recovering)
+    });
+    cancel.cancel();
+    assert!(matches!(g.recover(&cancel), Err(DeviceError::Cancelled(_))));
+    g.close();
+}
+
 #[test]
 fn the_client_reconnects_after_phd2_goes_away() {
     let fake = fast_fake();

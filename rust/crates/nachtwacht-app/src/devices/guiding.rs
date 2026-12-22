@@ -234,6 +234,13 @@ impl Shared {
         });
     }
 
+    /// Geleiden starten; PHD2 kiest zo nodig een ster en kalibreert.
+    pub fn guide_begin(&mut self, ctx: &egui::Context) {
+        self.guide_run(ctx, tr!("Geleiden"), |g, c| {
+            g.start_with_settings(c).map(|r| settle_text(&r))
+        });
+    }
+
     /// Noodstop: geleiden eerst (een montering die stopt of richt mag niet geleid worden),
     /// zonder op PHD2 te wachten; het herstel gaat uit.
     pub fn guide_stop_all(&mut self) {
@@ -429,7 +436,8 @@ impl Shared {
             s.time_scale = 1.0;
             s.calibrated = true;
             // de grafiek vol: zoveel stappen meteen, met tijden die op nu uitkomen
-            s.epoch0 = chrono::Utc::now().timestamp_millis() as f64 / 1000.0 - 2.0 * 90.0;
+            s.epoch0 =
+                nachtwacht_core::clock::now().timestamp_millis() as f64 / 1000.0 - 2.0 * 90.0;
         });
         if how == "dither" {
             // lang tot rust komen, zodat de voortgang lang in beeld is
@@ -886,9 +894,7 @@ fn actions(ui: &mut Ui, p: &Palette, sh: &mut Shared, ctx: &egui::Context, st: &
         ))
         .clicked()
         {
-            sh.guide_run(ctx, tr!("Geleiden"), |g, c| {
-                g.start_with_settings(c).map(|r| settle_text(&r))
-            });
+            sh.guide_begin(ctx);
         }
         let stop_on = s.is_capturing() || s == AppState::Paused || busy;
         if btn(ui, p, BtnKind::Danger, stop_on, tr!("Stop"))

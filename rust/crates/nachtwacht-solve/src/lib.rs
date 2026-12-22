@@ -19,6 +19,7 @@
 //!   rapport, voor het tabblad Apparatuur, de CLI en de sequencer;
 //! - [`framing`]: rekenwerk voor de kadreerhulp (veld, mozaïek, slepen, draaien);
 //! - [`polar`]: pooluitlijning met plate solving (drie punten, bijstellen, geschiedenis);
+//! - [`practice`]: de hemel van de oefenmodus (echte sterren en nevels voor de simulator);
 //! - [`hips`]: hemelfoto's (DSS2 kleur) uit HiPS-tegels voor de kadreerhulp, met cache.
 //!
 //! De werkwijze en de bronnen staan in `docs/nightgazer/algoritmen.md`.
@@ -61,6 +62,7 @@ pub mod framing;
 pub mod hips;
 pub mod mosaic;
 pub mod polar;
+pub mod practice;
 pub mod prepare;
 mod quad;
 pub mod service;

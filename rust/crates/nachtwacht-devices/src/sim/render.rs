@@ -7,6 +7,7 @@
 
 use std::sync::OnceLock;
 
+use super::scene::GlowJob;
 use super::sky::{erf, mix, Rng};
 
 const BAND_ROWS: usize = 32;
@@ -88,6 +89,10 @@ pub(crate) struct RenderJob {
     pub seed: u64,
     /// Flat-field in plaats van (naast) de achtergrond.
     pub flat: Option<FlatJob>,
+    /// Vignettering en stof over de sterren en de achtergrond (`e` telt niet mee).
+    pub shade: Option<FlatJob>,
+    /// Nevels en melkwegstelsels.
+    pub glow: Option<GlowJob>,
 }
 
 /// Een gelijkmatig verlicht vlak met vignettering en stofdonuts (uitvoercoördinaten).
@@ -308,6 +313,24 @@ fn render_band(
                 }
                 let v = d.profile(r) * k;
                 *o += v as f32 * d.w[job.channel(i, j)];
+            }
+        }
+    }
+
+    // nevels, en daarna de achtergrond met vignettering (die komt hieronder niet nog eens bij)
+    if let Some(g) = &job.glow {
+        for r in 0..rows {
+            let y = y0 + r;
+            g.add_row(y, &mut buf[r * w..(r + 1) * w], |x| job.channel(x, y));
+        }
+    }
+    if let Some(f) = &job.shade {
+        let sky = job.sky_e.map(|e| e as f32);
+        for r in 0..rows {
+            let y = y0 + r;
+            for (x, o) in buf[r * w..(r + 1) * w].iter_mut().enumerate() {
+                let s = sky[job.channel(x, y)];
+                *o = (*o + s) * f.gain(x as f64, y as f64) as f32 - s;
             }
         }
     }

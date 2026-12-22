@@ -13,6 +13,9 @@ onder *Instellingen*.
 - **Horizon**: klik in de grafiek per richting hoe hoog muren, daken en bomen komen. Heb je al
   een horizon in NINA, importeer dan het `.hrz`-bestand.
 
+Heb je nog geen telescoop, of wil je eerst weten hoe het gaat? Loop dan een nacht door in de
+[oefenmodus](oefenmodus.md).
+
 ## 2. Je apparatuur verbinden
 
 Nightgazer stuurt je montering, camera, focuser en PHD2 zelf aan, zonder NINA. Kies op het

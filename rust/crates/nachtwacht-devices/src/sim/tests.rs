@@ -931,3 +931,272 @@ fn running_clock_starts_at_a_fixed_time_and_keeps_going() {
     });
     assert!(w.now() - start_time() < Duration::seconds(1));
 }
+
+// ───────────────────────────── Oefenmodus: wereld en geleiden ─────────────────────────────
+
+/// Een wereld met een handmatige klok, ontparkeerd en volgend op een ster in het zuidoosten.
+fn practice_world(cfg: SimConfig) -> (World, SimMount) {
+    let start = Utc.with_ymd_and_hms(2026, 1, 15, 21, 0, 0).unwrap();
+    let w = World::new(SimConfig {
+        clock: SimClock::manual(start),
+        pointing_error_arcmin: (0.0, 0.0),
+        sensor_width: 300,
+        sensor_height: 200,
+        ..cfg
+    });
+    let mut m = SimMount::new(w.clone());
+    m.connect().unwrap();
+    m.unpark().unwrap();
+    m.slew_to(5.5, 10.0).unwrap();
+    for _ in 0..200 {
+        w.advance(1.0);
+    }
+    assert!(!m.status().unwrap().slewing);
+    (w, m)
+}
+
+fn sep_arcsec(a: TruePointing, b: TruePointing) -> f64 {
+    frame::ang_sep(a.ra_deg, a.dec_deg, b.ra_deg, b.dec_deg) * 3600.0
+}
+
+#[test]
+fn guiding_removes_the_periodic_error_and_follows_dithers() {
+    let (w, _m) = practice_world(SimConfig {
+        periodic_error: (15.0, 600.0),
+        polar_error_arcmin: (10.0, 10.0),
+        ..SimConfig::default()
+    });
+    let spread = |w: &World| {
+        let a = w.true_pointing();
+        let mut worst = 0.0f64;
+        for _ in 0..30 {
+            w.advance(20.0);
+            worst = worst.max(sep_arcsec(a, w.true_pointing()));
+        }
+        worst
+    };
+    let free = spread(&w);
+    assert!(free > 10.0, "zonder geleiden loopt de ster weg: {free}″");
+    w.set_guiding(Some(((0.0, 0.0), 0.5)));
+    w.advance(1.0);
+    let guided = spread(&w);
+    assert!(guided < 0.5, "met geleiden staat hij stil: {guided}″");
+    // dither van 12″ in declinatie
+    let a = w.true_pointing();
+    w.set_guiding(Some(((0.0, 12.0), 0.5)));
+    w.advance(2.0);
+    let b = w.true_pointing();
+    assert!(((b.dec_deg - a.dec_deg) * 3600.0 - 12.0).abs() < 0.3);
+    // na het stoppen springt er niets
+    w.set_guiding(None);
+    assert!(sep_arcsec(b, w.true_pointing()) < 0.5);
+}
+
+#[test]
+fn slewing_moves_the_lock_position() {
+    let (w, mut m) = practice_world(SimConfig::default());
+    w.set_guiding(Some(((0.0, 0.0), 0.5)));
+    w.advance(1.0);
+    m.slew_to(6.5, 30.0).unwrap();
+    for _ in 0..120 {
+        w.advance(1.0);
+    }
+    let st = m.status().unwrap();
+    assert!(!st.slewing);
+    assert!((st.dec_deg - 30.0).abs() < 0.01, "{}", st.dec_deg);
+}
+
+#[test]
+fn lens_cap_clouds_and_cooling() {
+    let (w, _m) = practice_world(SimConfig::default());
+    let mut c = SimCamera::new(w.clone());
+    c.connect().unwrap();
+    let mean = |c: &mut SimCamera| {
+        c.start_exposure(&Exposure {
+            seconds: 30.0,
+            ..Exposure::default()
+        })
+        .unwrap();
+        w.advance(31.0);
+        let f = c.download().unwrap();
+        f.data.iter().map(|v| *v as f64).sum::<f64>() / f.data.len() as f64
+    };
+    assert!(w.guide_star_visible());
+    let open = mean(&mut c);
+    w.set_lens_cap(true);
+    assert!(!w.guide_star_visible());
+    let capped = mean(&mut c);
+    assert!(open > capped + 25.0, "{open} {capped}");
+    assert!((capped - 2048.0).abs() < 20.0, "alleen bias: {capped}");
+    w.set_lens_cap(false);
+    // een wolkenband: helder, dicht, weer helder
+    w.pass_clouds(0.9, 20.0);
+    w.advance(600.0);
+    assert!(w.clouds_now() > 0.85);
+    assert!(!w.guide_star_visible());
+    w.advance(700.0);
+    assert_eq!(w.clouds_now(), 0.0);
+    assert!(w.guide_star_visible());
+    // afkoelen verschuift de beste focus
+    let best = w.best_focus();
+    w.set_temp_drift(-2.0);
+    w.advance(3600.0);
+    assert!((w.config().temperature_c - 8.0).abs() < 0.05);
+    assert!((best - w.best_focus() - 16.0).abs() < 1.0);
+}
+
+#[test]
+fn reset_starts_over_for_devices_that_are_already_connected() {
+    let (w, mut m) = practice_world(SimConfig::default());
+    let cfg = w.config();
+    w.set_offline(DeviceKind::Camera, true);
+    w.reset(SimConfig {
+        polar_error_arcmin: (20.0, -10.0),
+        ..cfg
+    });
+    assert!(m.status().unwrap().parked);
+    assert_eq!(w.polar_error_arcmin(), (20.0, -10.0));
+    assert!(!w.is_offline(DeviceKind::Camera));
+}
+
+/// Een hemel met één ster en een heldere vlek naar het noordoosten.
+struct OneBlob;
+
+impl SimSky for OneBlob {
+    fn stars(&self, ra: f64, dec: f64, _r: f64) -> Vec<SimStar> {
+        vec![SimStar {
+            ra_deg: ra,
+            dec_deg: dec,
+            mag: 9.0,
+            bv: 0.6,
+        }]
+    }
+    fn glow(&self, ra: f64, dec: f64, r: f64) -> Option<std::sync::Arc<Glow>> {
+        let size = 200usize;
+        let deg_per_px = 2.0 * r / size as f64;
+        // 0,1° naar het noorden en 0,1° naar het oosten
+        let off = 0.1 / deg_per_px;
+        let (u0, v0) = (99.5 - off, 99.5 - off);
+        let rgb = (0..size * size)
+            .map(|i| {
+                let (u, v) = ((i % size) as f64, (i / size) as f64);
+                [if (u - u0).hypot(v - v0) < 0.03 / deg_per_px {
+                    40.0
+                } else {
+                    0.0
+                }; 3]
+            })
+            .collect();
+        Some(std::sync::Arc::new(Glow {
+            ra_deg: ra,
+            dec_deg: dec,
+            size,
+            deg_per_px,
+            rgb,
+        }))
+    }
+}
+
+#[test]
+fn glow_lands_where_the_sky_says_it_is() {
+    for rotation in [0.0, 90.0] {
+        let (w, _m) = practice_world(SimConfig {
+            pixel_um: 40.0, // 11,3″ per pixel: 0,94° × 0,63°
+            color: false,
+            rotation_deg: rotation,
+            sky: Some(SkySource(std::sync::Arc::new(OneBlob))),
+            ..SimConfig::default()
+        });
+        let mut c = SimCamera::new(w.clone());
+        c.connect().unwrap();
+        c.start_exposure(&Exposure {
+            seconds: 10.0,
+            ..Exposure::default()
+        })
+        .unwrap();
+        w.advance(11.0);
+        let f = c.download().unwrap();
+        let tp = w.true_pointing();
+        // zwaartepunt van wat ver boven de achtergrond ligt, zonder de ster in het midden
+        let back = f.data[0] as f64;
+        let (mut sx, mut sy, mut s) = (0.0, 0.0, 0.0);
+        for (i, v) in f.data.iter().enumerate() {
+            let (x, y) = ((i % 300) as f64, (i / 300) as f64);
+            let d = *v as f64 - back;
+            if d > 400.0 && (x - 149.5).hypot(y - 99.5) > 12.0 {
+                sx += x;
+                sy += y;
+                s += 1.0;
+            }
+        }
+        assert!(s > 100.0, "vlek niet gevonden ({s} pixels)");
+        let (ra, dec) = nachtwacht_core::sky::deproject(tp.ra2000_deg, tp.dec2000_deg, 0.1, 0.1);
+        let a = nachtwacht_core::ephem::apparent_place(ra, dec, w.now());
+        let (r, up) =
+            frame::project(tp.ra_deg, tp.dec_deg, tp.image_rotation_deg, a.ra, a.dec).unwrap();
+        let k = 206_264.806 / tp.scale_arcsec;
+        let want = (149.5 + r * k, 99.5 - up * k);
+        let got = (sx / s, sy / s);
+        assert!(
+            (want.0 - got.0).hypot(want.1 - got.1) < 1.0,
+            "draaiing {rotation}: verwacht {want:?}, gemeten {got:?}"
+        );
+    }
+}
+
+#[test]
+fn guide_link_loses_the_star_behind_clouds_and_finds_it_again() {
+    let start = Utc.with_ymd_and_hms(2026, 1, 15, 21, 0, 0).unwrap();
+    let w = World::new(SimConfig {
+        clock: SimClock::scaled(start, 1.0),
+        ..SimConfig::default()
+    });
+    let mut m = SimMount::new(w.clone());
+    m.connect().unwrap();
+    m.unpark().unwrap();
+    m.set_tracking(true).unwrap();
+    let link = guide::GuideLink::start(w.clone(), 3.9).unwrap();
+    let settle = |f: &dyn Fn(&crate::phd2::fake::FakeState) -> bool| {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while std::time::Instant::now() < end {
+            // korte opnames: de klok van de nep-PHD2 loopt hier op gewone snelheid
+            if link.phd2().with(|s| {
+                s.exposure_ms = 10;
+                f(s)
+            }) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    };
+    use crate::phd2::{Guider, GuidingSettings, Phd2Client, Phd2Options};
+    let client = std::sync::Arc::new(Phd2Client::connect(Phd2Options {
+        host: "127.0.0.1".into(),
+        port: link.port(),
+        ..Phd2Options::default()
+    }));
+    let g = Guider::new(
+        client.clone(),
+        GuidingSettings {
+            settle_time_s: 0.0,
+            ..GuidingSettings::default()
+        },
+    );
+    let c = Default::default();
+    client
+        .wait_status(std::time::Duration::from_secs(10), &c, |s| {
+            s.connected() && s.state_known
+        })
+        .unwrap();
+    assert!(settle(&|s| s.find_star_ok));
+    g.start_with_settings(&c).unwrap();
+    assert!(settle(&|s| s.app == AppStateOf::Guiding));
+    w.set_clouds(1.0);
+    assert!(settle(&|s| s.app == AppStateOf::LostLock && !s.find_star_ok));
+    w.set_clouds(0.0);
+    assert!(settle(&|s| s.app == AppStateOf::Guiding));
+    g.close();
+}
+
+use crate::phd2::AppState as AppStateOf;

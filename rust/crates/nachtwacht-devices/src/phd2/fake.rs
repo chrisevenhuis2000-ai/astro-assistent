@@ -67,6 +67,9 @@ pub struct FakeState {
     /// Alle ontvangen methoden, in volgorde.
     pub calls: Vec<String>,
     pub shutdown_requested: bool,
+    /// Verschuiving van de lock-positie door alle dithers sinds de ster gekozen is (pixels in
+    /// RA en Dec). De simulator schuift het beeld van de hoofdcamera evenveel.
+    pub dithered: (f64, f64),
     offset: (f64, f64),
     settle: Option<SettleJob>,
     calib_step: u32,
@@ -106,6 +109,7 @@ impl Default for FakeState {
             silent_methods: Vec::new(),
             calls: Vec::new(),
             shutdown_requested: false,
+            dithered: (0.0, 0.0),
             offset: (0.0, 0.0),
             settle: None,
             calib_step: 0,
@@ -155,6 +159,7 @@ impl FakeState {
         let p = (412.3 + self.rand() * 20.0, 297.8 + self.rand() * 20.0);
         self.star = Some(p);
         self.lock = Some(p);
+        self.dithered = (0.0, 0.0);
         self.emit(Phd2Event::StarSelected { x: p.0, y: p.1 });
         self.emit(Phd2Event::LockPositionSet { x: p.0, y: p.1 });
     }
@@ -486,6 +491,9 @@ impl FakeState {
                 if self.app == AppState::Calibrating {
                     return Self::err(1, "cannot guide while calibrating");
                 }
+                if !self.app.is_guiding() && !self.find_star_ok {
+                    return Self::err(1, "could not find star");
+                }
                 self.settle = Some(SettleJob {
                     s: Settle {
                         time_s: s.time_s.floor(),
@@ -549,6 +557,8 @@ impl FakeState {
                 };
                 self.offset.0 += dx;
                 self.offset.1 += dy;
+                self.dithered.0 += dx;
+                self.dithered.1 += dy;
                 if let Some(l) = &mut self.lock {
                     l.0 += dx;
                     l.1 += dy;

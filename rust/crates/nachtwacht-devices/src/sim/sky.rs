@@ -41,6 +41,26 @@ const CATALOG_SEED: u64 = 0x4e69_6768_7467_617a;
 /// helder naar zwak. Altijd dezelfde uitkomst voor dezelfde vraag; een latere plate solver kan
 /// deze functie in tests als catalogus gebruiken.
 pub fn stars_in_cone(ra_deg: f64, dec_deg: f64, radius_deg: f64) -> Vec<SimStar> {
+    field_stars(
+        ra_deg,
+        dec_deg,
+        radius_deg,
+        CATALOG_SEED,
+        STARS_PER_SQ_DEG,
+        FAINTEST_MAG,
+    )
+}
+
+/// Als [`stars_in_cone`], met een eigen zaad, dichtheid (sterren per vierkante graad) en
+/// zwakste magnitude: vulling van een echt sterveld onder de grens van de catalogus.
+pub fn field_stars(
+    ra_deg: f64,
+    dec_deg: f64,
+    radius_deg: f64,
+    seed: u64,
+    per_sq_deg: f64,
+    faintest: f64,
+) -> Vec<SimStar> {
     let r = radius_deg.clamp(0.0, 180.0);
     let (ra0, dec0) = (ra_deg.rem_euclid(360.0), dec_deg.clamp(-90.0, 90.0));
     let c = unit(ra0, dec0);
@@ -78,7 +98,7 @@ pub fn stars_in_cone(ra_deg: f64, dec_deg: f64, radius_deg: f64) -> Vec<SimStar>
     let mut out = Vec::new();
     for b in b0..=b1 {
         for &cell in &cells {
-            for s in cell_stars(b, cell) {
+            for s in cell_stars(b, cell, seed, per_sq_deg, faintest) {
                 let u = unit(s.ra_deg, s.dec_deg);
                 if u[0] * c[0] + u[1] * c[1] + u[2] * c[2] >= cos_r {
                     out.push(s);
@@ -96,14 +116,13 @@ fn unit(ra_deg: f64, dec_deg: f64) -> [f64; 3] {
 }
 
 /// De sterren van één cel.
-fn cell_stars(band: usize, cell: usize) -> Vec<SimStar> {
+fn cell_stars(band: usize, cell: usize, seed: u64, per_sq_deg: f64, faintest: f64) -> Vec<SimStar> {
     let dz = 2.0 / BANDS as f64;
     let w = 360.0 / CELLS_PER_BAND as f64;
     let area_sq_deg = 41_252.96 / (BANDS * CELLS_PER_BAND) as f64;
-    let mean = STARS_PER_SQ_DEG * area_sq_deg;
+    let mean = per_sq_deg * area_sq_deg;
     let mut rng = Rng::new(
-        CATALOG_SEED
-            ^ ((band * CELLS_PER_BAND + cell) as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+        seed ^ ((band * CELLS_PER_BAND + cell) as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15),
     );
     // Poisson benaderd met een normale verdeling (gemiddelde ~60)
     let n = (mean + mean.sqrt() * rng.gauss()).round().max(0.0) as usize;
@@ -113,7 +132,7 @@ fn cell_stars(band: usize, cell: usize) -> Vec<SimStar> {
         .map(|_| {
             let z = (z0 + rng.f64() * dz).clamp(-1.0, 1.0);
             let ra = a0 + rng.f64() * w;
-            let mag = (FAINTEST_MAG + rng.f64_open().log10() / MAG_SLOPE).max(BRIGHTEST_MAG);
+            let mag = (faintest + rng.f64_open().log10() / MAG_SLOPE).max(BRIGHTEST_MAG);
             let bv = (0.65 + 0.4 * rng.gauss()).clamp(-0.3, 2.0);
             SimStar {
                 ra_deg: ra,
