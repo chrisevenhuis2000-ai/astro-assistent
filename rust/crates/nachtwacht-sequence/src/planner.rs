@@ -52,6 +52,10 @@ pub struct Equipment {
     pub german_mount: bool,
     /// Een focuser met motor bij Apparatuur (anders handmatig scherpstellen).
     pub motor_focuser: bool,
+    /// Er is een filterwiel ingesteld bij Apparatuur.
+    pub filter_wheel: bool,
+    /// De filters in het verbonden wiel, als die bekend zijn (leeg = niet verbonden of onbekend).
+    pub filter_names: Vec<String>,
 }
 
 impl Equipment {
@@ -91,6 +95,8 @@ impl Equipment {
             has_solver: true,
             german_mount: true,
             motor_focuser: set("focuser"),
+            filter_wheel: set("filterwiel"),
+            filter_names: vec![],
         }
     }
 
@@ -106,6 +112,8 @@ impl Equipment {
             has_solver: true,
             german_mount: true,
             motor_focuser: true,
+            filter_wheel: false,
+            filter_names: vec![],
         }
     }
 
@@ -475,6 +483,44 @@ pub fn analyse_with(
                 Some(i),
                 tr!("{t}: geen opnamesets.", t = label.clone()),
             ));
+        }
+        // filters: zitten ze in het wiel, en is er wel een wiel?
+        let mut wanted: Vec<&str> = sets
+            .iter()
+            .filter_map(|s| s.filter.as_deref().map(str::trim).filter(|f| !f.is_empty()))
+            .collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        if !wanted.is_empty() {
+            if !equip.filter_wheel {
+                if wanted.len() > 1 {
+                    issues.push(Issue::new(
+                        IssueLevel::Warning,
+                        Some(i),
+                        tr!(
+                            "{t}: de sets vragen {n} filters ({f}), maar er is geen filterwiel ingesteld. Je wisselt zelf; onbemand blijft het eerste filter zitten.",
+                            t = label.clone(),
+                            n = wanted.len(),
+                            f = wanted.join(", ")
+                        ),
+                    ));
+                }
+            } else if !equip.filter_names.is_empty() {
+                for f in &wanted {
+                    if crate::engine::find_filter(&equip.filter_names, f).is_none() {
+                        issues.push(Issue::new(
+                            IssueLevel::Error,
+                            Some(i),
+                            tr!(
+                                "{t}: filter {f} zit niet in het filterwiel ({n}).",
+                                t = label.clone(),
+                                f = *f,
+                                n = equip.filter_names.join(", ")
+                            ),
+                        ));
+                    }
+                }
+            }
         }
         for s in &sets {
             if s.count == 0 {

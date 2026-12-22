@@ -17,7 +17,9 @@ use nachtwacht_devices::phd2::fake::{FakePhd2, FakeState};
 use nachtwacht_devices::phd2::{
     Guider, GuidingSettings, Phd2Client, Phd2Options, RecoverySettings,
 };
-use nachtwacht_devices::sim::{SimCamera, SimClock, SimConfig, SimFocuser, SimMount, World};
+use nachtwacht_devices::sim::{
+    SimCamera, SimClock, SimConfig, SimFilterWheel, SimFocuser, SimMount, World,
+};
 use nachtwacht_devices::DeviceKind;
 use nachtwacht_i18n::tr;
 use nachtwacht_solve::{OpticsHint, SimCatalog, SolveService, SolveSettings};
@@ -60,6 +62,9 @@ pub struct SimOptions {
     /// Met een motorfocuser (en de autofocusinstellingen van de simulator). [`dry_run`] zet
     /// hem zelf aan als het plan scherpstelt.
     pub focuser: bool,
+    /// Met een filterwiel (L, R, G, B, Ha, OIII, SII). [`dry_run`] zet het zelf aan als het
+    /// plan filters noemt.
+    pub filter_wheel: bool,
     /// Temperatuurverloop (°C per uur) van de gesimuleerde nacht.
     pub temp_drift_c_per_h: f64,
 }
@@ -81,6 +86,7 @@ impl Default for SimOptions {
             phd2_time_scale: 400.0,
             answer_prompts: true,
             focuser: false,
+            filter_wheel: false,
             temp_drift_c_per_h: 0.0,
         }
     }
@@ -140,7 +146,14 @@ impl SimRig {
         if o.focuser {
             hub.attach_focuser(Box::new(SimFocuser::new(world.clone())));
         }
+        if o.filter_wheel {
+            hub.attach_filter_wheel(Box::new(SimFilterWheel::new(world.clone())));
+        }
         let t = StdDuration::from_secs(10);
+        if o.filter_wheel {
+            hub.connect_and_wait(DeviceKind::FilterWheel, t)
+                .map_err(|e| e.to_string())?;
+        }
         hub.connect_and_wait(DeviceKind::Mount, t)
             .map_err(|e| e.to_string())?;
         hub.connect_and_wait(DeviceKind::Camera, t)
@@ -153,6 +166,7 @@ impl SimRig {
         while hub.snapshot().camera.and_then(|c| c.caps).is_none()
             || hub.snapshot().mount.and_then(|m| m.status).is_none()
             || (o.focuser && hub.snapshot().focuser.and_then(|f| f.caps).is_none())
+            || (o.filter_wheel && hub.snapshot().filter_wheel.and_then(|f| f.status).is_none())
         {
             if Instant::now() > end {
                 return Err(tr!("de simulator antwoordt niet").to_string());
@@ -321,6 +335,12 @@ pub fn dry_run(
     let af = &plan.options.autofocus;
     let o = &SimOptions {
         focuser: o.focuser || af.enabled || af.temp_compensation,
+        filter_wheel: o.filter_wheel
+            || plan.blocks.iter().any(|b| {
+                b.sets
+                    .iter()
+                    .any(|s| s.enabled && s.filter.as_deref().is_some_and(|f| !f.trim().is_empty()))
+            }),
         ..o.clone()
     };
     let sim = SimRig::new(o, start)?;

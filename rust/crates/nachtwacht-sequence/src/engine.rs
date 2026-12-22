@@ -233,6 +233,7 @@ pub enum Step {
     Block,
     Autofocus,
     FocusCompensation,
+    Filter,
 }
 
 impl Step {
@@ -260,6 +261,7 @@ impl Step {
             Step::Notify => tr!("melding mailen"),
             Step::Block => tr!("blok"),
             Step::Autofocus => tr!("autofocus"),
+            Step::Filter => tr!("filter wisselen"),
             Step::FocusCompensation => tr!("temperatuurcorrectie focus"),
         }
     }
@@ -840,6 +842,8 @@ struct Runner<'a> {
     frames_retaken: u32,
     /// Gevonden belichting van sets met automatische flats ("blok/veld/set").
     flat_exposures: HashMap<String, f64>,
+    /// Al gezegd dat er een filter gevraagd wordt zonder filterwiel.
+    filter_warned: bool,
     /// Per blok de belichting (s) van dit doel uit eerdere nachten, voor `project_uren`.
     earlier_s: Vec<f64>,
 }
@@ -864,6 +868,7 @@ impl<'a> Runner<'a> {
             frames_saved: 0,
             frames_retaken: 0,
             flat_exposures: HashMap::new(),
+            filter_warned: false,
             earlier_s: vec![],
         }
     }
@@ -1528,6 +1533,12 @@ impl<'a> Runner<'a> {
                 continue;
             };
             let set = b.sets[si].clone();
+            // eerst het filter, dan pas scherpstellen: autofocus hoort door het nieuwe filter
+            if !self.select_filter(&set, &label)? {
+                self.cp.blocks[bi].fields[fi].sets[si].done = set.count;
+                self.save_checkpoint()?;
+                continue;
+            }
             self.between_frames(b, bi, fi, f, &set, &mut fs, next)?;
             self.capture(b, bi, fi, si, f, &set, &mut fs)?;
         }
@@ -2769,6 +2780,100 @@ impl<'a> Runner<'a> {
         }
     }
 
+    /// Zet het filter van de set voor de camera. Zonder filterwiel gebeurt er niets (de naam
+    /// gaat alleen de header in). `false` = het filter zit niet in het wiel of het wisselen
+    /// mislukte: deze set overslaan in plaats van met het verkeerde filter belichten.
+    fn select_filter(&mut self, set: &CaptureSet, label: &str) -> Flow<bool> {
+        let Some(want) = set
+            .filter
+            .as_deref()
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+        else {
+            return Ok(true);
+        };
+        let snap = self.rig.hub.snapshot();
+        let Some(st) = snap.filter_wheel.as_ref().and_then(|v| v.status.clone()) else {
+            if !self.filter_warned {
+                self.filter_warned = true;
+                self.info(tr!(
+                    "Er is geen filterwiel verbonden: het filter ({f}) wissel je zelf; de naam gaat wel de header in.",
+                    f = want
+                ));
+            }
+            return Ok(true);
+        };
+        let Some(idx) = find_filter(&st.names, want) else {
+            self.warn(tr!(
+                "Filter {f} zit niet in het filterwiel ({n}): set {s} van {t} overgeslagen",
+                f = want,
+                n = st.names.join(", "),
+                s = set.label(),
+                t = label
+            ));
+            return Ok(false);
+        };
+        if st.position == Some(idx) {
+            return Ok(true);
+        }
+        let name = st.names[idx].clone();
+        self.started(Step::Filter, tr!("Filter {f}", f = name.clone()));
+        let p = self.plan.options.errors.exposure;
+        let timeout = self.rig.move_timeout;
+        let what = tr!("Filter wisselen naar {f}", f = name.clone());
+        let r = self.with_policy(Step::Filter, p, &what, |r| {
+            let hub = r.rig.hub.clone();
+            r.blocking(|_| 1.0, move |c| hub.set_filter_and_wait(idx, timeout, c))
+                .map_err(|e| e.to_string())
+        });
+        match r {
+            Ok(Some(())) => {}
+            Ok(None) => {
+                self.warn(tr!(
+                    "Filter wisselen mislukt: set {s} van {t} overgeslagen",
+                    s = set.label(),
+                    t = label
+                ));
+                return Ok(false);
+            }
+            Err(h) => return Err(h),
+        }
+        self.say(
+            Level::Info,
+            EventKind::StepFinished(Step::Filter),
+            tr!("Filter {f} staat voor de camera", f = name),
+        );
+        // focus bijstellen met het verschil in focusoffset tussen de twee filters
+        let off = |i: usize| st.focus_offsets.get(i).copied().unwrap_or(0);
+        let shift = st.position.map(|old| off(idx) - off(old)).unwrap_or(0);
+        let focuser = snap.focuser.as_ref().and_then(|v| v.status.clone());
+        if let (true, Some(fst)) = (shift != 0, focuser) {
+            let hub = self.rig.hub.clone();
+            let target = fst.position + shift;
+            let r = self.blocking(
+                |_| 1.0,
+                move |c| hub.focus_move_and_wait(target, timeout, c),
+            );
+            self.control(false)?;
+            match r {
+                Ok(()) => self.info(tr!(
+                    "Focus bijgesteld voor het filter: {s} stappen, nu {p}",
+                    s = format!("{shift:+}"),
+                    p = target
+                )),
+                Err(e) => self.failed(
+                    Step::Filter,
+                    tr!("doorgaan").as_ref(),
+                    tr!(
+                        "Focus bijstellen voor het filter mislukt: {e}",
+                        e = e.to_string()
+                    ),
+                ),
+            }
+        }
+        Ok(true)
+    }
+
     /// Belicht en wacht; de klok springt mee (proefdraaien) tot het eind van de belichting.
     fn expose(&self, e: Exposure) -> Result<Arc<Frame>, String> {
         let seconds = e.seconds;
@@ -3474,4 +3579,17 @@ fn frame_text(r: &FrameRecord) -> String {
         t.push_str(tr!(" · bewolkt, telt niet mee"));
     }
     t
+}
+
+/// Plaats van een filter in het wiel: eerst de naam letterlijk (hoofdletters en spaties
+/// maken niet uit), anders dezelfde band volgens [`normalize_filter`] ("H-alpha 7nm" = "Ha").
+pub fn find_filter(names: &[String], want: &str) -> Option<usize> {
+    let w = want.trim().to_lowercase();
+    if let Some(i) = names.iter().position(|n| n.trim().to_lowercase() == w) {
+        return Some(i);
+    }
+    let key = nachtwacht_imaging::channels::normalize_filter(want)?;
+    names
+        .iter()
+        .position(|n| nachtwacht_imaging::channels::normalize_filter(n).as_deref() == Some(&key))
 }

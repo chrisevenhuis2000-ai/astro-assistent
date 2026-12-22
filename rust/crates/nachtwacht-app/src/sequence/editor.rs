@@ -885,9 +885,23 @@ fn sets_table(ui: &mut Ui, p: &Palette, bi: usize, b: &mut TargetBlock, equip: &
                             let mut f = s.filter.clone().unwrap_or_default();
                             if ui
                                 .add(egui::TextEdit::singleline(&mut f).desired_width(90.0))
+                                .on_hover_text(tr!("Met een filterwiel draait de sequencer dit filter voor de camera en stelt hij de focus bij; zonder wiel gaat alleen de naam de header in."))
                                 .changed()
                             {
                                 s.filter = Some(f).filter(|x| !x.trim().is_empty());
+                            }
+                            // de filters van het verbonden wiel om uit te kiezen
+                            if !equip.filter_names.is_empty() {
+                                egui::ComboBox::from_id_salt(("set-filter", bi, si))
+                                    .selected_text(tr!("kies"))
+                                    .width(60.0)
+                                    .show_ui(ui, |ui| {
+                                        for n in &equip.filter_names {
+                                            if ui.selectable_label(false, n).clicked() {
+                                                s.filter = Some(n.clone());
+                                            }
+                                        }
+                                    });
                             }
                         });
                         if gain_mode {

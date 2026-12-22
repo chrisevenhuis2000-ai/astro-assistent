@@ -1012,6 +1012,16 @@ impl Shared {
             == DriverChoice::Sim
             || self.settings.data["apparatuur"]["camera"]["driver"].as_str() == Some("sim");
         e.has_solver = sim_cam || nachtwacht_solve::download::active_path().is_file();
+        // de filters van het wiel zijn alleen bekend als het verbonden is
+        if let Some(st) = self
+            .devices
+            .hub()
+            .and_then(|h| h.snapshot().filter_wheel)
+            .and_then(|v| v.status)
+        {
+            e.filter_wheel = true;
+            e.filter_names = st.names;
+        }
         e
     }
 
