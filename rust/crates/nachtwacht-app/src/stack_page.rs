@@ -1066,7 +1066,7 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                         compact(ui, tr!("Standaard"))
                     })
                     .inner
-                    .on_hover_text(tr!("Cosmetisch aan (met een dark), lokale normalisatie en drizzle uit"))
+                    .on_hover_text(tr!("Cosmetisch aan (met een dark), lokale normalisatie en drizzle uit, winsorized sigma, alleen wazige subs afkeuren"))
                     .clicked()
                 {
                     o = session::Options::default();
@@ -1207,6 +1207,83 @@ pub fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, busy: bool, subs:
                         help_text(ui, p, &measured);
                     }
                 }
+            });
+            ui.add_space(10.0);
+            // --- verwerping van uitschieters
+            use nachtwacht_imaging::integrate::Rejection;
+            let mut rej = o
+                .rejection
+                .unwrap_or(nachtwacht_imaging::stack::StackOptions::default().rejection);
+            let label = |name: &str| -> String {
+                match name {
+                    "winsor" => tr!("Winsorized sigma (standaard)").into(),
+                    "sigma" => tr!("Sigma clipping").into(),
+                    "lineair" => tr!("Lineaire fit").into(),
+                    "esd" => tr!("ESD-toets").into(),
+                    "percentiel" => tr!("Percentiel").into(),
+                    "minmax" => tr!("Min/max").into(),
+                    _ => tr!("Geen").into(),
+                }
+            };
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr!("Verwerping")).strong());
+                ui.add_space(8.0);
+                let mut name = rej.name();
+                egui::ComboBox::from_id_salt("stapel-verwerping")
+                    .selected_text(label(name))
+                    .show_ui(ui, |ui| {
+                        for n in Rejection::NAMES {
+                            ui.selectable_value(&mut name, n, label(n));
+                        }
+                    });
+                if name != rej.name() {
+                    rej = Rejection::from_name(name).unwrap_or(rej);
+                }
+            });
+            indented(ui, |ui| {
+                let help = match rej {
+                    Rejection::Winsorized { .. } => tr!("Goed voor de meeste nachten vanaf ongeveer 10 subs: haalt vliegtuigen, satellieten en kosmische straling weg."),
+                    Rejection::Sigma { .. } => tr!("Eenvoudiger dan winsorized; bij weinig subs iets minder trefzeker."),
+                    Rejection::LinearFit { .. } => tr!("Legt per pixel een lijn door de gesorteerde waarden. Het best vanaf 20 subs en als de hemel in de loop van de nacht lichter of donkerder werd."),
+                    Rejection::Esd { .. } => tr!("Statistische toets (generalized ESD) die zelf bepaalt hoeveel waarden uitschieters zijn. Het best vanaf 25 subs; trager dan de rest."),
+                    Rejection::Percentile { .. } => tr!("Voor heel weinig subs (minder dan 8): verwerpt wat te ver van de mediaan ligt."),
+                    Rejection::MinMax { .. } => tr!("Gooit per pixel altijd de laagste en de hoogste waarden weg. Ruw, maar zeker; kost signaal."),
+                    Rejection::None => tr!("Niets verwerpen: alleen voor proeven. Satellieten en vliegtuigen blijven zichtbaar."),
+                };
+                help_text(ui, p, help);
+                if let Some((mut lo, mut hi)) = rej.limits() {
+                    let (lo_label, hi_label, range, step): (&str, &str, std::ops::RangeInclusive<f32>, f64) = match rej {
+                        Rejection::Esd { .. } => (tr!("hoogstens deel uitschieters"), tr!("significantie"), 0.01..=0.5, 0.01),
+                        Rejection::Percentile { .. } => (tr!("onder de mediaan"), tr!("boven de mediaan"), 0.01..=0.5, 0.01),
+                        Rejection::MinMax { .. } => (tr!("laagste weg"), tr!("hoogste weg"), 0.0..=5.0, 1.0),
+                        _ => (tr!("laag"), tr!("hoog"), 1.5..=8.0, 0.1),
+                    };
+                    let sigma = matches!(
+                        rej,
+                        Rejection::Winsorized { .. } | Rejection::Sigma { .. } | Rejection::LinearFit { .. }
+                    );
+                    egui::Grid::new("stapel-verwerping-grenzen")
+                        .num_columns(2)
+                        .spacing([12.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.label(lo_label);
+                            ui.add(egui::Slider::new(&mut lo, range.clone()).step_by(step).suffix(if sigma { " σ" } else { "" }));
+                            ui.end_row();
+                            ui.label(hi_label);
+                            ui.add(egui::Slider::new(&mut hi, range).step_by(step).suffix(if sigma { " σ" } else { "" }));
+                            ui.end_row();
+                        });
+                    rej = rej.with_limits(Some(lo), Some(hi));
+                }
+            });
+            o.rejection =
+                (rej != nachtwacht_imaging::stack::StackOptions::default().rejection).then_some(rej);
+            ui.add_space(10.0);
+            // --- subs keuren
+            ui.label(RichText::new(tr!("Subs keuren vóór het stapelen")).strong());
+            indented(ui, |ui| {
+                crate::subs_page::rules_editor(ui, p, &mut o.select);
+                help_text(ui, p, tr!("Bekijk in het tabblad Subs keuren welke opnamen hierdoor afvallen en waarom."));
             });
         });
     });

@@ -68,6 +68,11 @@ fn env_level() -> Option<&'static str> {
         .as_deref()
 }
 
+/// Staat de animatieklok stil (schermafbeeldingen)?
+pub fn frozen() -> bool {
+    frozen_time().is_some()
+}
+
 /// Vastgezette animatietijd (`NACHTWACHT_ANIM_T`, seconden) voor schermafbeeldingen.
 fn frozen_time() -> Option<f64> {
     static T: OnceLock<Option<f64>> = OnceLock::new();

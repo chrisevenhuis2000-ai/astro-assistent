@@ -124,6 +124,8 @@ pub struct StackOptions {
     pub reference: Option<usize>,
     /// Frames met FWHM > factor × mediaan overslaan.
     pub max_fwhm_ratio: Option<f32>,
+    /// Regels om subs af te keuren (zie [`crate::subframes`]); naast `max_fwhm_ratio`.
+    pub rules: crate::subframes::Rules,
     /// Lokale normalisatie in plaats van één verschuiving per kanaal (`None` = uit).
     pub local_norm: Option<LocalNormOptions>,
     /// Afbreken (wordt tussen frames en stroken gecontroleerd).
@@ -140,6 +142,7 @@ impl Default for StackOptions {
             weighting: Weighting::Noise,
             reference: None,
             max_fwhm_ratio: None,
+            rules: crate::subframes::Rules::NONE,
             local_norm: None,
             cancel: None,
         }
@@ -301,6 +304,19 @@ pub fn stack(
     }
     let (rw, rh) = (ref_info.width, ref_info.height);
     let fwhm_med = crate::stats::median(&infos.iter().map(|f| f.fwhm).collect::<Vec<_>>());
+    let quality: Vec<crate::subframes::Quality> = infos
+        .iter()
+        .map(|f| crate::subframes::Quality {
+            stars: f.stars.len(),
+            fwhm: f.fwhm,
+            eccentricity: crate::subframes::median_eccentricity(&f.stars),
+            noise: f.noise,
+            background: f.background.iter().sum::<f32>() / f.background.len().max(1) as f32,
+        })
+        .collect();
+    let mut verdicts = crate::subframes::judge(&quality, &o.rules);
+    // de referentie doet altijd mee
+    verdicts[reference] = None;
     let mut reports = vec![];
     let mut used: Vec<(usize, Affine, f32)> = vec![];
     for (i, f) in infos.iter().enumerate() {
@@ -319,6 +335,9 @@ pub fn stack(
             if f.fwhm > k * fwhm_med {
                 rep.skipped = Some(format!("FWHM {:.2} > {k} × mediaan {fwhm_med:.2}", f.fwhm));
             }
+        }
+        if rep.skipped.is_none() {
+            rep.skipped = verdicts[i].take();
         }
         if rep.skipped.is_none() {
             let reg = if i == reference {

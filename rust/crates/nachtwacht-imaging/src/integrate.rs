@@ -17,7 +17,7 @@ use crate::fits::{FitsError, RowReader};
 use crate::image::Image;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Rejection {
     /// Gewoon gemiddelde.
     None,
@@ -27,6 +27,296 @@ pub enum Rejection {
     Winsorized { low: f32, high: f32 },
     /// Percentile clipping, grenzen als fractie van de mediaan (bv. 0,1 en 0,02).
     Percentile { low: f32, high: f32 },
+    /// Lineaire-fit-clipping: een rechte lijn door de gesorteerde waarden; wat aan de
+    /// uiteinden meer dan `low`/`high` σ van de lijn ligt, valt af. Geschikt voor grote
+    /// stapels (≥ 20 frames) waarin de helderheid per frame verloopt (opkomende maan,
+    /// schemer), omdat de lijn dat verloop volgt waar een vaste mediaan dat niet kan.
+    LinearFit { low: f32, high: f32 },
+    /// Generalized ESD-toets (B. Rosner, Technometrics 25, 165, 1983): toetst één voor één
+    /// de meest afwijkende waarde, met `significance` (bv. 0,05) en hooguit het deel
+    /// `max_outliers` (bv. 0,3) uitschieters. Voor grote stapels (≥ 25 frames).
+    Esd {
+        significance: f32,
+        max_outliers: f32,
+    },
+    /// De `low` laagste en `high` hoogste waarden vallen altijd af. Voor heel kleine stapels
+    /// (3 tot 6 frames) waar een sigma niets zegt.
+    MinMax { low: u32, high: u32 },
+}
+
+/// Kwantiel van de standaardnormale verdeling (P. J. Acklam's rationale benadering, relatieve
+/// fout < 1,2·10⁻⁹).
+fn normal_quantile(p: f64) -> f64 {
+    const A: [f64; 6] = [
+        -3.969683028665376e+01,
+        2.209460984245205e+02,
+        -2.759285104469687e+02,
+        1.38357751867269e+02,
+        -3.066479806614716e+01,
+        2.506628277459239e+00,
+    ];
+    const B: [f64; 5] = [
+        -5.447609879822406e+01,
+        1.615858368580409e+02,
+        -1.556989798598866e+02,
+        6.680131188771972e+01,
+        -1.328068155288572e+01,
+    ];
+    const C: [f64; 6] = [
+        -7.784894002430293e-03,
+        -3.223964580411365e-01,
+        -2.400758277161838e+00,
+        -2.549732539343734e+00,
+        4.374664141464968e+00,
+        2.938163982698783e+00,
+    ];
+    const D: [f64; 4] = [
+        7.784695709041462e-03,
+        3.224671290700398e-01,
+        2.445134137142996e+00,
+        3.754408661907416e+00,
+    ];
+    let p = p.clamp(1e-300, 1.0 - 1e-16);
+    if p < 0.02425 {
+        let q = (-2.0 * p.ln()).sqrt();
+        (((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5])
+            / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0)
+    } else if p <= 1.0 - 0.02425 {
+        let q = p - 0.5;
+        let r = q * q;
+        (((((A[0] * r + A[1]) * r + A[2]) * r + A[3]) * r + A[4]) * r + A[5]) * q
+            / (((((B[0] * r + B[1]) * r + B[2]) * r + B[3]) * r + B[4]) * r + 1.0)
+    } else {
+        -normal_quantile(1.0 - p)
+    }
+}
+
+/// Kwantiel van Students t met `nu` vrijheidsgraden: reeks rond het normale kwantiel
+/// (Abramowitz & Stegun, *Handbook of Mathematical Functions*, 26.7.5). Goed genoeg voor de
+/// ESD-toets vanaf een handvol vrijheidsgraden; voor 1 en 2 de exacte formules.
+fn t_quantile(p: f64, nu: f64) -> f64 {
+    if nu <= 1.0 {
+        return (std::f64::consts::PI * (p - 0.5)).tan();
+    }
+    if nu <= 2.0 {
+        let a = 4.0 * p * (1.0 - p);
+        return 2.0 * (p - 0.5) * (2.0 / a.max(1e-300)).sqrt();
+    }
+    let z = normal_quantile(p);
+    let (z3, z5, z7, z9) = (z.powi(3), z.powi(5), z.powi(7), z.powi(9));
+    z + (z3 + z) / (4.0 * nu)
+        + (5.0 * z5 + 16.0 * z3 + 3.0 * z) / (96.0 * nu * nu)
+        + (3.0 * z7 + 19.0 * z5 + 17.0 * z3 - 15.0 * z) / (384.0 * nu.powi(3))
+        + (79.0 * z9 + 776.0 * z7 + 1482.0 * z5 - 1920.0 * z3 - 945.0 * z) / (92160.0 * nu.powi(4))
+}
+
+/// Kritieke waarden λ₁..λ_r van de ESD-toets voor `n` waarden (Rosner 1983, vgl. 2.5).
+fn esd_lambdas(n: usize, alpha: f64, r: usize) -> Vec<f32> {
+    (1..=r)
+        .map(|i| {
+            let m = (n - i + 1) as f64; // waarden die nog over zijn
+            let p = 1.0 - alpha / (2.0 * m);
+            let nu = m - 2.0;
+            if nu < 1.0 {
+                return f32::INFINITY;
+            }
+            let t = t_quantile(p, nu);
+            ((m - 1.0) * t / ((nu + t * t) * m).sqrt()) as f32
+        })
+        .collect()
+}
+
+thread_local! {
+    /// De kritieke waarden van de laatste stapelgrootte: per pixel opnieuw rekenen is te duur.
+    static ESD_CACHE: std::cell::RefCell<(usize, u32, usize, Vec<f32>)> =
+        const { std::cell::RefCell::new((0, 0, 0, Vec::new())) };
+}
+
+/// Aantal uitschieters volgens de ESD-toets en het venster `[a, b)` van gesorteerde `vals`
+/// dat overblijft.
+fn esd_window(vals: &[f32], significance: f32, max_outliers: f32) -> (usize, usize) {
+    let n = vals.len();
+    let r = ((n as f32 * max_outliers.clamp(0.0, 0.5)).floor() as usize).min(n.saturating_sub(3));
+    if r == 0 {
+        return (0, n);
+    }
+    ESD_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if (c.0, c.1, c.2) != (n, significance.to_bits(), r) {
+            *c = (
+                n,
+                significance.to_bits(),
+                r,
+                esd_lambdas(n, significance.clamp(1e-6, 0.5) as f64, r),
+            );
+        }
+        let (mut a, mut b) = (0usize, n);
+        let mut keep = (0usize, n);
+        // lopende som en kwadraatsom van het venster
+        let mut sum: f64 = vals.iter().map(|v| *v as f64).sum();
+        let mut sq: f64 = vals.iter().map(|v| (*v as f64).powi(2)).sum();
+        for lambda in c.3.iter() {
+            let m = (b - a) as f64;
+            let mean = sum / m;
+            let var = ((sq - m * mean * mean) / (m - 1.0)).max(0.0);
+            let sd = var.sqrt();
+            if sd <= 0.0 {
+                break;
+            }
+            let (lo, hi) = (mean - vals[a] as f64, vals[b - 1] as f64 - mean);
+            let (dev, x) = if hi >= lo {
+                b -= 1;
+                (hi, vals[b] as f64)
+            } else {
+                a += 1;
+                (lo, vals[a - 1] as f64)
+            };
+            sum -= x;
+            sq -= x * x;
+            // de laatste stap waarin de toets nog slaagt, bepaalt het aantal uitschieters
+            if dev / sd > *lambda as f64 {
+                keep = (a, b);
+            }
+        }
+        keep
+    })
+}
+
+/// Venster `[a, b)` na lineaire-fit-clipping van gesorteerde `vals`.
+fn linear_fit_window(vals: &[f32], low: f32, high: f32) -> (usize, usize) {
+    let (mut a, mut b) = (0usize, vals.len());
+    loop {
+        let m = b - a;
+        if m < 5 {
+            break;
+        }
+        // kleinste kwadraten y = c0 + c1·(i − midden)
+        let mid = (m as f64 - 1.0) / 2.0;
+        let (mut sy, mut sxy, mut sxx) = (0f64, 0f64, 0f64);
+        for (i, v) in vals[a..b].iter().enumerate() {
+            let x = i as f64 - mid;
+            sy += *v as f64;
+            sxy += x * *v as f64;
+            sxx += x * x;
+        }
+        let (c0, c1) = (sy / m as f64, sxy / sxx.max(1e-300));
+        let at = |i: usize| c0 + c1 * (i as f64 - mid);
+        // gemiddelde absolute afwijking van de lijn, als σ (× √(π/2) voor een normale verdeling)
+        let mad = vals[a..b]
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (*v as f64 - at(i)).abs())
+            .sum::<f64>()
+            / m as f64;
+        let s = mad * 1.2533;
+        if s <= 0.0 {
+            break;
+        }
+        let (na, nb) = (a, b);
+        while b - a > 3 && at(a - na) - vals[a] as f64 > low as f64 * s {
+            a += 1;
+        }
+        while b - a > 3 && vals[b - 1] as f64 - at(b - 1 - na) > high as f64 * s {
+            b -= 1;
+        }
+        if (a, b) == (na, nb) {
+            break;
+        }
+    }
+    (a, b)
+}
+
+impl Rejection {
+    /// De methoden met hun naam op de opdrachtregel en in de app, met gangbare grenzen.
+    pub const NAMES: [&'static str; 7] = [
+        "winsor",
+        "sigma",
+        "lineair",
+        "esd",
+        "percentiel",
+        "minmax",
+        "geen",
+    ];
+
+    /// Methode bij een naam uit [`Self::NAMES`], met de gangbare grenzen.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "winsor" => Self::Winsorized {
+                low: 3.0,
+                high: 3.0,
+            },
+            "sigma" => Self::Sigma {
+                low: 3.0,
+                high: 3.0,
+            },
+            "lineair" => Self::LinearFit {
+                low: 5.0,
+                high: 3.5,
+            },
+            "esd" => Self::Esd {
+                significance: 0.05,
+                max_outliers: 0.3,
+            },
+            "percentiel" => Self::Percentile {
+                low: 0.1,
+                high: 0.02,
+            },
+            "minmax" => Self::MinMax { low: 1, high: 1 },
+            "geen" => Self::None,
+            _ => return None,
+        })
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Winsorized { .. } => "winsor",
+            Self::Sigma { .. } => "sigma",
+            Self::LinearFit { .. } => "lineair",
+            Self::Esd { .. } => "esd",
+            Self::Percentile { .. } => "percentiel",
+            Self::MinMax { .. } => "minmax",
+            Self::None => "geen",
+        }
+    }
+
+    /// De twee grenzen als getallen (laag, hoog); bij ESD (deel uitschieters, significantie).
+    pub fn limits(&self) -> Option<(f32, f32)> {
+        match *self {
+            Self::Winsorized { low, high }
+            | Self::Sigma { low, high }
+            | Self::LinearFit { low, high }
+            | Self::Percentile { low, high } => Some((low, high)),
+            Self::Esd {
+                significance,
+                max_outliers,
+            } => Some((max_outliers, significance)),
+            Self::MinMax { low, high } => Some((low as f32, high as f32)),
+            Self::None => None,
+        }
+    }
+
+    /// Dezelfde methode met andere grenzen (zie [`Self::limits`]); `None` laat een grens staan.
+    pub fn with_limits(self, lo: Option<f32>, hi: Option<f32>) -> Self {
+        let Some((l, h)) = self.limits() else {
+            return self;
+        };
+        let (low, high) = (lo.unwrap_or(l), hi.unwrap_or(h));
+        match self {
+            Self::Winsorized { .. } => Self::Winsorized { low, high },
+            Self::Sigma { .. } => Self::Sigma { low, high },
+            Self::LinearFit { .. } => Self::LinearFit { low, high },
+            Self::Percentile { .. } => Self::Percentile { low, high },
+            Self::Esd { .. } => Self::Esd {
+                significance: high,
+                max_outliers: low,
+            },
+            Self::MinMax { .. } => Self::MinMax {
+                low: low.max(0.0) as u32,
+                high: high.max(0.0) as u32,
+            },
+            Self::None => Self::None,
+        }
+    }
 }
 
 /// Resultaat van één pixel: waarde en aantal afgewezen frames onder/boven.
@@ -126,6 +416,19 @@ pub fn combine_weighted(v: &mut [(f32, f32)], rej: Rejection) -> Combined {
             }
             while b > a && (vals[b - 1] - m) > high * base {
                 b -= 1;
+            }
+        }
+        Rejection::LinearFit { low, high } => (a, b) = linear_fit_window(&vals, low, high),
+        Rejection::Esd {
+            significance,
+            max_outliers,
+        } => (a, b) = esd_window(&vals, significance, max_outliers),
+        Rejection::MinMax { low, high } => {
+            // er blijft altijd minstens één waarde over
+            let (lo, hi) = (low as usize, high as usize);
+            if lo + hi < n {
+                a = lo;
+                b = n - hi;
             }
         }
         Rejection::Sigma { low, high } | Rejection::Winsorized { low, high } => {
@@ -437,5 +740,77 @@ mod tests {
         )
         .unwrap();
         assert!(r.image.data.iter().all(|v| (*v - 0.5).abs() < 1e-6));
+    }
+
+    #[test]
+    fn t_quantiles_match_the_tables() {
+        // tabelwaarden (tweezijdig 5% en 1%)
+        for (p, nu, want) in [
+            (0.975, 10.0, 2.228),
+            (0.975, 30.0, 2.042),
+            (0.995, 20.0, 2.845),
+            (0.975, 5.0, 2.571),
+            (0.975, 2.0, 4.303),
+            (0.975, 1.0, 12.706),
+        ] {
+            let got = t_quantile(p, nu);
+            assert!(
+                (got - want).abs() < 0.012 * want,
+                "t({p}, {nu}) = {got}, tabel {want}"
+            );
+        }
+        assert!((normal_quantile(0.975) - 1.959964).abs() < 1e-5);
+        // Rosner (1983): n = 54, α = 0,05 geeft λ₁ = 3,158 en λ₁₀ = 3,089... (tabel in het
+        // NIST/SEMATECH e-Handbook, 1.3.5.17.3)
+        let l = esd_lambdas(54, 0.05, 10);
+        assert!(
+            (l[0] - 3.158).abs() < 0.01 && (l[9] - 3.089).abs() < 0.01,
+            "{l:?}"
+        );
+    }
+
+    #[test]
+    fn new_rejections_remove_outliers_and_keep_clean_data() {
+        // 30 nette waarden rond 100 met een satelliet (hoog) en een dode pixel (laag)
+        let clean: Vec<f32> = (0..30)
+            .map(|k| 100.0 + ((k * 37 % 30) as f32 - 14.5) * 0.2)
+            .collect();
+        let mut dirty = clean.clone();
+        dirty[3] = 400.0;
+        dirty[17] = 250.0;
+        dirty[9] = 0.0;
+        for rej in [
+            Rejection::LinearFit {
+                low: 4.0,
+                high: 3.0,
+            },
+            Rejection::Esd {
+                significance: 0.05,
+                max_outliers: 0.3,
+            },
+        ] {
+            let c = combine(&mut dirty.clone(), rej);
+            assert_eq!((c.low, c.high), (1, 2), "{rej:?}");
+            assert!((c.value - 100.0).abs() < 0.3, "{rej:?}: {}", c.value);
+            // zonder uitschieters blijft (bijna) alles staan
+            let c = combine(&mut clean.clone(), rej);
+            assert!(c.low + c.high <= 1, "{rej:?}: {c:?}");
+        }
+        let c = combine(&mut dirty.clone(), Rejection::MinMax { low: 1, high: 2 });
+        assert_eq!((c.low, c.high), (1, 2));
+        assert!((c.value - 100.0).abs() < 0.3);
+        // te veel gevraagd: niets afwijzen in plaats van niets overhouden
+        let c = combine(&mut [1.0, 2.0, 3.0], Rejection::MinMax { low: 2, high: 2 });
+        assert_eq!((c.low, c.high, c.value), (0, 0, 2.0));
+        // lineaire fit volgt een verloop: een oplopende reeks zonder uitschieters blijft heel
+        let mut ramp: Vec<f32> = (0..40).map(|k| 50.0 + k as f32).collect();
+        let c = combine(
+            &mut ramp,
+            Rejection::LinearFit {
+                low: 3.0,
+                high: 3.0,
+            },
+        );
+        assert_eq!((c.low, c.high), (0, 0));
     }
 }

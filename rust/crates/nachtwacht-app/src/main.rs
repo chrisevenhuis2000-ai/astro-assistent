@@ -27,6 +27,7 @@ mod settings_page;
 mod sky_art;
 mod skyview;
 mod stack_page;
+mod subs_page;
 mod targets;
 mod theme;
 mod tonight;
@@ -57,6 +58,7 @@ pub enum Page {
     Nina,
     Pipeline,
     Stack,
+    Subs,
     Projects,
     Mosaic,
     Combine,
@@ -81,6 +83,7 @@ impl Page {
             Page::Nina => "nina",
             Page::Pipeline => "pipeline",
             Page::Stack => "stapelen",
+            Page::Subs => "subs",
             Page::Projects => "projecten",
             Page::Mosaic => "mozaiek",
             Page::Combine => "combineren",
@@ -112,6 +115,7 @@ const GROUPS: [(&str, &[Page]); 4] = [
         nachtwacht_i18n::n_("VERWERKEN"),
         &[
             Page::Stack,
+            Page::Subs,
             Page::Projects,
             Page::Mosaic,
             Page::Combine,
@@ -136,6 +140,7 @@ fn page_icon(pg: Page) -> icons::Icon {
         Page::Sequence => Icon::Sequence,
         Page::Nina => Icon::Monitor,
         Page::Stack => Icon::Stack,
+        Page::Subs => Icon::Blink,
         Page::Projects => Icon::Projects,
         Page::Mosaic => Icon::Mosaic,
         Page::Combine => Icon::Combine,
@@ -167,6 +172,9 @@ fn page_status(sh: &Shared, p: &theme::Palette, pg: Page) -> Option<(egui::Color
         Page::Stack if sh.stack.running => Some((p.accent, true, tr!("Er wordt gestapeld").into())),
         Page::Projects if sh.projects.running => {
             Some((p.accent, true, tr!("Er wordt gestapeld").into()))
+        }
+        Page::Subs if sh.subs.running => {
+            Some((p.accent, true, tr!("Er worden subs gemeten").into()))
         }
         Page::Mosaic if sh.mosaic.running => {
             Some((p.accent, true, tr!("Er wordt een mozaïek gemaakt").into()))
@@ -328,7 +336,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 18] = [
+const PAGES: [(Page, &str); 19] = [
     (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
     (Page::Targets, nachtwacht_i18n::n_("Doelen")),
     (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
@@ -341,6 +349,7 @@ const PAGES: [(Page, &str); 18] = [
     (Page::Sequence, nachtwacht_i18n::n_("Sequentie")),
     (Page::Nina, "NINA"),
     (Page::Stack, nachtwacht_i18n::n_("Stapelen")),
+    (Page::Subs, nachtwacht_i18n::n_("Subs keuren")),
     (Page::Projects, nachtwacht_i18n::n_("Projecten")),
     (Page::Mosaic, nachtwacht_i18n::n_("Mozaïek")),
     (Page::Combine, nachtwacht_i18n::n_("Combineren")),
@@ -477,6 +486,10 @@ pub enum Msg {
     ProjectsLoaded(Box<projects_page::Found>),
     ProjectLine(String),
     MosaicLine(String),
+    SubsProgress(usize, usize),
+    SubsRow(Box<subs_page::Raw>),
+    SubsSkipped(String),
+    SubsDone(Result<(), String>),
     MosaicDone(Result<Box<mosaic_page::Done>, String>),
     ProjectDone(
         String,
@@ -548,6 +561,7 @@ pub struct Shared {
     pub stack: stack_page::StackState,
     pub projects: projects_page::ProjectsState,
     pub mosaic: mosaic_page::MosaicState,
+    pub subs: subs_page::SubsState,
     /// Eigen aansturing van de apparatuur (tabblad Apparatuur).
     pub devices: devices::DevicesState,
     /// Kadreerhulp (tabblad Kadreren).
@@ -621,6 +635,7 @@ impl Shared {
             stack: Default::default(),
             projects: Default::default(),
             mosaic: Default::default(),
+            subs: Default::default(),
             devices: Default::default(),
             framing: Default::default(),
             combine: Default::default(),
@@ -1614,6 +1629,10 @@ impl eframe::App for App {
                 Msg::ProjectsLoaded(f) => self.sh.projects_loaded(*f),
                 Msg::ProjectLine(l) => self.sh.projects.log.push(l),
                 Msg::MosaicLine(l) => self.sh.mosaic.log.push(l),
+                Msg::SubsProgress(a, b) => self.sh.subs.progress = (a, b),
+                Msg::SubsRow(r) => self.sh.subs_row(ctx, *r),
+                Msg::SubsSkipped(l) => self.sh.subs.skipped.push(l),
+                Msg::SubsDone(r) => self.sh.subs_done(r),
                 Msg::MosaicDone(res) => self.sh.mosaic_done(res),
                 Msg::ProjectDone(k, res) => self.sh.project_done(k, res),
                 Msg::StackDone(res) => {
@@ -1980,6 +1999,7 @@ impl eframe::App for App {
                             Page::Image => image_page::show(ui, &p, &mut self.sh),
                             Page::Edit => edit::show(ui, &p, &mut self.sh),
                             Page::Stack => stack_page::show(ui, &p, &mut self.sh),
+                            Page::Subs => subs_page::show(ui, &p, &mut self.sh),
                             Page::Projects => projects_page::show(ui, &p, &mut self.sh),
                             Page::Mosaic => mosaic_page::show(ui, &p, &mut self.sh),
                             Page::Combine => combine_page::show(ui, &p, &mut self.sh),

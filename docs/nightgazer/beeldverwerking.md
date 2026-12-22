@@ -68,6 +68,53 @@ is (uit de nacht of uit de bibliotheek). Losse frames: `cosmetisch`.
 en integreert. Schonere subs tellen zwaarder (gewicht naar ruis of FWHM), uitschieters zoals
 satellietsporen worden weggeclipt. Met `--max-fwhm 1.5` vallen subs met wazige sterren weg.
 
+### Subs keuren
+
+Niet elke sub is het stapelen waard. Een wolk, een windvlaag of een lamp die aangaat maakt een
+opname slechter dan de rest, en zo'n sub haalt de stapel omlaag in plaats van omhoog. Het
+tabblad *Subs keuren* (of `nightgazer-cli keur`) meet daarom van elke sub het aantal sterren,
+de FWHM, de eccentriciteit van de sterren, de achtergrond en de ruis, en zet die af tegen de
+mediaan van de nacht. Regels bepalen wat afvalt; standaard alleen subs met een FWHM boven
+1,6 × de mediaan. Dezelfde regels gelden bij het stapelen. Vuistregels:
+
+- Heb je weinig subs (minder dan 20), wees dan mild: elke sub telt, en het wegen op ruis
+  dempt slechte subs al.
+- Heb je er veel, kies dan *streng*: 10 tot 20% weggooien levert scherpere sterren op en kost
+  nauwelijks ruis.
+- Blader altijd even met **Blink** door de nacht. Een vliegtuig of satelliet hoeft niet weg
+  (dat doet de verwerping), een wolk wel.
+
+De eccentriciteit is `e = √(1 − (b/a)²)` met `a` en `b` de lange en korte as van de ster
+(uit de tweede momenten). 0 is rond; tot ongeveer 0,4 zie je er met het oog niets van.
+
+### Tilt en veldkromming
+
+Dezelfde meting geeft per sub de FWHM van elke ster met zijn plek in het beeld. Daar legt
+Nightgazer het model `FWHM = a + b·x + c·y + d·r²` doorheen (kleinste kwadraten, met het
+afkappen van uitschieters). `b` en `c` zijn de tilt: het verschil in scherpte van de ene rand
+naar de andere, uitgedrukt als percentage van de FWHM in het midden. `d` is het verschil
+tussen de hoeken en het midden: veldkromming of coma. Eén sub is ruizig; het gemiddelde over
+de nacht is betrouwbaar. Zie [tabbladen.md](tabbladen.md#subs-keuren) voor wat je eraan doet.
+
+### Uitschieters verwerpen
+
+Per pixel van de stapel heeft Nightgazer een rijtje waarden, één per sub. Een satelliet,
+vliegtuig of kosmisch deeltje geeft in één sub een veel te hoge waarde; die moet eruit voordat
+het gemiddelde wordt genomen.
+
+| Methode | Hoe | Wanneer |
+|---|---|---|
+| Winsorized sigma (standaard) | waarden buiten de grenzen worden eerst naar de grens getrokken, zodat de spreiding niet door de uitschieter zelf wordt opgeblazen; daarna afkappen op 3 σ | vanaf ongeveer 10 subs, bijna altijd goed |
+| Sigma clipping | afkappen op n × de spreiding rond de mediaan, herhaald | vanaf ongeveer 10 subs |
+| Lineaire fit | de gesorteerde waarden liggen ongeveer op een rechte lijn; wat te ver van die lijn ligt valt af | vanaf 20 subs; beter als de hemel tijdens de nacht van helderheid veranderde |
+| ESD-toets | *generalized extreme Studentized deviate*: een statistische toets die zelf bepaalt hoeveel waarden uitschieters zijn, tot een maximum (standaard 30%) | vanaf 25 subs; het meest trefzeker bij veel subs |
+| Percentiel | afkappen op een vast deel boven en onder de mediaan | minder dan 8 subs |
+| Min/max | altijd de laagste en hoogste n weg | als niets anders werkt; kost signaal |
+
+In het verslag staat hoeveel procent er laag en hoog is verworpen. Een paar tienden van een
+procent tot ongeveer 2% is gewoon; veel meer betekent dat de grenzen te krap staan of dat de
+subs onderling te veel verschillen (kijk dan eerst bij *Subs keuren*).
+
 ### Meerdere nachten
 
 Een doel dat je over meerdere nachten opneemt, stapel je in *Projecten* (of met

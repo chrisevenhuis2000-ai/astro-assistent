@@ -157,7 +157,8 @@ fn is_frame(p: &Path) -> bool {
         .is_some_and(|e| matches!(e.as_str(), "fits" | "fit" | "fts" | "cr2"))
 }
 
-/// Alle frames in `dir` (tot drie mappen diep), zonder de uitvoermap van Nightgazer.
+/// Alle frames in `dir` (tot drie mappen diep), zonder de uitvoermap van Nightgazer en zonder
+/// de map met afgekeurde subs.
 pub fn scan(dir: &Path) -> Vec<FrameMeta> {
     fn walk(d: &Path, depth: usize, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(d) else {
@@ -172,7 +173,11 @@ pub fn scan(dir: &Path) -> Vec<FrameMeta> {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .to_lowercase();
-                if depth < 3 && name != OUT_DIR && !name.starts_with('.') {
+                if depth < 3
+                    && name != OUT_DIR
+                    && name != crate::subframes::ASIDE
+                    && !name.starts_with('.')
+                {
                     walk(&p, depth + 1, out);
                 }
             } else if is_frame(&p) {
@@ -997,6 +1002,10 @@ pub struct Options {
     pub local_norm: Option<LocalNormOptions>,
     /// Drizzle van de hoofdgroep (`None` = uit).
     pub drizzle: Option<DrizzleOptions>,
+    /// Verwerping van uitschieters bij het stapelen (`None` = winsorized sigma 3/3).
+    pub rejection: Option<crate::integrate::Rejection>,
+    /// Regels om subs af te keuren vóór het stapelen.
+    pub select: crate::subframes::Rules,
 }
 
 impl Options {
@@ -2021,12 +2030,15 @@ fn run_one(
 
         // stapelen
         say(tr!("Uitlijnen en stapelen…").into(), &mut log);
-        let o = stack::StackOptions {
-            max_fwhm_ratio: Some(1.6),
+        let mut o = stack::StackOptions {
+            rules: opts.select,
             local_norm: opts.local_norm,
             cancel: cancel.clone(),
             ..Default::default()
         };
+        if let Some(r) = opts.rejection {
+            o.rejection = r;
+        }
         let r = stack::stack(&calibrated, &o, |_| {})?;
         for nt in &r.notes {
             say(format!("⚠ {nt}"), &mut log);
