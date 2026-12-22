@@ -65,6 +65,21 @@ pub fn pick_file(current: &str, label: &str, exts: &[&str]) -> Option<String> {
     d.pick_file().map(|f| f.display().to_string())
 }
 
+/// Systeemvenster om meerdere bestanden te kiezen.
+pub fn pick_files(current: &str, label: &str, exts: &[&str]) -> Vec<String> {
+    let mut d = rfd::FileDialog::new()
+        .add_filter(label, exts)
+        .add_filter(tr!("Alle bestanden"), &["*"]);
+    if let Some(dir) = start_dir(current) {
+        d = d.set_directory(dir);
+    }
+    d.pick_files()
+        .unwrap_or_default()
+        .iter()
+        .map(|f| f.display().to_string())
+        .collect()
+}
+
 /// Systeemvenster om een map te kiezen.
 pub fn pick_folder(current: &str) -> Option<String> {
     let mut d = rfd::FileDialog::new();

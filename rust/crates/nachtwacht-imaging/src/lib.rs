@@ -31,6 +31,7 @@ pub mod lines;
 pub mod localnorm;
 pub mod mask;
 pub mod mmt;
+pub mod mosaic;
 pub mod narrowband;
 pub mod night;
 pub mod nlm;

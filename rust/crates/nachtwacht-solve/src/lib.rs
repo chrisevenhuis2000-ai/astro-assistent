@@ -51,6 +51,7 @@
 //! # }
 //! ```
 
+pub mod annotate;
 pub mod catalog;
 pub mod catfile;
 pub mod centre;
@@ -58,6 +59,7 @@ pub mod coords;
 pub mod download;
 pub mod framing;
 pub mod hips;
+pub mod mosaic;
 pub mod polar;
 pub mod prepare;
 mod quad;

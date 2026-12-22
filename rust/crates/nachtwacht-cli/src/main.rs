@@ -17,6 +17,7 @@ mod focus_cmd;
 mod guiding_cmd;
 mod project_cmd;
 mod sequence_cmd;
+mod sky_cmd;
 mod solve_cmd;
 
 const HELP: &str = "Nightgazer
@@ -488,15 +489,17 @@ fn run(args: &[String]) -> Result<(), String> {
         Some(c) if solve_cmd::COMMANDS.contains(&c) => solve_cmd::run(c, &args[1..], &s)?,
         Some(c) if flats_cmd::COMMANDS.contains(&c) => flats_cmd::run(c, &args[1..], &s)?,
         Some(c) if project_cmd::COMMANDS.contains(&c) => project_cmd::run(&args[1..], &s)?,
+        Some(c) if sky_cmd::COMMANDS.contains(&c) => sky_cmd::run(c, &args[1..], &s)?,
         _ => {
             return Err(format!(
-                "{HELP}\n{}{}{}{}{}{}{}",
+                "{HELP}\n{}{}{}{}{}{}{}{}",
                 devices_cmd::HELP,
                 focus_cmd::HELP,
                 flats_cmd::HELP,
                 project_cmd::HELP,
                 guiding_cmd::HELP,
                 solve_cmd::HELP,
+                sky_cmd::HELP,
                 sequence_cmd::HELP
             ))
         }

@@ -12,8 +12,12 @@
 //!    twee paren kiest het beste model;
 //! 4. daarna kleinste kwadraten (affien) op alle sterren die binnen een paar pixels vallen.
 //!
-//! Een affiene transformatie is genoeg voor één telescoop zonder grote veldvervorming. Het
-//! spline-model voor distorsie uit de tutorial komt later, voor mozaïeken.
+//! Een affiene transformatie is genoeg voor één telescoop zonder grote veldvervorming.
+//! 5. Waar dat niet genoeg is (andere nacht met gedraaid of verschoven beeldveld, mozaïekvelden,
+//!    een optiek met veldvervorming) komt er een [`Distortion`] bij: een polynoom van de derde
+//!    graad op de restfout, de gebruikelijke vorm voor optische vervorming (vgl. de
+//!    SIP-conventie, Shupe e.a., ASP Conf. Ser. 347, 491, 2005). Die wordt alleen gebruikt als
+//!    hij de restfout aantoonbaar kleiner maakt; anders blijft de uitkomst zuiver affien.
 
 use crate::stars::Star;
 
@@ -168,6 +172,175 @@ fn solve3(m: [[f64; 3]; 3], r: [f64; 3]) -> Option<[f64; 3]> {
     Some(out)
 }
 
+/// Los een n×n-stelsel op (Gauss met gedeeltelijke spilkeuze).
+pub(crate) fn solve_n(mut a: Vec<Vec<f64>>, mut r: Vec<f64>) -> Option<Vec<f64>> {
+    let n = r.len();
+    for col in 0..n {
+        let piv = (col..n).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
+        if a[piv][col].abs() < 1e-12 {
+            return None;
+        }
+        a.swap(col, piv);
+        r.swap(col, piv);
+        let (pivot, pr) = (a[col].clone(), r[col]);
+        for row in col + 1..n {
+            let f = a[row][col] / pivot[col];
+            for (x, p) in a[row][col..].iter_mut().zip(&pivot[col..]) {
+                *x -= f * p;
+            }
+            r[row] -= f * pr;
+        }
+    }
+    let mut x = vec![0.0; n];
+    for i in (0..n).rev() {
+        let s: f64 = (i + 1..n).map(|k| a[i][k] * x[k]).sum();
+        x[i] = (r[i] - s) / a[i][i];
+    }
+    Some(x)
+}
+
+/// Aantal termen van een polynoom van de derde graad in twee variabelen.
+const TERMS: usize = 10;
+
+/// Veldvervorming bovenop de affiene transformatie: een correctie `(dx, dy)` in pixels van
+/// het doelframe als polynoom van de derde graad in de (genormaliseerde) referentiepositie.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Distortion {
+    /// Midden en schaal waarmee de referentiepositie genormaliseerd wordt.
+    pub centre: (f64, f64),
+    pub scale: f64,
+    pub kx: [f64; TERMS],
+    pub ky: [f64; TERMS],
+}
+
+impl Distortion {
+    #[inline]
+    fn terms(u: f64, v: f64) -> [f64; TERMS] {
+        [
+            1.0,
+            u,
+            v,
+            u * u,
+            u * v,
+            v * v,
+            u * u * u,
+            u * u * v,
+            u * v * v,
+            v * v * v,
+        ]
+    }
+
+    /// De correctie op referentiepositie `(x, y)`.
+    #[inline]
+    pub fn offset(&self, x: f64, y: f64) -> (f64, f64) {
+        let t = Self::terms(
+            (x - self.centre.0) / self.scale,
+            (y - self.centre.1) / self.scale,
+        );
+        let (mut dx, mut dy) = (0.0, 0.0);
+        for ((kx, ky), t) in self.kx.iter().zip(&self.ky).zip(&t) {
+            dx += kx * t;
+            dy += ky * t;
+        }
+        (dx, dy)
+    }
+
+    /// Grootste correctie (px) over een beeld van `w` × `h`.
+    pub fn max_offset(&self, w: usize, h: usize) -> f64 {
+        let mut m = 0f64;
+        for j in 0..=8 {
+            for i in 0..=8 {
+                let (dx, dy) = self.offset(w as f64 * i as f64 / 8.0, h as f64 * j as f64 / 8.0);
+                m = m.max(dx.hypot(dy));
+            }
+        }
+        m
+    }
+
+    /// Kleinste kwadraten op de restfout van `model` over de gekoppelde sterren, met één
+    /// ronde verwerpen van uitschieters (3σ).
+    fn fit(pairs: &[PointPair], model: &Affine) -> Option<Self> {
+        if pairs.len() < 3 * TERMS {
+            return None;
+        }
+        let n = pairs.len() as f64;
+        let centre = pairs
+            .iter()
+            .fold((0.0, 0.0), |s, (p, _)| (s.0 + p.0 / n, s.1 + p.1 / n));
+        let scale = pairs
+            .iter()
+            .map(|(p, _)| (p.0 - centre.0).hypot(p.1 - centre.1))
+            .fold(1.0, f64::max);
+        let mut keep = vec![true; pairs.len()];
+        let mut out = None;
+        for _ in 0..2 {
+            let mut m = vec![vec![0f64; TERMS]; TERMS];
+            let (mut rx, mut ry) = (vec![0f64; TERMS], vec![0f64; TERMS]);
+            for ((p, q), _) in pairs.iter().zip(&keep).filter(|(_, k)| **k) {
+                let t = Self::terms((p.0 - centre.0) / scale, (p.1 - centre.1) / scale);
+                let (x, y) = model.apply(p.0, p.1);
+                for i in 0..TERMS {
+                    for j in 0..TERMS {
+                        m[i][j] += t[i] * t[j];
+                    }
+                    rx[i] += t[i] * (q.0 - x);
+                    ry[i] += t[i] * (q.1 - y);
+                }
+            }
+            let (sx, sy) = (solve_n(m.clone(), rx)?, solve_n(m, ry)?);
+            let mut d = Self {
+                centre,
+                scale,
+                kx: [0.0; TERMS],
+                ky: [0.0; TERMS],
+            };
+            d.kx.copy_from_slice(&sx);
+            d.ky.copy_from_slice(&sy);
+            let err: Vec<f64> = pairs
+                .iter()
+                .map(|pq| residual(pq, model, Some(&d)))
+                .collect();
+            let kept = keep.iter().filter(|k| **k).count().max(1);
+            let rms = (err
+                .iter()
+                .zip(&keep)
+                .filter(|(_, k)| **k)
+                .map(|(e, _)| e * e)
+                .sum::<f64>()
+                / kept as f64)
+                .sqrt();
+            for (k, e) in keep.iter_mut().zip(&err) {
+                *k = *e <= (3.0 * rms).max(0.05);
+            }
+            out = Some(d);
+            if keep.iter().filter(|k| **k).count() < 3 * TERMS {
+                break;
+            }
+        }
+        out
+    }
+}
+
+/// Afstand (px) tussen het model op `p` en de gemeten positie `q`.
+fn residual((p, q): &PointPair, model: &Affine, d: Option<&Distortion>) -> f64 {
+    let (mut x, mut y) = model.apply(p.0, p.1);
+    if let Some(d) = d {
+        let (dx, dy) = d.offset(p.0, p.1);
+        x += dx;
+        y += dy;
+    }
+    (x - q.0).hypot(y - q.1)
+}
+
+fn rms_of(pairs: &[PointPair], model: &Affine, d: Option<&Distortion>) -> f64 {
+    (pairs
+        .iter()
+        .map(|pq| residual(pq, model, d).powi(2))
+        .sum::<f64>()
+        / pairs.len().max(1) as f64)
+        .sqrt()
+}
+
 #[derive(Debug, Clone)]
 struct Quad {
     idx: [usize; 4],
@@ -256,10 +429,46 @@ fn quad_code(stars: &[Star], idx: [usize; 4]) -> Option<Quad> {
 #[derive(Debug, Clone)]
 pub struct Registration {
     pub transform: Affine,
+    /// Veldvervorming bovenop `transform`, als die de restfout aantoonbaar verkleint.
+    pub distortion: Option<Distortion>,
     /// Gekoppelde sterren.
     pub matched: usize,
-    /// Restfout in pixels (RMS).
+    /// Restfout in pixels (RMS), met de vervorming als die er is.
     pub rms: f64,
+    /// Restfout van alleen de affiene transformatie (gelijk aan `rms` zonder vervorming).
+    pub rms_affine: f64,
+}
+
+impl Registration {
+    /// Geen verschuiving: het frame zelf.
+    pub fn identity(matched: usize) -> Self {
+        Self {
+            transform: Affine::IDENTITY,
+            distortion: None,
+            matched,
+            rms: 0.0,
+            rms_affine: 0.0,
+        }
+    }
+
+    /// Referentie → doel, met de vervorming.
+    #[inline]
+    pub fn map(&self, x: f64, y: f64) -> (f64, f64) {
+        map(&self.transform, self.distortion.as_ref(), x, y)
+    }
+}
+
+/// Referentie → doel: affien plus (als die er is) de vervorming.
+#[inline]
+pub fn map(t: &Affine, d: Option<&Distortion>, x: f64, y: f64) -> (f64, f64) {
+    let (u, v) = t.apply(x, y);
+    match d {
+        Some(d) => {
+            let (dx, dy) = d.offset(x, y);
+            (u + dx, v + dy)
+        }
+        None => (u, v),
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -270,6 +479,8 @@ pub struct RegisterOptions {
     pub code_tolerance: f64,
     /// Afstand (px) waarbinnen een ster als gekoppeld telt.
     pub match_radius: f64,
+    /// Veldvervorming meenemen als die de restfout aantoonbaar verkleint.
+    pub distortion: bool,
 }
 
 impl Default for RegisterOptions {
@@ -278,6 +489,7 @@ impl Default for RegisterOptions {
             quad_stars: 40,
             code_tolerance: 0.01,
             match_radius: 2.0,
+            distortion: true,
         }
     }
 }
@@ -357,7 +569,7 @@ pub fn register(reference: &[Star], target: &[Star], o: &RegisterOptions) -> Opt
     // verfijnen met alle sterren
     let mut result = None;
     for radius in [3.0 * o.match_radius, 2.0 * o.match_radius, o.match_radius] {
-        let matched = match_all(reference, target, &model, radius);
+        let matched = match_all(reference, target, &model, None, radius);
         if matched.len() < 6 {
             return result;
         }
@@ -376,15 +588,76 @@ pub fn register(reference: &[Star], target: &[Star], o: &RegisterOptions) -> Opt
             .sqrt();
         result = Some(Registration {
             transform: model,
+            distortion: None,
             matched: matched.len(),
             rms,
+            rms_affine: rms,
         });
+    }
+    if o.distortion {
+        if let Some(better) = result
+            .as_ref()
+            .and_then(|r| distorted(reference, target, r, o))
+        {
+            result = Some(better);
+        }
     }
     result
 }
 
+/// Probeer een vervormingsmodel bovenop de affiene uitkomst. Sterren die door de vervorming
+/// buiten de koppelstraal vielen, tellen met een ruimere straal eerst mee; daarna wordt met
+/// het model opnieuw gekoppeld. `None` als het niets oplevert.
+fn distorted(
+    reference: &[Star],
+    target: &[Star],
+    affine: &Registration,
+    o: &RegisterOptions,
+) -> Option<Registration> {
+    let wide = match_all(
+        reference,
+        target,
+        &affine.transform,
+        None,
+        4.0 * o.match_radius,
+    );
+    let mut d = Distortion::fit(&wide, &affine.transform)?;
+    let mut pairs = wide;
+    for _ in 0..2 {
+        let again = match_all(
+            reference,
+            target,
+            &affine.transform,
+            Some(&d),
+            o.match_radius,
+        );
+        if again.len() < 3 * TERMS {
+            return None;
+        }
+        d = Distortion::fit(&again, &affine.transform)?;
+        pairs = again;
+    }
+    let rms = rms_of(&pairs, &affine.transform, Some(&d));
+    // dezelfde sterren, zonder vervorming: alleen bij echte winst
+    let plain = rms_of(&pairs, &affine.transform, None);
+    let gain = rms < 0.8 * plain && plain - rms > 0.05;
+    (gain && pairs.len() >= affine.matched).then_some(Registration {
+        transform: affine.transform,
+        distortion: Some(d),
+        matched: pairs.len(),
+        rms,
+        rms_affine: plain,
+    })
+}
+
 /// Naaste-buurkoppeling onder het model, één-op-één.
-fn match_all(reference: &[Star], target: &[Star], m: &Affine, radius: f64) -> Vec<PointPair> {
+fn match_all(
+    reference: &[Star],
+    target: &[Star],
+    m: &Affine,
+    d: Option<&Distortion>,
+    radius: f64,
+) -> Vec<PointPair> {
     // raster voor snel zoeken
     let cell = radius.max(1.0);
     let mut grid: std::collections::HashMap<(i64, i64), Vec<usize>> = Default::default();
@@ -395,7 +668,7 @@ fn match_all(reference: &[Star], target: &[Star], m: &Affine, radius: f64) -> Ve
     }
     let mut cand = vec![];
     for (i, s) in reference.iter().enumerate() {
-        let (x, y) = m.apply(s.x as f64, s.y as f64);
+        let (x, y) = map(m, d, s.x as f64, s.y as f64);
         let (gx, gy) = ((x / cell) as i64, (y / cell) as i64);
         let mut best: Option<(f64, usize)> = None;
         for dy in -1..=1 {
@@ -562,5 +835,62 @@ mod tests {
         let target = moved(&reference, &mirror, w, h, 0.0, 1);
         assert!(register(&reference, &target, &RegisterOptions::default())
             .is_none_or(|r| r.transform.a < 0.0));
+    }
+
+    /// Tonvormige vervorming rond het midden, zoals een optiek die geeft, in een gedraaid
+    /// en verschoven frame: affien alleen laat een restfout over, het polynoom haalt die weg.
+    #[test]
+    fn distortion_is_found_and_only_used_when_it_helps() {
+        let (w, h) = (3000.0, 2000.0);
+        let stars = field(400, w, h, 77);
+        let (s, c) = 4f64.to_radians().sin_cos();
+        let t = Affine {
+            a: c,
+            b: -s,
+            c: 120.0,
+            d: s,
+            e: c,
+            f: -80.0,
+        };
+        let barrel = |x: f64, y: f64| {
+            let (dx, dy) = (x - w / 2.0, y - h / 2.0);
+            let k = 2.5e-9 * (dx * dx + dy * dy);
+            (x + dx * k, y + dy * k)
+        };
+        let bent: Vec<Star> = moved(&stars, &t, w, h, 0.05, 5)
+            .into_iter()
+            .map(|s| {
+                let (x, y) = barrel(s.x as f64, s.y as f64);
+                Star {
+                    x: x as f32,
+                    y: y as f32,
+                    ..s
+                }
+            })
+            .collect();
+        let r = register(&stars, &bent, &RegisterOptions::default()).unwrap();
+        let d = r.distortion.expect("vervorming gevonden");
+        assert!(r.rms < 0.15 && r.rms_affine > 2.0 * r.rms, "{r:?}");
+        assert!(d.max_offset(3000, 2000) > 2.0);
+        // de afbeelding klopt ook in een hoek
+        let truth = {
+            let (x, y) = t.apply(200.0, 150.0);
+            barrel(x, y)
+        };
+        let got = r.map(200.0, 150.0);
+        assert!(
+            (got.0 - truth.0).hypot(got.1 - truth.1) < 0.5,
+            "{got:?} {truth:?}"
+        );
+        // uitgezet: zuiver affien
+        let o = RegisterOptions {
+            distortion: false,
+            ..Default::default()
+        };
+        assert!(register(&stars, &bent, &o).unwrap().distortion.is_none());
+        // zonder vervorming in het beeld komt er ook geen model
+        let plain = moved(&stars, &t, w, h, 0.15, 9);
+        let r = register(&stars, &plain, &RegisterOptions::default()).unwrap();
+        assert!(r.distortion.is_none(), "{r:?}");
     }
 }

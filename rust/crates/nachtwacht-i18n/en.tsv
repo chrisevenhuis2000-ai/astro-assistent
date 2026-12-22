@@ -3822,3 +3822,61 @@ het totaal van {h} uur over alle nachten is gehaald	the total of {h} hours over 
 Ook alle nachten van hetzelfde doel samen stapelen	Also stack all nights of the same target together
 Staat een doel ook in eerdere nachtmappen, dan maakt Nightgazer na de nacht ook één stapel van alle nachten samen (elke nacht met zijn eigen flats en darks) en mailt dat beeld mee. Zie het tabblad Projecten.	If a target is also in earlier night folders, Nightgazer also makes one stack of all nights together after the night (each night with its own flats and darks) and mails that image too. See the Projects tab.
 Niet in deze nacht; als de bibliotheek een passende master heeft, wordt die gebruikt	Not in this night; if the library has a matching master, that one is used
+Veldvervorming meegenomen bij {a} van {b} frames (tot {c} px in de hoeken)	Field distortion corrected in {a} of {b} frames (up to {c} px in the corners)
+Drizzle houdt nog geen rekening met de veldvervorming; in de hoeken kunnen sterren iets onscherper zijn dan in de gewone stapel	Drizzle does not take the field distortion into account yet; stars in the corners can be slightly softer than in the normal stack
+minstens twee panelen nodig	at least two panels are needed
+het mozaïek heeft geen afmeting	the mosaic has no size
+paneel {a}/{b} vergelijken	comparing panel {a}/{b}
+de panelen hebben niet allemaal evenveel kanalen	the panels do not all have the same number of channels
+{a} overlapt met geen enkel ander paneel; de helderheid is niet gelijkgetrokken	{a} does not overlap any other panel; its brightness was not matched
+paneel {a}/{b} plaatsen	placing panel {a}/{b}
+{a} valt buiten het mozaïek	{a} lies outside the mosaic
+Er wordt een mozaïek gemaakt	A mosaic is being built
+Mozaïek	Mosaic
+{a} bestaat al; kies een andere naam.	{a} already exists; choose another name.
+De panelen hebben nog geen plek aan de hemel en de sterrencatalogus ontbreekt ({e}). Download hem bij Apparatuur > Plate solving.	The panels have no sky position yet and the star catalogue is missing ({e}). Download it under Equipment > Plate solving.
+bewaren	saving
+namen van de objecten tekenen	drawing the object names
+Mozaïek maken	Build mosaic
+PANELEN	PANELS
+Voeg de gestapelde beelden van de velden toe (FITS, nog niet bewerkt). Met Kadreren en de sequencer neem je de panelen van een mozaïek op; stapel elk paneel apart en voeg ze hier samen.	Add the stacked images of the fields (FITS, not yet processed). Framing and the sequencer capture the panels of a mosaic; stack each panel separately and join them here.
+Dit paneel uit de lijst halen	Remove this panel from the list
+Panelen toevoegen…	Add panels…
+FITS-beelden	FITS images
+Lijst leegmaken	Clear list
+100% is even scherp als de panelen. Een mozaïek van 2 × 2 velden van de 6D is dan ongeveer 70 megapixel en vraagt een paar GB geheugen; kies 50% als dat te veel is.	100% is as sharp as the panels. A mosaic of 2 × 2 fields from the 6D is then about 70 megapixels and needs a few GB of memory; choose 50% if that is too much.
+Overgang	Transition
+Over deze breedte (in procenten van een paneel) loopt het ene paneel over in het andere. Houd hem kleiner dan de overlap waarmee je hebt opgenomen.	Over this width (as a percentage of a panel) one panel fades into the next. Keep it smaller than the overlap you captured with.
+Helderheid gelijktrekken	Match brightness
+Vergelijkt de panelen in hun overlap en trekt achtergrond en doorzicht gelijk aan het middelste paneel. Aan laten, tenzij je dat zelf al gedaan hebt.	Compares the panels in their overlap and matches background and transparency to the middle panel. Leave on unless you already did this yourself.
+Fijn uitlijnen op sterren	Fine alignment on stars
+Legt de sterren in de overlap precies op elkaar, bovenop de plek die plate solving geeft.	Puts the stars in the overlap exactly on top of each other, on top of the position from plate solving.
+Altijd opnieuw oplossen	Always solve again
+Negeert een plek aan de hemel die al in het bestand staat en lost elk paneel opnieuw op.	Ignores a sky position already stored in the file and solves each panel again.
+Ook een versie met de namen van de objecten	Also a version with the object names
+Bewaart naast het mozaïek een JPG met cirkels en namen (Messier, NGC, IC) en een kompas.	Saves a JPG next to the mosaic with circles and names (Messier, NGC, IC) and a compass.
+Bewaren als	Save as
+Voeg minstens twee panelen toe.	Add at least two panels.
+{w} × {h} pixels ({s}″ per pixel), {c}% gevuld	{w} × {h} pixels ({s}″ per pixel), {c}% filled
+{a} objecten uit de catalogus in beeld, {b} met naam getekend	{a} catalogue objects in the image, {b} drawn with a name
+Paneel	Panel
+Plek aan de hemel	Sky position
+Fijn uitgelijnd	Fine alignment
+Aandeel	Share
+uit het bestand	from the file
+opgelost	solved
+{a} sterren, {b} px	{a} stars, {b} px
+Map met de versie met namen openen	Open folder with the named version
+Gestapelde velden tot één groot beeld samenvoegen, zonder naden	Join stacked fields into one large image, without seams
+geen panelen	no panels
+de panelen liggen over de hele hemel verspreid	the panels are spread over the whole sky
+het midden van het mozaïek ligt buiten het referentiepaneel	the centre of the mosaic lies outside the reference panel
+de projectie van het mozaïek lukt niet	the mosaic projection fails
+de panelen liggen te ver uit elkaar voor één vlak	the panels are too far apart for one plane
+het mozaïek wordt {a} × {b} pixels; kies een kleinere schaal (bijvoorbeeld 0,5)	the mosaic would be {a} × {b} pixels; choose a smaller scale (for example 0.5)
+paneel {a}/{b} ({c}): plek aan de hemel zoeken	panel {a}/{b} ({c}): finding its sky position
+{a} is nog een Bayer-mozaïek; gebruik de gestapelde beelden	{a} is still a Bayer mosaic; use the stacked images
+{a} heeft geen WCS in de header en er is geen sterrencatalogus om het op te lossen	{a} has no WCS in its header and there is no star catalogue to solve it
+{a}: oplossen lukte niet ({e})	{a}: solving failed ({e})
+{a}: fijn uitlijnen op sterren	{a}: fine alignment on stars
+{a}: te weinig gezamenlijke sterren om fijn uit te lijnen; geplaatst op de plate solve alleen	{a}: too few shared stars for fine alignment; placed by plate solve only
