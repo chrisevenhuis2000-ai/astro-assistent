@@ -319,3 +319,7 @@ updates of instellingen van bestaande gebruikers:
 - `NACHTWACHT_FPS_LOG=1` schrijft elke 2 seconden naar stderr hoeveel beelden er getekend zijn. Een scherm waarop niets beweegt hoort op 0 te staan; decor mag hooguit 15 beelden per seconde vragen, laadanimaties 30.
 - Een debug-build meldt op stderr `opmaak: pagina <sleutel> is N px te breed` als een tabblad breder is dan het venster.
 - De bouwstenen staan in `fx.rs` (animaties), `icons.rs` (iconen) en `widgets.rs` (knoppen, meldingen, lege schermen, stappenbalk). Gebruik die in plaats van eigen knoppen of kleuren.
+- `sky_art.rs` tekent alles wat hemel is: sterren met hun kleur, Melkweg, wolken, het sterrenveld en het stelsel op lege schermen. `dome.rs` bevat de koepel en de nachtklok (`tick`, `playhead`, `pick`).
+- Bewegen bij een verandering gaat met `widgets::glide` (een waarde die naar zijn nieuwe plek schuift) of `fx::appear` (eenmalig inlopen). Allebei staan stil bij *Uit*.
+- Controleer elk tabblad ook op 1060 × 700, de kleinste breedte van het venster.
+- De sterren en sterrenbeelden (`heldere-sterren.csv`, `sterrenbeelden.csv`) maak je opnieuw met `tools/make_bright_stars.py`.
