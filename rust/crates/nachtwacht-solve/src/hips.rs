@@ -500,6 +500,44 @@ pub fn allsky_estimate(max_order: u8, lat_deg: Option<f64>) -> (usize, f64) {
     (n.round() as usize, mb)
 }
 
+/// Waar een punt `(dx, dy)` van cel `hash` op orde `order` ligt binnen zijn voorouder op orde
+/// `anc` (≤ `order`): het nummer van die voorouder en `(dx, dy)` daarin. Zo kun je een fijne
+/// cel tekenen met de tegel van een grovere orde, zonder naden.
+pub fn in_ancestor(order: u8, hash: u64, anc: u8, dx: f64, dy: f64) -> (u64, f64, f64) {
+    let d = order.saturating_sub(anc) as u32;
+    if d == 0 {
+        return (hash, dx, dy);
+    }
+    let sub = hash & ((1u64 << (2 * d)) - 1);
+    // nested: de bits van i (langs dx) op de even plekken, die van j (langs dy) op de oneven
+    let (mut i, mut j) = (0u64, 0u64);
+    for b in 0..d {
+        i |= ((sub >> (2 * b)) & 1) << b;
+        j |= ((sub >> (2 * b + 1)) & 1) << b;
+    }
+    let n = (1u64 << d) as f64;
+    (hash >> (2 * d), (i as f64 + dx) / n, (j as f64 + dy) / n)
+}
+
+/// Hemelpositie (lengte, breedte in radialen) van punt `(dx, dy)` in cel `hash` op orde
+/// `order`.
+pub fn cell_point(order: u8, hash: u64, dx: f64, dy: f64) -> (f64, f64) {
+    // sph_coo wil dx en dy in [0, 1); de rand (1) een fractie eronder is dezelfde plek
+    let e = 1.0 - 1e-12;
+    cdshealpix::nested::sph_coo(order, hash, dx.clamp(0.0, e), dy.clamp(0.0, e))
+}
+
+/// HEALPix-cellen op orde `order` die (een deel van) een cirkel met straal `radius_deg` rond
+/// (`ra`, `dec`) raken.
+pub fn cells_in_cone(order: u8, ra_deg: f64, dec_deg: f64, radius_deg: f64) -> Vec<u64> {
+    let r = radius_deg
+        .to_radians()
+        .clamp(1e-6, std::f64::consts::PI - 1e-6);
+    cdshealpix::nested::cone_coverage_approx(order, ra_deg.to_radians(), dec_deg.to_radians(), r)
+        .flat_iter()
+        .collect()
+}
+
 /// Orde die bij een kaart van `fov_deg` breed op `screen_px` pixels hoort.
 pub fn order_for_fov(fov_deg: f64, screen_px: f64, survey: &Survey) -> u8 {
     order_for(fov_deg / screen_px.max(1.0), survey)
@@ -657,6 +695,25 @@ mod tests {
     }
 
     #[test]
+    fn ancestor_coordinates_match_healpix() {
+        for &(ra, dec) in &[
+            (83.82f64, -5.39f64),
+            (10.68, 41.27),
+            (37.95, 89.26),
+            (160.0, -60.0),
+        ] {
+            let (lon, lat) = (ra.to_radians(), dec.to_radians());
+            let (h, dx, dy) = cdshealpix::nested::hash_with_dxdy(9, lon, lat);
+            for anc in 3..=9u8 {
+                let (ha, dxa, dya) = in_ancestor(9, h, anc, dx, dy);
+                let (h2, dx2, dy2) = cdshealpix::nested::hash_with_dxdy(anc, lon, lat);
+                assert_eq!(ha, h2, "{ra},{dec} orde {anc}");
+                assert!((dxa - dx2).abs() < 1e-6 && (dya - dy2).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
     fn allsky_plan_counts_and_skips_southern_sky() {
         let dir = tempfile::tempdir().unwrap();
         let cache = TileCache::new(DSS2_COLOR, dir.path());
@@ -682,7 +739,10 @@ mod tests {
         let cache = Arc::new(TileCache::new(DSS2_COLOR, dir.path()));
         let (w, h) = (300usize, 200usize);
         let fov = 2.0;
-        let view = View::new(83.82, -5.39, w as f64 / fov);
+        let pos = std::env::var("HIPS_POS").unwrap_or_else(|_| "83.82,-5.39".into());
+        let (ra, dec) = pos.split_once(',').unwrap();
+        let (ra, dec): (f64, f64) = (ra.parse().unwrap(), dec.parse().unwrap());
+        let view = View::new(ra, dec, w as f64 / fov);
         let cancel = AtomicBool::new(false);
         let first = render(&cache, &view, w, h, 1.0, &cancel).unwrap();
         let (n, e) = fetch_many(&cache, &first.missing, 4, &cancel, &|_, _| {});
@@ -690,7 +750,7 @@ mod tests {
         assert!(n > 0);
         let mine = render(&cache, &view, w, h, 1.0, &cancel).unwrap();
         let url = format!(
-            "https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width={w}&height={h}&fov={fov}&projection=STG&ra=83.82&dec=-5.39&format=jpg"
+            "https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width={w}&height={h}&fov={fov}&projection=STG&ra={ra}&dec={dec}&format=jpg"
         );
         let mut resp = agent().get(&url).call().unwrap();
         let bytes = resp.body_mut().read_to_vec().unwrap();
