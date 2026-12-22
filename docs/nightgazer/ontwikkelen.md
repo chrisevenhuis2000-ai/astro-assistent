@@ -201,7 +201,7 @@ NACHTWACHT_EDIT_KIND=gradient-punten \
 NACHTWACHT_EDIT_KIND=kleurkalibratie NACHTWACHT_APASS_FILE=apass.tsv NACHTWACHT_EDIT_CMDS=meten
 NACHTWACHT_EDIT_KIND=deconvolutie NACHTWACHT_EDIT_CMDS="meten; preview 0.45 0.6 0.6 0.75"
 NACHTWACHT_EDIT_STEPS=met-sterren-weg.json NACHTWACHT_EDIT_CMDS="toon sterren"
-# 0.40: PixelMath met een tweede beeld, retouchevlekken (x y straal [bronx brony]), een tweede tabje
+# 0.42: PixelMath met een tweede beeld, retouchevlekken (x y straal [bronx brony]), een tweede tabje
 NACHTWACHT_EDIT_KIND=pixel-math NACHTWACHT_EDIT_CMDS="zet bronnen ha=ha.fits; zet formule max(T, ha)"
 NACHTWACHT_EDIT_KIND=retoucheren NACHTWACHT_EDIT_CMDS="zet vlekken 0.3 0.4 0.03|0.6 0.55 0.04 0.7 0.6"
 NACHTWACHT_EDIT_CMDS="erbij ander.xisf; proces pixel-math"
