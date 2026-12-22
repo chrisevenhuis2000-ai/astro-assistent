@@ -6,7 +6,7 @@
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::{Msg, Shared};
-use chrono::{Local, NaiveTime, Timelike};
+use chrono::{NaiveTime, Timelike};
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_core::mail::{self, MailConfig, Security};
 use nachtwacht_i18n::tr;
@@ -54,7 +54,7 @@ pub struct AutoState {
 
 fn today() -> String {
     // de "nacht van" gisteren tot 12 uur 's middags, zoals NINA
-    (Local::now() - chrono::Duration::hours(12))
+    (nachtwacht_core::clock::local() - chrono::Duration::hours(12))
         .format("%Y-%m-%d")
         .to_string()
 }
@@ -85,8 +85,11 @@ impl Shared {
         let st = &mut self.auto;
         st.running = true;
         st.error = None;
-        st.log
-            .push(format!("▶ {} · {}", Local::now().format("%H:%M"), why));
+        st.log.push(format!(
+            "▶ {} · {}",
+            nachtwacht_core::clock::local().format("%H:%M"),
+            why
+        ));
         let tx = self.tx.clone();
         let c = ctx.clone();
         let settings = self.settings.clone();
@@ -212,7 +215,7 @@ impl Shared {
         }
         if matches!(cfg.trigger, Trigger::Time | Trigger::Both) && !done_today {
             if let Some((h, m)) = night::parse_hm(&cfg.time) {
-                let now = Local::now().time();
+                let now = nachtwacht_core::clock::local().time();
                 let at = NaiveTime::from_hms_opt(h, m, 0).unwrap_or_default();
                 let mins = (now.num_seconds_from_midnight() as i64
                     - at.num_seconds_from_midnight() as i64)
@@ -708,8 +711,11 @@ fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
     );
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        let can = cfg!(windows) && cli.as_ref().is_some_and(|c| c.exists());
-        let why = if cfg!(windows) {
+        let practice = sh.practice.is_some();
+        let can = cfg!(windows) && !practice && cli.as_ref().is_some_and(|c| c.exists());
+        let why = if practice {
+            tr!("Niet in de oefenmodus: dit verandert je echte Taakplanner")
+        } else if cfg!(windows) {
             tr!("nightgazer-cli.exe staat niet naast Nightgazer")
         } else {
             tr!("Alleen op Windows; gebruik op Linux cron met 'nightgazer-cli nacht'")
@@ -739,7 +745,7 @@ fn task_row(ui: &mut Ui, p: &Palette, sh: &mut Shared, cfg: &NightConfig) {
             ui,
             p,
             BtnKind::Normal,
-            cfg!(windows),
+            cfg!(windows) && !practice,
             tr!("Taak verwijderen"),
         )
         .on_disabled_hover_text(why)

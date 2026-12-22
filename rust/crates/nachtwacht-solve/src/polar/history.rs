@@ -52,7 +52,7 @@ pub const HISTORY_MAX: usize = 200;
 
 impl PolarHistory {
     pub fn default_path() -> PathBuf {
-        nachtwacht_core::settings::data_dir().join("pooluitlijning-historie.json")
+        nachtwacht_core::settings::user_dir().join("pooluitlijning-historie.json")
     }
 
     /// Lees; ontbrekend of onleesbaar = leeg.

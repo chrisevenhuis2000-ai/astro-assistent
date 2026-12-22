@@ -1102,7 +1102,7 @@ pub fn prompt_dialog(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
     let Some(q) = run.snap.prompt.clone() else {
         return;
     };
-    let now = run.snap.now.unwrap_or_else(Utc::now);
+    let now = run.snap.now.unwrap_or_else(nachtwacht_core::clock::now);
     let left = (q.deadline - now).num_seconds().max(0);
     let engine = run.engine.clone();
     egui::Modal::new(egui::Id::unique(("seq-prompt", q.id))).show(ctx, |ui| {

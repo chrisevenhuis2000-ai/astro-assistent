@@ -332,7 +332,7 @@ pub const HISTORY_MAX: usize = 300;
 impl FocusHistory {
     /// Standaardbestand in de gegevensmap.
     pub fn default_path() -> PathBuf {
-        nachtwacht_core::settings::data_dir().join("scherpstellen-historie.json")
+        nachtwacht_core::settings::user_dir().join("scherpstellen-historie.json")
     }
 
     /// Lees; ontbrekend of onleesbaar = leeg.
@@ -486,7 +486,7 @@ mod tests {
 
     fn entry(t: f64, pos: i32, ok: bool) -> HistoryEntry {
         HistoryEntry {
-            time: Utc::now(),
+            time: nachtwacht_core::clock::now(),
             temperature_c: Some(t),
             position: pos,
             reference_position: pos,

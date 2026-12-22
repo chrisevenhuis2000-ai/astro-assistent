@@ -212,7 +212,7 @@ impl Run<'_> {
     fn step(&mut self, attempt: u32, kind: StepKind, text: String) {
         let warn = matches!(kind, StepKind::Failed | StepKind::GuidingStopped);
         let s = CentreStep {
-            time: Utc::now(),
+            time: nachtwacht_core::clock::now(),
             attempt,
             kind,
             text,

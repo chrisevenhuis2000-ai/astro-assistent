@@ -26,13 +26,16 @@
 
 mod devices;
 mod frame;
+pub mod guide;
 mod render;
+mod scene;
 mod sky;
 #[cfg(test)]
 mod tests;
 
 pub use devices::{SimCamera, SimFilterWheel, SimFocuser, SimMount};
-pub use sky::{stars_in_cone, SimStar, BRIGHTEST_MAG, FAINTEST_MAG, STARS_PER_SQ_DEG};
+pub use scene::{Glow, SimSky, SkySource, GLOW_MAG};
+pub use sky::{field_stars, stars_in_cone, SimStar, BRIGHTEST_MAG, FAINTEST_MAG, STARS_PER_SQ_DEG};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use chrono::{DateTime, Duration, Utc};
@@ -55,11 +58,13 @@ const MAX_TRACK_SAMPLES: usize = 400;
 
 // ───────────────────────────── Klok ─────────────────────────────
 
-/// Klok van de simulator: de systeemklok, een handmatige klok die tests zelf verzetten, of een
+/// Klok van de simulator: de klok van de app, een handmatige klok die tests zelf verzetten, of een
 /// klok die gewoon doorloopt maar op een vast tijdstip begon (voor tests met de hub, die echte
 /// tijd nodig hebben, maar elke keer hetzelfde stuk hemel willen zien).
 #[derive(Clone, Default)]
 pub enum SimClock {
+    /// De klok van de app ([`nachtwacht_core::clock`]): de systeemklok, of in de oefenmodus
+    /// de gesimuleerde nacht.
     #[default]
     System,
     Manual(Arc<Mutex<DateTime<Utc>>>),
@@ -114,7 +119,7 @@ impl SimClock {
 
     pub fn now(&self) -> DateTime<Utc> {
         match self {
-            SimClock::System => Utc::now(),
+            SimClock::System => nachtwacht_core::clock::now(),
             SimClock::Scaled { base, rate } => {
                 let (t, since) = *lock(base);
                 t + Duration::microseconds((since.elapsed().as_secs_f64() * rate * 1e6) as i64)
@@ -240,6 +245,18 @@ pub struct SimConfig {
     /// Flat-field: in plaats van de hemel een gelijkmatig verlicht vlak (paneel, T-shirt of
     /// schemerhemel) met vignettering en stofdonuts. `None` = gewone hemel.
     pub flat: Option<SimFlat>,
+    /// Echte sterren en nevels in plaats van de verzonnen hemel.
+    pub sky: Option<SkySource>,
+    /// Periodieke fout van het wormwiel: (uitslag in boogseconden, periode in seconden). Zonder
+    /// geleiden trekt hij de sterren in rechte klimming uit. Standaard (0, 0).
+    pub periodic_error: (f64, f64),
+    /// De dop zit op de telescoop: elke opname is donker.
+    pub lens_cap: bool,
+    /// Temperatuurverloop in graden per uur (afkoelen: negatief); de focus loopt mee.
+    pub temp_drift_c_per_h: f64,
+    /// Vignettering en stofdonuts ook in gewone opnames, zodat flats echt iets te corrigeren
+    /// hebben: (minder licht in de hoek, aantal stofdonuts), dezelfde als in [`SimFlat`].
+    pub shading: Option<(f64, usize)>,
 }
 
 /// Een gelijkmatig verlicht vlak voor de telescoop (flats maken in de simulator).
@@ -346,6 +363,11 @@ impl Default for SimConfig {
             polar_error_arcmin: (0.0, 0.0),
             refraction: false,
             flat: None,
+            sky: None,
+            periodic_error: (0.0, 0.0),
+            lens_cap: false,
+            temp_drift_c_per_h: 0.0,
+            shading: None,
         }
     }
 }
@@ -557,6 +579,13 @@ struct WorldState {
     battery_pct: Option<u8>,
     /// Wereldtijd (s sinds `epoch`) waarop het flat-field zijn helderheid `e_per_s` had.
     flat_t0: f64,
+    /// Geleiden: verschuiving van de lock-positie door ditheren (RA·cos δ en Dec,
+    /// boogseconden) en de rms van de rest. `None`: er wordt niet geleid.
+    guide: Option<((f64, f64), f64)>,
+    /// Waar de optiek heen wees toen het geleiden begon (JNow, graden), zonder dither.
+    guide_lock: Option<(f64, f64)>,
+    /// Een wolkenband die overtrekt: (begin, duur in s, dichtheid op het hoogtepunt).
+    cloud_pass: Option<(f64, f64, f64)>,
 }
 
 /// De gedeelde gesimuleerde wereld. Goedkoop te klonen (een `Arc`); alle apparaten die dezelfde
@@ -588,6 +617,16 @@ pub struct TruePointing {
 
 impl World {
     pub fn new(cfg: SimConfig) -> Self {
+        World(Arc::new(Mutex::new(Self::fresh(cfg))))
+    }
+
+    /// Begin opnieuw met deze instellingen: montering geparkeerd, focuser op zijn beginstand,
+    /// geen lopende belichting. Apparaten die deze wereld al gebruiken, zien de nieuwe.
+    pub fn reset(&self, cfg: SimConfig) {
+        *lock(&self.0) = Self::fresh(cfg);
+    }
+
+    fn fresh(cfg: SimConfig) -> WorldState {
         let epoch = cfg.clock.now();
         let mut rng = sky::Rng::new(sky::mix(cfg.seed ^ 0x4807));
         let n_hot =
@@ -603,7 +642,7 @@ impl World {
             })
             .collect();
         let site = (cfg.lat_deg, cfg.lon_deg, cfg.elevation_m);
-        let st = WorldState {
+        WorldState {
             mount: MountState {
                 theta: 90.0,
                 delta: 90.0,
@@ -638,11 +677,13 @@ impl World {
             limit_stops: 0,
             battery_pct: None,
             flat_t0: 0.0,
+            guide: None,
+            guide_lock: None,
+            cloud_pass: None,
             cfg,
             epoch,
             t: 0.0,
-        };
-        World(Arc::new(Mutex::new(st)))
+        }
     }
 
     /// De wereld van dit proces met de standaardinstellingen en de systeemklok; hiermee werken
@@ -677,6 +718,54 @@ impl World {
 
     pub fn set_clouds(&self, clouds: f64) {
         self.state().cfg.clouds = clouds.clamp(0.0, 1.0);
+    }
+
+    /// Laat een wolkenband overtrekken: in `minutes` van helder naar `peak` en weer terug.
+    pub fn pass_clouds(&self, peak: f64, minutes: f64) {
+        let mut g = self.state();
+        g.cloud_pass = Some((g.t, minutes.max(0.1) * 60.0, peak.clamp(0.0, 1.0)));
+    }
+
+    /// Bewolking op dit moment, 0 tot 1 (ingesteld of overtrekkend).
+    pub fn clouds_now(&self) -> f64 {
+        let g = self.state();
+        g.clouds_at(g.t)
+    }
+
+    /// Temperatuurverloop in graden per uur.
+    pub fn set_temp_drift(&self, c_per_h: f64) {
+        self.state().cfg.temp_drift_c_per_h = c_per_h;
+    }
+
+    /// Dop op of van de telescoop.
+    pub fn set_lens_cap(&self, on: bool) {
+        self.state().cfg.lens_cap = on;
+    }
+
+    /// Is dit apparaat losgetrokken ([`World::set_offline`])?
+    pub fn is_offline(&self, kind: DeviceKind) -> bool {
+        lock(&self.0).offline[kind_index(kind)]
+    }
+
+    /// Er wordt geleid, met deze verschuiving door ditheren (RA·cos δ en Dec, boogseconden)
+    /// en deze rms (boogseconden), of niet meer.
+    pub fn set_guiding(&self, guide: Option<((f64, f64), f64)>) {
+        let mut g = self.state();
+        if guide.is_none() {
+            g.guide_lock = None;
+        }
+        g.guide = guide;
+    }
+
+    /// Kan de geleidecamera een ster volgen: ontparkeerd, volgend, stil, helder, dop eraf?
+    pub fn guide_star_visible(&self) -> bool {
+        let g = self.state();
+        g.mount.tracking
+            && !g.mount.parked
+            && !g.mount_moving()
+            && !g.cfg.lens_cap
+            && g.cfg.flat.is_none()
+            && g.clouds_at(g.t) < 0.7
     }
 
     pub fn set_temperature(&self, celsius: f64) {
@@ -784,6 +873,24 @@ impl World {
         self.state().focuser.real
     }
 
+    /// Draai met de hand aan de focusknop: de uittrek verschuift zoveel stappen, zonder dat de
+    /// motor het weet (zoals bij een focuser zonder motor).
+    pub fn turn_focus(&self, steps: f64) {
+        let mut g = self.state();
+        let max = g.cfg.focuser_max_step as f64;
+        g.focuser.real = (g.focuser.real + steps).clamp(0.0, max);
+        // de motor staat nu op dezelfde stand, anders springt de uittrek bij zijn volgende stap
+        g.focuser.motor = g.focuser.real;
+        g.focuser.target = g.focuser.real;
+    }
+
+    /// Stand van de assen van de montering (uuras, declinatie-as) in graden: de tekening van
+    /// de opstelling volgt hiermee ook het richten zelf.
+    pub fn axes(&self) -> (f64, f64) {
+        let g = self.state();
+        (g.mount.theta, g.mount.delta)
+    }
+
     /// Beste focusstand (stappen, als werkelijke uittrek) bij de huidige temperatuur en het
     /// huidige filter.
     pub fn best_focus(&self) -> f64 {
@@ -867,7 +974,8 @@ impl WorldState {
 
     fn true_pointing_at(&self, t: f64) -> Pointing {
         let (e0, e1) = self.pe();
-        let (ha, dec, side) = mech_to_hadec(self.mount.theta + e0, self.mount.delta + e1);
+        let theta = self.mount.theta + e0 + self.worm_error();
+        let (ha, dec, side) = mech_to_hadec(theta, self.mount.delta + e1);
         let rot = self.cfg.rotation_deg + if side == PierSide::West { 180.0 } else { 0.0 };
         let (ha, dec, drot) = self.sky_from_mount(ha, dec);
         Pointing {
@@ -919,6 +1027,60 @@ impl WorldState {
             .map(|f| f.e_per_s * (f.change_per_s * (t - self.flat_t0)).exp())
     }
 
+    fn clouds_at(&self, t: f64) -> f64 {
+        let pass = self.cloud_pass.map_or(0.0, |(t0, dur, peak)| {
+            let f = (t - t0) / dur;
+            if (0.0..1.0).contains(&f) {
+                // de band komt vlot op en blijft een tijd hangen
+                peak * (std::f64::consts::PI * f).sin().powf(0.6)
+            } else {
+                0.0
+            }
+        });
+        self.cfg.clouds.max(pass)
+    }
+
+    /// Periodieke fout van de uuras (graden) bij deze stand van de worm.
+    fn worm_error(&self) -> f64 {
+        let (amp, period) = self.cfg.periodic_error;
+        if amp == 0.0 || period <= 0.0 {
+            return 0.0;
+        }
+        let turn = self.mount.theta / (period * SIDEREAL_DEG_S);
+        amp / 3600.0 * (std::f64::consts::TAU * turn).sin()
+    }
+
+    /// Lopen de sterren tijdens het volgen weg door de periodieke fout?
+    fn drifting(&self) -> bool {
+        self.cfg.periodic_error.0 != 0.0 && self.mount.tracking && self.guide.is_none()
+    }
+
+    /// Geleiden: zet de assen bij zodat de optiek op de lock-positie (plus dither) blijft. Is de
+    /// montering verplaatst, dan wordt de nieuwe plek de lock-positie.
+    fn guide_step(&mut self, t: f64) {
+        let Some(((dx, dy), _)) = self.guide else {
+            return;
+        };
+        if !self.mount.tracking || self.mount.parked || self.mount_moving() {
+            self.guide_lock = None;
+            return;
+        }
+        let p = self.true_pointing_at(t);
+        let cos = p.dec.to_radians().cos().max(0.05);
+        let (ox, oy) = (dx / 3600.0 / cos, dy / 3600.0);
+        let (ra, dec) = *self.guide_lock.get_or_insert((p.ra - ox, p.dec - oy));
+        let (e_ra, e_dec) = (wrap180(ra + ox - p.ra), dec + oy - p.dec);
+        // een geleider haalt hoogstens een paar boogminuten in; daarna is de ster een andere
+        if (e_ra * cos).hypot(e_dec) > 0.1 {
+            self.guide_lock = Some((p.ra - ox, p.dec - oy));
+            return;
+        }
+        // naar oost is RA omhoog en uurhoek omlaag
+        self.mount.theta -= e_ra;
+        let s = if self.mount.delta <= 90.0 { 1.0 } else { -1.0 };
+        self.mount.delta += s * e_dec;
+    }
+
     /// Wat de montering denkt: (ra graden, dec graden), in JNow.
     fn mount_radec(&self) -> (f64, f64) {
         let m = &self.mount;
@@ -963,11 +1125,16 @@ impl WorldState {
                 if e.end_t > self.t + 1e-9 {
                     dt = dt.min(e.end_t - self.t);
                 }
+                // de periodieke fout volgen met genoeg punten voor een glad spoor
+                if self.drifting() {
+                    dt = dt.min(((e.end_t - e.start_t) / 60.0).clamp(1.0, 20.0));
+                }
             }
             steps += 1;
-            let moving = self.mount_moving();
+            let moving = self.mount_moving() || self.drifting();
             self.step(dt);
             self.t += dt;
+            self.guide_step(self.t);
             self.after_step(moving);
         }
     }
@@ -1010,6 +1177,7 @@ impl WorldState {
     fn step(&mut self, dt: f64) {
         self.mount_step(dt);
         self.focuser_step(dt);
+        self.cfg.temperature_c += self.cfg.temp_drift_c_per_h * dt / 3600.0;
         let ts = self.cfg.time_scale;
         let w = &mut self.wheel;
         if w.remaining_s > 0.0 {

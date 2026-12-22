@@ -5,6 +5,7 @@ pub mod apass;
 pub mod astro;
 pub mod catalog;
 pub mod checklist;
+pub mod clock;
 pub mod ephem;
 pub mod mail;
 pub mod nina;

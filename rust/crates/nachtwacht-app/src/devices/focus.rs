@@ -1051,7 +1051,7 @@ impl Shared {
 
 /// Een geloofwaardige geschiedenis: twee weken, 3 … 13 °C, −8 stappen per °C.
 fn demo_history() -> FocusHistory {
-    let now = chrono::Utc::now();
+    let now = nachtwacht_core::clock::now();
     let mut rng = nachtwacht_devices::focus::synth::Rng::new(7);
     let runs = (0..16)
         .map(|i| {

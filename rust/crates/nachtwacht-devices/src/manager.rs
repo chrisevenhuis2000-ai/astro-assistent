@@ -361,7 +361,7 @@ impl Default for HubOptions {
             reconnect_max: Duration::from_secs(60),
             move_timeout: Duration::from_secs(600),
             exposure_margin: Duration::from_secs(120),
-            clock: Arc::new(Utc::now),
+            clock: Arc::new(nachtwacht_core::clock::now),
         }
     }
 }

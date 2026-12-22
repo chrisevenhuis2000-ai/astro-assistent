@@ -203,7 +203,10 @@ impl Shared {
                 return Ok(svc.clone());
             }
         }
-        let cat: Arc<dyn StarCatalog> = if sim {
+        let cat: Arc<dyn StarCatalog> = if let Some(pr) = self.practice.as_ref().filter(|_| sim) {
+            // de oefenhemel heeft dezelfde sterren als waarmee wordt opgelost
+            pr.sky.catalog().clone()
+        } else if sim {
             Arc::new(SimCatalog)
         } else {
             Arc::new(download::open_default().map_err(|e| e.to_string())?)

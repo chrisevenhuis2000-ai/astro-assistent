@@ -3,14 +3,13 @@
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
-use chrono::Local;
 use eframe::egui::{self, RichText, Ui};
 use nachtwacht_core::checklist::{items as list_for, night_key, total_for};
 use nachtwacht_i18n::tr;
 use serde_json::{json, Map, Value};
 
 pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
-    let key = night_key(Local::now());
+    let key = night_key(nachtwacht_core::clock::local());
     // zonder NINA-koppeling: de lijst voor je eigen aansturing
     let nina = sh.settings.nina_enabled();
     let list = list_for(nina);

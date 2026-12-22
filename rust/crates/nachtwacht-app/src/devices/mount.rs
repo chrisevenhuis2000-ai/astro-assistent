@@ -1,8 +1,6 @@
 //! Montering: positie, volgen, richten naar een doel (met bevestiging), handbediening,
 //! parkeren en thuisstand, en tijd en plaats naar de montering.
 
-use chrono::Utc;
-
 use super::coords::{self, fit_rate, nudge_label, nudge_options};
 use super::*;
 use nachtwacht_core::catalog;
@@ -94,7 +92,7 @@ struct Preview {
 }
 
 fn preview(sh: &Shared, t: &Target) -> Preview {
-    let now = Utc::now();
+    let now = nachtwacht_core::clock::now();
     let lim = &sh.devices.snap.safety;
     let (ra, dec) = j2000_to_jnow(t.ra_h, t.dec, now);
     let (alt, az) = lim.alt_az(ra, dec, now);
@@ -186,7 +184,7 @@ fn position(
         return;
     };
     let lim = sh.devices.snap.safety.clone();
-    let now = Utc::now();
+    let now = nachtwacht_core::clock::now();
     let lst = st
         .sidereal_time_h
         .unwrap_or_else(|| coords::lst_h(now, lim.lon_deg));
@@ -765,7 +763,12 @@ fn time_site(ui: &mut Ui, p: &Palette, sh: &mut Shared, st: Option<&MountStatus>
         .clicked()
     {
         if let Some(h) = sh.devices.hub() {
-            h.sync_time_and_site(Utc::now(), loc.lat, loc.lon, loc.elevation);
+            h.sync_time_and_site(
+                nachtwacht_core::clock::now(),
+                loc.lat,
+                loc.lon,
+                loc.elevation,
+            );
         }
     }
 }

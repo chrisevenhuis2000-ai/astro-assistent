@@ -52,7 +52,7 @@ impl EndHooks for SettingsHooks {
                 .then(|| night_dir.parent().map(Path::to_path_buf))
                 .flatten(),
         };
-        let mut lib = session::Library::open(nachtwacht_core::settings::data_dir().join("masters"));
+        let mut lib = session::Library::open(nachtwacht_core::settings::user_dir().join("masters"));
         let res = night::run(night_dir, &mut lib, &opts, |m| say(m))?;
         let (subject, body) = night::summary(&res);
         if cfg.mail {

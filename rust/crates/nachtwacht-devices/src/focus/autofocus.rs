@@ -666,7 +666,7 @@ pub fn run(
     cancel: &CancelToken,
     on: &dyn Fn(&AfEvent),
 ) -> AutofocusReport {
-    let started = Utc::now();
+    let started = nachtwacht_core::clock::now();
     let snap = hub.snapshot();
     let s = req.settings.clone();
     let mut report = AutofocusReport {
@@ -698,7 +698,7 @@ pub fn run(
             tr!("Autofocus niet gestart: {e}", e = e.clone()),
         );
         r.outcome = AfOutcome::Failed(e);
-        r.finished = Utc::now();
+        r.finished = nachtwacht_core::clock::now();
         r
     };
     let Some(foc) = snap.focuser.as_ref() else {
@@ -794,7 +794,7 @@ pub fn run(
     if let Some(b) = r.report.best_position {
         r.report.reference_position = Some(b - r.report.filter_offset);
     }
-    r.report.finished = Utc::now();
+    r.report.finished = nachtwacht_core::clock::now();
     let text = r.report.summary();
     let level = if r.report.success() {
         EventLevel::Info

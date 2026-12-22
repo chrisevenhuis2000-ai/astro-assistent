@@ -380,7 +380,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             let id = egui::Id::unique("koepel-tijd");
             let span = (n.sunrise - n.sunset).num_seconds().max(1) as f32;
             let start_at = {
-                let now = chrono::Utc::now();
+                let now = nachtwacht_core::clock::now();
                 let t = if now > n.sunset && now < n.sunrise {
                     now
                 } else {

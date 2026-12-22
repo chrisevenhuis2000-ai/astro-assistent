@@ -184,7 +184,7 @@ impl StartOptions {
             .trim()
             .to_string();
         let root = if m.is_empty() {
-            nachtwacht_core::settings::data_dir().join("opnames")
+            nachtwacht_core::settings::user_dir().join("opnames")
         } else {
             PathBuf::from(m)
         };
@@ -725,7 +725,9 @@ impl Drop for Engine {
 fn emit(sh: &Shared, now: Option<DateTime<Utc>>, level: Level, kind: EventKind, text: String) {
     let mut g = lock(&sh.inner);
     g.seq += 1;
-    let time = now.or(g.snap.now).unwrap_or_else(Utc::now);
+    let time = now
+        .or(g.snap.now)
+        .unwrap_or_else(nachtwacht_core::clock::now);
     let e = SeqEvent {
         seq: g.seq,
         time,
@@ -819,7 +821,7 @@ impl<'a> Runner<'a> {
             rig,
             opts,
             night: None,
-            night_end: Utc::now(),
+            night_end: nachtwacht_core::clock::now(),
             dir: PathBuf::new(),
             cp: Checkpoint::default(),
             unattended,

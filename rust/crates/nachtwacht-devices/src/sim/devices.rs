@@ -472,7 +472,7 @@ impl Camera for SimCamera {
             start_t: g.t,
             end_t: g.t + e.seconds / g.cfg.time_scale,
             seconds: e.seconds,
-            light: e.light,
+            light: e.light && !g.cfg.lens_cap,
             bin: b,
             gain,
             subframe: sub,
@@ -480,8 +480,12 @@ impl Camera for SimCamera {
             focus_real: g.focuser.real,
             filter: g.wheel.pos,
             temperature: sensor_temp(&g),
-            clouds: g.cfg.clouds,
-            seeing: g.cfg.seeing_arcsec,
+            clouds: g.clouds_at(g.t),
+            // de rest van het geleiden smeert de sterren uit, als extra seeing
+            seeing: g
+                .cfg
+                .seeing_arcsec
+                .hypot(g.guide.map_or(0.0, |(_, rms)| 2.3548 * rms)),
             sky_mag: g.cfg.sky_mag_arcsec2,
             frame_no: g.frames,
         };

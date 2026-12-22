@@ -20,6 +20,7 @@ mod nina_page;
 mod phone;
 mod pipeline_page;
 mod polar_page;
+mod practice;
 mod projects_page;
 mod sequence;
 mod settings_page;
@@ -58,6 +59,7 @@ pub enum Page {
     Projects,
     Mosaic,
     Combine,
+    Practice,
     Settings,
 }
 
@@ -81,6 +83,7 @@ impl Page {
             Page::Projects => "projecten",
             Page::Mosaic => "mozaiek",
             Page::Combine => "combineren",
+            Page::Practice => "oefenen",
             Page::Settings => "instellingen",
         }
     }
@@ -94,7 +97,7 @@ impl Page {
 const GROUPS: [(&str, &[Page]); 4] = [
     (
         nachtwacht_i18n::n_("PLANNEN"),
-        &[Page::Tonight, Page::Targets],
+        &[Page::Tonight, Page::Targets, Page::Practice],
     ),
     (
         nachtwacht_i18n::n_("OPBOUWEN"),
@@ -138,6 +141,7 @@ fn page_icon(pg: Page) -> icons::Icon {
         Page::Image => Icon::Image,
         Page::Edit => Icon::Sliders,
         Page::Pipeline => Icon::Auto,
+        Page::Practice => Icon::Play,
         Page::Settings => Icon::Settings,
     }
 }
@@ -171,6 +175,9 @@ fn page_status(sh: &Shared, p: &theme::Palette, pg: Page) -> Option<(egui::Color
         }
         Page::Polar if sh.polar.running() => {
             Some((p.accent, true, tr!("De pooluitlijning loopt").into()))
+        }
+        Page::Practice if sh.practice.is_some() => {
+            Some((p.accent, false, tr!("Je bent aan het oefenen").into()))
         }
         Page::Edit if sh.edit.scripts.batch_running => {
             Some((p.accent, true, tr!("Er loopt een reeks bewerkingen").into()))
@@ -314,7 +321,7 @@ fn page_name(pg: Page) -> &'static str {
     PAGES.iter().find(|x| x.0 == pg).map(|x| x.1).unwrap_or("")
 }
 
-const PAGES: [(Page, &str); 17] = [
+const PAGES: [(Page, &str); 18] = [
     (Page::Tonight, nachtwacht_i18n::n_("Vannacht")),
     (Page::Targets, nachtwacht_i18n::n_("Doelen")),
     (Page::Checklist, nachtwacht_i18n::n_("Checklist")),
@@ -331,6 +338,7 @@ const PAGES: [(Page, &str); 17] = [
     (Page::Mosaic, nachtwacht_i18n::n_("Mozaïek")),
     (Page::Combine, nachtwacht_i18n::n_("Combineren")),
     (Page::Pipeline, nachtwacht_i18n::n_("Automatisch")),
+    (Page::Practice, nachtwacht_i18n::n_("Oefenen")),
     (Page::Settings, nachtwacht_i18n::n_("Instellingen")),
 ];
 
@@ -542,12 +550,17 @@ pub struct Shared {
     pub goto: Option<Page>,
     /// Tabblad Sequentie: plannen, controle en de lopende nacht.
     pub seq: sequence::SeqState,
+    /// De lopende oefening (oefenmodus), anders `None`.
+    pub practice: Option<practice::Practice>,
+    pub practice_ui: practice::page::StartUi,
+    /// Een scherm vraagt om te beginnen of te stoppen met oefenen.
+    pub practice_ask: Option<practice::Ask>,
     pub tx: Sender<Msg>,
 }
 
 /// Middag van de dag waarop de nacht begint (voor 12 uur 's middags: de nacht van gisteren).
 fn night_noon(offset_days: i64) -> DateTime<Utc> {
-    let now = Local::now();
+    let now = nachtwacht_core::clock::local();
     let day = if now.time() >= chrono::NaiveTime::from_hms_opt(12, 0, 0).unwrap() {
         now
     } else {
@@ -562,6 +575,59 @@ fn night_noon(offset_days: i64) -> DateTime<Utc> {
 }
 
 impl Shared {
+    /// Een verse staat bij deze instellingen (bij de start, en voor de oefenmodus).
+    pub fn new(settings: Settings, tx: Sender<Msg>) -> Self {
+        let loc = settings.location();
+        let night = night_for(loc.lat, loc.lon, loc.elevation, night_noon(0));
+        let mut sh = Self {
+            settings,
+            day_offset: 0,
+            night,
+            plans: vec![],
+            selected: None,
+            sort_key: targets::SortKey::Score,
+            sort_desc: true,
+            weather: WeatherState::default(),
+            update: UpdateState {
+                phase: UpdatePhase::Idle,
+                restart_after: false,
+                dismissed: None,
+                last_check: None,
+                restart_pending: false,
+            },
+            nina: NinaState {
+                auto: true,
+                ..Default::default()
+            },
+            pipeline: Default::default(),
+            auto: Default::default(),
+            target_msg: None,
+            target_confirm: None,
+            sky: Default::default(),
+            tg: Default::default(),
+            img_mode: 0,
+            polar_view: 0,
+            polar: Default::default(),
+            coll: Default::default(),
+            image: Default::default(),
+            edit: Default::default(),
+            stack: Default::default(),
+            projects: Default::default(),
+            mosaic: Default::default(),
+            devices: Default::default(),
+            framing: Default::default(),
+            combine: Default::default(),
+            goto: None,
+            seq: Default::default(),
+            practice: None,
+            practice_ui: Default::default(),
+            practice_ask: None,
+            tx,
+        };
+        sh.recompute();
+        sh
+    }
+
     pub fn recompute(&mut self) {
         let loc = self.settings.location();
         self.night = night_for(loc.lat, loc.lon, loc.elevation, night_noon(self.day_offset));
@@ -598,6 +664,11 @@ impl Shared {
     }
 
     pub fn refresh_weather(&mut self, ctx: &egui::Context) {
+        if let Some(pr) = &self.practice {
+            // een oefennacht heeft zijn eigen weer
+            self.weather.hours = practice::weather(&pr.night, pr.level);
+            return;
+        }
         let loc = self.settings.location();
         self.weather.loading = true;
         self.weather.error = None;
@@ -674,10 +745,10 @@ impl Shared {
             self.refresh_thumb(ctx, n);
         }
         let lim = nachtwacht_core::watch::Limits::from_json(&self.settings.data["watch"]);
-        let alerts = self
-            .nina
-            .monitor
-            .alerts(&self.weather.hours, Utc::now(), &lim);
+        let alerts =
+            self.nina
+                .monitor
+                .alerts(&self.weather.hours, nachtwacht_core::clock::now(), &lim);
         // weggeklikte meldingen komen pas terug als ze eerst zijn verdwenen
         self.nina
             .dismissed
@@ -711,7 +782,7 @@ impl Shared {
         let m = &self.nina.monitor;
         let last = m.last();
         let lights = m.lights();
-        let now = Utc::now();
+        let now = nachtwacht_core::clock::now();
         let view = phone::View {
             updated: self.nina.updated.clone(),
             connected: self.nina.status.is_some(),
@@ -914,9 +985,51 @@ struct App {
     /// Vinkje in het welkom: de hemelfoto's van de hele hemel downloaden.
     welcome_sky: bool,
     bar: topbar::TopBar,
+    /// De gewone staat, opzijgezet zolang er geoefend wordt.
+    parked: Option<(Shared, Receiver<Msg>)>,
 }
 
 impl App {
+    /// Beginnen of stoppen met oefenen: de gewone staat gaat opzij, of komt terug.
+    fn practice_switch(&mut self, ctx: &egui::Context) {
+        match self.sh.practice_ask {
+            Some(practice::Ask::Start(o)) => {
+                self.sh.practice_ask = None;
+                if self.parked.is_some() || self.sh.practice_blocked().is_some() {
+                    return;
+                }
+                // de (nog lege) hub los van de gedeelde simulator
+                self.sh.devices.shutdown();
+                let (tx, rx) = channel();
+                match practice::begin(&self.sh.settings, o, |s| Shared::new(s, tx)) {
+                    Ok(new) => {
+                        let old = std::mem::replace(&mut self.sh, new);
+                        self.parked = Some((old, std::mem::replace(&mut self.rx, rx)));
+                        self.page = Page::Practice;
+                    }
+                    Err(e) => self.sh.practice_ui.error = Some(e),
+                }
+            }
+            Some(practice::Ask::Stop) => {
+                if !self.sh.practice_wind_down() {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                    return;
+                }
+                let Some((old, rx)) = self.parked.take() else {
+                    return;
+                };
+                self.sh.devices.shutdown();
+                self.sh.devices.shutdown_guiding();
+                self.sh = old;
+                self.rx = rx;
+                practice::end();
+                self.sh.practice_ui = Default::default();
+                self.page = Page::Practice;
+            }
+            None => {}
+        }
+    }
+
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install_fonts(&cc.egui_ctx);
         fx::start_fps_log();
@@ -930,51 +1043,7 @@ impl App {
         settings_page::apply_performance(&settings.data);
         let welcome = std::env::var_os("NACHTWACHT_WELCOME").is_some()
             || (!settings.path.exists() && std::env::var_os("NACHTWACHT_PAGE").is_none());
-        let loc = settings.location();
-        let night = night_for(loc.lat, loc.lon, loc.elevation, night_noon(0));
-        let mut sh = Shared {
-            settings,
-            day_offset: 0,
-            night,
-            plans: vec![],
-            selected: None,
-            sort_key: targets::SortKey::Score,
-            sort_desc: true,
-            weather: WeatherState::default(),
-            update: UpdateState {
-                phase: UpdatePhase::Idle,
-                restart_after: false,
-                dismissed: None,
-                last_check: None,
-                restart_pending: false,
-            },
-            nina: NinaState {
-                auto: true,
-                ..Default::default()
-            },
-            pipeline: Default::default(),
-            auto: Default::default(),
-            target_msg: None,
-            target_confirm: None,
-            sky: Default::default(),
-            tg: Default::default(),
-            img_mode: 0,
-            polar_view: 0,
-            polar: Default::default(),
-            coll: Default::default(),
-            image: Default::default(),
-            edit: Default::default(),
-            stack: Default::default(),
-            projects: Default::default(),
-            mosaic: Default::default(),
-            devices: Default::default(),
-            framing: Default::default(),
-            combine: Default::default(),
-            goto: None,
-            seq: Default::default(),
-            tx,
-        };
-        sh.recompute();
+        let mut sh = Shared::new(settings, tx);
         sh.load_cached_weather();
         sh.refresh_weather(&cc.egui_ctx);
         sh.seq_env_hook(&cc.egui_ctx);
@@ -1083,6 +1152,10 @@ impl App {
                     .flatten()
             })
             .unwrap_or(Page::Tonight);
+        // testhaak: meteen beginnen met oefenen (zie docs/nightgazer/ontwikkelen.md)
+        if let Ok(v) = std::env::var("NACHTWACHT_PRACTICE") {
+            sh.practice_ask = Some(practice::Ask::Start(practice::StartOpts::from_hook(&v)));
+        }
         let red = std::env::var_os("NACHTWACHT_RED").is_some();
         Self {
             page,
@@ -1094,6 +1167,7 @@ impl App {
             welcome,
             welcome_sky: false,
             bar: topbar::TopBar::default(),
+            parked: None,
         }
     }
 }
@@ -1376,6 +1450,12 @@ impl App {
                     if widgets::primary(ui, p, tr!("Naar Instellingen")).clicked() {
                         close = Some(Some(Page::Settings));
                     }
+                    if widgets::normal(ui, p, tr!("Eerst oefenen"))
+                        .on_hover_text(tr!("Een hele nacht nadoen met een nagebootste telescoop"))
+                        .clicked()
+                    {
+                        close = Some(Some(Page::Practice));
+                    }
                     if widgets::normal(ui, p, tr!("Later")).clicked() {
                         close = Some(None);
                     }
@@ -1437,14 +1517,17 @@ impl eframe::App for App {
                     self.sh.nina.busy = false;
                     match r {
                         Ok(st) => {
-                            let s = nachtwacht_core::watch::sample(&st, Utc::now());
+                            let s =
+                                nachtwacht_core::watch::sample(&st, nachtwacht_core::clock::now());
                             self.sh.nina.monitor.push(s);
                             self.sh.nina.status = Some(st);
                             self.sh.nina.error = None;
-                            self.sh.nina.updated = Local::now().format("%H:%M:%S").to_string();
+                            self.sh.nina.updated = nachtwacht_core::clock::local()
+                                .format("%H:%M:%S")
+                                .to_string();
                         }
                         Err(e) => {
-                            self.sh.nina.monitor.lost(Utc::now());
+                            self.sh.nina.monitor.lost(nachtwacht_core::clock::now());
                             self.sh.nina.status = None;
                             self.sh.nina.error = Some(e);
                         }
@@ -1570,7 +1653,7 @@ impl eframe::App for App {
                     self.sh.auto.error = None;
                     self.sh.auto.log.push(format!(
                         "▶ {} · {}",
-                        chrono::Local::now().format("%H:%M"),
+                        nachtwacht_core::clock::local().format("%H:%M"),
                         why
                     ));
                     if !self.sh.seq.demo {
@@ -1599,11 +1682,13 @@ impl eframe::App for App {
                 }
             }
         }
+        self.practice_switch(ctx);
         self.sh.watch_tick(ctx);
         self.sh.auto_tick(ctx);
         self.sh.dev_tick(ctx, self.page == Page::Devices);
         self.sh.polar_tick(ctx);
         self.sh.seq_tick(ctx, self.page == Page::Sequence);
+        self.sh.practice_tick(ctx);
         // afsluiten terwijl de sequencer loopt: eerst vragen, dan veilig stoppen
         if ctx.input(|i| i.viewport().close_requested())
             && self.sh.seq.running()
@@ -1653,6 +1738,16 @@ impl eframe::App for App {
                     &mut self.sh,
                 )
             });
+
+        if self.sh.practice.is_some() {
+            egui::Panel::top("oefenstrook")
+                .exact_size(practice::page::STRIP_H)
+                .resizable(false)
+                .frame(egui::Frame::new().fill(p.accent_soft))
+                .show(ui, |ui| {
+                    practice::page::strip(ui, &p, &mut self.sh, self.page)
+                });
+        }
 
         egui::Panel::left("zijbalk")
             .exact_size(topbar::SIDEBAR_W)
@@ -1840,11 +1935,15 @@ impl eframe::App for App {
                         Page::Projects => projects_page::show(ui, &p, &mut self.sh),
                         Page::Mosaic => mosaic_page::show(ui, &p, &mut self.sh),
                         Page::Combine => combine_page::show(ui, &p, &mut self.sh),
+                        Page::Practice => practice::page::show(ui, &p, &mut self.sh),
                     });
                 if settled {
                     report_overflow(self.page, out.content_size.x - avail_w);
                 }
             });
+        if self.page != Page::Practice {
+            practice::scope::window(ctx, &p, &mut self.sh);
+        }
         sequence::prompt_dialog(ctx, &p, &mut self.sh);
         sequence::close_dialog(ctx, &p, &mut self.sh);
         if let Some(pg) = self.sh.goto.take() {
