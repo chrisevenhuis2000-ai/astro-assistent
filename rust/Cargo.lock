@@ -2218,6 +2218,7 @@ version = "0.41.0"
 name = "nachtwacht-imaging"
 version = "0.41.0"
 dependencies = [
+ "flate2",
  "image",
  "nachtwacht-i18n",
  "serde",

@@ -51,5 +51,6 @@ pub mod stats;
 pub mod stretch;
 pub mod subframes;
 pub mod workflow;
+pub mod xisf;
 
 pub use image::Image;
