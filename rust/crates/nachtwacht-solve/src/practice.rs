@@ -153,7 +153,7 @@ impl PracticeSky {
             r = hips::render(cache, &view, GLOW_SIZE, GLOW_SIZE, 1.0, &go)?;
         }
         // grovere tegels mogen een paar gaten vullen, maar niet het hele beeld dragen
-        if r.missing.len() > 2 || r.rgba.chunks_exact(4).any(|p| p[3] == 0) {
+        if r.missing.len() > 2 || r.rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 0) {
             return None;
         }
         Some(Glow {
@@ -257,7 +257,12 @@ fn galactic_latitude(ra: f64, dec: f64) -> f64 {
 fn photo_to_glow(rgba: &[u8], n: usize) -> Vec<[f32; 3]> {
     let mut out = vec![[0f32; 3]; n * n];
     for c in 0..3 {
-        let mut a: Vec<f32> = rgba.chunks_exact(4).map(|p| p[c] as f32 / 255.0).collect();
+        let mut a: Vec<f32> = rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[c] as f32 / 255.0)
+            .collect();
         let r = 3;
         a = extreme(&a, n, r, f32::min);
         a = extreme(&a, n, r, f32::max);
@@ -641,7 +646,7 @@ mod tests {
     fn photo_conversion_drops_stars_and_keeps_nebulae() {
         let n = 120;
         let mut px = vec![0u8; n * n * 4];
-        for (i, p) in px.chunks_exact_mut(4).enumerate() {
+        for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (x, y) = ((i % n) as f64, (i / n) as f64);
             let nebula = 120.0 * (-((x - 80.0).powi(2) + (y - 80.0).powi(2)) / 300.0).exp();
             let star = if (x - 30.0).hypot(y - 30.0) < 2.5 {
