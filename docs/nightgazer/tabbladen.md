@@ -1398,7 +1398,7 @@ echte stapelen gebeurt na de nacht in *Stapelen* of *Automatisch*. Een opname di
 lijnen is (wolk, te weinig sterren) wordt overgeslagen en geteld. Bij een nieuw doel, een
 nieuw veld van een mozaïek of een andere opnameset begint de stapel opnieuw.
 
-**Wachten bij wolken.** In *Plan › Algemene opties* staat de regel *Wolken* (standaard aan).
+**Wachten bij wolken.** In *Plan › Opties van het plan › Algemeen* staat de regel *Wolken* (standaard aan).
 De sequencer onthoudt per doel hoeveel sterren een gewone opname heeft. Zakt een opname onder
 40% daarvan, dan gaat hij naar de map `.afgekeurd` (hij telt niet mee voor het aantal), de
 stand wordt *wachten op helder weer* en elke twee minuten volgt een proefopname met dezelfde
@@ -1567,7 +1567,7 @@ pipeline staat (*Bladeren…* opent een mapkiezer).
 - **Bewaking**: grenzen voor de meldingen (guiding-RMS, dikkere sterren, dauwmarge, bewolking)
   en de telefoonpagina met poort (standaard 8642).
   Daaronder **Meldingen op je telefoon**: zie [hierboven](#meldingen-op-je-telefoon).
-- **Opstelling** (bovenaan de kaart *Apparatuur*): bewaar de optiek en de gekozen apparaten
+- **Opstelling** (bovenaan de kaart *Uitrusting*): bewaar de optiek en de gekozen apparaten
   van het tabblad *Apparatuur* onder een naam (*Bewaren als nieuwe opstelling*) en wissel
   daarna met de keuzelijst, bijvoorbeeld tussen de Mak-Newt en een telelens of tussen twee
   camera's. Wat je daarna wijzigt hoort bij de actieve opstelling zodra je *Overschrijven*

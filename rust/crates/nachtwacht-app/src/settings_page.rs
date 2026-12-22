@@ -850,22 +850,28 @@ fn push_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             });
         ui.add_space(4.0);
         ui.label(RichText::new(tr!("Melden bij")).size(12.5).color(p.muted));
-        ui.horizontal_wrapped(|ui| {
-            for e in Event::ALL {
-                let label = match e {
-                    Event::Finished => tr!("nacht klaar"),
-                    Event::Problem => tr!("probleem"),
-                    Event::Question => tr!("vraag aan jou"),
-                    Event::Clouds => tr!("wolken"),
-                    Event::Target => tr!("volgend doel"),
-                    Event::Flip => tr!("meridian flip"),
-                };
-                let mut on = !c.off.iter().any(|k| k == e.key());
-                if check(ui, p, &mut on, label).changed() {
-                    c.set_wanted(e, on);
+        egui::Grid::new("melding-soorten")
+            .num_columns(3)
+            .spacing([18.0, 6.0])
+            .show(ui, |ui| {
+                for (i, e) in Event::ALL.into_iter().enumerate() {
+                    let label = match e {
+                        Event::Finished => tr!("nacht klaar"),
+                        Event::Problem => tr!("probleem"),
+                        Event::Question => tr!("vraag aan jou"),
+                        Event::Clouds => tr!("wolken"),
+                        Event::Target => tr!("volgend doel"),
+                        Event::Flip => tr!("meridian flip"),
+                    };
+                    let mut on = !c.off.iter().any(|k| k == e.key());
+                    if check(ui, p, &mut on, label).changed() {
+                        c.set_wanted(e, on);
+                    }
+                    if i % 3 == 2 {
+                        ui.end_row();
+                    }
                 }
-            }
-        });
+            });
         ui.add_space(6.0);
         let id = egui::Id::unique("melding-proef");
         ui.horizontal(|ui| {

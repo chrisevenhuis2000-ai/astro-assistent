@@ -490,6 +490,9 @@ pub struct RunCtx {
     /// Live stapel: de stand, de werkdraad en of de kaart hem toont.
     pub live: live::LiveView,
     live_tx: Option<std::sync::mpsc::Sender<live::Job>>,
+    /// `NACHTWACHT_SEQ_LIVE=map`: deze opnamen gaan naar de live stapel (schermafdrukken).
+    live_demo: Option<Vec<PathBuf>>,
+    live_sent: usize,
     pub show_live: bool,
     /// De gesimuleerde opstelling van een demo (houdt hub en PHD2 in leven).
     demo: Option<Demo>,
@@ -1305,9 +1308,18 @@ impl Shared {
                         let jtx = run
                             .live_tx
                             .get_or_insert_with(|| live::spawn(tx.clone(), ctx.clone()));
+                        // voor schermafdrukken: opnamen uit een eigen map in plaats van de
+                        // kleine beelden van de simulator
+                        let path = match &run.live_demo {
+                            Some(files) if !files.is_empty() => {
+                                run.live_sent += 1;
+                                files[(run.live_sent - 1) % files.len()].clone()
+                            }
+                            _ => path.clone(),
+                        };
                         let _ = jtx.send(live::Job {
                             key: format!("{} {} · {}", r.target, r.field, r.set),
-                            path: path.clone(),
+                            path,
                             exposure_s: r.exposure_s,
                         });
                     }
@@ -1549,6 +1561,21 @@ impl RunCtx {
             thumb_loading: None,
             live: Default::default(),
             live_tx: None,
+            live_demo: std::env::var_os("NACHTWACHT_SEQ_LIVE")
+                .map(PathBuf::from)
+                .filter(|d| d.is_dir())
+                .map(|d| {
+                    let mut f: Vec<PathBuf> = std::fs::read_dir(d)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.extension().is_some_and(|x| x == "fits"))
+                        .collect();
+                    f.sort();
+                    f
+                }),
+            live_sent: 0,
             // voor schermafdrukken: meteen de live stapel tonen
             show_live: std::env::var_os("NACHTWACHT_SEQ_LIVE").is_some(),
             demo,

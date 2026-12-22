@@ -1549,6 +1549,15 @@ fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                 if ui.add(egui::DragValue::new(&mut pct).range(10.0..=80.0).speed(1.0).suffix(tr!("% van de sterren"))).changed() {
                                     c.star_fraction = pct / 100.0;
                                 }
+                            }
+                        })
+                        .response
+                        .on_hover_text(tr!("Zakt het aantal sterren in een opname ver onder wat gewoon is voor dit doel, dan telt die opname niet mee (hij gaat naar .afgekeurd) en wacht de sequencer. Om de zoveel seconden volgt een proefopname; zodra er weer sterren zijn gaat de nacht vanzelf verder. Werkt vanaf de vierde opname van een set."));
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            let c = &mut o.clouds;
+                            if c.enabled {
                                 ui.label(RichText::new(tr!("proef elke")).size(12.0).color(p.muted));
                                 ui.add(egui::DragValue::new(&mut c.probe_every_s).range(30.0..=900.0).speed(5.0).suffix(" s"));
                                 let mut on = c.give_up_min.is_some();
@@ -1559,9 +1568,7 @@ fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                                     ui.add(egui::DragValue::new(v).range(5.0..=600.0).speed(1.0).suffix(tr!(" min")));
                                 }
                             }
-                        })
-                        .response
-                        .on_hover_text(tr!("Zakt het aantal sterren in een opname ver onder wat gewoon is voor dit doel, dan telt die opname niet mee (hij gaat naar .afgekeurd) en wacht de sequencer. Om de zoveel seconden volgt een proefopname; zodra er weer sterren zijn gaat de nacht vanzelf verder. Werkt vanaf de vierde opname van een set."));
+                        });
                         ui.end_row();
                         ui.label(tr!("Tijdzone"));
                         ui.horizontal(|ui| {
