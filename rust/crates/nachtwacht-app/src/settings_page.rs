@@ -807,7 +807,7 @@ fn watch_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
 /// Meldingen op de telefoon via ntfy (zie `nachtwacht_core::push`).
 fn push_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     use nachtwacht_core::push::{self, Event, PushConfig};
-    section(ui, p, tr!("MELDINGEN OP JE TELEFOON"));
+    section(ui, p, tr!("Meldingen op je telefoon"));
     let mut c = PushConfig::from_settings(&sh.settings.data["meldingen"]);
     let before = c.clone();
     ui.horizontal(|ui| {

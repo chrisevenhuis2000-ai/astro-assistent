@@ -4141,7 +4141,7 @@ ander formaat dan de eerste opname	different size from the first frame
 niet uit te lijnen op de eerste opname ({n} sterren)	cannot be aligned to the first frame ({n} stars)
 Geen lights om het advies op te baseren.	No lights to base the advice on.
 Voor een belichtingsadvies zijn twee bias-opnamen met dezelfde ISO als de lights nodig in de map van de nacht (kortste sluitertijd; afdekken hoeft 's nachts niet).	Exposure advice needs two bias frames at the same ISO as the lights in the night's folder (shortest shutter time; no need to cover the telescope at night).
-BELICHTINGSADVIES	EXPOSURE ADVICE
+Belichtingsadvies	Exposure advice
 sub	sub
 verlies	loss
 Verlies aan signaal/ruis door de uitleesruis, bij dezelfde totale belichtingstijd. Gemeten uit de bias en een light van deze nacht; geldt voor deze ISO en deze hemel.	Loss in signal-to-noise caused by read noise, for the same total exposure time. Measured from the bias and a light of this night; valid for this ISO and this sky.
@@ -4152,7 +4152,7 @@ naam, bijvoorbeeld Mak-Newt + 6D	name, for example Mak-Newt + 6D
 Overschrijven	Overwrite
 Bewaren als nieuwe opstelling	Save as new setup
 Een opstelling onthoudt de optiek hieronder en de gekozen apparaten van het tabblad Apparatuur. Handig als je wisselt tussen telescoop en lens, of tussen twee camera's. Verbreek de verbinding met de apparatuur voordat je wisselt.	A setup remembers the optics below and the devices chosen in the Equipment tab. Handy when you switch between telescope and lens, or between two cameras. Disconnect the equipment before you switch.
-MELDINGEN OP JE TELEFOON	NOTIFICATIONS ON YOUR PHONE
+Meldingen op je telefoon	Notifications on your phone
 Een melding sturen als er 's nachts iets gebeurt	Send a notification when something happens during the night
 Onderwerp	Topic
 Nieuw	New

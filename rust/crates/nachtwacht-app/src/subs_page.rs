@@ -163,7 +163,7 @@ fn advice_card(ui: &mut Ui, p: &Palette, sh: &Shared) {
     let Some(a) = &sh.subs.advice else { return };
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        section(ui, p, tr!("BELICHTINGSADVIES"));
+        section(ui, p, tr!("Belichtingsadvies"));
         match a {
             Ok(a) => {
                 let lines = a.lines();
