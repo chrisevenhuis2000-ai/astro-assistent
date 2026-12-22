@@ -22,6 +22,7 @@ pub mod canon;
 pub mod capture;
 pub mod config;
 pub mod focus;
+pub mod indi;
 pub mod ioptron;
 pub mod manager;
 pub mod phd2;
