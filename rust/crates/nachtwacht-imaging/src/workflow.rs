@@ -903,7 +903,10 @@ impl Kind {
                 use crate::pixelmath::Range;
                 vec![
                     (tr!("Niets doen"), m("T", Range::Afkappen)),
-                    (tr!("Achtergrond aftrekken"), m("T - med(T)", Range::Afkappen)),
+                    (
+                        tr!("Achtergrond aftrekken"),
+                        m("T - med(T)", Range::Afkappen),
+                    ),
                     (tr!("Omkeren"), m("~T", Range::Afkappen)),
                     (tr!("Naar 0..1 brengen"), m("T", Range::Herschalen)),
                     (

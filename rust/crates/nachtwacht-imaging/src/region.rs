@@ -193,6 +193,7 @@ fn mask_footprint(m: &crate::mask::MaskKind) -> usize {
             ..
         } => (1usize << (*lagen).clamp(1, 6)) + groei + blur(*vervagen),
         MaskKind::Kleur { .. } => 0,
+        MaskKind::Getekend { vervagen, .. } => blur(*vervagen),
     }
 }
 
@@ -347,7 +348,7 @@ pub fn apply_in_region(
                     sample(&diff, w, h, u, v)
                 });
             }
-            masked(&task, crop, out, linear, work_before)
+            masked(&task, crop, out, linear, work_before, region)
         }
         Step::GradientPunten {
             punten,
@@ -406,7 +407,7 @@ pub fn apply_in_region(
                 model,
                 automatic: *automatisch || punten.is_empty(),
             });
-            masked(&task, crop, out, linear, work_before)
+            masked(&task, crop, out, linear, work_before, region)
         }
         Step::Kleurbalans {
             neutraal: true,
@@ -431,7 +432,7 @@ pub fn apply_in_region(
                 groen_weg: *groen_weg,
             }
             .apply(&shifted, &mut FlowState::new(linear), 1.0)?;
-            masked(&task, crop, out, linear, work_before)
+            masked(&task, crop, out, linear, work_before, region)
         }
         Step::Kleurkalibratie {
             factoren,
@@ -445,7 +446,7 @@ pub fn apply_in_region(
             scale_channels(&mut out, factoren);
             neutralize_to_green(&mut out, &meds);
             out.clamp01();
-            masked(&task, crop, out, linear, work_before)
+            masked(&task, crop, out, linear, work_before, region)
         }
         Step::LokaalContrast {
             straal,
@@ -494,20 +495,27 @@ pub fn apply_in_region(
             } else {
                 crate::hdr::local_contrast(crop, &o, None)
             };
-            masked(&task, crop, out, linear, work_before)
+            masked(&task, crop, out, linear, work_before, region)
         }
         _ => task.apply_masked(crop, st, 1.0, |m| {
-            m.build_with(crop, linear, 1.0, Some(work_before))
+            m.build_in(crop, linear, 1.0, Some(work_before), region)
         })?,
     };
     Ok(RegionResult { image: out, approx })
 }
 
 /// Meng met het masker van de taak (voor de stappen die hun uitkomst zelf uitrekenen).
-fn masked(task: &Task, crop: &Image, out: Image, linear: bool, work: &Image) -> Image {
+fn masked(
+    task: &Task,
+    crop: &Image,
+    out: Image,
+    linear: bool,
+    work: &Image,
+    region: Region,
+) -> Image {
     match &task.masker {
         Some(m) => {
-            let mask = m.build_with(crop, linear, 1.0, Some(work));
+            let mask = m.build_in(crop, linear, 1.0, Some(work), region);
             crate::mask::blend(crop, &out, &mask)
         }
         None => out,

@@ -56,6 +56,57 @@ pub enum MaskKind {
         zachtheid: f32,
         min_verzadiging: f32,
     },
+    /// Met de hand getekend: penseelstreken op het beeld.
+    Getekend {
+        #[serde(default)]
+        streken: Vec<Stroke>,
+        vervagen: f32,
+    },
+}
+
+/// Eén tik van het penseel. Plaats als deel van breedte en hoogte van het hele beeld, de
+/// straal als deel van de breedte.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Stroke {
+    pub x: f32,
+    pub y: f32,
+    pub straal: f32,
+    /// Wissen in plaats van tekenen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wissen: bool,
+}
+
+/// Teken de streken in een vlak van `w`×`h` dat het deel `region` van het hele beeld
+/// toont. Elke tik is een schijf met een zachte rand (de buitenste 30% loopt af).
+pub fn paint(strokes: &[Stroke], w: usize, h: usize, region: [f32; 4]) -> Vec<f32> {
+    let mut m = vec![0f32; w * h];
+    let (rw, rh) = (
+        (region[2] - region[0]).max(1e-6),
+        (region[3] - region[1]).max(1e-6),
+    );
+    // pixels van dit vlak per hele beeldbreedte
+    let full_w = w as f32 / rw;
+    for s in strokes {
+        let r = (s.straal * full_w).max(0.5);
+        let cx = (s.x - region[0]) / rw * w as f32 - 0.5;
+        let cy = (s.y - region[1]) / rh * h as f32 - 0.5;
+        let x0 = (cx - r).floor().max(0.0) as usize;
+        let y0 = (cy - r).floor().max(0.0) as usize;
+        let x1 = ((cx + r).ceil() as isize).min(w as isize - 1);
+        let y1 = ((cy + r).ceil() as isize).min(h as isize - 1);
+        if x1 < 0 || y1 < 0 {
+            continue;
+        }
+        for y in y0..=y1 as usize {
+            for x in x0..=x1 as usize {
+                let d = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
+                let v = 1.0 - smoothstep(r * 0.7, r, d);
+                let p = &mut m[y * w + x];
+                *p = if s.wissen { p.min(1.0 - v) } else { p.max(v) };
+            }
+        }
+    }
+    m
 }
 
 /// Masker zoals het bij een stap hoort.
@@ -78,14 +129,16 @@ pub enum MaskType {
     Sterren,
     Bereik,
     Kleur,
+    Getekend,
 }
 
 impl MaskType {
-    pub const ALL: [MaskType; 4] = [
+    pub const ALL: [MaskType; 5] = [
         MaskType::Helderheid,
         MaskType::Sterren,
         MaskType::Bereik,
         MaskType::Kleur,
+        MaskType::Getekend,
     ];
 
     pub fn label(self) -> &'static str {
@@ -95,6 +148,7 @@ impl MaskType {
             MaskType::Sterren => tr!("Sterren"),
             MaskType::Bereik => tr!("Bereik"),
             MaskType::Kleur => tr!("Kleur"),
+            MaskType::Getekend => tr!("Getekend"),
         }
     }
 
@@ -104,6 +158,7 @@ impl MaskType {
             MaskType::Sterren => "sterren",
             MaskType::Bereik => "bereik",
             MaskType::Kleur => "kleur",
+            MaskType::Getekend => "getekend",
         }
     }
 
@@ -138,6 +193,10 @@ impl MaskType {
                 zachtheid: 15.0,
                 min_verzadiging: 0.1,
             },
+            MaskType::Getekend => MaskKind::Getekend {
+                streken: vec![],
+                vervagen: 4.0,
+            },
         };
         Mask {
             soort,
@@ -154,6 +213,7 @@ impl Mask {
             MaskKind::Sterren { .. } => MaskType::Sterren,
             MaskKind::Bereik { .. } => MaskType::Bereik,
             MaskKind::Kleur { .. } => MaskType::Kleur,
+            MaskKind::Getekend { .. } => MaskType::Getekend,
         }
     }
 
@@ -181,6 +241,19 @@ impl Mask {
         linear: bool,
         scale: f32,
         reference: Option<&Image>,
+    ) -> Vec<f32> {
+        self.build_in(img, linear, scale, reference, [0.0, 0.0, 1.0, 1.0])
+    }
+
+    /// Als `build_with`, voor een uitsnede: `region` is het deel van het hele beeld dat
+    /// `img` toont (een getekend masker ligt vast op het hele beeld).
+    pub fn build_in(
+        &self,
+        img: &Image,
+        linear: bool,
+        scale: f32,
+        reference: Option<&Image>,
+        region: [f32; 4],
     ) -> Vec<f32> {
         let (w, h) = (img.width, img.height);
         let s = scale.max(1.0);
@@ -272,6 +345,9 @@ impl Mask {
                         *o = wh * ws;
                     }
                 })
+            }
+            MaskKind::Getekend { streken, vervagen } => {
+                gaussian_blur(&paint(streken, w, h, region), w, h, vervagen / s)
             }
         };
         let k = self.sterkte.clamp(0.0, 1.0);
@@ -506,5 +582,44 @@ mod tests {
             let back: Mask = serde_json::from_str(&j).unwrap();
             assert_eq!(back, m);
         }
+    }
+
+    #[test]
+    fn painted_mask_follows_the_region() {
+        let strokes = [
+            Stroke {
+                x: 0.5,
+                y: 0.5,
+                straal: 0.1,
+                wissen: false,
+            },
+            Stroke {
+                x: 0.55,
+                y: 0.5,
+                straal: 0.03,
+                wissen: true,
+            },
+        ];
+        let full = paint(&strokes, 200, 100, [0.0, 0.0, 1.0, 1.0]);
+        assert!(full[50 * 200 + 90] > 0.99, "in de schijf");
+        assert!(full[50 * 200 + 110] < 0.01, "gewist");
+        assert_eq!(full[10 * 200 + 10], 0.0);
+        // dezelfde streken op de rechterhelft: hetzelfde stuk van het masker
+        let half = paint(&strokes, 100, 100, [0.5, 0.0, 1.0, 1.0]);
+        for (x, y) in [(5, 50), (15, 50), (17, 45), (40, 50)] {
+            assert!(
+                (half[y * 100 + x] - full[y * 200 + 100 + x]).abs() < 1e-5,
+                "{x},{y}"
+            );
+        }
+        let img = Image::new(200, 100, 1);
+        let mut m = MaskType::Getekend.default_mask();
+        if let MaskKind::Getekend { streken, vervagen } = &mut m.soort {
+            *streken = strokes.to_vec();
+            *vervagen = 0.0;
+        }
+        assert_eq!(m.build(&img, false, 1.0), full);
+        let json = serde_json::to_string(&m).unwrap();
+        assert_eq!(serde_json::from_str::<Mask>(&json).unwrap(), m);
     }
 }

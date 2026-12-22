@@ -28,7 +28,12 @@ fn groups() -> [(&'static str, &'static [Kind]); 7] {
     [
         (
             tr!("KANALEN"),
-            &[Kind::Combineren, Kind::Dualband, Kind::Lrgb],
+            &[
+                Kind::Combineren,
+                Kind::Dualband,
+                Kind::Lrgb,
+                Kind::PixelMath,
+            ],
         ),
         (
             tr!("LINEAIR"),
@@ -60,7 +65,10 @@ fn groups() -> [(&'static str, &'static [Kind]); 7] {
                 Kind::SterrenKleiner,
             ],
         ),
-        (tr!("AFWERKEN"), &[Kind::Bijsnijden]),
+        (
+            tr!("AFWERKEN"),
+            &[Kind::Retoucheren, Kind::Orientatie, Kind::Bijsnijden],
+        ),
     ]
 }
 
@@ -1114,8 +1122,23 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
         && !s.drawing
         && s.overlay == Overlay::None
         && matches!(s.draft, Step::GradientPunten { .. });
-    let moving_split: bool = !s.drawing && ui.data(|d| d.get_temp(id)).unwrap_or(false);
-    s.zoom.handle(ui, &resp, rect, !moving_split && !s.drawing);
+    let free = s.view == ViewSel::Main && !s.drawing && s.overlay == Overlay::None;
+    let spot_mode =
+        free && s.kind == Kind::Retoucheren && matches!(s.draft, Step::Retoucheren { .. });
+    let brush = super::params::Brush::load(&ctx);
+    let paint_mode = free
+        && brush.on
+        && s.mask_on
+        && matches!(
+            s.mask.as_ref().map(|m| &m.soort),
+            Some(nachtwacht_imaging::mask::MaskKind::Getekend { .. })
+        );
+    let point_mode = point_mode && !paint_mode;
+    let spot_mode = spot_mode && !paint_mode;
+    let moving_split: bool =
+        !s.drawing && !paint_mode && ui.data(|d| d.get_temp(id)).unwrap_or(false);
+    s.zoom
+        .handle(ui, &resp, rect, !moving_split && !s.drawing && !paint_mode);
     let uv = s.zoom.uv();
     let shown = match s.compare {
         Compare::Before => &before,
@@ -1146,7 +1169,12 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
         );
         painter.circle_filled(pos2(sx, rect.center().y), 7.0, p.accent);
         if let Some(pos) = resp.interact_pointer_pos() {
-            let click_moves = resp.clicked() && s.zoom.level <= 1.0 && !s.drawing && !point_mode;
+            let click_moves = resp.clicked()
+                && s.zoom.level <= 1.0
+                && !s.drawing
+                && !point_mode
+                && !spot_mode
+                && !paint_mode;
             if (resp.dragged() && moving_split) || click_moves {
                 s.split = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
             }
@@ -1218,11 +1246,120 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
             }
         }
     }
+    if spot_mode {
+        let spots = match &s.draft {
+            Step::Retoucheren { vlekken, .. } => vlekken.clone(),
+            _ => vec![],
+        };
+        // straal op het scherm: deel van de beeldbreedte, meegeschaald met de zoom
+        let px = |r: f32| r / uv.width() * rect.width();
+        for (i, v) in spots.iter().enumerate() {
+            let c = to_screen(pos2(v.x, v.y));
+            painter.circle_stroke(c, px(v.straal), Stroke::new(1.5, p.accent));
+            painter.text(
+                c + vec2(px(v.straal) + 3.0, -px(v.straal)),
+                Align2::LEFT_BOTTOM,
+                (i + 1).to_string(),
+                FontId::proportional(11.0),
+                p.ink,
+            );
+            if let Some(b) = v.bron {
+                let bc = to_screen(pos2(b[0], b[1]));
+                painter.circle_stroke(bc, px(v.straal), Stroke::new(1.0, p.good));
+                painter.line_segment([bc, c], Stroke::new(1.0, p.good));
+            }
+        }
+        if let Some(h) = resp.hover_pos() {
+            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+            painter.circle_stroke(
+                h,
+                px(super::params::retouch_radius(&ctx)),
+                Stroke::new(1.0, Color32::from_gray(190)),
+            );
+        }
+        if resp.clicked() {
+            if let Some(pos) = resp.interact_pointer_pos() {
+                let uvp = s.zoom.screen_to_uv(rect, pos);
+                let at = [uvp.x.clamp(0.0, 1.0), uvp.y.clamp(0.0, 1.0)];
+                let shift = ui.input(|i| i.modifiers.shift);
+                let radius = super::params::retouch_radius(&ctx);
+                if let Step::Retoucheren { vlekken, .. } = &mut s.draft {
+                    let hit = vlekken.iter().position(|v| {
+                        to_screen(pos2(v.x, v.y)).distance(pos) < px(v.straal).max(6.0)
+                    });
+                    match (shift, hit) {
+                        // Shift+klik: hier komt de kopie voor de laatste vlek vandaan
+                        (true, _) => {
+                            if let Some(last) = vlekken.last_mut() {
+                                last.bron = Some(at);
+                            }
+                        }
+                        (false, Some(i)) => {
+                            vlekken.remove(i);
+                        }
+                        (false, None) => vlekken.push(nachtwacht_imaging::retouch::Spot {
+                            x: at[0],
+                            y: at[1],
+                            straal: radius,
+                            bron: None,
+                        }),
+                    }
+                }
+                s.touch();
+            }
+        }
+    }
+    if paint_mode {
+        let px = brush.radius / uv.width() * rect.width();
+        if let Some(h) = resp.hover_pos() {
+            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+            painter.circle_stroke(
+                h,
+                px,
+                Stroke::new(
+                    1.2,
+                    if brush.erase {
+                        p.critical
+                    } else {
+                        Color32::WHITE
+                    },
+                ),
+            );
+        }
+        if resp.dragged() || resp.clicked() || resp.drag_started() {
+            if let Some(pos) = resp.interact_pointer_pos().filter(|q| rect.contains(*q)) {
+                let uvp = s.zoom.screen_to_uv(rect, pos);
+                if let Some(nachtwacht_imaging::mask::MaskKind::Getekend { streken, .. }) =
+                    s.mask.as_mut().map(|m| &mut m.soort)
+                {
+                    // niet elke muisbeweging een tik: pas als het penseel een stuk opschoof
+                    let far = streken.last().is_none_or(|l| {
+                        l.wissen != brush.erase
+                            || ((l.x - uvp.x).powi(2) + (l.y - uvp.y).powi(2)).sqrt()
+                                > brush.radius * 0.35
+                    });
+                    if far {
+                        streken.push(nachtwacht_imaging::mask::Stroke {
+                            x: uvp.x.clamp(0.0, 1.0),
+                            y: uvp.y.clamp(0.0, 1.0),
+                            straal: brush.radius,
+                            wissen: brush.erase,
+                        });
+                        s.mask_show = true;
+                        s.touch();
+                    }
+                }
+            }
+        }
+    }
     let mut open_preview = None;
     if s.view == ViewSel::Main
-        && !s.hist[..s.cursor]
-            .iter()
-            .any(|e| matches!(e.task.step, Step::Bijsnijden { .. }))
+        && !s.hist[..s.cursor].iter().any(|e| {
+            matches!(
+                e.task.step,
+                Step::Bijsnijden { .. } | Step::Orientatie { .. }
+            )
+        })
     {
         for pv in &s.previews {
             let r = Rect::from_min_max(

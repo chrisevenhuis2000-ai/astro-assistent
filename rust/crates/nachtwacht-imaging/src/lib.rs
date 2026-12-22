@@ -26,6 +26,7 @@ pub mod finish;
 pub mod fits;
 pub mod gradient;
 pub mod hdr;
+pub mod icc;
 pub mod image;
 pub mod integrate;
 pub mod lines;

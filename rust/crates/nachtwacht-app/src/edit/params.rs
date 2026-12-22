@@ -654,6 +654,240 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
                 tr!("Het beeld is de kleur (RGB), het bestand de luminantie (L); beide gestrekt en op elkaar. Lineaire invoer wordt eerst automatisch gestrekt."),
             );
         }
+        Step::Orientatie {
+            draai,
+            spiegel_h,
+            spiegel_v,
+        } => {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr!("Draaien")).color(p.ink));
+                for (label, deg) in [("0°", 0u32), ("90°", 90), ("180°", 180), ("270°", 270)] {
+                    if ui
+                        .add(egui::Button::new(label).selected(*draai % 360 == deg))
+                        .clicked()
+                    {
+                        *draai = deg;
+                        ch = true;
+                    }
+                }
+            });
+            ch |= check(
+                ui,
+                p,
+                spiegel_h,
+                RichText::new(tr!("Spiegelen links-rechts")).color(p.ink),
+            )
+            .changed();
+            ch |= check(
+                ui,
+                p,
+                spiegel_v,
+                RichText::new(tr!("Spiegelen boven-onder")).color(p.ink),
+            )
+            .changed();
+            hint(
+                ui,
+                p,
+                tr!("Draaien is met de klok mee, na het spiegelen. Er wordt niets herberekend: elke pixel blijft precies zichzelf. Zet deze stap het liefst vooraan; previews van daarvoor passen niet meer."),
+            );
+        }
+        Step::Retoucheren { vlekken, zacht } => {
+            let id = egui::Id::unique("bewerken-vlek");
+            let mut pct = retouch_radius(ui.ctx()) * 100.0;
+            if slider(
+                ui,
+                p,
+                tr!("Nieuwe vlek (% breedte)"),
+                &mut pct,
+                0.2..=8.0,
+                false,
+            ) {
+                ui.ctx().data_mut(|d| d.insert_temp(id, pct / 100.0));
+            }
+            ch |= slider(ui, p, tr!("Zachte rand"), zacht, 0.0..=0.9, false);
+            let mut remove = None;
+            for (i, v) in vlekken.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{}  {:.0}%, {:.0}%",
+                            i + 1,
+                            v.x * 100.0,
+                            v.y * 100.0
+                        ))
+                        .monospace()
+                        .size(12.0)
+                        .color(p.ink),
+                    );
+                    let mut r = v.straal * 100.0;
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut r)
+                                .range(0.2..=8.0)
+                                .speed(0.02)
+                                .fixed_decimals(1)
+                                .suffix(" %"),
+                        )
+                        .changed()
+                    {
+                        v.straal = r / 100.0;
+                        ch = true;
+                    }
+                    ui.label(
+                        RichText::new(if v.bron.is_some() {
+                            tr!("klonen")
+                        } else {
+                            tr!("opvullen")
+                        })
+                        .size(11.5)
+                        .color(p.muted),
+                    );
+                    if v.bron.is_some()
+                        && ui
+                            .small_button(tr!("geen bron"))
+                            .on_hover_text(tr!("Weer opvullen uit de omgeving"))
+                            .clicked()
+                    {
+                        v.bron = None;
+                        ch = true;
+                    }
+                    if ui.small_button("×").clicked() {
+                        remove = Some(i);
+                    }
+                });
+            }
+            if let Some(i) = remove {
+                vlekken.remove(i);
+                ch = true;
+            }
+            hint(
+                ui,
+                p,
+                tr!("Klik op een vlek in het beeld om hem weg te werken: hij wordt opgevuld uit de omgeving. Shift+klik daarna op een schone plek om die plek erheen te kopiëren (klonen). Klik op een cirkel om hem weer weg te halen."),
+            );
+        }
+        Step::PixelMath {
+            formule,
+            r,
+            g,
+            b,
+            apart,
+            bronnen,
+            bereik,
+        } => {
+            use nachtwacht_imaging::pixelmath::Range;
+            ch |= check(
+                ui,
+                p,
+                apart,
+                RichText::new(tr!("Aparte formule voor rood, groen en blauw")).color(p.ink),
+            )
+            .changed();
+            let field = |ui: &mut Ui, label: &str, text: &mut String| {
+                let mut lost = false;
+                ui.horizontal(|ui| {
+                    if !label.is_empty() {
+                        ui.label(RichText::new(label).monospace().color(p.ink));
+                    }
+                    let r = ui.add(
+                        egui::TextEdit::multiline(text)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_rows(if label.is_empty() { 3 } else { 1 })
+                            .desired_width(f32::INFINITY),
+                    );
+                    lost = r.lost_focus();
+                });
+                lost
+            };
+            if *apart {
+                ch |= field(ui, "R", r);
+                ch |= field(ui, "G", g);
+                ch |= field(ui, "B", b);
+            } else {
+                ch |= field(ui, "", formule);
+            }
+            ui.add_space(2.0);
+            ui.label(
+                RichText::new(tr!("Andere beelden"))
+                    .size(12.5)
+                    .color(p.muted),
+            );
+            let mut remove = None;
+            for (i, s) in bronnen.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut s.naam)
+                            .hint_text(tr!("naam"))
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(54.0),
+                    );
+                    ch |= r.lost_focus();
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut s.pad)
+                            .hint_text(tr!("bestand"))
+                            .desired_width((ui.available_width() - 62.0).max(60.0)),
+                    );
+                    ch |= r.lost_focus();
+                    if ui
+                        .button("…")
+                        .on_hover_text(tr!("Bestand kiezen"))
+                        .clicked()
+                    {
+                        if let Some(f) = crate::files::pick_file(
+                            &s.pad,
+                            tr!("Beelden"),
+                            &["fits", "fit", "fts", "xisf"],
+                        ) {
+                            if s.naam.trim().is_empty() {
+                                s.naam = ["a", "b", "c", "d", "e", "f"][i.min(5)].to_string();
+                            }
+                            s.pad = f;
+                            ch = true;
+                        }
+                    }
+                    if ui.small_button("×").clicked() {
+                        remove = Some(i);
+                    }
+                });
+            }
+            if let Some(i) = remove {
+                bronnen.remove(i);
+                ch = true;
+            }
+            if ui.button(tr!("+ Beeld")).clicked() {
+                bronnen.push(Default::default());
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(tr!("Buiten 0..1")).color(p.ink));
+                for (label, v) in [
+                    (tr!("afkappen"), Range::Afkappen),
+                    (tr!("herschalen"), Range::Herschalen),
+                    (tr!("laten staan"), Range::Vrij),
+                ] {
+                    if ui
+                        .add(egui::Button::new(label).selected(*bereik == v))
+                        .clicked()
+                    {
+                        *bereik = v;
+                        ch = true;
+                    }
+                }
+            });
+            hint(
+                ui,
+                p,
+                tr!("T is dit beeld, R, G en B zijn de kanalen; andere beelden heten zoals je ze hierboven noemt en moeten even groot en uitgelijnd zijn. Voorbeelden: T - med(T) · max(T, ha) · R + 0.4 * ha · iif(T > 0.8, 0.8, T) · T * (1 - 0.3 * r()^2)."),
+            );
+            egui::CollapsingHeader::new(RichText::new(tr!("Wat kan er in een formule")).size(12.0))
+                .id_salt("pixelmath-hulp")
+                .show(ui, |ui| {
+                    hint(
+                        ui,
+                        p,
+                        tr!("Rekenen: + - * / ^ en haakjes. Vergelijken: < <= > >= == != (geeft 1 of 0), && || !. ~x is 1 - x. Kanaal kiezen: naam[0], naam[1], naam[2]. Functies: min, max, abs, sqrt, exp, ln, log, pow, clamp(x) of clamp(x, laag, hoog), iif(voorwaarde, dan, anders), mtf(m, x), sin, cos, floor, round. Over een heel kanaal: mean(T), med(T), sdev(T), min(T), max(T). Plaats in het beeld: X() en Y() van 0 tot 1, r() de afstand tot het midden."),
+                    );
+                });
+        }
     }
     ch
 }
@@ -1243,6 +1477,88 @@ pub fn mask_ui(
             );
             hint(ui, p, tr!("Wit waar de kleur in de buurt van de tint ligt: 0° rood (H-alfa), 180° cyaan (OIII), 240° blauw."));
         }
+        MaskKind::Getekend { streken, vervagen } => {
+            let mut b = Brush::load(ui.ctx());
+            ui.horizontal(|ui| {
+                ui.add(egui::Button::new(tr!("Penseel")).selected(b.on && !b.erase))
+                    .on_hover_text(tr!("Sleep over het beeld om het masker wit te maken"))
+                    .clicked()
+                    .then(|| {
+                        b.on = !(b.on && !b.erase);
+                        b.erase = false;
+                    });
+                ui.add(egui::Button::new(tr!("Gum")).selected(b.on && b.erase))
+                    .on_hover_text(tr!("Sleep over het beeld om weer weg te halen"))
+                    .clicked()
+                    .then(|| {
+                        b.on = !(b.on && b.erase);
+                        b.erase = true;
+                    });
+                if ui
+                    .add_enabled(!streken.is_empty(), egui::Button::new(tr!("Leegmaken")))
+                    .clicked()
+                {
+                    streken.clear();
+                    ch = true;
+                }
+            });
+            let mut pct = b.radius * 100.0;
+            if slider(
+                ui,
+                p,
+                tr!("Penseel (% breedte)"),
+                &mut pct,
+                0.3..=15.0,
+                false,
+            ) {
+                b.radius = pct / 100.0;
+            }
+            b.store(ui.ctx());
+            ch |= slider(ui, p, tr!("Vervagen (px)"), vervagen, 0.0..=40.0, false);
+            hint(
+                ui,
+                p,
+                tr!("Kies Penseel en sleep over het beeld: waar je tekent werkt de stap. Zet Tonen aan om het masker te zien. Het masker ligt vast op het beeld, ook op volle resolutie en in previews."),
+            );
+            ui.label(
+                RichText::new(tr!("{n} penseeltikken", n = streken.len()))
+                    .size(11.5)
+                    .color(p.muted),
+            );
+        }
     }
     ch
+}
+
+/// Penseel van het getekende masker (onthouden zolang de app draait).
+#[derive(Debug, Clone, Copy)]
+pub struct Brush {
+    pub on: bool,
+    pub erase: bool,
+    /// Straal als deel van de beeldbreedte.
+    pub radius: f32,
+}
+
+impl Brush {
+    fn id() -> egui::Id {
+        egui::Id::unique("bewerken-penseel")
+    }
+
+    pub fn load(ctx: &egui::Context) -> Self {
+        ctx.data(|d| d.get_temp(Self::id())).unwrap_or(Brush {
+            on: false,
+            erase: false,
+            radius: 0.03,
+        })
+    }
+
+    pub fn store(self, ctx: &egui::Context) {
+        ctx.data_mut(|d| d.insert_temp(Self::id(), self));
+    }
+}
+
+/// Straal van een nieuwe retouchevlek, als deel van de beeldbreedte.
+pub fn retouch_radius(ctx: &egui::Context) -> f32 {
+    ctx.data(|d| d.get_temp(egui::Id::unique("bewerken-vlek")))
+        .unwrap_or(0.012)
 }

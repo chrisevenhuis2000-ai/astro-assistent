@@ -7,8 +7,10 @@ use nachtwacht_i18n::tr;
 use serde_json::{json, Value};
 use std::path::Path;
 
-pub const FITS: &[&str] = &["fits", "fit", "fts"];
-pub const IMAGES: &[&str] = &["fits", "fit", "fts", "jpg", "jpeg", "png", "tif", "tiff"];
+pub const FITS: &[&str] = &["fits", "fit", "fts", "xisf"];
+pub const IMAGES: &[&str] = &[
+    "fits", "fit", "fts", "xisf", "jpg", "jpeg", "png", "tif", "tiff",
+];
 const MAX_RECENT: usize = 8;
 
 /// Recente bestanden voor één scherm (nieuwste eerst).
