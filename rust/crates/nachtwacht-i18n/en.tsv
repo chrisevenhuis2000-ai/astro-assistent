@@ -476,7 +476,6 @@ Minstens {m}° boven het dauwpunt	At least {m}° above the dew point
  · let op op het balkon	 · take care on the balcony
 Vlagen tot {gust} km/u{extra}	Gusts up to {gust} km/h{extra}
 DE NACHT IN ÉÉN OOGOPSLAG	THE NIGHT AT A GLANCE
-WEER PER UUR · OPEN-METEO	WEATHER PER HOUR · OPEN-METEO
 Lucht	Sky
 Bewolking	Cloud cover
 Laag · midden · hoog	Low · mid · high
@@ -486,7 +485,6 @@ Neerslag	Precipitation
 Minder dan 3° boven het dauwpunt: kans op beslagen optiek	Less than 3° above the dew point: risk of fogged optics
 {a} km/u (vlagen {a2})	{a} km/h (gusts {a2})
 Nacht van {first} op {a} {a2} {a3}	Night of {first} to {a} {a2} {a3}
-VAN 100	OUT OF 100
 {a}: {w} (score {a2})\nBewolking {a3}% (laag {a4}, midden {a5}, hoog {a6})\n{a7}° / dauwpunt {a8}°, wind {a9} km/u	{a}: {w} (score {a2})\nCloud cover {a3}% (low {a4}, mid {a5}, high {a6})\n{a7}° / dew point {a8}°, wind {a9} km/h
 flip {a}	flip {a}
 Balkonhorizon	Balcony horizon
@@ -4015,3 +4013,18 @@ Er loopt nog iets.	Something is still running.
 De dop zit nog op de telescoop: de camera ziet niets.	The cap is still on the telescope: the camera sees nothing.
 Het flatpaneel staat nog voor de telescoop.	The flat panel is still in front of the telescope.
 Het Bahtinov-masker zit er nog op.	The Bahtinov mask is still on.
+{name} · {t} · {alt}° hoog	{name} · {t} · {alt}° up
+Astronomisch donker	Astronomically dark
+Astronomische schemering	Astronomical twilight
+Nautische schemering	Nautical twilight
+Burgerlijke schemering	Civil twilight
+{a}% bewolkt	{a}% cloud
+Pauze	Pause
+Nacht afspelen	Play the night
+Moment van de nacht	Moment of the night
+van 100	of 100
+{t}: {a}° hoog, richting {az}°	{t}: {a}° up, direction {az}°
+Weer per uur (Open-Meteo)	Weather by hour (Open-Meteo)
+Hoogte	Altitude
+Bronnen en licenties	Sources and licences
+Weer: Open-Meteo. Hemelfoto's: DSS2 (STScI/NASA) via CDS Straatsburg. Objecten: OpenNGC © 2017 Mattia Verga (CC-BY-SA 4.0). Sterren voor plate solving: Big Sky © 2023 Steve Berardi (MIT). Heldere sterren en sterrenbeelden: d3-celestial, onder deze licentie:	Weather: Open-Meteo. Sky photos: DSS2 (STScI/NASA) via CDS Strasbourg. Objects: OpenNGC © 2017 Mattia Verga (CC-BY-SA 4.0). Stars for plate solving: Big Sky © 2023 Steve Berardi (MIT). Bright stars and constellations: d3-celestial, under this licence:

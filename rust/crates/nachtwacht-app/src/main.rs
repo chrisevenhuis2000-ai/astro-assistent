@@ -24,6 +24,7 @@ mod practice;
 mod projects_page;
 mod sequence;
 mod settings_page;
+mod sky_art;
 mod skyview;
 mod stack_page;
 mod targets;
@@ -187,14 +188,15 @@ fn page_status(sh: &Shared, p: &theme::Palette, pg: Page) -> Option<(egui::Color
 }
 
 /// Hoogte van een rij in de zijbalk.
-const NAV_H: f32 = 30.0;
+const NAV_H: f32 = 32.0;
 
 /// Achtergrond van een rij in de zijbalk die zacht oplicht bij hover; geeft de mate (0..1).
 fn nav_row_fill(ui: &egui::Ui, p: &theme::Palette, r: &egui::Response, sel: bool) -> f32 {
     let t = ui
         .ctx()
         .animate_bool_with_time(r.id.with("hover"), r.hovered() || sel, 0.14);
-    let fill = p.surface2.gamma_multiply(if sel { 1.0 } else { t * 0.7 });
+    // het vlak van het gekozen tabblad tekent de zijbalk zelf (dat schuift)
+    let fill = p.surface2.gamma_multiply(if sel { 0.0 } else { t * 0.75 });
     ui.painter()
         .rect_filled(r.rect, egui::CornerRadius::same(widgets::RADIUS), fill);
     t
@@ -217,10 +219,11 @@ fn nav_button(
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, name));
     if ui.is_rect_visible(rect) {
         let t = nav_row_fill(ui, p, &r, sel);
-        let col = p
-            .muted
-            .lerp_to_gamma(p.ink, if sel { 1.0 } else { t * 0.6 });
-        let icol = if sel { p.accent } else { col };
+        let on = ui
+            .ctx()
+            .animate_bool_with_time(r.id.with("gekozen"), sel, 0.16);
+        let col = p.muted.lerp_to_gamma(p.ink, on.max(t * 0.6));
+        let icol = col.lerp_to_gamma(p.accent, on);
         let painter = ui.painter();
         icons::paint(
             painter,
@@ -235,17 +238,9 @@ fn nav_button(
             egui::pos2(rect.left() + 36.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             name,
-            egui::FontId::proportional(13.5),
+            egui::FontId::new(13.5, theme::medium()),
             col,
         );
-        if sel {
-            // smalle accentstreep links
-            let bar = egui::Rect::from_min_max(
-                egui::pos2(rect.left(), rect.top() + 7.0),
-                egui::pos2(rect.left() + 2.0, rect.bottom() - 7.0),
-            );
-            painter.rect_filled(bar, egui::CornerRadius::same(1), p.accent);
-        }
         if let Some((c, pulse, _)) = &status {
             let at = egui::pos2(rect.right() - 12.0, rect.center().y);
             if *pulse {
@@ -289,7 +284,7 @@ fn red_toggle_row(ui: &mut egui::Ui, p: &theme::Palette, red: &mut bool) {
             egui::pos2(rect.left() + 36.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             tr!("Rode modus"),
-            egui::FontId::proportional(13.5),
+            egui::FontId::new(13.5, theme::medium()),
             col,
         );
         // schakelaar rechts
@@ -315,6 +310,18 @@ fn red_toggle_row(ui: &mut egui::Ui, p: &theme::Palette, red: &mut bool) {
         );
     }
     r.on_hover_text(tr!("Ctrl+R"));
+}
+
+/// Vlak met een accentstreep achter het gekozen tabblad.
+fn nav_highlight(p: &theme::Palette, r: egui::Rect) -> egui::Shape {
+    let bar = egui::Rect::from_min_max(
+        egui::pos2(r.left(), r.top() + 8.0),
+        egui::pos2(r.left() + 3.0, r.bottom() - 8.0),
+    );
+    egui::Shape::Vec(vec![
+        egui::Shape::rect_filled(r, egui::CornerRadius::same(widgets::RADIUS), p.surface3),
+        egui::Shape::rect_filled(bar, egui::CornerRadius::same(2), p.accent),
+    ])
 }
 
 fn page_name(pg: Page) -> &'static str {
@@ -1178,7 +1185,7 @@ impl App {
         let loc = self.sh.settings.location();
         let eq = self.sh.settings.equipment();
         let mut close: Option<Option<Page>> = None;
-        // achtergrond: het scherm verduisterd, met een zachte sterrenhemel erover
+        // achtergrond: het scherm verduisterd, zodat het welkom alle aandacht krijgt
         let screen = ctx.content_rect();
         let bg = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Middle,
@@ -1189,7 +1196,6 @@ impl App {
             egui::CornerRadius::ZERO,
             p.night.gamma_multiply(0.86),
         );
-        fx::starfield(&bg, p, screen, 2026);
 
         /// Een stap van het welkom: icoon in een rondje, titel, de huidige waarde en een zin uitleg.
         fn step(
@@ -1312,6 +1318,7 @@ impl App {
         }
 
         egui::Modal::new(egui::Id::unique("welkom"))
+            .frame(egui::Frame::popup(&ctx.global_style()).inner_margin(20.0))
             .backdrop_color(egui::Color32::TRANSPARENT)
             .show(ctx, |ui| {
                 ui.set_width(500.0);
@@ -1320,13 +1327,11 @@ impl App {
                 {
                     let painter = ui.painter_at(band);
                     painter.rect_filled(band, egui::CornerRadius::same(8), p.night);
-                    fx::starfield(&painter, p, band, 7);
-                    widgets::illustration(
-                        &painter,
-                        p,
-                        band.center() + vec2(120.0, 0.0),
-                        widgets::Illustration::Planet,
+                    let r = egui::Rect::from_min_max(
+                        egui::pos2(band.center().x + 10.0, band.top()),
+                        band.max,
                     );
+                    widgets::illustration_in(ui, p, r, widgets::Illustration::Planet);
                     painter.text(
                         band.left_center() + vec2(20.0, -12.0),
                         Align2::LEFT_CENTER,
@@ -1777,14 +1782,9 @@ impl eframe::App for App {
                     eq.mount_short()
                 );
                 let r = ui.add(
-                    egui::Label::new(
-                        RichText::new(&gear)
-                            .size(10.5)
-                            .family(egui::FontFamily::Monospace)
-                            .color(p.faint),
-                    )
-                    .truncate()
-                    .sense(egui::Sense::click()),
+                    egui::Label::new(RichText::new(&gear).size(11.5).color(p.muted))
+                        .truncate()
+                        .sense(egui::Sense::click()),
                 );
                 if r.on_hover_text(tr!(
                     "{a}\n{a2}\n{a3}\nKlik om te wijzigen",
@@ -1796,7 +1796,7 @@ impl eframe::App for App {
                 {
                     self.page = Page::Settings;
                 }
-                ui.add_space(18.0);
+                ui.add_space(12.0);
                 let mut go: Option<Page> = None;
                 let nina_on = self.sh.settings.nina_enabled();
                 if self.page == Page::Nina && !nina_on {
@@ -1804,20 +1804,24 @@ impl eframe::App for App {
                 }
                 // op een laag scherm past de lijst niet boven Instellingen en de rode modus:
                 // dan schuift alleen de lijst
-                let reserve = 2.0 * NAV_H + 40.0;
+                let reserve = 2.0 * NAV_H + 48.0;
                 egui::ScrollArea::vertical()
                     .id_salt("zijbalk")
                     .max_height((ui.available_height() - reserve).max(120.0))
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        let slot = ui.painter().add(egui::Shape::Noop);
+                        let (left, top) = (ui.cursor().left(), ui.cursor().top());
+                        let mut at: Option<egui::Rect> = None;
                         for (gi, (group, pages)) in GROUPS.iter().enumerate() {
                             if gi > 0 {
                                 ui.add_space(10.0);
                             }
                             ui.label(
-                                RichText::new(nachtwacht_i18n::t(group))
-                                    .size(10.0)
-                                    .family(egui::FontFamily::Monospace)
+                                RichText::new(widgets::sentence_case(nachtwacht_i18n::t(group)))
+                                    .size(11.5)
+                                    .family(theme::medium())
                                     .color(p.faint),
                             );
                             ui.add_space(2.0);
@@ -1827,10 +1831,26 @@ impl eframe::App for App {
                                     continue;
                                 }
                                 let st = page_status(&self.sh, &p, *pg);
+                                if self.page == *pg {
+                                    at = Some(egui::Rect::from_min_size(
+                                        ui.cursor().min,
+                                        egui::vec2(ui.available_width(), NAV_H),
+                                    ));
+                                }
                                 if nav_button(ui, &p, *pg, self.page == *pg, st) {
                                     go = Some(*pg);
                                 }
                             }
+                        }
+                        // het vlak met de streep schuift naar het gekozen tabblad
+                        if let Some(r) = at {
+                            let y = widgets::glide(
+                                ui.ctx(),
+                                egui::Id::unique("zijbalk-vlak"),
+                                r.top() - top,
+                            );
+                            let r = egui::Rect::from_min_size(egui::pos2(left, top + y), r.size());
+                            ui.painter().set(slot, nav_highlight(&p, r));
                         }
                     });
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -1841,9 +1861,26 @@ impl eframe::App for App {
                     );
                     ui.add_space(4.0);
                     red_toggle_row(ui, &p, &mut self.red);
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    if self.page == Page::Settings {
+                        let r = egui::Rect::from_min_size(
+                            egui::pos2(ui.cursor().left(), ui.cursor().bottom() - NAV_H),
+                            egui::vec2(ui.available_width(), NAV_H),
+                        );
+                        ui.painter().add(nav_highlight(&p, r));
+                    }
                     if nav_button(ui, &p, Page::Settings, self.page == Page::Settings, None) {
                         go = Some(Page::Settings);
                     }
+                    let y = ui.cursor().bottom() - 5.0;
+                    ui.painter().line_segment(
+                        [
+                            egui::pos2(ui.cursor().left() + 8.0, y),
+                            egui::pos2(ui.cursor().right() - 8.0, y),
+                        ],
+                        egui::Stroke::new(1.0, p.border),
+                    );
+                    ui.add_space(10.0);
                     // na "Later" blijft een kleine herinnering in de zijbalk staan
                     let up = &self.sh.update;
                     let reminder = match &up.phase {
@@ -1891,7 +1928,7 @@ impl eframe::App for App {
             )
             .show(ui, |ui| {
                 // korte overgang bij een ander tabblad: alleen invagen, invoer werkt meteen
-                fx::fade_from(ui, self.bar.changed_at, 0.12);
+                let shown = fx::fade_from(ui, self.bar.changed_at, 0.20);
                 if update_banner(ui, &p, &mut self.sh) {
                     self.restart_for_update(ui.ctx());
                 }
@@ -1917,25 +1954,37 @@ impl eframe::App for App {
                         top: 0,
                         bottom: 18,
                     })
-                    .show(ui, |ui| match self.page {
-                        Page::Tonight => tonight::show(ui, &p, &mut self.sh),
-                        Page::Targets => targets::show(ui, &p, &mut self.sh),
-                        Page::Settings => settings_page::show(ui, &p, &mut self.sh),
-                        Page::Devices => devices::show(ui, &p, &mut self.sh),
-                        Page::Framing => framing_page::show(ui, &p, &mut self.sh),
-                        Page::Sequence => sequence::show(ui, &p, &mut self.sh),
-                        Page::Nina => nina_page::show(ui, &p, &mut self.sh),
-                        Page::Polar => polar_page::show(ui, &p, &mut self.sh),
-                        Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
-                        Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
-                        Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
-                        Page::Image => image_page::show(ui, &p, &mut self.sh),
-                        Page::Edit => edit::show(ui, &p, &mut self.sh),
-                        Page::Stack => stack_page::show(ui, &p, &mut self.sh),
-                        Page::Projects => projects_page::show(ui, &p, &mut self.sh),
-                        Page::Mosaic => mosaic_page::show(ui, &p, &mut self.sh),
-                        Page::Combine => combine_page::show(ui, &p, &mut self.sh),
-                        Page::Practice => practice::page::show(ui, &p, &mut self.sh),
+                    .show(ui, |ui| {
+                        // de inhoud komt een paar pixels omhoog; dat is alleen tekenen, klikken
+                        // werkt vanaf het eerste beeld op de goede plek
+                        let lift = egui::emath::TSTransform::from_translation(egui::vec2(
+                            0.0,
+                            if fx::level() == fx::Level::Full {
+                                (10.0 * (1.0 - shown)).round()
+                            } else {
+                                0.0
+                            },
+                        ));
+                        ui.with_visual_transform(lift, |ui| match self.page {
+                            Page::Tonight => tonight::show(ui, &p, &mut self.sh),
+                            Page::Targets => targets::show(ui, &p, &mut self.sh),
+                            Page::Settings => settings_page::show(ui, &p, &mut self.sh),
+                            Page::Devices => devices::show(ui, &p, &mut self.sh),
+                            Page::Framing => framing_page::show(ui, &p, &mut self.sh),
+                            Page::Sequence => sequence::show(ui, &p, &mut self.sh),
+                            Page::Nina => nina_page::show(ui, &p, &mut self.sh),
+                            Page::Polar => polar_page::show(ui, &p, &mut self.sh),
+                            Page::Checklist => checklist_page::show(ui, &p, &mut self.sh),
+                            Page::Pipeline => pipeline_page::show(ui, &p, &mut self.sh),
+                            Page::Collimation => collimation_page::show(ui, &p, &mut self.sh),
+                            Page::Image => image_page::show(ui, &p, &mut self.sh),
+                            Page::Edit => edit::show(ui, &p, &mut self.sh),
+                            Page::Stack => stack_page::show(ui, &p, &mut self.sh),
+                            Page::Projects => projects_page::show(ui, &p, &mut self.sh),
+                            Page::Mosaic => mosaic_page::show(ui, &p, &mut self.sh),
+                            Page::Combine => combine_page::show(ui, &p, &mut self.sh),
+                            Page::Practice => practice::page::show(ui, &p, &mut self.sh),
+                        })
                     });
                 if settled {
                     report_overflow(self.page, out.content_size.x - avail_w);
@@ -2238,7 +2287,7 @@ fn main() -> eframe::Result<()> {
     let mut vp = egui::ViewportBuilder::default()
         .with_title("Nightgazer")
         .with_inner_size([1320.0, 860.0])
-        .with_min_inner_size([980.0, 640.0])
+        .with_min_inner_size([1060.0, 640.0])
         // eigen bovenbalk in plaats van de titelbalk van het systeem
         .with_decorations(false);
     if let Some(i) = icon {

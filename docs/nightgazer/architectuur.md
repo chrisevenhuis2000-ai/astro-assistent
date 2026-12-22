@@ -23,6 +23,8 @@ Alles zonder venster of beeld:
   meridian flip, Polaris-uurhoek). Getest tegen PyEphem-waarden.
 - `catalog`, `sky`, `skyimages`: de doelencatalogus, beeldveld van de camera en het ophalen
   en cachen van hemelbeelden (CDS hips2fits, Wikipedia).
+- `stars`: de sterren tot magnitude 5 met kleur en de lijnen van de sterrenbeelden, en de
+  omrekening tussen RA/Dec, hoogte/azimut en galactische coördinaten.
 - `weather`: Open-Meteo per uur en het oordeel voor de nacht.
 - `nina`: client voor de Advanced API van NINA (REST, poort 1888).
 - `apass`: sterkleuren uit APASS DR9 via VizieR, gecachet.
@@ -475,7 +477,8 @@ grafieken, autofocus met V-curve, per doel, logboek en de afsluitvragen).
 
 Uiterlijk: `theme.rs` bevat de kleuren (uit de huisstijl van nightgazer.space), de rode modus,
 de lettertypen (Inter, JetBrains Mono) en de vormen; `widgets.rs` de gedeelde onderdelen
-(kaart, sectiekop, KPI, scorering). UI-wijzigingen gaan langs een designkeuring: kleuren door
+(kaart, sectiekop, KPI, nachtring, grafieken); `sky_art.rs` de getekende hemel en `dome.rs` de
+koepel met de nachtklok. UI-wijzigingen gaan langs een designkeuring: kleuren door
 `validate_palette.js` van de dataviz-skill, statuskleuren niet voor identiteit, tekst in
 tekstkleuren, legenda of directe labels, geen overlap, en schermafbeeldingen in normale en
 rode modus.

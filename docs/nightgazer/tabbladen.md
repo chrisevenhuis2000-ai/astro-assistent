@@ -44,11 +44,16 @@ Is het vannacht (of morgen, overmorgen) de moeite om op te bouwen?
 - **Maan**: fase, op- en ondergang.
 - **Dauw**: waarschuwt als de temperatuur binnen 3° van het dauwpunt komt (dauwband aan).
 - **Wind**: gemiddeld en in vlagen.
-- **De hemel vannacht**: een koepel in 3D met je balkonhorizon (oranje), de baan van de maan en
-  van de twee beste doelen (of de doelen uit je nachtplan). Sleep om hem te draaien,
-  dubbelklik om terug te gaan. Met de schuif eronder kies je een tijdstip; de maan en de doelen
-  staan dan op hun plek van dat moment.
-- **Bewolking per uur**: staafjes per uur, met eronder de score (groen, oranje, rood).
+- **De hemel vannacht**: een koepel in 3D met de echte hemel boven jouw plek: de heldere sterren
+  in hun eigen kleur, de sterrenbeelden (wijs er een aan voor de naam), de Melkweg als er geen
+  maan is, de schemering in het westen en oosten, de maan en de bewolking uit de verwachting.
+  Oranje is je balkonhorizon, de lijnen zijn de banen van de maan en van de twee beste doelen (of
+  de doelen uit je nachtplan). Sleep om te draaien, dubbelklik om terug te gaan.
+- **De nachtklok**: met de schuif onder de koepel kies je een tijdstip, met de knop ernaast speel
+  je de nacht af. Alle grafieken op het tabblad lopen met een lijn mee; klikken of slepen in een
+  grafiek zet de klok ook.
+- **De ring om de score**: één streepje per uur van de nacht, gekleurd naar hoe goed dat uur is.
+- **Bewolking per uur**: een vlak door de nacht, met eronder de score (groen, oranje, rood).
 - **Temperatuur en dauwpunt**: twee lijnen; waar ze binnen 3° van elkaar komen kleurt de ruimte
   ertussen rood.
 - **Donker en maan**: tijdlijn met zon onder, echt donker, maan op en het beste venster.
@@ -65,6 +70,8 @@ hoe goed het doel vannacht bij jouw opstelling past. In de score tellen mee: bru
 het donker boven je horizon (tot 45 punten, vol bij 6 uur), hoogste stand (tot 20, vol vanaf
 65°), de maan (tot 15, minder als hij vol is en dichtbij staat) en hoe het in je beeld past (tot
 20, het best tussen 20% en 90% van het beeldveld). Klik op een kolomkop om anders te sorteren.
+De kolom *Hoogte* tekent de hoogte van elk doel door de nacht, met de bruikbare uren gevuld; in een
+smal venster valt die kolom weg.
 
 **Zoeken**: typ in het zoekveld een naam (M101, NGC 7000, IC 1396, C49 voor Caldwell,
 Sh2-155) of een bijnaam (Rozetnevel, Crescent). De tabel toont je eigen doelen die passen;

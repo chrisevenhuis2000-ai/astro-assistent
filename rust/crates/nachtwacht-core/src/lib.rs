@@ -14,6 +14,7 @@ pub mod plan;
 pub mod settings;
 pub mod sky;
 pub mod skyimages;
+pub mod stars;
 pub mod version;
 pub mod watch;
 pub mod weather;

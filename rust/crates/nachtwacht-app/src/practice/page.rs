@@ -520,9 +520,9 @@ pub fn strip(ui: &mut Ui, p: &Palette, sh: &mut Shared, page: Page) {
     let hint = sh.practice_hint();
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.add_space(14.0);
-        let t = RichText::new(tr!("OEFENMODUS"))
-            .size(11.0)
-            .family(egui::FontFamily::Monospace)
+        let t = RichText::new(crate::widgets::sentence_case(tr!("OEFENMODUS")))
+            .size(13.0)
+            .family(crate::theme::semibold())
             .color(p.accent);
         ui.label(t).on_hover_text(tr!(
             "De telescoop is nagebootst. Je eigen instellingen en opnames blijven zoals ze zijn."
