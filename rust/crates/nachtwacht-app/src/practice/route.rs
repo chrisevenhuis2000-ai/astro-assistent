@@ -268,7 +268,17 @@ impl Shared {
                 .iter()
                 .all(|k| d.connected(*k)),
             Step::Unpark => d.connected(DeviceKind::Mount) && self.mount_ready(),
-            Step::Focus => had(Step::Connect) && blur_um(&w) < FOCUS_OK_UM,
+            Step::Focus => {
+                // wie langs het scherpe punt schuift, is er nog niet
+                had(Step::Connect)
+                    && !d.focus.af.running
+                    && !d
+                        .snap
+                        .focuser
+                        .as_ref()
+                        .is_some_and(|f| f.status.as_ref().is_some_and(|s| s.moving))
+                    && blur_um(&w) < FOCUS_OK_UM
+            }
             Step::Polar => had(Step::Connect) && polar_total(&w) < POLAR_OK_ARCMIN,
             Step::Centre => {
                 // elk doel uit de lijst telt: je mag ook je eigen doel kiezen
