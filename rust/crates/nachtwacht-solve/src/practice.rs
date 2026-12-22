@@ -449,6 +449,30 @@ fn cluster_stars(ra: f64, dec: f64, radius: f64, limit: f64) -> Vec<SimStar> {
     out
 }
 
+/// Positiehoek (graden, noord over oost) van de lange as van bekende stelsels, afgerond.
+/// Wie zonder internet leert kadreren, ziet ze dan liggen zoals aan de echte hemel.
+fn position_angle(name: &str) -> Option<f64> {
+    Some(match name {
+        "M31" => 35.0,
+        "M33" => 23.0,
+        "M51" => 163.0,
+        "M63" => 105.0,
+        "M64" => 115.0,
+        "M65" => 174.0,
+        "M66" => 173.0,
+        "M81" => 157.0,
+        "M82" => 65.0,
+        "M104" => 90.0,
+        "M106" => 150.0,
+        "M110" => 170.0,
+        "NGC 253" => 52.0,
+        "NGC 891" => 22.0,
+        "NGC 3628" => 104.0,
+        "NGC 4565" => 136.0,
+        _ => return None,
+    })
+}
+
 /// Teken de objecten rond een plek.
 fn draw(ra: f64, dec: f64, radius: f64) -> Glow {
     let n = GLOW_SIZE;
@@ -466,7 +490,10 @@ fn draw(ra: f64, dec: f64, radius: f64) -> Glow {
         let a = (t.size_w / 120.0 / deg_per_px).max(1.0);
         let b = (t.size_h / 120.0 / deg_per_px).clamp(0.2 * a, a);
         let seed = ((t.ra_h * 1e4) as u64) ^ ((t.dec_d * 1e3) as i64 as u64);
-        let (sin, cos) = (std::f64::consts::PI * hash(1, 1, seed)).sin_cos();
+        // de lange as wijst onder de positiehoek: vanaf noord (boven) naar oost (links)
+        let pa = position_angle(&t.name)
+            .map_or(std::f64::consts::PI * hash(1, 1, seed), f64::to_radians);
+        let (cos, sin) = pa.sin_cos();
         // gemiddelde oppervlaktehelderheid uit magnitude en grootte
         let area = std::f64::consts::PI * a * b * (deg_per_px * 3600.0).powi(2);
         let mag = if t.mag < 30.0 { t.mag } else { 10.0 };
@@ -583,6 +610,22 @@ mod tests {
         g.rgb[y.round() as usize * g.size + x.round() as usize]
             .iter()
             .sum()
+    }
+
+    #[test]
+    fn andromeda_lies_at_its_real_angle() {
+        let t = target("M31");
+        let (ra, dec) = (t.ra_h * 15.0, t.dec_d);
+        let g = draw(ra, dec, 2.0);
+        let towards = |pa: f64| {
+            let (s, c) = pa.to_radians().sin_cos();
+            let (r, d) = nachtwacht_core::sky::deproject(ra, dec, 0.9 * s, 0.9 * c);
+            at(&g, r, d)
+        };
+        // langs de lange as (35° van noord naar oost) is er licht, dwars erop niet
+        for pa in [35.0, 215.0] {
+            assert!(towards(pa) > 3.0 * towards(pa + 90.0) + 0.01, "{pa}");
+        }
     }
 
     #[test]
