@@ -45,7 +45,8 @@ staat. Eronder zitten de dingen die je buiten met de hand doet:
 - de **hoogte- en azimutknop** van de montering en de **focusknop** (ingedrukt houden draait door);
 - de **dop**, een **flatpaneel** en een **Bahtinov-masker**;
 - het **weer** (bewolking, seeing, temperatuur) en **pech**: een wolkenband, de geleidester kwijt, een
-  kabel die losraakt.
+  kabel die losraakt. Is de camera-accu leeg, dan staat hier *Volle accu*; kies daarna *Hervatten* bij
+  *Sequentie*.
 
 ## Wat is echt en wat niet
 

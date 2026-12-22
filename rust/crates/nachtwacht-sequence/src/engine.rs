@@ -2871,8 +2871,16 @@ impl<'a> Runner<'a> {
             }
             self.mark_end(EndStep::Notify);
         }
-        self.cp.complete =
-            !matches!(outcome, Outcome::Stopped) || stop == Some(StopKind::AfterFrame);
+        // na afbreken (lege accu, kabel los) moet je kunnen hervatten als het verholpen is;
+        // verwerken en melden horen dan opnieuw bij het echte einde
+        self.cp.complete = match outcome {
+            Outcome::Aborted(_) => false,
+            Outcome::Stopped => stop == Some(StopKind::AfterFrame),
+            _ => true,
+        };
+        if matches!(outcome, Outcome::Aborted(_)) {
+            self.cp.end_done.clear();
+        }
         let _ = self.save_checkpoint();
     }
 

@@ -812,6 +812,11 @@ impl World {
         self.state().offline[kind_index(kind)] = offline;
     }
 
+    /// Laadtoestand van de camera, als die gemeld wordt.
+    pub fn battery_pct(&self) -> Option<u8> {
+        self.state().battery_pct
+    }
+
     /// Accu van de camera in de status (zoals een Canon hem meldt); `None` = geen accu.
     pub fn set_battery_pct(&self, pct: Option<u8>) {
         self.state().battery_pct = pct;

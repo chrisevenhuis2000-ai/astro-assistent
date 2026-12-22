@@ -32,8 +32,8 @@ use nachtwacht_devices::sim::guide::GuideLink;
 use nachtwacht_devices::sim::{SimClock, SimConfig, SkySource, World};
 use nachtwacht_i18n::tr;
 use nachtwacht_solve::hips::{TileCache, DSS2_COLOR};
-use nachtwacht_solve::practice::PracticeSky;
-use nachtwacht_solve::{download, SimCatalog, StarCatalog};
+use nachtwacht_solve::practice::{InventedCatalog, PracticeSky};
+use nachtwacht_solve::{download, StarCatalog};
 use serde_json::json;
 
 use crate::Shared;
@@ -174,6 +174,7 @@ pub struct Practice {
     mishaps: Vec<(Duration, Mishap)>,
     /// Sinds wanneer de sequentie loopt.
     running_since: Option<DateTime<Utc>>,
+    was_running: bool,
     /// Het tempo van voor een vraag van de sequencer.
     resume_rate: Option<f64>,
     /// Wat er in de nacht gebeurde, voor het tabblad Oefenen.
@@ -383,7 +384,7 @@ pub fn begin(
     let start = start_time(&night, o.moment);
     let (catalog, real_stars): (Arc<dyn StarCatalog>, bool) = match download::open_default() {
         Ok(c) => (Arc::new(c), true),
-        Err(_) => (Arc::new(SimCatalog), false),
+        Err(_) => (Arc::new(InventedCatalog), false),
     };
     let online = std::env::var_os("NACHTWACHT_OFFLINE").is_none();
     let tiles = Arc::new(TileCache::new(DSS2_COLOR, &TileCache::default_root()));
@@ -423,6 +424,7 @@ pub fn begin(
         auto: o.auto.then_some(0),
         mishaps,
         running_since: None,
+        was_running: false,
         resume_rate: None,
         journal: vec![],
         scope_open: false,
@@ -488,6 +490,11 @@ impl Shared {
             if running && pr.running_since.is_none() {
                 pr.running_since = Some(now);
             }
+            // de sequentie hield op: de tijd weer gewoon
+            if pr.was_running && !running {
+                clock::set_rate(1.0);
+            }
+            pr.was_running = running;
             let ran = match pr.running_since {
                 Some(t) if running => now - t,
                 _ => Duration::zero(),
@@ -506,7 +513,7 @@ impl Shared {
                     }
                     Mishap::Battery => {
                         w.set_battery_pct(Some(12));
-                        pr.note(tr!("De accu van de camera is bijna leeg"));
+                        pr.note(tr!("De accu van de camera is bijna leeg: zet bij Telescoop een volle in, kies dan Hervatten bij Sequentie"));
                     }
                 }
             }
@@ -533,12 +540,25 @@ impl Shared {
                 clock::set_rate(rate);
             }
         }
+        self.practice_battery(ctx, running);
         self.practice_check();
         self.practice_auto(ctx);
         self.practice_pending(ctx);
         // de klok in de strook loopt mee
         let ms = if clock::rate() > 1.0 { 200 } else { 500 };
         ctx.request_repaint_after(std::time::Duration::from_millis(ms));
+    }
+
+    /// Testhaak `vanzelf`: na een lege accu een volle erin en hervatten.
+    fn practice_battery(&mut self, ctx: &eframe::egui::Context, running: bool) {
+        let w = World::shared();
+        let auto = self.practice.as_ref().is_some_and(|p| p.auto.is_some());
+        if !auto || running || w.battery_pct().is_none_or(|b| b >= 20) {
+            return;
+        }
+        w.set_battery_pct(Some(100));
+        clock::set_rate(60.0);
+        self.seq_start(ctx, nachtwacht_sequence::ResumeMode::Auto);
     }
 
     /// Vraag alles wat loopt om te stoppen. Geeft `true` zodra er niets meer loopt.

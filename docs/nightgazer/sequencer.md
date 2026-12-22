@@ -254,7 +254,8 @@ atomisch herschreven (tijdelijk bestand, naar schijf, hernoemen): na een strooms
 het oude of het nieuwe bestand, nooit een half. Het checkpoint hoort bij een plan via de
 *vingerafdruk* (namen, posities, panelen en set-labels van de blokken; aantallen en opties
 mogen wijzigen) en bij één nacht. Opnames die al op schijf stonden maar nog niet in het
-checkpoint, tellen mee.
+checkpoint, tellen mee. Ook na *afbreken* (lege accu, kabel los) blijft de nacht te hervatten:
+verhelp de oorzaak en kies *Hervatten*.
 
 ## Indelingen
 

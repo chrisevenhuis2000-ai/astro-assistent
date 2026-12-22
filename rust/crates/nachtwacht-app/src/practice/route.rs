@@ -548,6 +548,8 @@ impl Shared {
         let c = World::shared().config();
         let lights = self.seq.run.as_ref().is_some_and(|r| {
             r.running() && r.snap.state == nachtwacht_sequence::RunState::Exposing
+                // bij darks en bias hoort de dop er juist op
+                && r.snap.set.as_deref().is_some_and(|s| s.starts_with("LIGHT"))
         });
         if c.lens_cap && (lights || self.devices.solve.busy()) {
             Some(tr!("De dop zit nog op de telescoop: de camera ziet niets."))

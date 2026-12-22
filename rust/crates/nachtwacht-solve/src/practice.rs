@@ -22,13 +22,16 @@ use nachtwacht_devices::sim::{field_stars, Glow, SimSky, SimStar};
 
 use crate::framing::View;
 use crate::hips::{self, TileCache};
-use crate::StarCatalog;
+use crate::{CatalogStar, SolveError, StarCatalog};
 
 /// Zwakste ster van de vulling.
 const FILL_FAINTEST: f64 = 15.5;
 /// Sterren van de vulling per vierkante graad midden in de Melkweg; bij de galactische polen
 /// een achtste daarvan.
 const FILL_PER_SQ_DEG: f64 = 2400.0;
+/// Dichtheid en grens van [`InventedCatalog`].
+const INVENTED_PER_SQ_DEG: f64 = 200.0;
+const INVENTED_FAINTEST: f64 = 13.0;
 /// Pixels per zijde van een nevelbeeld.
 const GLOW_SIZE: usize = 1400;
 /// Zoveel plekken blijven in het geheugen.
@@ -38,6 +41,48 @@ const FETCH_LIMIT: Duration = Duration::from_secs(20);
 /// Waarde (zie `GLOW_MAG`) van het helderste deel van de foto: ongeveer magnitude 19 per
 /// boogseconde².
 const PHOTO_PEAK: f32 = 14.0;
+
+/// Verzonnen sterren voor de oefenhemel zolang de sterrencatalogus niet is opgehaald. Anders dan
+/// [`crate::SimCatalog`] net zo dicht en helder als de echte hemel: op een opname van een paar
+/// seconden met een groot stelsel in beeld staan er genoeg om op te lossen.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct InventedCatalog;
+
+impl StarCatalog for InventedCatalog {
+    fn stars_in_cone_at(
+        &self,
+        ra_deg: f64,
+        dec_deg: f64,
+        radius_deg: f64,
+        mag_limit: f64,
+        _epoch_year: f64,
+    ) -> Result<Vec<CatalogStar>, SolveError> {
+        Ok(field_stars(
+            ra_deg,
+            dec_deg,
+            radius_deg,
+            0x6f65_6665_6e65_6e21,
+            INVENTED_PER_SQ_DEG,
+            INVENTED_FAINTEST,
+        )
+        .into_iter()
+        .filter(|s| s.mag <= mag_limit)
+        .map(|s| CatalogStar {
+            ra_deg: s.ra_deg,
+            dec_deg: s.dec_deg,
+            mag: s.mag as f32,
+        })
+        .collect())
+    }
+
+    fn faintest_mag(&self) -> f64 {
+        INVENTED_FAINTEST
+    }
+
+    fn name(&self) -> String {
+        "oefenhemel".into()
+    }
+}
 
 /// Waar de nevels van een plek vandaan komen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

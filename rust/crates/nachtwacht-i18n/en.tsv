@@ -3939,7 +3939,10 @@ Ga erheen	Go there
 De oefening begint	The practice session starts
 Er trekt een wolkenband over	A band of clouds passes over
 PHD2 raakt de geleidester kwijt	PHD2 loses the guide star
-De accu van de camera is bijna leeg	The camera battery is almost empty
+De accu van de camera is bijna leeg: zet bij Telescoop een volle in, kies dan Hervatten bij Sequentie	The camera battery is almost empty: insert a full one under Telescope, then choose Resume under Sequence
+Volle accu	Full battery
+Zet een opgeladen accu in de camera	Put a charged battery in the camera
+Een volle accu in de camera gezet	Put a full battery in the camera
 W	W
 hoogte {a}°  azimut {b}°	altitude {a}°  azimuth {b}°
 sleep om te draaien	drag to rotate

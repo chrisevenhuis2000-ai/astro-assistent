@@ -1227,6 +1227,7 @@ fn wide_label(ui: &mut Ui, width: f32, text: RichText) {
     ui.vertical(|ui| {
         ui.set_max_width(width);
         ui.set_min_width(width);
+        ui.add_space(6.0);
         ui.add(egui::Label::new(text).wrap());
     });
 }

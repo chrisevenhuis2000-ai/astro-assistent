@@ -514,7 +514,7 @@ pub fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             w.set_flat(flat.then(SimFlat::default));
         }
         let mut mask = cfg.bahtinov.is_some();
-        if check(ui, p, &mut mask, tr!("Bahtinov-masker")).changed() {
+        if check(ui, p, &mut mask, tr!("Bahtinov")).changed() {
             w.set_bahtinov(mask.then(SimBahtinov::default));
         }
     });
@@ -584,6 +584,14 @@ pub fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 pr.link().lose_star(30);
             }
             note = Some(tr!("PHD2 raakt de geleidester kwijt"));
+        }
+        if w.battery_pct().is_some_and(|b| b < 20)
+            && compact(ui, RichText::new(tr!("Volle accu")).color(p.accent))
+                .on_hover_text(tr!("Zet een opgeladen accu in de camera"))
+                .clicked()
+        {
+            w.set_battery_pct(Some(100));
+            note = Some(tr!("Een volle accu in de camera gezet"));
         }
         for (kind, off, on, said) in [
             (
