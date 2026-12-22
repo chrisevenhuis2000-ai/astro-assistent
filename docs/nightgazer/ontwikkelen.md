@@ -129,7 +129,7 @@ toestand zonder klikken:
 | `NACHTWACHT_WEATHER_FILE` | weer uit een Open-Meteo-JSON in plaats van online |
 | `NACHTWACHT_IMAGE_FILE` | open dit FITS in *Beeld* |
 | `NACHTWACHT_EDIT_FILE`, `_STEPS`, `_KIND` | open in *Bewerken*, speel een werkstroom-JSON af, kies een stap |
-| `NACHTWACHT_EDIT_MASK=<soort>` | zet een masker klaar (`helderheid`, `sterren`, `bereik`, `kleur`) en toon het |
+| `NACHTWACHT_EDIT_MASK=<soort>` | zet een masker klaar (`helderheid`, `sterren`, `bereik`, `kleur`, `getekend`) en toon het |
 | `NACHTWACHT_EDIT_CMDS` | consoleopdrachten, gescheiden door `;`, die na het laden draaien (bv. `proces ruis; preview 0.3 0.3 0.6 0.6`) |
 | `NACHTWACHT_APASS_FILE` | lees de APASS-sterren uit dit VizieR-TSV-bestand in plaats van ze te downloaden (voor tests en schermafbeeldingen van *Kleurkalibratie*, ook met `NACHTWACHT_OFFLINE=1`). Geldt voor de app en `nightgazer-cli kleur`. |
 | `NACHTWACHT_EDIT_PROJECT` | open dit `.ngproj` in *Bewerken* |
@@ -201,6 +201,10 @@ NACHTWACHT_EDIT_KIND=gradient-punten \
 NACHTWACHT_EDIT_KIND=kleurkalibratie NACHTWACHT_APASS_FILE=apass.tsv NACHTWACHT_EDIT_CMDS=meten
 NACHTWACHT_EDIT_KIND=deconvolutie NACHTWACHT_EDIT_CMDS="meten; preview 0.45 0.6 0.6 0.75"
 NACHTWACHT_EDIT_STEPS=met-sterren-weg.json NACHTWACHT_EDIT_CMDS="toon sterren"
+# 0.40: PixelMath met een tweede beeld, retouchevlekken (x y straal [bronx brony]), een tweede tabje
+NACHTWACHT_EDIT_KIND=pixel-math NACHTWACHT_EDIT_CMDS="zet bronnen ha=ha.fits; zet formule max(T, ha)"
+NACHTWACHT_EDIT_KIND=retoucheren NACHTWACHT_EDIT_CMDS="zet vlekken 0.3 0.4 0.03|0.6 0.55 0.04 0.7 0.6"
+NACHTWACHT_EDIT_CMDS="erbij ander.xisf; proces pixel-math"
 ```
 
 Demogegevens voor *Stapelen* en *Combineren* (een mononacht L, R, G, B, Hα, OIII, SII met een

@@ -64,9 +64,11 @@ impl Shared {
         if self.edit.working() {
             return false;
         }
-        let mut fresh = EditState::default();
-        fresh.icons = self.edit.icons.clone();
-        fresh.stf = self.edit.stf;
+        let fresh = EditState {
+            icons: self.edit.icons.clone(),
+            stf: self.edit.stf,
+            ..Default::default()
+        };
         let old = std::mem::replace(&mut self.edit, fresh);
         let slot = self.edit_docs.slot;
         self.edit_docs.parked.insert(slot, old);

@@ -103,7 +103,7 @@ fn clone_spot(img: &mut Image, cx: f32, cy: f32, r: f32, zacht: f32, sx: f32, sy
     let (icx, icy) = (cx.round() as isize, cy.round() as isize);
     for y in (icy - ri).max(0)..=(icy + ri).min(h - 1) {
         for x in (icx - ri).max(0)..=(icx + ri).min(w - 1) {
-            let d = (((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)) as f32).sqrt();
+            let d = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
             if d > r {
                 continue;
             }

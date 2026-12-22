@@ -855,8 +855,15 @@ impl Shared {
                 } else if let Some(wf) = s.auto_replay.take() {
                     self.edit_replay(ctx, wf);
                 }
-                for c in std::mem::take(&mut self.edit.pending_cmds) {
+                let mut cmds = std::mem::take(&mut self.edit.pending_cmds).into_iter();
+                while let Some(c) = cmds.next() {
+                    let tabs = self.edit_docs.count();
                     self.edit_command(ctx, &c);
+                    if self.edit_docs.count() != tabs {
+                        // een nieuw tabje: de rest hoort bij het beeld dat daar nu laadt
+                        self.edit.pending_cmds = cmds.collect();
+                        break;
+                    }
                 }
             }
             Err(e) => {
@@ -1392,6 +1399,7 @@ impl Shared {
             Command::Help
                 | Command::Clear
                 | Command::Open(_)
+                | Command::OpenTab(_)
                 | Command::ProjectOpen(_)
                 | Command::Abort
                 | Command::Status
@@ -1417,6 +1425,14 @@ impl Shared {
             Command::Open(p) => {
                 self.edit.path = crate::files::clean(&p);
                 self.edit_open(ctx);
+            }
+            Command::OpenTab(p) => {
+                if self.edit_doc_new() {
+                    self.edit.path = crate::files::clean(&p);
+                    self.edit_open(ctx);
+                } else {
+                    self.edit_log(Level::Warn, tr!("Wacht tot het rekenen klaar is"));
+                }
             }
             Command::Apply => self.edit_apply(ctx),
             Command::Undo => self.edit.undo(),

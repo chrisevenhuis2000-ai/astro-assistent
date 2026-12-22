@@ -1333,19 +1333,29 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
                 if let Some(nachtwacht_imaging::mask::MaskKind::Getekend { streken, .. }) =
                     s.mask.as_mut().map(|m| &mut m.soort)
                 {
-                    // niet elke muisbeweging een tik: pas als het penseel een stuk opschoof
-                    let far = streken.last().is_none_or(|l| {
-                        l.wissen != brush.erase
-                            || ((l.x - uvp.x).powi(2) + (l.y - uvp.y).powi(2)).sqrt()
-                                > brush.radius * 0.35
-                    });
-                    if far {
-                        streken.push(nachtwacht_imaging::mask::Stroke {
-                            x: uvp.x.clamp(0.0, 1.0),
-                            y: uvp.y.clamp(0.0, 1.0),
-                            straal: brush.radius,
-                            wissen: brush.erase,
-                        });
+                    // niet elke muisbeweging een tik: pas als het penseel een stuk opschoof;
+                    // bij een snelle haal de tussenliggende tikken erbij, zodat de lijn dicht blijft
+                    let step = brush.radius * 0.35;
+                    let (tx, ty) = (uvp.x.clamp(0.0, 1.0), uvp.y.clamp(0.0, 1.0));
+                    let from = streken
+                        .last()
+                        .filter(|l| {
+                            l.wissen == brush.erase && !resp.drag_started() && !resp.clicked()
+                        })
+                        .map(|l| (l.x, l.y));
+                    let dist = from.map(|(x, y)| ((x - tx).powi(2) + (y - ty).powi(2)).sqrt());
+                    if dist.is_none_or(|d| d > step) {
+                        let n = dist.map_or(1, |d| ((d / step).ceil() as usize).clamp(1, 400));
+                        let (fx, fy) = from.unwrap_or((tx, ty));
+                        for i in 1..=n {
+                            let t = i as f32 / n as f32;
+                            streken.push(nachtwacht_imaging::mask::Stroke {
+                                x: fx + (tx - fx) * t,
+                                y: fy + (ty - fy) * t,
+                                straal: brush.radius,
+                                wissen: brush.erase,
+                            });
+                        }
                         s.mask_show = true;
                         s.touch();
                     }
@@ -1437,7 +1447,7 @@ fn viewer(ui: &mut Ui, p: &Palette, sh: &mut Shared, width: f32) {
                 &painter,
                 p,
                 rect.left_top() + vec2(8.0, 34.0),
-                tr!("Na het bijsnijden"),
+                tr!("Maat veranderd"),
             );
         }
     }
@@ -1689,11 +1699,25 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     }
                 });
                 if let Some(pad) = add {
-                    let naam = ["a", "b", "c", "d", "e", "f", "g", "h"]
-                        .into_iter()
-                        .find(|n| !bronnen.iter().any(|b| b.naam == *n))
-                        .unwrap_or("z")
-                        .to_string();
+                    // de bestandsnaam als naam in de formule, als dat een geldige naam is
+                    let stem: String = std::path::Path::new(&pad)
+                        .file_stem()
+                        .map(|n| n.to_string_lossy().to_lowercase())
+                        .unwrap_or_default()
+                        .chars()
+                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                        .collect();
+                    let free_name = |n: &str| !bronnen.iter().any(|b| b.naam == n);
+                    let naam =
+                        if nachtwacht_imaging::pixelmath::valid_name(&stem) && free_name(&stem) {
+                            stem
+                        } else {
+                            ["a", "b", "c", "d", "e", "f", "g", "h"]
+                                .into_iter()
+                                .find(|n| free_name(n))
+                                .unwrap_or("z")
+                                .to_string()
+                        };
                     bronnen.push(nachtwacht_imaging::workflow::MathSource { naam, pad });
                     sh.edit.touch();
                 }

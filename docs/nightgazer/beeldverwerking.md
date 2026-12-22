@@ -329,6 +329,40 @@ Lab-kleur, zodat de donkere achtergrond geen extra kleurruis krijgt.
   (fijne, heldere structuren uit de mediaantransformatie). Eén stap is meestal genoeg; met 731 mm
   en de pixels van de 6D zijn sterren een paar pixels groot.
 - **Bijsnijden**: haal de randen weg waar na het uitlijnen niet alle subs overlappen.
+- **Draaien en spiegelen**: zet het beeld rechtop (noorden boven) of gelijk aan een eerdere
+  opname. Kwartslagen en spiegelen kosten geen scherpte, omdat er niets herberekend wordt.
+- **Retoucheren**: werk een laatste vlek weg (rest van een satellietspoor, hete pixel,
+  stofkring die de flat niet wegkreeg). Doe dit zo laat mogelijk en zo weinig mogelijk: wat
+  je hier invult is geen gemeten hemel meer.
+
+### Bewaren: FITS, XISF, PNG en JPG
+
+Het eindbeeld gaat naar `.bewerkt.fits` (32 bit, om later verder te bewerken), `.bewerkt.png`
+(16 bit) en `.bewerkt.jpg`; op verzoek ook `.bewerkt.xisf` voor wie in PixInsight verder wil.
+PNG en JPG krijgen het **sRGB-profiel** mee. De stretch van Nightgazer levert al waarden die
+bedoeld zijn om zo op een scherm te staan; het profiel zegt dat er ook bij, zodat een browser,
+telefoon of afdrukdienst niet hoeft te raden. Een FITS of XISF heeft geen profiel nodig: dat
+zijn meetgegevens.
+
+## PixelMath: zelf rekenen met beelden
+
+Voor alles waar geen kant-en-klare stap voor is: twee beelden mengen, een kanaal vervangen,
+een eigen masker als beeld maken, een vignet of een proefbewerking. Zie *PixelMath* in
+[tabbladen.md](tabbladen.md) voor de schrijfwijze. Een paar gangbare recepten:
+
+| Doel | Formule |
+|---|---|
+| Hα in het rode kanaal mengen | rood: `max(R, ha)` of `R + 0.4 * (ha - med(ha))`; groen `G`; blauw `B` |
+| Achtergrond op nul | `T - med(T)` |
+| Twee stapels middelen | `(T + b) / 2` |
+| Heldere kern begrenzen | `iif(T > 0.8, 0.8, T)` |
+| Synthetisch groen bij HOO | groen: `0.5 * R + 0.5 * B` |
+| Negatief | `~T` |
+
+De andere beelden moeten even groot en uitgelijnd zijn; gebruik daarvoor de uitgelijnde
+masters uit *Stapelen* of *Combineren*. Statistiek als `med(T)` wordt op het hele kanaal
+gemeten. Een preview op volle resolutie slaat PixelMath over (de stap heeft het hele beeld
+nodig); je ziet hem op het werkbeeld.
 
 ## Hα en RGB combineren
 

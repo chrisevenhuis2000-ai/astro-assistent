@@ -694,14 +694,7 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
         Step::Retoucheren { vlekken, zacht } => {
             let id = egui::Id::unique("bewerken-vlek");
             let mut pct = retouch_radius(ui.ctx()) * 100.0;
-            if slider(
-                ui,
-                p,
-                tr!("Nieuwe vlek (% breedte)"),
-                &mut pct,
-                0.2..=8.0,
-                false,
-            ) {
+            if slider(ui, p, tr!("Grootte (%)"), &mut pct, 0.2..=8.0, false) {
                 ui.ctx().data_mut(|d| d.insert_temp(id, pct / 100.0));
             }
             ch |= slider(ui, p, tr!("Zachte rand"), zacht, 0.0..=0.9, false);
@@ -709,15 +702,10 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
             for (i, v) in vlekken.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "{}  {:.0}%, {:.0}%",
-                            i + 1,
-                            v.x * 100.0,
-                            v.y * 100.0
-                        ))
-                        .monospace()
-                        .size(12.0)
-                        .color(p.ink),
+                        RichText::new(format!("{} {:.0},{:.0}", i + 1, v.x * 100.0, v.y * 100.0))
+                            .monospace()
+                            .size(12.0)
+                            .color(p.ink),
                     );
                     let mut r = v.straal * 100.0;
                     if ui
@@ -733,23 +721,17 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
                         v.straal = r / 100.0;
                         ch = true;
                     }
-                    ui.label(
-                        RichText::new(if v.bron.is_some() {
-                            tr!("klonen")
-                        } else {
-                            tr!("opvullen")
-                        })
-                        .size(11.5)
-                        .color(p.muted),
-                    );
-                    if v.bron.is_some()
-                        && ui
-                            .small_button(tr!("geen bron"))
+                    if v.bron.is_some() {
+                        if ui
+                            .small_button(tr!("klonen ↺"))
                             .on_hover_text(tr!("Weer opvullen uit de omgeving"))
                             .clicked()
-                    {
-                        v.bron = None;
-                        ch = true;
+                        {
+                            v.bron = None;
+                            ch = true;
+                        }
+                    } else {
+                        ui.label(RichText::new(tr!("opvullen")).size(11.5).color(p.muted));
                     }
                     if ui.small_button("×").clicked() {
                         remove = Some(i);
@@ -1503,14 +1485,7 @@ pub fn mask_ui(
                 }
             });
             let mut pct = b.radius * 100.0;
-            if slider(
-                ui,
-                p,
-                tr!("Penseel (% breedte)"),
-                &mut pct,
-                0.3..=15.0,
-                false,
-            ) {
+            if slider(ui, p, tr!("Grootte (%)"), &mut pct, 0.3..=15.0, false) {
                 b.radius = pct / 100.0;
             }
             b.store(ui.ctx());
