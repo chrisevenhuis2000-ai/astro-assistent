@@ -643,6 +643,20 @@ dat helpt, een regel met wat hij gemeten of gedaan heeft.
   sparen* houdt sterkernen scherp. Op lineaire data stabiliseert hij eerst de ruis (die groeit
   met het signaal); het paneel zegt of dat gebeurde. In voor/na krijgt *na* bij ruis en
   deconvolutie dezelfde schermstretch als *voor*, zodat je eerlijk vergelijkt.
+- **AI-model** (*Detail*): draait een AI-model dat je zelf hebt, als ONNX-bestand (`.onnx`).
+  Nightgazer levert geen model mee; de bekende modellen voor sterren weg en ruis hebben een
+  eigen licentie (vaak alleen voor niet-commercieel gebruik), dus haal ze zelf op en lees die
+  licentie. Kies het bestand bij *Model*; eronder staat wat het model verwacht. *Uitkomst is*
+  *het beeld* voor een model dat het beeld verbetert (ruis, scherpte), of *het beeld zonder
+  sterren*: dan gaan de sterren apart en zet *Sterren terug* ze later terug. *Hoeveelheid*
+  mengt de uitkomst met het origineel. *Tegel* en *Overlap* bepalen de stukken waarin het
+  beeld door het model gaat (een model met een vaste grootte kiest de tegel zelf); meer
+  overlap geeft minder kans op naden en kost tijd. *Model rekent in* is 0..1 voor de meeste
+  modellen. *Lineair beeld tijdelijk stretchen* laat je aan staan voor een lineair beeld: de
+  meeste modellen zijn getraind op gestretchte beelden. Het model rekent op de processor;
+  probeer het eerst op een preview, want een heel beeld kan lang duren. Werkt een model niet,
+  dan zegt de melding waarom (geen ONNX, een invoer die geen beeld is, een uitkomst van een
+  andere grootte, of een laag die niet ondersteund wordt).
 - **Sterren weg** (*Sterren*): splitst het beeld in een sterloos beeld en een sterrenlaag die
   apart wordt bewaard. *Drempel* (σ), *Groei* van de voetafdruk, *Rand* (zachte rand in
   pixels), *Max. ster* (grootste ster met halo) en *Ruis in de gaten*. Daarna bewerk je de nevel

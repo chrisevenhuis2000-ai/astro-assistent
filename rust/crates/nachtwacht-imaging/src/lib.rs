@@ -38,6 +38,7 @@ pub mod mosaic;
 pub mod narrowband;
 pub mod night;
 pub mod nlm;
+pub mod onnx;
 pub mod palette;
 pub mod par;
 pub mod pcc;

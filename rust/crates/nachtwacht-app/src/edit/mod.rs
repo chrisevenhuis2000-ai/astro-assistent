@@ -1126,6 +1126,7 @@ impl Shared {
     /// Lopend werk stoppen (na de huidige stap).
     pub fn edit_abort(&mut self) {
         self.edit.cancel.store(true, Ordering::Relaxed);
+        nachtwacht_imaging::onnx::request_abort();
         // een lopend voorbeeld negeren we gewoon
         self.edit.trial_id += 1;
         self.edit.running = None;

@@ -748,6 +748,140 @@ pub fn params_ui(ui: &mut Ui, p: &Palette, step: &mut Step, histo: Option<&Histo
                 tr!("Klik op een vlek in het beeld om hem weg te werken: hij wordt opgevuld uit de omgeving. Shift+klik daarna op een schone plek om die plek erheen te kopiëren (klonen). Klik op een cirkel om hem weer weg te halen."),
             );
         }
+        Step::AiModel {
+            model,
+            rol,
+            tegel,
+            overlap,
+            bereik,
+            rekken,
+            hoeveelheid,
+        } => {
+            use nachtwacht_imaging::onnx::{self, Range};
+            use nachtwacht_imaging::workflow::AiRol;
+            hint(
+                ui,
+                p,
+                tr!("Draait een AI-model dat je zelf hebt: een ONNX-bestand (.onnx), bijvoorbeeld voor ruis of om sterren weg te halen. Nightgazer levert geen model mee; let zelf op de licentie van het model dat je gebruikt."),
+            );
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr!("Model")).color(p.ink));
+                let r = ui.add(
+                    egui::TextEdit::singleline(model)
+                        .hint_text(tr!("modelbestand (.onnx)"))
+                        .desired_width((ui.available_width() - 40.0).max(60.0)),
+                );
+                ch |= r.lost_focus();
+                if ui
+                    .button("…")
+                    .on_hover_text(tr!("Bestand kiezen"))
+                    .clicked()
+                {
+                    if let Some(f) = crate::files::pick_file(model, tr!("ONNX-model"), &["onnx"]) {
+                        *model = f;
+                        ch = true;
+                    }
+                }
+            });
+            // wat het bestand over zichzelf zegt; één keer lezen per bestand
+            let path = model.trim().to_string();
+            let mut fixed = false;
+            if !path.is_empty() {
+                let id = egui::Id::unique("ai-model-info");
+                let known: Option<(String, Result<onnx::ModelInfo, String>)> =
+                    ui.data(|d| d.get_temp(id));
+                let info = match known {
+                    Some((k, v)) if k == path => v,
+                    _ => {
+                        let v = onnx::inspect(std::path::Path::new(&path));
+                        ui.data_mut(|d| d.insert_temp(id, (path.clone(), v.clone())));
+                        v
+                    }
+                };
+                match info {
+                    Ok(i) => {
+                        fixed = i.fixed.is_some();
+                        let kind = if i.channels == 1 {
+                            tr!("mono (kleur gaat per kanaal)")
+                        } else {
+                            tr!("kleur")
+                        };
+                        let size = match i.fixed {
+                            Some((h, w)) => tr!("vaste tegels van {a} × {a2}", a = w, a2 = h),
+                            None => tr!("vrije tegelgrootte").to_string(),
+                        };
+                        hint(
+                            ui,
+                            p,
+                            &tr!("Invoer {a}: {a2}, {a3}.", a = i.shape, a2 = kind, a3 = size),
+                        );
+                    }
+                    Err(e) => {
+                        ui.label(RichText::new(e).size(12.0).color(p.critical));
+                    }
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(tr!("Uitkomst is")).color(p.ink));
+                for (label, v, tip) in [
+                    (
+                        tr!("het beeld"),
+                        AiRol::Beeld,
+                        tr!("Het model geeft het bewerkte beeld terug (minder ruis, scherper)"),
+                    ),
+                    (
+                        tr!("het beeld zonder sterren"),
+                        AiRol::Sterloos,
+                        tr!("Het model geeft het beeld zonder sterren terug. De sterren gaan apart, zodat \"Sterren terug\" ze later terugzet."),
+                    ),
+                ] {
+                    if ui
+                        .add(egui::Button::new(label).selected(*rol == v))
+                        .on_hover_text(tip)
+                        .clicked()
+                    {
+                        *rol = v;
+                        ch = true;
+                    }
+                }
+            });
+            ch |= slider(ui, p, tr!("Hoeveelheid"), hoeveelheid, 0.0..=1.0, false);
+            ui.add_enabled_ui(!fixed, |ui| {
+                ch |= uslider(
+                    ui,
+                    p,
+                    tr!("Tegel (px)"),
+                    tegel,
+                    onnx::TILE_MIN..=onnx::TILE_MAX,
+                );
+            });
+            ch |= uslider(ui, p, tr!("Overlap (px)"), overlap, 0..=128);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(tr!("Model rekent in")).color(p.ink));
+                for (label, v) in [("0..1", Range::NulEen), ("-1..1", Range::MinEen)] {
+                    if ui
+                        .add(egui::Button::new(label).selected(*bereik == v))
+                        .clicked()
+                    {
+                        *bereik = v;
+                        ch = true;
+                    }
+                }
+            });
+            ch |= check(
+                ui,
+                p,
+                rekken,
+                RichText::new(tr!("Lineair beeld tijdelijk stretchen voor het model")).color(p.ink),
+            )
+            .on_hover_text(tr!("De meeste modellen zijn getraind op gestretchte beelden. Staat dit aan, dan wordt een lineair beeld voor het model gestretcht en daarna teruggerekend, zodat het lineair blijft."))
+            .changed();
+            hint(
+                ui,
+                p,
+                tr!("Het model rekent op de processor, in tegels. Een groot beeld met een groot model kan minuten tot veel langer duren; probeer het eerst op een preview. Afbreken stopt na de tegels die bezig zijn."),
+            );
+        }
         Step::PixelMath {
             formule,
             r,

@@ -52,6 +52,7 @@ fn groups() -> [(&'static str, &'static [Kind]); 7] {
                 Kind::Ruis,
                 Kind::RuisNlm,
                 Kind::Verscherpen,
+                Kind::AiModel,
             ],
         ),
         (tr!("STERREN"), &[Kind::SterrenWeg, Kind::SterrenTerug]),
@@ -244,7 +245,7 @@ fn textures(ctx: &egui::Context, p: &Palette, s: &mut EditState) {
 fn same_stf(k: Kind) -> bool {
     matches!(
         k,
-        Kind::Ruis | Kind::RuisNlm | Kind::Deconvolutie | Kind::Verscherpen
+        Kind::Ruis | Kind::RuisNlm | Kind::Deconvolutie | Kind::Verscherpen | Kind::AiModel
     )
 }
 
@@ -534,6 +535,12 @@ fn file_row(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 {
                     abort = true;
                 }
+                let work = match nachtwacht_imaging::onnx::progress() {
+                    Some((done, total)) => {
+                        tr!("{a} · tegel {a2} van {a3}", a = work, a2 = done, a3 = total)
+                    }
+                    None => work.to_string(),
+                };
                 ui.add(egui::Label::new(RichText::new(work).color(p.muted)).truncate());
                 crate::fx::orbit_spinner(ui, p, 18.0);
             });
