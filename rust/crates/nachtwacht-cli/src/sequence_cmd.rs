@@ -246,7 +246,7 @@ fn show(a: &Args) -> Result<(), String> {
         let plans = list_plans(&dir);
         if plans.is_empty() {
             println!(
-                "Nog geen plannen in {}. Maak er een met: nachtwacht sequentie nieuw NAAM --doel M42",
+                "Nog geen plannen in {}. Maak er een met: nightgazer-cli sequentie nieuw NAAM --doel M42",
                 dir.display()
             );
         }
@@ -650,7 +650,7 @@ fn start(a: &Args, s: &Settings, resume: bool) -> Result<(), String> {
     if resume {
         if found.is_none() {
             return Err(format!(
-                "Geen onderbroken nacht voor dit plan in {}. Start hem met: nachtwacht sequentie start {}",
+                "Geen onderbroken nacht voor dit plan in {}. Start hem met: nightgazer-cli sequentie start {}",
                 dir.display(),
                 path.display()
             ));
