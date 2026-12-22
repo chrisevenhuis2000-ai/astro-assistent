@@ -55,15 +55,17 @@ use nachtwacht_i18n::tr;
 use serde_json::json;
 
 /// Sleutels in `settings.json` → `apparatuur`, in de volgorde van [`DeviceKind::ALL`].
-const KIND_KEYS: [&str; 4] = ["montering", "camera", "focuser", "filterwiel"];
+const KIND_KEYS: [&str; 6] = [
+    "montering",
+    "camera",
+    "focuser",
+    "filterwiel",
+    "rotator",
+    "flatpaneel",
+];
 
 pub fn idx(kind: DeviceKind) -> usize {
-    match kind {
-        DeviceKind::Mount => 0,
-        DeviceKind::Camera => 1,
-        DeviceKind::Focuser => 2,
-        DeviceKind::FilterWheel => 3,
-    }
+    kind.index()
 }
 
 /// Bericht van een werkthread naar het scherm.
@@ -123,18 +125,18 @@ pub struct DevicesState {
     hub: Option<Arc<DeviceHub>>,
     loaded: bool,
     /// Gekozen driver per soort (volgorde [`DeviceKind::ALL`]).
-    pub choices: [DriverChoice; 4],
+    pub choices: [DriverChoice; 6],
     /// Met welke keuze het apparaat nu aan de hub hangt.
-    attached: [Option<DriverChoice>; 4],
-    pub alpaca: [AlpacaEdit; 4],
-    pub search: [connect::SearchState; 4],
+    attached: [Option<DriverChoice>; 6],
+    pub alpaca: [AlpacaEdit; 6],
+    pub search: [connect::SearchState; 6],
     /// iOptron: poort en baudrate zoals gekozen, en de gevonden poorten.
     pub ioptron: native::IoptronEdit,
     pub ports: native::PortList,
     /// ASCOM: laatst gekozen driver per soort, de geïnstalleerde drivers en het venster.
-    pub ascom: [String; 4],
-    pub ascom_list: [native::AscomList; 4],
-    pub ascom_setup: [native::AscomSetup; 4],
+    pub ascom: [String; 6],
+    pub ascom_list: [native::AscomList; 6],
+    pub ascom_setup: [native::AscomSetup; 6],
     /// Instellingen van een gekoppelde iOptron-montering.
     pub iopt: ioptron_panel::IoptronUi,
     /// Canon: laatst gekozen camera (id leeg = de eerste Canon) met zijn naam, de gevonden
@@ -468,6 +470,10 @@ impl Shared {
                 DeviceKind::Focuser => config::open_focuser(&choice).map(|d| hub.attach_focuser(d)),
                 DeviceKind::FilterWheel => {
                     config::open_filter_wheel(&choice).map(|d| hub.attach_filter_wheel(d))
+                }
+                DeviceKind::Rotator => config::open_rotator(&choice).map(|d| hub.attach_rotator(d)),
+                DeviceKind::FlatPanel => {
+                    config::open_flat_panel(&choice).map(|d| hub.attach_flat_panel(d))
                 }
             };
             if ok.is_none() {
@@ -866,6 +872,8 @@ impl Shared {
                 (_, DeviceKind::Camera) => "ASCOM.Simulator.Camera".into(),
                 (_, DeviceKind::Focuser) => "ASCOM.Simulator.Focuser".into(),
                 (_, DeviceKind::FilterWheel) => "ASCOM.Simulator.FilterWheel".into(),
+                (_, DeviceKind::Rotator) => "ASCOM.Simulator.Rotator".into(),
+                (_, DeviceKind::FlatPanel) => "ASCOM.Simulator.CoverCalibrator".into(),
             };
             self.devices.ascom[i] = progid.clone();
             self.devices.choices[i] = DriverChoice::Ascom { progid };
@@ -1037,6 +1045,8 @@ pub fn activity_text(a: &Activity) -> Option<String> {
         Activity::Downloading => tr!("beeld ophalen").into(),
         Activity::MovingFocuser { target } => tr!("naar stand {a}", a = target),
         Activity::MovingFilter { .. } => tr!("filter wisselen").into(),
+        Activity::Rotating { target } => tr!("draaien naar {a}°", a = format!("{target:.1}")),
+        Activity::PanelBusy => tr!("flatpaneel bezig").into(),
     })
 }
 
@@ -1320,6 +1330,34 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 focus::af_card(ui, p, sh);
                 ui.add_space(10.0);
             }
+        }
+        let rot = sh.devices.connected(DeviceKind::Rotator);
+        let panel = sh.devices.connected(DeviceKind::FlatPanel);
+        if rot || panel {
+            let w = ui.available_width();
+            if rot && panel && w > 640.0 {
+                let half = (w - 10.0 - 2.0 * ui.spacing().item_spacing.x) / 2.0;
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(half);
+                        other::rotator_card(ui, p, sh);
+                    });
+                    ui.add_space(10.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(half);
+                        other::panel_card(ui, p, sh);
+                    });
+                });
+            } else {
+                if rot {
+                    other::rotator_card(ui, p, sh);
+                    ui.add_space(10.0);
+                }
+                if panel {
+                    other::panel_card(ui, p, sh);
+                }
+            }
+            ui.add_space(10.0);
         }
     }
     if sh.devices.any_attached() || !sh.devices.log.is_empty() {

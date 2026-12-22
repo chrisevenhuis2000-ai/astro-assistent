@@ -213,6 +213,208 @@ pub fn wheel_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     });
 }
 
+// ───────────────────────────── Rotator ─────────────────────────────
+
+pub fn rotator_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    let Some(view) = sh.devices.snap.rotator.clone() else {
+        return;
+    };
+    let st = view.status.unwrap_or_default();
+    let target = match view.state.activity {
+        Activity::Rotating { target } => Some(target),
+        _ => None,
+    };
+    let id = egui::Id::unique("rotator-doel");
+    let mut want: f64 = ui
+        .ctx()
+        .data(|d| d.get_temp(id))
+        .unwrap_or(st.position_deg.round());
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("ROTATOR"));
+            if target.is_some() || st.moving {
+                chip(ui, p, tr!("Draait"), p.accent);
+                crate::fx::orbit_spinner(ui, p, 18.0);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!("{:.1}°", st.position_deg))
+                    .size(26.0)
+                    .strong()
+                    .color(p.ink),
+            );
+            if let Some(t) = target {
+                ui.label(RichText::new(tr!("naar {a}°", a = format!("{t:.1}"))).color(p.muted));
+            }
+        });
+        if let Some(m) = st.mechanical_deg {
+            if nachtwacht_devices::angle_diff(m, st.position_deg).abs() > 0.05 {
+                ui.label(
+                    RichText::new(tr!("mechanisch {a}°", a = format!("{m:.1}")))
+                        .size(11.5)
+                        .color(p.faint),
+                );
+            }
+        }
+        ui.add_space(4.0);
+        let hub = sh.devices.hub().cloned();
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::DragValue::new(&mut want)
+                    .range(0.0..=359.9)
+                    .speed(0.5)
+                    .fixed_decimals(1)
+                    .suffix("°"),
+            );
+            if ui.button(tr!("Draai")).clicked() {
+                if let Some(h) = &hub {
+                    h.rotate_to(want);
+                }
+            }
+            if ui
+                .add_enabled(
+                    target.is_some() || st.moving,
+                    egui::Button::new(tr!("Stop")),
+                )
+                .clicked()
+            {
+                if let Some(h) = &hub {
+                    h.rotator_halt();
+                }
+            }
+            if ui
+                .button(tr!("Gelijkzetten"))
+                .on_hover_text(tr!(
+                    "Zeg dat de huidige stand de ingevulde hoek is, bijvoorbeeld de camerahoek uit plate solving. Er draait niets."
+                ))
+                .clicked()
+            {
+                if let Some(h) = &hub {
+                    h.rotator_sync(want);
+                }
+            }
+        });
+        ui.label(
+            RichText::new(tr!(
+                "De sequencer draait naar de camerahoek van een kadrering en controleert die met plate solving."
+            ))
+            .size(11.0)
+            .color(p.faint),
+        );
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(id, want));
+}
+
+// ───────────────────────────── Flatpaneel ─────────────────────────────
+
+pub fn panel_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
+    use nachtwacht_devices::{CoverState, LightState};
+    let Some(view) = sh.devices.snap.flat_panel.clone() else {
+        return;
+    };
+    let st = view.status.unwrap_or_default();
+    let busy = view.state.activity == Activity::PanelBusy;
+    let id = egui::Id::unique("flatpaneel-helderheid");
+    let max = st.max_brightness.max(1);
+    let mut want: i32 = ui
+        .ctx()
+        .data(|d| d.get_temp(id))
+        .unwrap_or(if st.brightness > 0 {
+            st.brightness
+        } else {
+            max / 2
+        });
+    want = want.clamp(1, max);
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            section(ui, p, tr!("FLATPANEEL"));
+            let light = match st.light {
+                LightState::Ready => Some((tr!("Lamp aan"), p.good_text)),
+                LightState::NotReady => Some((tr!("Lamp komt op"), p.accent)),
+                LightState::Error => Some((tr!("Lamp: fout"), p.critical)),
+                _ => None,
+            };
+            if let Some((t, c)) = light {
+                chip(ui, p, t, c);
+            }
+            let cover = match st.cover {
+                CoverState::Open => Some((tr!("Klep open"), p.muted)),
+                CoverState::Closed => Some((tr!("Klep dicht"), p.good_text)),
+                CoverState::Moving => Some((tr!("Klep beweegt"), p.accent)),
+                CoverState::Error => Some((tr!("Klep: fout"), p.critical)),
+                _ => None,
+            };
+            if let Some((t, c)) = cover {
+                chip(ui, p, t, c);
+            }
+            if busy {
+                crate::fx::orbit_spinner(ui, p, 18.0);
+            }
+        });
+        let hub = sh.devices.hub().cloned();
+        if st.light != LightState::NotPresent {
+            ui.horizontal(|ui| {
+                ui.label(tr!("Helderheid"));
+                ui.add(egui::Slider::new(&mut want, 1..=max));
+            });
+            ui.horizontal(|ui| {
+                if ui.button(tr!("Lamp aan")).clicked() {
+                    if let Some(h) = &hub {
+                        h.panel_light(Some(want));
+                    }
+                }
+                if ui
+                    .add_enabled(st.brightness > 0, egui::Button::new(tr!("Lamp uit")))
+                    .clicked()
+                {
+                    if let Some(h) = &hub {
+                        h.panel_light(None);
+                    }
+                }
+            });
+        }
+        if st.cover != CoverState::NotPresent {
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(st.cover != CoverState::Open, egui::Button::new(tr!("Klep open")))
+                    .clicked()
+                {
+                    if let Some(h) = &hub {
+                        h.panel_cover(true);
+                    }
+                }
+                if ui
+                    .add_enabled(
+                        st.cover != CoverState::Closed,
+                        egui::Button::new(tr!("Klep dicht")),
+                    )
+                    .clicked()
+                {
+                    if let Some(h) = &hub {
+                        h.panel_cover(false);
+                    }
+                }
+                if st.cover == CoverState::Moving && ui.button(tr!("Stop")).clicked() {
+                    if let Some(h) = &hub {
+                        h.panel_halt();
+                    }
+                }
+            });
+        }
+        ui.label(
+            RichText::new(tr!(
+                "Bij flats zet de sequencer de lamp zelf aan en weer uit; met een klep maakt hij ook de darks zonder dat je hoeft af te dekken."
+            ))
+            .size(11.0)
+            .color(p.faint),
+        );
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(id, want));
+}
+
 // ───────────────────────────── Veiligheid ─────────────────────────────
 
 pub fn safety_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {

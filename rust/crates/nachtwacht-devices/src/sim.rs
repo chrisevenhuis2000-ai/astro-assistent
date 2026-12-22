@@ -33,7 +33,7 @@ mod sky;
 #[cfg(test)]
 mod tests;
 
-pub use devices::{SimCamera, SimFilterWheel, SimFocuser, SimMount};
+pub use devices::{SimCamera, SimFilterWheel, SimFlatPanel, SimFocuser, SimMount, SimRotator};
 pub use scene::{Glow, SimSky, SkySource, GLOW_MAG};
 pub use sky::{field_stars, stars_in_cone, SimStar, BRIGHTEST_MAG, FAINTEST_MAG, STARS_PER_SQ_DEG};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -525,6 +525,35 @@ struct WheelState {
     remaining_s: f64,
 }
 
+/// De rotator: draait met een vaste snelheid langs de kortste weg naar zijn doel.
+#[derive(Debug, Clone)]
+struct RotatorState {
+    /// Mechanische stand (graden, 0..360).
+    pos: f64,
+    target: f64,
+    /// Verschil tussen de gemelde en de mechanische stand (na een sync).
+    sync_offset: f64,
+}
+
+/// Het flatpaneel: een klep die even nodig heeft en een lamp.
+#[derive(Debug, Clone)]
+struct PanelState {
+    /// 0 = dicht, 1 = open.
+    cover: f64,
+    cover_target: f64,
+    /// Helderheid (0 = uit).
+    brightness: i32,
+    /// Het flat-field in de wereld komt van dit paneel (en niet van een test of de schemering).
+    owns_flat: bool,
+}
+
+/// Hoogste helderheid van het gesimuleerde flatpaneel.
+pub const SIM_PANEL_MAX: i32 = 255;
+/// Draaisnelheid van de gesimuleerde rotator, graden per seconde.
+const ROTATOR_DEG_PER_S: f64 = 6.0;
+/// Tijd die de klep van het gesimuleerde paneel nodig heeft, seconden.
+const COVER_MOVE_S: f64 = 3.0;
+
 /// Werkelijke richting van de optiek op één moment (JNow, graden).
 #[derive(Debug, Clone, Copy)]
 struct Pointing {
@@ -568,10 +597,12 @@ struct WorldState {
     mount: MountState,
     focuser: FocuserState,
     wheel: WheelState,
+    rotator: RotatorState,
+    panel: PanelState,
     camera: CamPhase,
     gain: usize,
     cooler: Option<f64>,
-    offline: [bool; 4],
+    offline: [bool; 6],
     frames: u64,
     hot: Arc<Vec<(u32, u32, f32)>>,
     limit_stops: u64,
@@ -668,10 +699,21 @@ impl World {
                 target: 0,
                 remaining_s: 0.0,
             },
+            rotator: RotatorState {
+                pos: 0.0,
+                target: 0.0,
+                sync_offset: 0.0,
+            },
+            panel: PanelState {
+                cover: 1.0,
+                cover_target: 1.0,
+                brightness: 0,
+                owns_flat: false,
+            },
             camera: CamPhase::Idle,
             gain: DEFAULT_GAIN,
             cooler: None,
-            offline: [false; 4],
+            offline: [false; 6],
             frames: 0,
             hot: Arc::new(hot),
             limit_stops: 0,
@@ -905,12 +947,7 @@ impl World {
 }
 
 fn kind_index(k: DeviceKind) -> usize {
-    match k {
-        DeviceKind::Mount => 0,
-        DeviceKind::Camera => 1,
-        DeviceKind::Focuser => 2,
-        DeviceKind::FilterWheel => 3,
-    }
+    k.index()
 }
 
 /// Asstand → (uurhoek, declinatie, pierzijde), graden.
@@ -981,7 +1018,9 @@ impl WorldState {
         let (e0, e1) = self.pe();
         let theta = self.mount.theta + e0 + self.worm_error();
         let (ha, dec, side) = mech_to_hadec(theta, self.mount.delta + e1);
-        let rot = self.cfg.rotation_deg + if side == PierSide::West { 180.0 } else { 0.0 };
+        let rot = self.cfg.rotation_deg
+            + self.rotator.pos
+            + if side == PierSide::West { 180.0 } else { 0.0 };
         let (ha, dec, drot) = self.sky_from_mount(ha, dec);
         Pointing {
             ra: norm360(self.world_lst(t) - ha),
@@ -1191,6 +1230,50 @@ impl WorldState {
                 w.remaining_s = 0.0;
                 w.pos = w.target;
             }
+        }
+        // rotator: langs de kortste weg
+        let r = &mut self.rotator;
+        let left = crate::angle_diff(r.target, r.pos);
+        let max = ROTATOR_DEG_PER_S * dt * ts;
+        if left.abs() <= max {
+            r.pos = r.target;
+        } else {
+            r.pos = (r.pos + max * left.signum()).rem_euclid(360.0);
+        }
+        // klep van het flatpaneel
+        let p = &mut self.panel;
+        if p.cover != p.cover_target {
+            let d = dt * ts / COVER_MOVE_S;
+            p.cover = if p.cover_target > p.cover {
+                (p.cover + d).min(p.cover_target)
+            } else {
+                (p.cover - d).max(p.cover_target)
+            };
+            self.panel_light_changed();
+        }
+    }
+
+    /// Het paneel bepaalt wat de camera ziet: lamp aan = een egaal verlicht vlak, klep dicht
+    /// zonder lamp = donker, klep open = de hemel.
+    fn panel_light_changed(&mut self) {
+        let p = &self.panel;
+        let lit = p.brightness > 0;
+        let closed = p.cover < 1.0;
+        if lit || closed {
+            let e = if lit {
+                SimFlat::default().e_per_s * p.brightness as f64 / SIM_PANEL_MAX as f64
+            } else {
+                0.0
+            };
+            self.cfg.flat = Some(SimFlat {
+                e_per_s: e,
+                ..SimFlat::default()
+            });
+            self.flat_t0 = self.t;
+            self.panel.owns_flat = true;
+        } else if p.owns_flat {
+            self.cfg.flat = None;
+            self.panel.owns_flat = false;
         }
     }
 

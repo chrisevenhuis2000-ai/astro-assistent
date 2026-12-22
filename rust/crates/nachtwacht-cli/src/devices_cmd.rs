@@ -54,11 +54,13 @@ pub const HELP: &str =
   Gemeenschappelijk: [--sim] de ingebouwde simulator in plaats van de drivers uit de app
 ";
 
-const KEYS: [(DeviceKind, &str); 4] = [
+const KEYS: [(DeviceKind, &str); 6] = [
     (DeviceKind::Mount, "montering"),
     (DeviceKind::Camera, "camera"),
     (DeviceKind::Focuser, "focuser"),
     (DeviceKind::FilterWheel, "filterwiel"),
+    (DeviceKind::Rotator, "rotator"),
+    (DeviceKind::FlatPanel, "flatpaneel"),
 ];
 
 fn key(kind: DeviceKind) -> &'static str {
@@ -111,6 +113,10 @@ impl<'a> Rig<'a> {
             DeviceKind::FilterWheel => {
                 config::open_filter_wheel(&c).map(|d| self.hub.attach_filter_wheel(d))
             }
+            DeviceKind::Rotator => config::open_rotator(&c).map(|d| self.hub.attach_rotator(d)),
+            DeviceKind::FlatPanel => {
+                config::open_flat_panel(&c).map(|d| self.hub.attach_flat_panel(d))
+            }
         };
         ok.ok_or_else(none)?;
         self.hub
@@ -133,6 +139,10 @@ impl<'a> Rig<'a> {
                     .filter_wheel
                     .as_ref()
                     .is_some_and(|v| v.status.is_some()),
+                DeviceKind::Rotator => snap.rotator.as_ref().is_some_and(|v| v.status.is_some()),
+                DeviceKind::FlatPanel => {
+                    snap.flat_panel.as_ref().is_some_and(|v| v.status.is_some())
+                }
             };
             if have {
                 break;
@@ -345,6 +355,25 @@ fn status(r: &Rig) -> Result<(), String> {
                         })
                         .collect();
                     println!("  filters: {}", list.join("  "));
+                }
+            }
+            DeviceKind::Rotator => {
+                if let Some(st) = snap.rotator.as_ref().and_then(|v| v.status.as_ref()) {
+                    println!(
+                        "  stand {:.1}°{}",
+                        st.position_deg,
+                        st.mechanical_deg
+                            .map(|m| format!(", mechanisch {m:.1}°"))
+                            .unwrap_or_default()
+                    );
+                }
+            }
+            DeviceKind::FlatPanel => {
+                if let Some(st) = snap.flat_panel.as_ref().and_then(|v| v.status.as_ref()) {
+                    println!(
+                        "  lamp {:?}, helderheid {} van {}, klep {:?}",
+                        st.light, st.brightness, st.max_brightness, st.cover
+                    );
                 }
             }
         }

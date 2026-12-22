@@ -135,6 +135,34 @@ pub fn open_filter_wheel(c: &DriverChoice) -> Option<Box<dyn crate::FilterWheel>
     })
 }
 
+pub fn open_rotator(c: &DriverChoice) -> Option<Box<dyn crate::Rotator>> {
+    Some(match c {
+        DriverChoice::Geen => return None,
+        DriverChoice::Sim => Box::new(crate::sim::SimRotator::new(crate::sim::World::shared())),
+        DriverChoice::Alpaca {
+            host,
+            poort,
+            nummer,
+        } => Box::new(crate::alpaca::AlpacaRotator::new(host, *poort, *nummer)),
+        DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomRotator::new(progid)),
+        DriverChoice::Ioptron { .. } | DriverChoice::Canon { .. } => return None,
+    })
+}
+
+pub fn open_flat_panel(c: &DriverChoice) -> Option<Box<dyn crate::FlatPanel>> {
+    Some(match c {
+        DriverChoice::Geen => return None,
+        DriverChoice::Sim => Box::new(crate::sim::SimFlatPanel::new(crate::sim::World::shared())),
+        DriverChoice::Alpaca {
+            host,
+            poort,
+            nummer,
+        } => Box::new(crate::alpaca::AlpacaFlatPanel::new(host, *poort, *nummer)),
+        DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomFlatPanel::new(progid)),
+        DriverChoice::Ioptron { .. } | DriverChoice::Canon { .. } => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

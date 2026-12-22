@@ -1,6 +1,7 @@
 //! De vier gesimuleerde apparaten. Ze zijn dun: alle toestand staat in de gedeelde
 //! [`World`](super::World).
 
+use crate::{CoverState, FlatPanel, FlatPanelStatus, LightState, Rotator, RotatorStatus};
 use std::sync::MutexGuard;
 
 use chrono::{DateTime, Utc};
@@ -736,6 +737,178 @@ impl FilterWheel for SimFilterWheel {
         }
         wh.target = position;
         wh.remaining_s = t.max(1e-6);
+        Ok(())
+    }
+}
+
+// ───────────────────────────── Rotator ─────────────────────────────
+
+/// Gesimuleerde rotator: draait het beeld van de camera (zie `World::true_pointing`).
+pub struct SimRotator {
+    world: World,
+    connected: bool,
+}
+
+impl SimRotator {
+    pub fn new(world: World) -> Self {
+        Self {
+            world,
+            connected: false,
+        }
+    }
+
+    fn ready(&self) -> Result<MutexGuard<'_, WorldState>> {
+        let g = self.world.state();
+        g.check(DeviceKind::Rotator, self.connected)?;
+        Ok(g)
+    }
+}
+
+impl Device for SimRotator {
+    fn kind(&self) -> DeviceKind {
+        DeviceKind::Rotator
+    }
+    fn connect(&mut self) -> Result<()> {
+        connect_common(&self.world, DeviceKind::Rotator, &mut self.connected)
+    }
+    fn disconnect(&mut self) -> Result<()> {
+        self.connected = false;
+        Ok(())
+    }
+    fn is_connected(&mut self) -> Result<bool> {
+        self.world.state().check(DeviceKind::Rotator, true)?;
+        Ok(self.connected)
+    }
+    fn info(&mut self) -> Result<DeviceInfo> {
+        Ok(info(tr!("Simulatorrotator").to_string()))
+    }
+}
+
+impl Rotator for SimRotator {
+    fn status(&mut self) -> Result<RotatorStatus> {
+        let g = self.ready()?;
+        let r = &g.rotator;
+        Ok(RotatorStatus {
+            position_deg: (r.pos + r.sync_offset).rem_euclid(360.0),
+            mechanical_deg: Some(r.pos),
+            moving: r.pos != r.target,
+            reverse: false,
+        })
+    }
+
+    fn move_to(&mut self, position_deg: f64) -> Result<()> {
+        if !position_deg.is_finite() {
+            return Err(DeviceError::Invalid(tr!("Ongeldige hoek").to_string()));
+        }
+        let mut g = self.ready()?;
+        let off = g.rotator.sync_offset;
+        g.rotator.target = (position_deg - off).rem_euclid(360.0);
+        Ok(())
+    }
+
+    fn halt(&mut self) -> Result<()> {
+        let mut g = self.ready()?;
+        g.rotator.target = g.rotator.pos;
+        Ok(())
+    }
+
+    fn sync(&mut self, position_deg: f64) -> Result<()> {
+        let mut g = self.ready()?;
+        g.rotator.sync_offset = crate::angle_diff(position_deg, g.rotator.pos);
+        Ok(())
+    }
+}
+
+// ───────────────────────────── Flatpaneel ─────────────────────────────
+
+/// Gesimuleerd flatpaneel met klep: lamp aan geeft de camera een egaal verlicht vlak, klep
+/// dicht zonder lamp geeft donker.
+pub struct SimFlatPanel {
+    world: World,
+    connected: bool,
+}
+
+impl SimFlatPanel {
+    pub fn new(world: World) -> Self {
+        Self {
+            world,
+            connected: false,
+        }
+    }
+
+    fn ready(&self) -> Result<MutexGuard<'_, WorldState>> {
+        let g = self.world.state();
+        g.check(DeviceKind::FlatPanel, self.connected)?;
+        Ok(g)
+    }
+}
+
+impl Device for SimFlatPanel {
+    fn kind(&self) -> DeviceKind {
+        DeviceKind::FlatPanel
+    }
+    fn connect(&mut self) -> Result<()> {
+        connect_common(&self.world, DeviceKind::FlatPanel, &mut self.connected)
+    }
+    fn disconnect(&mut self) -> Result<()> {
+        self.connected = false;
+        Ok(())
+    }
+    fn is_connected(&mut self) -> Result<bool> {
+        self.world.state().check(DeviceKind::FlatPanel, true)?;
+        Ok(self.connected)
+    }
+    fn info(&mut self) -> Result<DeviceInfo> {
+        Ok(info(tr!("Simulatorflatpaneel").to_string()))
+    }
+}
+
+impl FlatPanel for SimFlatPanel {
+    fn status(&mut self) -> Result<FlatPanelStatus> {
+        let g = self.ready()?;
+        let p = &g.panel;
+        Ok(FlatPanelStatus {
+            cover: if p.cover != p.cover_target {
+                CoverState::Moving
+            } else if p.cover >= 1.0 {
+                CoverState::Open
+            } else {
+                CoverState::Closed
+            },
+            light: if p.brightness > 0 {
+                LightState::Ready
+            } else {
+                LightState::Off
+            },
+            brightness: p.brightness,
+            max_brightness: super::SIM_PANEL_MAX,
+        })
+    }
+
+    fn set_light(&mut self, brightness: Option<i32>) -> Result<()> {
+        let b = brightness.unwrap_or(0);
+        if !(0..=super::SIM_PANEL_MAX).contains(&b) {
+            return Err(DeviceError::Invalid(tr!(
+                "Helderheid {b} kan niet (0 tot {m})",
+                b = b,
+                m = super::SIM_PANEL_MAX
+            )));
+        }
+        let mut g = self.ready()?;
+        g.panel.brightness = b;
+        g.panel_light_changed();
+        Ok(())
+    }
+
+    fn set_cover(&mut self, open: bool) -> Result<()> {
+        let mut g = self.ready()?;
+        g.panel.cover_target = if open { 1.0 } else { 0.0 };
+        Ok(())
+    }
+
+    fn halt_cover(&mut self) -> Result<()> {
+        let mut g = self.ready()?;
+        g.panel.cover_target = g.panel.cover;
         Ok(())
     }
 }

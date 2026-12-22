@@ -445,6 +445,19 @@ pub fn kind_icon(ui: &mut Ui, kind: DeviceKind, col: Color32) {
                 painter.circle_stroke(c + vec2(a.cos(), a.sin()) * 3.8, 1.8, st);
             }
         }
+        DeviceKind::Rotator => {
+            // ring met een pijl langs de rand
+            painter.circle_stroke(c, 7.0, st);
+            painter.line_segment([c + vec2(7.0, 0.0), c + vec2(4.0, -3.0)], st);
+            painter.line_segment([c + vec2(7.0, 0.0), c + vec2(9.5, -3.0)], st);
+            painter.circle_filled(c, 1.5, col);
+        }
+        DeviceKind::FlatPanel => {
+            // egaal verlicht vlak met stralen
+            let r = egui::Rect::from_center_size(c, vec2(11.0, 11.0));
+            painter.rect_stroke(r, 2.0, st, egui::StrokeKind::Inside);
+            painter.circle_filled(c, 2.2, col);
+        }
     }
 }
 
@@ -769,6 +782,39 @@ fn details(ui: &mut Ui, p: &Palette, sh: &Shared, kind: DeviceKind) {
                     };
                     kv(ui, p, tr!("Filters"), s.names.len().to_string());
                     kv(ui, p, tr!("Namen"), s.names.join(", "));
+                }
+                DeviceKind::Rotator => {
+                    let Some(s) = snap.rotator.as_ref().and_then(|m| m.status.as_ref()) else {
+                        return;
+                    };
+                    kv(ui, p, tr!("Stand"), format!("{:.1}°", s.position_deg));
+                    if let Some(m) = s.mechanical_deg {
+                        kv(ui, p, tr!("Mechanische stand"), format!("{m:.1}°"));
+                    }
+                    kv(ui, p, tr!("Omgekeerd"), yes_no(s.reverse));
+                }
+                DeviceKind::FlatPanel => {
+                    let Some(s) = snap.flat_panel.as_ref().and_then(|m| m.status.as_ref()) else {
+                        return;
+                    };
+                    kv(
+                        ui,
+                        p,
+                        tr!("Lamp"),
+                        yes_no(s.light != nachtwacht_devices::LightState::NotPresent),
+                    );
+                    kv(
+                        ui,
+                        p,
+                        tr!("Klep"),
+                        yes_no(s.cover != nachtwacht_devices::CoverState::NotPresent),
+                    );
+                    kv(
+                        ui,
+                        p,
+                        tr!("Hoogste helderheid"),
+                        s.max_brightness.to_string(),
+                    );
                 }
             }
         });

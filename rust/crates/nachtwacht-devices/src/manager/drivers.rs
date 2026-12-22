@@ -9,12 +9,14 @@ use nachtwacht_core::ephem::{self, Equatorial};
 use nachtwacht_i18n::tr;
 
 use super::worker::{
-    answer, lock, CameraCmd, Cmd, Ctx, Driver, FocuserCmd, Job, MountCmd, Reply, SETTLE,
+    answer, lock, CameraCmd, Cmd, Ctx, Driver, FocuserCmd, Job, MountCmd, PanelCmd, Reply,
+    RotatorCmd, SETTLE,
 };
 use super::{fmt_dec, fmt_ra, j2000_to_jnow, jnow_to_j2000, Activity, EventLevel, HubOptions};
 use crate::{
-    Axis, Camera, CameraState, CameraStatus, Device, DeviceError, Equinox, Exposure, FilterWheel,
-    Focuser, FocuserStatus, Mount, MountStatus, Result,
+    angle_diff, Axis, Camera, CameraState, CameraStatus, CoverState, Device, DeviceError, Equinox,
+    Exposure, FilterWheel, FlatPanel, FlatPanelStatus, Focuser, FocuserStatus, LightState, Mount,
+    MountStatus, Result, Rotator,
 };
 
 // ───────────────────────────── Montering ─────────────────────────────
@@ -910,6 +912,345 @@ impl Driver for WheelDriver {
     fn clear(&mut self, cx: &Ctx) {
         cx.with(|h| {
             if let Some(v) = h.wheel.as_mut() {
+                v.status = None;
+            }
+        });
+    }
+}
+
+// ───────────────────────────── Rotator ─────────────────────────────
+
+/// Zo dicht bij het doel geldt de rotator als aangekomen (graden).
+const ROTATOR_TOLERANCE_DEG: f64 = 0.5;
+
+pub(super) struct RotatorDriver {
+    pub(super) dev: Box<dyn Rotator>,
+    pub(super) job: Option<Job<f64>>,
+}
+
+impl Driver for RotatorDriver {
+    fn dev(&mut self) -> &mut dyn Device {
+        &mut *self.dev
+    }
+
+    fn load(&mut self, cx: &Ctx) -> Result<()> {
+        cx.with(|h| {
+            if let Some(v) = h.rotator.as_mut() {
+                v.caps = Some(());
+            }
+        });
+        Ok(())
+    }
+
+    fn poll(&mut self, cx: &Ctx) -> Result<()> {
+        let st = self.dev.status()?;
+        cx.with(|h| {
+            if let Some(v) = h.rotator.as_mut() {
+                v.status = Some(st);
+            }
+        });
+        if let Some(job) = self.job.as_mut() {
+            if st.moving {
+                job.seen_moving = true;
+            }
+            let off = angle_diff(job.what, st.position_deg).abs();
+            let still = !st.moving && (job.seen_moving || job.started.elapsed() > SETTLE);
+            if still && off <= ROTATOR_TOLERANCE_DEG {
+                let job = self.job.take().expect("job");
+                cx.info(tr!(
+                    "Rotator staat op {a}°",
+                    a = format!("{:.1}", st.position_deg)
+                ));
+                cx.activity(Activity::Idle);
+                answer(job.reply, Ok(None));
+            } else if still || job.started.elapsed() > cx.sh.opts.move_timeout {
+                let job = self.job.take().expect("job");
+                let e = DeviceError::Timeout(tr!(
+                    "De rotator kwam niet aan: hij staat op {a}° in plaats van {b}°",
+                    a = format!("{:.1}", st.position_deg),
+                    b = format!("{:.1}", job.what)
+                ));
+                cx.fail(EventLevel::Error, e.to_string());
+                cx.activity(Activity::Idle);
+                answer(job.reply, Err(e));
+            }
+        }
+        Ok(())
+    }
+
+    fn handle(&mut self, cmd: Cmd, reply: Option<Reply>, cx: &Ctx) {
+        let Cmd::Rotator(c) = cmd else {
+            return answer(reply, Err(DeviceError::Invalid("wrong device".into())));
+        };
+        let r = match c {
+            RotatorCmd::MoveTo(deg) => {
+                let deg = deg.rem_euclid(360.0);
+                match self.dev.move_to(deg) {
+                    Ok(()) => {
+                        if let Some(j) = self.job.take() {
+                            answer(
+                                j.reply,
+                                Err(DeviceError::Cancelled(
+                                    tr!("Vervangen door een nieuwe opdracht").to_string(),
+                                )),
+                            );
+                        }
+                        self.job = Some(Job::new(deg, reply));
+                        cx.activity(Activity::Rotating { target: deg });
+                        cx.info(tr!("Rotator naar {a}°", a = format!("{deg:.1}")));
+                        return;
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            RotatorCmd::Halt => {
+                let r = self.dev.halt();
+                if let Some(j) = self.job.take() {
+                    answer(
+                        j.reply,
+                        Err(DeviceError::Cancelled(tr!("Gestopt").to_string())),
+                    );
+                }
+                cx.activity(Activity::Idle);
+                cx.log(EventLevel::Warn, tr!("Rotator gestopt").to_string());
+                r
+            }
+            RotatorCmd::Sync(deg) => {
+                let r = self.dev.sync(deg.rem_euclid(360.0));
+                if r.is_ok() {
+                    cx.info(tr!(
+                        "Rotator gelijkgezet: de stand is nu {a}°",
+                        a = format!("{:.1}", deg.rem_euclid(360.0))
+                    ));
+                }
+                r
+            }
+        };
+        match r {
+            Ok(()) => answer(reply, Ok(None)),
+            Err(e) => {
+                cx.fail(
+                    EventLevel::Error,
+                    tr!("{dev}: {err}", dev = cx.label(), err = e),
+                );
+                answer(reply, Err(e));
+            }
+        }
+    }
+
+    fn poll_interval(&self, o: &HubOptions) -> Duration {
+        if self.job.is_some() {
+            o.poll_busy
+        } else {
+            o.poll_idle
+        }
+    }
+
+    fn cancel(&mut self, err: DeviceError, cx: &Ctx) {
+        let job = self.job.take();
+        cx.activity(Activity::Idle);
+        if let Some(j) = job {
+            answer(j.reply, Err(err));
+        }
+    }
+
+    fn shutdown(&mut self, cx: &Ctx) {
+        self.cancel(DeviceError::Cancelled(tr!("Afgesloten").to_string()), cx);
+    }
+
+    fn clear(&mut self, cx: &Ctx) {
+        cx.with(|h| {
+            if let Some(v) = h.rotator.as_mut() {
+                v.status = None;
+            }
+        });
+    }
+}
+
+// ───────────────────────────── Flatpaneel ─────────────────────────────
+
+pub(super) struct PanelDriver {
+    pub(super) dev: Box<dyn FlatPanel>,
+    pub(super) job: Option<Job<PanelCmd>>,
+    pub(super) last: Option<FlatPanelStatus>,
+}
+
+impl PanelDriver {
+    /// Is het doel van de lopende opdracht bereikt? `Err` = het paneel meldt een fout.
+    fn reached(goal: PanelCmd, st: &FlatPanelStatus) -> std::result::Result<bool, String> {
+        match goal {
+            PanelCmd::Light(Some(_)) => match st.light {
+                LightState::Ready => Ok(true),
+                LightState::Error => {
+                    Err(tr!("Het flatpaneel meldt een fout van de lamp").to_string())
+                }
+                _ => Ok(false),
+            },
+            PanelCmd::Light(None) => match st.light {
+                LightState::Off | LightState::NotPresent => Ok(true),
+                LightState::Error => {
+                    Err(tr!("Het flatpaneel meldt een fout van de lamp").to_string())
+                }
+                _ => Ok(false),
+            },
+            PanelCmd::Cover(open) => match st.cover {
+                CoverState::Open => Ok(open),
+                CoverState::Closed => Ok(!open),
+                CoverState::Error => {
+                    Err(tr!("Het flatpaneel meldt een fout van de klep").to_string())
+                }
+                _ => Ok(false),
+            },
+            PanelCmd::HaltCover => Ok(true),
+        }
+    }
+}
+
+impl Driver for PanelDriver {
+    fn dev(&mut self) -> &mut dyn Device {
+        &mut *self.dev
+    }
+
+    fn load(&mut self, cx: &Ctx) -> Result<()> {
+        cx.with(|h| {
+            if let Some(v) = h.panel.as_mut() {
+                v.caps = Some(());
+            }
+        });
+        Ok(())
+    }
+
+    fn poll(&mut self, cx: &Ctx) -> Result<()> {
+        let st = self.dev.status()?;
+        self.last = Some(st);
+        cx.with(|h| {
+            if let Some(v) = h.panel.as_mut() {
+                v.status = Some(st);
+            }
+        });
+        if let Some(job) = self.job.as_ref() {
+            let done = match Self::reached(job.what, &st) {
+                Ok(true) => Some(Ok(())),
+                Ok(false) if job.started.elapsed() > cx.sh.opts.move_timeout => {
+                    Some(Err(tr!("Het flatpaneel reageerde niet op tijd").to_string()))
+                }
+                Ok(false) => None,
+                Err(e) => Some(Err(e)),
+            };
+            if let Some(r) = done {
+                let job = self.job.take().expect("job");
+                cx.activity(Activity::Idle);
+                match r {
+                    Ok(()) => {
+                        cx.info(match job.what {
+                            PanelCmd::Light(Some(_)) => tr!(
+                                "Flatpaneel aan op {b} van {m}",
+                                b = st.brightness,
+                                m = st.max_brightness
+                            ),
+                            PanelCmd::Light(None) => tr!("Flatpaneel uit").to_string(),
+                            PanelCmd::Cover(true) => tr!("Klep open").to_string(),
+                            _ => tr!("Klep dicht").to_string(),
+                        });
+                        answer(job.reply, Ok(None));
+                    }
+                    Err(e) => {
+                        cx.fail(EventLevel::Error, e.clone());
+                        answer(job.reply, Err(DeviceError::Timeout(e)));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn handle(&mut self, cmd: Cmd, reply: Option<Reply>, cx: &Ctx) {
+        let Cmd::Panel(c) = cmd else {
+            return answer(reply, Err(DeviceError::Invalid("wrong device".into())));
+        };
+        let last = self.last.unwrap_or_default();
+        let r = match c {
+            PanelCmd::Light(b) => {
+                if last.light == LightState::NotPresent && self.last.is_some() {
+                    Err(DeviceError::Invalid(
+                        tr!("Dit paneel heeft geen lamp").to_string(),
+                    ))
+                } else {
+                    let b = b.map(|v| v.clamp(1, last.max_brightness.max(1)));
+                    self.dev.set_light(b).map(|()| PanelCmd::Light(b))
+                }
+            }
+            PanelCmd::Cover(open) => {
+                if last.cover == CoverState::NotPresent && self.last.is_some() {
+                    Err(DeviceError::Invalid(
+                        tr!("Dit paneel heeft geen klep").to_string(),
+                    ))
+                } else {
+                    self.dev.set_cover(open).map(|()| PanelCmd::Cover(open))
+                }
+            }
+            PanelCmd::HaltCover => {
+                let r = self.dev.halt_cover();
+                if let Some(j) = self.job.take() {
+                    answer(
+                        j.reply,
+                        Err(DeviceError::Cancelled(tr!("Gestopt").to_string())),
+                    );
+                }
+                cx.activity(Activity::Idle);
+                cx.log(EventLevel::Warn, tr!("Klep gestopt").to_string());
+                return match r {
+                    Ok(()) => answer(reply, Ok(None)),
+                    Err(e) => answer(reply, Err(e)),
+                };
+            }
+        };
+        match r {
+            Ok(goal) => {
+                if let Some(j) = self.job.take() {
+                    answer(
+                        j.reply,
+                        Err(DeviceError::Cancelled(
+                            tr!("Vervangen door een nieuwe opdracht").to_string(),
+                        )),
+                    );
+                }
+                self.job = Some(Job::new(goal, reply));
+                cx.activity(Activity::PanelBusy);
+            }
+            Err(e) => {
+                cx.fail(
+                    EventLevel::Error,
+                    tr!("{dev}: {err}", dev = cx.label(), err = e),
+                );
+                answer(reply, Err(e));
+            }
+        }
+    }
+
+    fn poll_interval(&self, o: &HubOptions) -> Duration {
+        if self.job.is_some() {
+            o.poll_busy
+        } else {
+            o.poll_idle
+        }
+    }
+
+    fn cancel(&mut self, err: DeviceError, cx: &Ctx) {
+        let job = self.job.take();
+        cx.activity(Activity::Idle);
+        if let Some(j) = job {
+            answer(j.reply, Err(err));
+        }
+    }
+
+    fn shutdown(&mut self, cx: &Ctx) {
+        self.cancel(DeviceError::Cancelled(tr!("Afgesloten").to_string()), cx);
+    }
+
+    fn clear(&mut self, cx: &Ctx) {
+        cx.with(|h| {
+            if let Some(v) = h.panel.as_mut() {
                 v.status = None;
             }
         });

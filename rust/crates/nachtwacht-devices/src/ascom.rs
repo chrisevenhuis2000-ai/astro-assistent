@@ -47,7 +47,9 @@ use std::time::{Duration, Instant};
 mod com;
 mod devices;
 
-pub use devices::{AscomCamera, AscomFilterWheel, AscomFocuser, AscomMount};
+pub use devices::{
+    AscomCamera, AscomFilterWheel, AscomFlatPanel, AscomFocuser, AscomMount, AscomRotator,
+};
 
 /// Gewone aanroep (eigenschap lezen of zetten, korte opdracht).
 const QUICK: Duration = Duration::from_secs(15);
@@ -79,6 +81,8 @@ fn profile_kind(kind: DeviceKind) -> &'static str {
         DeviceKind::Camera => "Camera",
         DeviceKind::Focuser => "Focuser",
         DeviceKind::FilterWheel => "FilterWheel",
+        DeviceKind::Rotator => "Rotator",
+        DeviceKind::FlatPanel => "CoverCalibrator",
     }
 }
 

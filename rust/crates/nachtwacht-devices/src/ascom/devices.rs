@@ -712,3 +712,101 @@ impl FilterWheel for AscomFilterWheel {
         })
     }
 }
+
+// ───────────────────────────── Rotator ─────────────────────────────
+
+pub struct AscomRotator {
+    w: Worker,
+}
+
+ascom_device!(AscomRotator, DeviceKind::Rotator, {});
+
+pub(crate) fn rotator_status(s: &Session) -> Result<RotatorStatus> {
+    Ok(RotatorStatus {
+        position_deg: s.float("Position")?,
+        // IRotatorV3; oudere drivers kennen dit niet
+        mechanical_deg: opt(s.float("MechanicalPosition"))?,
+        moving: s.bool("IsMoving")?,
+        reverse: opt(s.bool("Reverse"))?.unwrap_or(false),
+    })
+}
+
+impl Rotator for AscomRotator {
+    fn status(&mut self) -> Result<RotatorStatus> {
+        self.w.run("Position", QUICK, |s| rotator_status(s))
+    }
+
+    fn move_to(&mut self, position_deg: f64) -> Result<()> {
+        let p = position_deg.rem_euclid(360.0);
+        // MoveAbsolute hoort direct terug te keren; oudere drivers wachten tot hij stilstaat.
+        self.w.run("MoveAbsolute", SLOW, move |s| {
+            s.call("MoveAbsolute", &[Value::Float(p)]).map(|_| ())
+        })
+    }
+
+    fn halt(&mut self) -> Result<()> {
+        self.w
+            .run_always("Halt", QUICK, |s| s.call("Halt", &[]).map(|_| ()))
+    }
+
+    fn sync(&mut self, position_deg: f64) -> Result<()> {
+        let p = position_deg.rem_euclid(360.0);
+        self.w.run("Sync", QUICK, move |s| {
+            s.call("Sync", &[Value::Float(p)]).map(|_| ())
+        })
+    }
+}
+
+// ───────────────────────────── Flatpaneel ─────────────────────────────
+
+pub struct AscomFlatPanel {
+    w: Worker,
+}
+
+ascom_device!(AscomFlatPanel, DeviceKind::FlatPanel, {});
+
+pub(crate) fn flat_panel_status(s: &Session) -> Result<FlatPanelStatus> {
+    let light = crate::alpaca::light_state(s.int("CalibratorState")?);
+    let has_light = light != LightState::NotPresent;
+    Ok(FlatPanelStatus {
+        cover: crate::alpaca::cover_state(s.int("CoverState")?),
+        light,
+        brightness: if has_light {
+            opt(s.i32("Brightness"))?.unwrap_or(0)
+        } else {
+            0
+        },
+        max_brightness: if has_light {
+            opt(s.i32("MaxBrightness"))?.unwrap_or(0)
+        } else {
+            0
+        },
+    })
+}
+
+impl FlatPanel for AscomFlatPanel {
+    fn status(&mut self) -> Result<FlatPanelStatus> {
+        self.w.run("CoverState", QUICK, |s| flat_panel_status(s))
+    }
+
+    fn set_light(&mut self, brightness: Option<i32>) -> Result<()> {
+        self.w.run("CalibratorOn", SLOW, move |s| match brightness {
+            Some(b) => s
+                .call("CalibratorOn", &[Value::Int(b.max(0) as i64)])
+                .map(|_| ()),
+            None => s.call("CalibratorOff", &[]).map(|_| ()),
+        })
+    }
+
+    fn set_cover(&mut self, open: bool) -> Result<()> {
+        self.w.run("OpenCover", SLOW, move |s| {
+            s.call(if open { "OpenCover" } else { "CloseCover" }, &[])
+                .map(|_| ())
+        })
+    }
+
+    fn halt_cover(&mut self) -> Result<()> {
+        self.w
+            .run_always("HaltCover", QUICK, |s| s.call("HaltCover", &[]).map(|_| ()))
+    }
+}

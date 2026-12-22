@@ -14,8 +14,8 @@ use super::{
 };
 use crate::{
     Axis, CameraCaps, CameraStatus, Device, DeviceError, DeviceInfo, DeviceKind, Exposure,
-    FilterWheelStatus, FocuserCaps, FocuserStatus, Frame, GuideDirection, MountCaps, MountStatus,
-    Result, TrackingRate,
+    FilterWheelStatus, FlatPanelStatus, FocuserCaps, FocuserStatus, Frame, GuideDirection,
+    MountCaps, MountStatus, Result, RotatorStatus, TrackingRate,
 };
 
 // ───────────────────────────── Intern: opdrachten ─────────────────────────────
@@ -57,6 +57,22 @@ pub(super) enum FocuserCmd {
 }
 
 #[derive(Debug, Clone)]
+pub(super) enum RotatorCmd {
+    MoveTo(f64),
+    Halt,
+    Sync(f64),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum PanelCmd {
+    /// Lamp aan op deze helderheid, of uit.
+    Light(Option<i32>),
+    /// Klep open of dicht.
+    Cover(bool),
+    HaltCover,
+}
+
+#[derive(Debug, Clone)]
 pub(super) enum Cmd {
     Connect,
     Disconnect,
@@ -64,6 +80,8 @@ pub(super) enum Cmd {
     Camera(CameraCmd),
     Focuser(FocuserCmd),
     Wheel(usize),
+    Rotator(RotatorCmd),
+    Panel(PanelCmd),
 }
 
 impl Cmd {
@@ -80,6 +98,8 @@ impl Cmd {
                     | MountCmd::PulseGuide(..)
             ) | Cmd::Camera(CameraCmd::Expose(_))
                 | Cmd::Focuser(FocuserCmd::MoveTo(_) | FocuserCmd::MoveBy(_))
+                | Cmd::Rotator(RotatorCmd::MoveTo(_))
+                | Cmd::Panel(PanelCmd::Cover(_))
         )
     }
 }
@@ -92,6 +112,8 @@ impl Cmd {
             Cmd::Mount(MountCmd::Stop | MountCmd::NudgeStop)
                 | Cmd::Camera(CameraCmd::Abort)
                 | Cmd::Focuser(FocuserCmd::Halt)
+                | Cmd::Rotator(RotatorCmd::Halt)
+                | Cmd::Panel(PanelCmd::HaltCover)
         )
     }
 }
@@ -124,12 +146,7 @@ pub(super) fn answer(reply: Option<Reply>, r: Result<Option<Arc<Frame>>>) {
 }
 
 pub(super) fn kind_idx(k: DeviceKind) -> usize {
-    match k {
-        DeviceKind::Mount => 0,
-        DeviceKind::Camera => 1,
-        DeviceKind::Focuser => 2,
-        DeviceKind::FilterWheel => 3,
-    }
+    k.index()
 }
 
 // ───────────────────────────── Intern: gedeelde toestand ─────────────────────────────
@@ -141,11 +158,13 @@ pub(super) struct HubState {
     pub(super) camera: Option<DeviceView<CameraCaps, CameraStatus>>,
     pub(super) focuser: Option<DeviceView<FocuserCaps, FocuserStatus>>,
     pub(super) wheel: Option<DeviceView<(), FilterWheelStatus>>,
+    pub(super) rotator: Option<DeviceView<(), RotatorStatus>>,
+    pub(super) panel: Option<DeviceView<(), FlatPanelStatus>>,
     pub(super) frame_count: u64,
     pub(super) events: VecDeque<HubEvent>,
     pub(super) seq: u64,
     pub(super) safety: SafetyLimits,
-    pub(super) gens: [u64; 4],
+    pub(super) gens: [u64; 6],
 }
 
 impl HubState {
@@ -155,6 +174,8 @@ impl HubState {
             DeviceKind::Camera => self.camera.as_mut().map(|v| &mut v.state),
             DeviceKind::Focuser => self.focuser.as_mut().map(|v| &mut v.state),
             DeviceKind::FilterWheel => self.wheel.as_mut().map(|v| &mut v.state),
+            DeviceKind::Rotator => self.rotator.as_mut().map(|v| &mut v.state),
+            DeviceKind::FlatPanel => self.panel.as_mut().map(|v| &mut v.state),
         }
     }
 
