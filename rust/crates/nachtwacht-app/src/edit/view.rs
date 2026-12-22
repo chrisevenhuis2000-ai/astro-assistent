@@ -315,6 +315,7 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         tr!("Bewerken"),
         tr!("Stap voor stap bewerken met maskers, previews op volle resolutie, historie en scripts; opslaan draait dezelfde stappen op het volle beeld"),
     );
+    super::docs::strip(ui, p, sh);
     file_row(ui, p, sh);
     ui.add_space(8.0);
     if sh.edit.src.is_none() {
@@ -1658,6 +1659,46 @@ fn process_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             s.touch();
         }
         super::tools::extras_ui(ui, p, sh);
+        // PixelMath: de andere open beelden met één klik als bron erbij
+        let others = sh.edit_other_paths();
+        if let Step::PixelMath { bronnen, .. } = &mut sh.edit.draft {
+            let free: Vec<&String> = others
+                .iter()
+                .filter(|o| !bronnen.iter().any(|b| b.pad == **o))
+                .collect();
+            if !free.is_empty() {
+                let mut add = None;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(tr!("Open beelden:"))
+                            .size(12.0)
+                            .color(p.muted),
+                    );
+                    for o in free {
+                        let name = std::path::Path::new(o)
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        if ui
+                            .small_button(format!("+ {name}"))
+                            .on_hover_text(tr!("Als beeld in de formule gebruiken"))
+                            .clicked()
+                        {
+                            add = Some(o.clone());
+                        }
+                    }
+                });
+                if let Some(pad) = add {
+                    let naam = ["a", "b", "c", "d", "e", "f", "g", "h"]
+                        .into_iter()
+                        .find(|n| !bronnen.iter().any(|b| b.naam == *n))
+                        .unwrap_or("z")
+                        .to_string();
+                    bronnen.push(nachtwacht_imaging::workflow::MathSource { naam, pad });
+                    sh.edit.touch();
+                }
+            }
+        }
         let s = &mut sh.edit;
         ui.add_space(6.0);
         let mask_title = match &s.mask {

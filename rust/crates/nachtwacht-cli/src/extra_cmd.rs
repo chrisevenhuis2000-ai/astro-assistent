@@ -7,7 +7,15 @@ use nachtwacht_core::settings::Settings;
 use nachtwacht_imaging::livestack::LiveStack;
 use nachtwacht_imaging::{exposure, fits, subframes};
 
-pub const COMMANDS: [&str; 4] = ["belichting", "live", "melding", "opstelling"];
+pub const COMMANDS: [&str; 7] = [
+    "belichting",
+    "live",
+    "melding",
+    "opstelling",
+    "pixelmath",
+    "draai",
+    "omzetten",
+];
 
 pub const HELP: &str = "  Rond de nacht:
   nightgazer-cli belichting BIAS1 BIAS2 PROEF   advies voor de lengte van een sub, uit twee
@@ -18,6 +26,16 @@ pub const HELP: &str = "  Rond de nacht:
   nightgazer-cli melding [TEKST]       proefmelding naar je telefoon (Instellingen > Meldingen)
   nightgazer-cli opstelling            de bewaarde opstellingen; * is de actieve
   nightgazer-cli opstelling kies NAAM | bewaar NAAM | verwijder NAAM
+
+  Beelden omzetten en doorrekenen (FITS en XISF door elkaar; uitvoer naar de extensie):
+  nightgazer-cli omzetten IN UIT       UIT eindigt op .fits, .xisf, .png of .jpg (PNG en JPG
+                                       met het sRGB-profiel; een lineair beeld eerst bewerken)
+  nightgazer-cli draai IN UIT 90|180|270   kwartslagen met de klok mee
+      [--spiegel h|v|hv]               eerst spiegelen: links-rechts, boven-onder of beide
+  nightgazer-cli pixelmath IN UIT \"FORMULE\" [naam=BESTAND ...]
+                                       een formule per pixel; T is het beeld, R G B de kanalen
+      [--r F --g F --b F]              aparte formules per kleur (dan geen FORMULE)
+      [--bereik afkappen|herschalen|vrij]   wat er met waarden buiten 0..1 gebeurt
 ";
 
 pub fn run(cmd: &str, pos: &[String], fl: &super::Flags, s: &mut Settings) -> Result<(), String> {
@@ -26,6 +44,9 @@ pub fn run(cmd: &str, pos: &[String], fl: &super::Flags, s: &mut Settings) -> Re
         "live" => live_cmd(pos),
         "melding" => push_cmd(pos, s),
         "opstelling" => profile_cmd(pos, s),
+        "pixelmath" => pixelmath_cmd(pos, fl),
+        "draai" => rotate_cmd(pos, fl),
+        "omzetten" => convert_cmd(pos),
         _ => Err(HELP.into()),
     }
 }
@@ -174,4 +195,140 @@ fn profile_cmd(pos: &[String], s: &mut Settings) -> Result<(), String> {
         Some(x) => return Err(format!("onbekend: opstelling {x}\n{HELP}")),
     }
     s.save().map_err(|e| e.to_string())
+}
+
+/// Lezen met debayeren, zoals Bewerken het doet.
+fn read_image(path: &str) -> Result<(nachtwacht_imaging::image::Image, fits::Header), String> {
+    let (img, mut hdr) = fits::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bayer = (img.channels == 1)
+        .then(|| nachtwacht_imaging::debayer::Bayer::from_header(&hdr))
+        .flatten();
+    Ok(match bayer {
+        Some(b) => {
+            nachtwacht_imaging::debayer::strip_bayer_keys(&mut hdr);
+            let rgb = nachtwacht_imaging::debayer::debayer(
+                &img.data,
+                img.width,
+                img.height,
+                b,
+                nachtwacht_imaging::debayer::Method::Mhc,
+            );
+            (rgb, hdr)
+        }
+        None => (img, hdr),
+    })
+}
+
+/// Schrijven naar het formaat van de extensie.
+fn write_image(
+    path: &str,
+    img: &nachtwacht_imaging::image::Image,
+    hdr: &fits::Header,
+) -> Result<(), String> {
+    let p = std::path::Path::new(path);
+    if p.exists() {
+        return Err(format!("{path} bestaat al"));
+    }
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "xisf" => nachtwacht_imaging::xisf::write(p, img, Some(hdr)),
+        "png" => nachtwacht_imaging::icc::save_png16(p, img),
+        "jpg" | "jpeg" => nachtwacht_imaging::icc::save_jpg(p, img, 92),
+        "fits" | "fit" | "fts" => fits::write(p, img, Some(hdr)).map_err(|e| e.to_string()),
+        _ => Err(format!(
+            "onbekende extensie bij {path}: kies .fits, .xisf, .png of .jpg"
+        )),
+    }
+}
+
+fn convert_cmd(pos: &[String]) -> Result<(), String> {
+    let [input, output] = pos else {
+        return Err(HELP.into());
+    };
+    let (img, hdr) = read_image(input)?;
+    write_image(output, &img, &hdr)?;
+    println!(
+        "Klaar: {output} ({} × {}, {} kanalen)",
+        img.width, img.height, img.channels
+    );
+    Ok(())
+}
+
+fn rotate_cmd(pos: &[String], fl: &super::Flags) -> Result<(), String> {
+    let [input, output, deg] = pos else {
+        return Err(HELP.into());
+    };
+    let deg: u32 = deg
+        .parse()
+        .ok()
+        .filter(|d| d % 90 == 0)
+        .ok_or("draaien kan met 0, 90, 180 of 270 graden")?;
+    let m = fl.get("spiegel").map(String::as_str).unwrap_or("");
+    if !["", "h", "v", "hv", "vh"].contains(&m) {
+        return Err(format!("--spiegel: kies h, v of hv, niet {m}"));
+    }
+    let (img, hdr) = read_image(input)?;
+    let out = nachtwacht_imaging::retouch::orient(&img, deg / 90, m.contains('h'), m.contains('v'));
+    write_image(output, &out, &hdr)?;
+    println!("Klaar: {output} ({} × {})", out.width, out.height);
+    Ok(())
+}
+
+fn pixelmath_cmd(pos: &[String], fl: &super::Flags) -> Result<(), String> {
+    use nachtwacht_imaging::pixelmath::{self, Range};
+    let (input, output, rest) = match pos {
+        [i, o, rest @ ..] => (i, o, rest),
+        _ => return Err(HELP.into()),
+    };
+    let per_channel = ["r", "g", "b"].map(|k| fl.get(k).cloned());
+    let mut formulas = vec![];
+    let mut sources = vec![];
+    let (cur, hdr) = read_image(input)?;
+    for a in rest {
+        match a.split_once('=') {
+            Some((name, path)) if pixelmath::valid_name(name) && !path.is_empty() => {
+                let img = nachtwacht_imaging::workflow::load_source(path, &cur)?;
+                sources.push((name.to_string(), img));
+            }
+            _ if formulas.is_empty() => formulas.push(a.clone()),
+            _ => {
+                return Err(format!(
+                    "niet begrepen: {a} (een beeld geef je als naam=BESTAND)"
+                ))
+            }
+        }
+    }
+    if per_channel.iter().any(Option::is_some) {
+        if !formulas.is_empty() {
+            return Err("geef één FORMULE, of --r, --g en --b".into());
+        }
+        formulas = per_channel
+            .into_iter()
+            .zip(["R", "G", "B"])
+            .map(|(f, d)| f.unwrap_or_else(|| d.to_string()))
+            .collect();
+    }
+    if formulas.is_empty() {
+        return Err(format!("geef een formule\n{HELP}"));
+    }
+    let range = match fl.get("bereik").map(String::as_str) {
+        None | Some("afkappen") => Range::Afkappen,
+        Some("herschalen") => Range::Herschalen,
+        Some("vrij") => Range::Vrij,
+        Some(x) => {
+            return Err(format!(
+                "--bereik: kies afkappen, herschalen of vrij, niet {x}"
+            ))
+        }
+    };
+    let out = pixelmath::run(&cur, &sources, &formulas, range)?;
+    write_image(output, &out, &hdr)?;
+    println!(
+        "Klaar: {output} ({} × {}, {} kanalen)",
+        out.width, out.height, out.channels
+    );
+    Ok(())
 }

@@ -9,6 +9,7 @@
 //! krijgt.
 
 pub mod console;
+pub mod docs;
 pub mod params;
 pub mod project;
 pub mod scripts;
