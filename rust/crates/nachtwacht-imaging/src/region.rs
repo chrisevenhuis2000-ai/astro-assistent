@@ -209,6 +209,9 @@ pub fn approximate(step: &Step) -> bool {
             | Step::SterrenWeg { .. }
             | Step::Dualband { .. }
             | Step::Bijsnijden { .. }
+            | Step::Orientatie { .. }
+            | Step::Retoucheren { .. }
+            | Step::PixelMath { .. }
     )
 }
 
@@ -261,7 +264,7 @@ pub fn run(
     let mut out = vec![(cur.clone(), st.clone())];
     for (i, t) in tasks.iter().enumerate() {
         approx |= approximate(&t.step);
-        if !matches!(t.step, Step::Bijsnijden { .. }) {
+        if !t.step.whole_image_only() {
             let res = apply_in_region(t, &cur, &mut st, win.outer, &work[i], work.get(i + 1))
                 .map_err(|e| (i, e))?;
             approx |= res.approx;
@@ -750,7 +753,13 @@ mod tests {
             // bestanden of een eerdere stap nodig; bijsnijden geldt voor het hele beeld
             if matches!(
                 kind,
-                Kind::Combineren | Kind::Lrgb | Kind::SterrenTerug | Kind::Bijsnijden
+                Kind::Combineren
+                    | Kind::Lrgb
+                    | Kind::SterrenTerug
+                    | Kind::Bijsnijden
+                    | Kind::Orientatie
+                    | Kind::Retoucheren
+                    | Kind::PixelMath
             ) {
                 continue;
             }

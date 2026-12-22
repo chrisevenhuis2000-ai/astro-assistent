@@ -153,6 +153,13 @@ fn default_formula() -> [[f32; 3]; 3] {
     Palette::Sho.matrix().expect("vast")
 }
 
+/// Een ander beeld in een PixelMath-formule.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MathSource {
+    pub naam: String,
+    pub pad: String,
+}
+
 /// Eén stap met zijn instellingen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "stap", rename_all = "kebab-case")]
@@ -219,6 +226,42 @@ pub enum Step {
         boven: f32,
         rechts: f32,
         onder: f32,
+    },
+    /// Draaien in kwartslagen (met de klok mee) en spiegelen ([`retouch::orient`]).
+    Orientatie {
+        /// 0, 90, 180 of 270 graden.
+        draai: u32,
+        #[serde(default)]
+        spiegel_h: bool,
+        #[serde(default)]
+        spiegel_v: bool,
+    },
+    /// Vlekken wegwerken: klonen van een andere plek of opvullen uit de omgeving
+    /// ([`retouch::retouch`]).
+    Retoucheren {
+        #[serde(default)]
+        vlekken: Vec<crate::retouch::Spot>,
+        /// Deel van de straal dat geleidelijk overloopt (0..1).
+        zacht: f32,
+    },
+    /// Een formule per pixel, over dit beeld en andere beelden ([`pixelmath`]).
+    PixelMath {
+        /// Eén formule voor alle kanalen.
+        formule: String,
+        /// Aparte formules voor rood, groen en blauw (als `apart` aan staat).
+        #[serde(default)]
+        r: String,
+        #[serde(default)]
+        g: String,
+        #[serde(default)]
+        b: String,
+        #[serde(default)]
+        apart: bool,
+        /// Andere beelden: de naam in de formule en het bestand.
+        #[serde(default)]
+        bronnen: Vec<MathSource>,
+        #[serde(default)]
+        bereik: crate::pixelmath::Range,
     },
     /// Gradiënt wegwerken met steunpunten en een thin-plate spline ([`bgspline`]).
     GradientPunten {
@@ -525,12 +568,16 @@ pub enum Kind {
     Combineren,
     Dualband,
     Lrgb,
+    Orientatie,
+    Retoucheren,
+    PixelMath,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 21] = [
+    pub const ALL: [Kind; 24] = [
         Kind::Combineren,
         Kind::Dualband,
+        Kind::PixelMath,
         Kind::Banding,
         Kind::Achtergrond,
         Kind::GradientPunten,
@@ -549,6 +596,8 @@ impl Kind {
         Kind::SterrenKleiner,
         Kind::SterrenTerug,
         Kind::Lrgb,
+        Kind::Retoucheren,
+        Kind::Orientatie,
         Kind::Bijsnijden,
     ];
 
@@ -575,6 +624,9 @@ impl Kind {
             Kind::Combineren => tr!("Kanalen combineren"),
             Kind::Dualband => tr!("Dualband (Hα/OIII)"),
             Kind::Lrgb => "LRGB",
+            Kind::Orientatie => tr!("Draaien en spiegelen"),
+            Kind::Retoucheren => tr!("Retoucheren"),
+            Kind::PixelMath => "PixelMath",
         }
     }
 
@@ -601,6 +653,9 @@ impl Kind {
             Kind::Combineren => "combineren",
             Kind::Dualband => "dualband",
             Kind::Lrgb => "lrgb",
+            Kind::Orientatie => "orientatie",
+            Kind::Retoucheren => "retoucheren",
+            Kind::PixelMath => "pixel-math",
         }
     }
 
@@ -627,7 +682,10 @@ impl Kind {
             | Kind::Histogram
             | Kind::RuisNlm
             | Kind::SterrenWeg
-            | Kind::SterrenTerug => None,
+            | Kind::SterrenTerug
+            | Kind::Orientatie
+            | Kind::Retoucheren
+            | Kind::PixelMath => None,
         }
     }
 
@@ -811,6 +869,49 @@ impl Kind {
                     },
                 ),
             ],
+            Kind::Orientatie => {
+                let o = |draai, spiegel_h, spiegel_v| Step::Orientatie {
+                    draai,
+                    spiegel_h,
+                    spiegel_v,
+                };
+                vec![
+                    (tr!("Kwartslag rechtsom"), o(90, false, false)),
+                    (tr!("Kwartslag linksom"), o(270, false, false)),
+                    (tr!("Halve slag"), o(180, false, false)),
+                    (tr!("Spiegelen links-rechts"), o(0, true, false)),
+                    (tr!("Spiegelen boven-onder"), o(0, false, true)),
+                ]
+            }
+            Kind::Retoucheren => vec![(
+                tr!("Standaard"),
+                Step::Retoucheren {
+                    vlekken: vec![],
+                    zacht: 0.4,
+                },
+            )],
+            Kind::PixelMath => {
+                let m = |formule: &str, bereik| Step::PixelMath {
+                    formule: formule.to_string(),
+                    r: "R".into(),
+                    g: "G".into(),
+                    b: "B".into(),
+                    apart: false,
+                    bronnen: vec![],
+                    bereik,
+                };
+                use crate::pixelmath::Range;
+                vec![
+                    (tr!("Niets doen"), m("T", Range::Afkappen)),
+                    (tr!("Achtergrond aftrekken"), m("T - med(T)", Range::Afkappen)),
+                    (tr!("Omkeren"), m("~T", Range::Afkappen)),
+                    (tr!("Naar 0..1 brengen"), m("T", Range::Herschalen)),
+                    (
+                        tr!("Vignet (donkere rand)"),
+                        m("T * (1 - 0.3 * r()^2)", Range::Afkappen),
+                    ),
+                ]
+            }
             Kind::Bijsnijden => vec![(
                 tr!("Randen 3%"),
                 Step::Bijsnijden {
@@ -1022,6 +1123,9 @@ impl Step {
             Step::Combineren { .. } => Kind::Combineren,
             Step::Dualband { .. } => Kind::Dualband,
             Step::Lrgb { .. } => Kind::Lrgb,
+            Step::Orientatie { .. } => Kind::Orientatie,
+            Step::Retoucheren { .. } => Kind::Retoucheren,
+            Step::PixelMath { .. } => Kind::PixelMath,
         }
     }
 
@@ -1242,7 +1346,67 @@ impl Step {
             Step::Lrgb { gewicht, .. } => {
                 tr!("LRGB, L {a} %", a = format!("{:.0}", gewicht * 100.0))
             }
+            Step::Orientatie {
+                draai,
+                spiegel_h,
+                spiegel_v,
+            } => {
+                let mut parts = vec![];
+                if draai % 360 != 0 {
+                    parts.push(tr!("draaien {a}°", a = draai % 360));
+                }
+                if *spiegel_h {
+                    parts.push(tr!("spiegelen links-rechts").to_string());
+                }
+                if *spiegel_v {
+                    parts.push(tr!("spiegelen boven-onder").to_string());
+                }
+                if parts.is_empty() {
+                    tr!("Draaien en spiegelen: niets").to_string()
+                } else {
+                    let mut t = parts.join(", ");
+                    if let Some(f) = t.get_mut(0..1) {
+                        f.make_ascii_uppercase();
+                    }
+                    t
+                }
+            }
+            Step::Retoucheren { vlekken, .. } => {
+                tr!("Retoucheren, {n} vlek(ken)", n = vlekken.len())
+            }
+            Step::PixelMath {
+                formule,
+                r,
+                g,
+                b,
+                apart,
+                ..
+            } => {
+                let f = if *apart {
+                    format!("R: {r} · G: {g} · B: {b}")
+                } else {
+                    formule.clone()
+                };
+                let short: String = f.chars().take(48).collect();
+                if short.len() < f.len() {
+                    format!("PixelMath: {short}…")
+                } else {
+                    format!("PixelMath: {f}")
+                }
+            }
         }
+    }
+
+    /// Stappen die alleen op het hele beeld kunnen: ze veranderen de vorm, of hun plaatsen
+    /// en andere beelden gelden voor het hele beeld. Een preview slaat ze over.
+    pub fn whole_image_only(&self) -> bool {
+        matches!(
+            self,
+            Step::Bijsnijden { .. }
+                | Step::Orientatie { .. }
+                | Step::Retoucheren { .. }
+                | Step::PixelMath { .. }
+        )
     }
 
     /// De bronbestanden van "Combineren" (plek en pad), zonder lege.
@@ -1386,7 +1550,9 @@ impl Step {
         st.info = None;
         let was_linear = st.linear;
         let out = self.apply_core(img, st, scale)?;
-        if let (Step::Bijsnijden { .. }, Some(layer)) = (self, st.stars.as_mut()) {
+        if let (Step::Bijsnijden { .. } | Step::Orientatie { .. }, Some(layer)) =
+            (self, st.stars.as_mut())
+        {
             if (layer.image.width, layer.image.height) == (img.width, img.height) {
                 layer.image = self.apply_core(&layer.image, &mut FlowState::new(false), 1.0)?;
             }
@@ -1957,6 +2123,57 @@ impl Step {
                 };
                 out = channels::lrgb(&lum, &rgb, &o)?.image;
                 st.stars = None;
+            }
+            Step::Orientatie {
+                draai,
+                spiegel_h,
+                spiegel_v,
+            } => {
+                if draai % 90 != 0 {
+                    return Err(tr!("Draaien kan in stappen van 90 graden").into());
+                }
+                out = crate::retouch::orient(img, draai / 90, *spiegel_h, *spiegel_v);
+            }
+            Step::Retoucheren { vlekken, zacht } => {
+                out = crate::retouch::retouch(img, vlekken, *zacht);
+            }
+            Step::PixelMath {
+                formule,
+                r,
+                g,
+                b,
+                apart,
+                bronnen,
+                bereik,
+            } => {
+                let mut sources = vec![];
+                for s in bronnen {
+                    let name = s.naam.trim();
+                    if name.is_empty() && s.pad.trim().is_empty() {
+                        continue;
+                    }
+                    if !crate::pixelmath::valid_name(name) {
+                        return Err(tr!(
+                            "PixelMath: {a} kan geen naam van een beeld zijn (letters, cijfers en _, niet T, R, G of B)",
+                            a = name
+                        ));
+                    }
+                    if s.pad.trim().is_empty() {
+                        return Err(tr!("PixelMath: kies een bestand voor {a}", a = name));
+                    }
+                    sources.push((name.to_string(), load_source(s.pad.trim(), img)?));
+                }
+                let formulas = if *apart {
+                    vec![r.clone(), g.clone(), b.clone()]
+                } else {
+                    vec![formule.clone()]
+                };
+                out = crate::pixelmath::run(img, &sources, &formulas, *bereik)
+                    .map_err(|e| format!("PixelMath: {e}"))?;
+                // de formule kan alles zijn: de apart gezette sterren passen er niet meer bij
+                if out.channels != img.channels {
+                    st.stars = None;
+                }
             }
         }
         if !all_finite(&out.data) {

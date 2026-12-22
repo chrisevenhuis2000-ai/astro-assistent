@@ -41,10 +41,7 @@ struct Element<'a> {
 
 impl Element<'_> {
     fn attr(&self, key: &str) -> Option<&str> {
-        self.attrs
-            .iter()
-            .find(|a| a.0 == key)
-            .map(|a| a.1.as_str())
+        self.attrs.iter().find(|a| a.0 == key).map(|a| a.1.as_str())
     }
 }
 
@@ -245,12 +242,7 @@ fn lz4_block(src: &[u8], size: usize) -> Result<Vec<u8>, String> {
 }
 
 /// De ruwe bytes van het pixelblok: ophalen en uitpakken.
-fn block(
-    f: &mut std::fs::File,
-    xml: &str,
-    el: &Element,
-    file_len: u64,
-) -> Result<Vec<u8>, String> {
+fn block(f: &mut std::fs::File, xml: &str, el: &Element, file_len: u64) -> Result<Vec<u8>, String> {
     use std::io::{Seek, SeekFrom};
     let location = el
         .attr("location")
@@ -615,7 +607,8 @@ pub fn write(path: impl AsRef<Path>, img: &Image, header: Option<&Header>) -> Re
     let mut w = std::io::BufWriter::new(file);
     let io = |e: std::io::Error| e.to_string();
     w.write_all(SIGNATURE).map_err(io)?;
-    w.write_all(&(text.len() as u32).to_le_bytes()).map_err(io)?;
+    w.write_all(&(text.len() as u32).to_le_bytes())
+        .map_err(io)?;
     w.write_all(&[0u8; 4]).map_err(io)?;
     w.write_all(text.as_bytes()).map_err(io)?;
     w.write_all(&vec![0u8; pos - 16 - text.len()]).map_err(io)?;
@@ -709,8 +702,7 @@ mod tests {
     fn reads_shuffled_zlib_in_pixel_order() {
         let (dir, img) = foreign("zlib", |d| {
             use std::io::Write;
-            let mut e =
-                flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
             e.write_all(d).unwrap();
             e.finish().unwrap()
         });
