@@ -238,6 +238,7 @@ nightgazer-cli apparaten                    # wat is er, wat kan het, waar staat
 nightgazer-cli apparaten zoek               # Alpaca-servers op het netwerk
 nightgazer-cli apparaten poorten            # seriële poorten (voor een iOptron-montering)
 nightgazer-cli apparaten ascom              # geïnstalleerde ASCOM-drivers per soort (Windows)
+nightgazer-cli apparaten indi pi.local      # de apparaten van een INDI-server (poort 7624)
 nightgazer-cli apparaten camera's           # aangesloten Canon-camera's (USB)
 nightgazer-cli unpark
 nightgazer-cli richt M42                    # of: richt 05:35:17 -05:23:28 (J2000)
@@ -760,6 +761,8 @@ Gebruik:
   nightgazer-cli apparaten zoek        Alpaca-servers en hun apparaten op het netwerk zoeken
   nightgazer-cli apparaten poorten     seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
   nightgazer-cli apparaten ascom       geïnstalleerde ASCOM-drivers per soort (alleen Windows)
+  nightgazer-cli apparaten indi [HOST[:POORT]]
+                                       de apparaten van een INDI-server (standaard localhost:7624)
   nightgazer-cli apparaten camera's    aangesloten Canon-camera's (USB) voor de driver Canon
   nightgazer-cli richt DOEL | RA DEC   richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens

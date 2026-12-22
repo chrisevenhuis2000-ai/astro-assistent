@@ -142,6 +142,11 @@ Eigen aansturing van de apparatuur, zonder NINA (tabblad *Apparatuur* en de CLI-
 - `sim` (met `sky`, `render`, `frame`, `devices`): de simulator. Eén gedeelde `World` waarin
   montering, camera, focuser en filterwiel op elkaar reageren; de camera tekent echte sterren
   uit de catalogus op de plek waar de montering werkelijk heen wijst.
+- `indi` (met `xml`, `devices`): een eigen client voor het INDI-protocol (XML over TCP, één
+  gedeelde verbinding per server met een leesthread die alle eigenschappen bijhoudt) en de zes
+  soorten apparaat op de standaardeigenschappen van INDI. `indi/fake.rs` is een nagebootste
+  server voor de tests; met `NACHTWACHT_INDI_LIVE=host:poort` draaien de `live_…`-tests
+  tegen een echte `indiserver` met de simulators van INDI.
 - `alpaca`: de Alpaca-driver (HTTP/JSON via `ureq`, beelden als *ImageBytes*) en het zoeken
   naar servers (UDP-broadcast op poort 32227, `/management/v1/...`).
 - `ioptron` (met `protocol`, `transport`, `fake`): iOptron-monteringen rechtstreeks over de

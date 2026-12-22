@@ -30,6 +30,7 @@ pub mod flats;
 pub mod focus;
 mod guide_graph;
 mod guiding;
+mod indi_ui;
 mod ioptron_panel;
 mod mount;
 mod native;
@@ -137,6 +138,8 @@ pub struct DevicesState {
     pub ascom: [String; 6],
     pub ascom_list: [native::AscomList; 6],
     pub ascom_setup: [native::AscomSetup; 6],
+    /// INDI: het adres van de server, de apparaten die hij meldde en de laatste keuze per soort.
+    pub indi: indi_ui::IndiEdit,
     /// Instellingen van een gekoppelde iOptron-montering.
     pub iopt: ioptron_panel::IoptronUi,
     /// Canon: laatst gekozen camera (id leeg = de eerste Canon) met zijn naam, de gevonden
@@ -196,6 +199,7 @@ impl Default for DevicesState {
             ascom: Default::default(),
             ascom_list: Default::default(),
             ascom_setup: Default::default(),
+            indi: Default::default(),
             iopt: Default::default(),
             canon_id: String::new(),
             canon_name: String::new(),
@@ -328,6 +332,14 @@ impl Shared {
                 }
                 DriverChoice::Ascom { progid } => d.ascom[i] = progid.clone(),
                 DriverChoice::Canon { id } if i == 1 => d.canon_id = id.clone(),
+                DriverChoice::Indi {
+                    host,
+                    poort,
+                    apparaat,
+                } => {
+                    d.indi.address = indi_ui::format_address(host, *poort);
+                    d.indi.last[i] = apparaat.clone();
+                }
                 _ => {}
             }
         }

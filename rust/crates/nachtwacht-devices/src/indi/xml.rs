@@ -37,7 +37,7 @@ impl Reader {
     }
 
     /// Het volgende volledige element, `Ok(None)` als er nog bytes ontbreken.
-    pub fn next(&mut self) -> Result<Option<Element>, String> {
+    pub fn read(&mut self) -> Result<Option<Element>, String> {
         loop {
             // rommel voor het eerste '<' (witruimte tussen elementen) overslaan
             let start = match self.buf.iter().position(|b| *b == b'<') {
@@ -120,16 +120,11 @@ fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     let mut i = from;
     let last = hay.len() - needle.len();
     while i <= last {
-        match hay[i..=last].iter().position(|b| *b == first) {
-            Some(d) => {
-                i += d;
-                if &hay[i..i + needle.len()] == needle {
-                    return Some(i);
-                }
-                i += 1;
-            }
-            None => return None,
+        i += hay[i..=last].iter().position(|b| *b == first)?;
+        if &hay[i..i + needle.len()] == needle {
+            return Some(i);
         }
+        i += 1;
     }
     None
 }
@@ -334,7 +329,7 @@ mod tests {
         let mut got = Vec::new();
         for chunk in doc.as_bytes().chunks(7) {
             r.feed(chunk);
-            while let Some(e) = r.next().unwrap() {
+            while let Some(e) = r.read().unwrap() {
                 got.push(e);
             }
         }
@@ -360,7 +355,7 @@ mod tests {
         let mut got = None;
         for chunk in doc.as_bytes().chunks(4096) {
             r.feed(chunk);
-            if let Some(e) = r.next().unwrap() {
+            if let Some(e) = r.read().unwrap() {
                 got = Some(e);
             }
         }
@@ -383,6 +378,6 @@ mod tests {
     fn broken_xml_is_an_error_not_a_hang() {
         let mut r = Reader::default();
         r.feed(b"<a><b></a>");
-        assert!(r.next().is_err());
+        assert!(r.read().is_err());
     }
 }

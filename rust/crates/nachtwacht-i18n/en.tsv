@@ -4360,3 +4360,34 @@ Simulatorrotator	Simulator rotator
 Ongeldige hoek	Invalid angle
 Simulatorflatpaneel	Simulator flat panel
 Helderheid {b} kan niet (0 tot {m})	Brightness {b} is not possible (0 to {m})
+Naam of IP-adres van de computer waar indiserver draait, met :poort erachter als dat niet 7624 is	Name or IP address of the computer running indiserver, followed by :port if that is not 7624
+Zoek	Search
+Vraag de INDI-server welke apparaten hij heeft	Ask the INDI server which devices it has
+Apparaat	Device
+Kies een apparaat	Choose a device
+De server heeft geen apparaat van deze soort	The server has no device of this kind
+Klik eerst op Zoek	Click Search first
+INDI (netwerk)	INDI (network)
+Apparaat van een INDI-server, bijvoorbeeld een Raspberry Pi bij de telescoop	Device of an INDI server, for example a Raspberry Pi at the telescope
+INDI-server {a}: {e}	INDI server {a}: {e}
+Geen INDI-server op {a} ({e}). Draait indiserver daar, en klopt het adres?	No INDI server at {a} ({e}). Is indiserver running there, and is the address right?
+de server heeft de verbinding gesloten	the server closed the connection
+Deze INDI-driver kan dit niet: {w}	This INDI driver cannot do this: {w}
+De verbinding met de INDI-server {a} is weg	The connection to the INDI server {a} is gone
+{d}: niet verbonden	{d}: not connected
+{d}: geen antwoord op {p}	{d}: no answer to {p}
+{d}: {m}	{d}: {m}
+Kies eerst een apparaat van de INDI-server	Choose a device of the INDI server first
+De INDI-server {a} heeft geen apparaat "{d}". Wel: {l}	The INDI server {a} has no device "{d}". It has: {l}
+niets	nothing
+Ongeldige coördinaten	Invalid coordinates
+thuisstand zoeken	finding home
+De camera is nog bezig met een opname	The camera is still busy with an exposure
+Deze ISO-stand bestaat niet	This ISO setting does not exist
+eerder stoppen met beeld	stopping early with an image
+Er is geen opname om op te halen	There is no exposure to download
+Het beeld is nog niet binnen	The image has not arrived yet
+De INDI-driver stuurt "{f}" in plaats van FITS. Zet in de driver het formaat op FITS en de compressie uit.	The INDI driver sends "{f}" instead of FITS. Set the format to FITS and switch compression off in the driver.
+Onleesbaar FITS-beeld van de INDI-driver: {m}	Unreadable FITS image from the INDI driver: {m}
+temperatuurcompensatie	temperature compensation
+klep stoppen	stopping the cover

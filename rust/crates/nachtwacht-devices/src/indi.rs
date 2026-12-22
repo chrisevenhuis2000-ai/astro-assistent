@@ -484,7 +484,7 @@ fn read_loop(mut stream: TcpStream, inner: Arc<(Mutex<Inner>, Condvar)>, addr: S
             Ok(n) => {
                 reader.feed(&buf[..n]);
                 loop {
-                    match reader.next() {
+                    match reader.read() {
                         Ok(Some(el)) => {
                             let mut g = lock(&inner.0);
                             apply(&mut g, el);

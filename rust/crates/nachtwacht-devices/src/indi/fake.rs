@@ -190,7 +190,7 @@ fn serve(mut stream: TcpStream, st: Arc<Mutex<State>>) {
             Ok(n) => n,
         };
         reader.feed(&buf[..n]);
-        while let Ok(Some(el)) = reader.next() {
+        while let Ok(Some(el)) = reader.read() {
             handle(&el, &out, &st);
         }
     }

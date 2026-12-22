@@ -40,6 +40,8 @@ pub const HELP: &str =
   nightgazer-cli apparaten zoek        Alpaca-servers en hun apparaten op het netwerk zoeken
   nightgazer-cli apparaten poorten     seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
   nightgazer-cli apparaten ascom       geïnstalleerde ASCOM-drivers per soort (alleen Windows)
+  nightgazer-cli apparaten indi [HOST[:POORT]]
+                                       de apparaten van een INDI-server (standaard localhost:7624)
   nightgazer-cli apparaten camera's    aangesloten Canon-camera's (USB) voor de driver Canon
   nightgazer-cli richt DOEL | RA DEC   richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens
@@ -170,6 +172,7 @@ pub fn run(cmd: &str, args: &[String], s: &Settings) -> Result<(), String> {
         "apparaten" if pos.first() == Some(&"zoek") => search(),
         "apparaten" if pos.first() == Some(&"poorten") => ports(),
         "apparaten" if pos.first() == Some(&"ascom") => ascom_drivers(),
+        "apparaten" if pos.first() == Some(&"indi") => indi_devices(pos.get(1).copied()),
         "apparaten" if matches!(pos.first(), Some(&"camera's" | &"cameras" | &"canon")) => {
             print!("{}", cameras_text(&canon_cameras()));
             Ok(())
@@ -224,6 +227,11 @@ fn status(r: &Rig) -> Result<(), String> {
             DriverChoice::Ioptron { poort, baud } => format!("iOptron op {poort}, {baud} baud"),
             DriverChoice::Ascom { progid } => format!("ASCOM {progid}"),
             DriverChoice::Sim => "simulator".to_string(),
+            DriverChoice::Indi {
+                host,
+                poort,
+                apparaat,
+            } => format!("INDI {apparaat} op {host}:{poort}"),
             DriverChoice::Canon { id } if id.is_empty() => "Canon over USB".to_string(),
             DriverChoice::Canon { id } => format!("Canon over USB, {id}"),
             DriverChoice::Alpaca {
@@ -482,6 +490,38 @@ fn cameras_text(list: &[PtpDeviceEntry]) -> String {
          neemt Nightgazer de eerste Canon die hij vindt.\n",
     );
     out
+}
+
+/// `apparaten indi [host[:poort]]`: wat een INDI-server aan apparaten heeft.
+fn indi_devices(addr: Option<&str>) -> Result<(), String> {
+    let addr = addr.unwrap_or("localhost");
+    let (host, port) = match addr.rsplit_once(':') {
+        Some((h, p)) => (
+            h,
+            p.parse::<u16>()
+                .map_err(|_| format!("Ongeldige poort in {addr}"))?,
+        ),
+        None => (addr, nachtwacht_devices::indi::DEFAULT_PORT),
+    };
+    let list = nachtwacht_devices::indi::list_devices(host, port).map_err(|e| e.to_string())?;
+    if list.is_empty() {
+        println!("De INDI-server op {host}:{port} meldt geen apparaten.");
+        return Ok(());
+    }
+    println!("INDI-server {host}:{port}:");
+    for (name, kinds) in list {
+        let k: Vec<&str> = kinds.iter().map(|k| kind_label(*k)).collect();
+        println!(
+            "  {name}  ({})",
+            if k.is_empty() {
+                "soort onbekend".to_string()
+            } else {
+                k.join(", ").to_lowercase()
+            }
+        );
+    }
+    println!("Kies het apparaat in de app: Apparatuur, Verbinding INDI (netwerk).");
+    Ok(())
 }
 
 fn ascom_drivers() -> Result<(), String> {
