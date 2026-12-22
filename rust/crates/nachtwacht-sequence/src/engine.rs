@@ -64,9 +64,15 @@ const DOWNLOAD_MARGIN_S: f64 = 15.0;
 /// Duurde het werk tussen twee opnames (herstellen, ditheren, centreren) langer dan dit, dan
 /// worden het einde van de nacht en de stopvoorwaarden opnieuw bekeken.
 const RECHECK_AFTER_S: f64 = 10.0;
+/// De camerahoek mag zoveel graden van de gevraagde afwijken.
+const ROTATE_TOLERANCE_DEG: f64 = 1.0;
+/// Zo vaak draait en controleert de rotator hooguit.
+const ROTATE_ROUNDS: usize = 3;
 
 #[path = "engine_af.rs"]
 mod af;
+#[path = "engine_panel.rs"]
+mod panel;
 
 // ───────────────────────────── Uitrusting ─────────────────────────────
 
@@ -234,6 +240,8 @@ pub enum Step {
     Autofocus,
     FocusCompensation,
     Filter,
+    FlatPanel,
+    Rotator,
 }
 
 impl Step {
@@ -262,6 +270,8 @@ impl Step {
             Step::Block => tr!("blok"),
             Step::Autofocus => tr!("autofocus"),
             Step::Filter => tr!("filter wisselen"),
+            Step::FlatPanel => tr!("flatpaneel"),
+            Step::Rotator => tr!("camerahoek"),
             Step::FocusCompensation => tr!("temperatuurcorrectie focus"),
         }
     }
@@ -844,6 +854,8 @@ struct Runner<'a> {
     flat_exposures: HashMap<String, f64>,
     /// Al gezegd dat er een filter gevraagd wordt zonder filterwiel.
     filter_warned: bool,
+    /// Wat het flatpaneel nu voor ons doet (zie `engine_panel.rs`).
+    panel_mode: panel::PanelMode,
     /// Per blok de belichting (s) van dit doel uit eerdere nachten, voor `project_uren`.
     earlier_s: Vec<f64>,
 }
@@ -869,6 +881,7 @@ impl<'a> Runner<'a> {
             frames_retaken: 0,
             flat_exposures: HashMap::new(),
             filter_warned: false,
+            panel_mode: panel::PanelMode::Free,
             earlier_s: vec![],
         }
     }
@@ -1724,28 +1737,17 @@ impl<'a> Runner<'a> {
         opts.guider = self.rig.guider.clone();
         opts.slew_timeout = self.rig.move_timeout;
         let target = (f.ra_h * 15.0, f.dec_deg);
-        let hub = self.rig.hub.clone();
-        let p = self.plan.options.errors.centre;
-        let res = self.with_policy(Step::Centre, p, tr!("Centreren"), |r| {
-            let (hub, solver, opts) = (hub.clone(), solver.clone(), opts.clone());
-            let rep = r.blocking(
-                |_| 1.0,
-                move |c| centre_on_target_and_wait(&hub, &solver, target, &opts, c),
-            );
-            if rep.ok() {
-                Ok(rep)
-            } else {
-                Err(rep.summary())
-            }
-        })?;
+        let res = self.centre_run(&solver, target, &opts)?;
         if self.rig.guider.is_some() {
             fs.guiding = false;
         }
         if let Some(rep) = res {
             self.finished(Step::Centre, rep.summary());
             if let (Some(want), Some(a)) = (b.target.camera_angle_deg, rep.attempts.last()) {
-                let d = nachtwacht_solve::framing::rotation_advice(a.rotation_deg, want);
-                if d.abs() > 3.0 && !after_flip {
+                let d = nachtwacht_solve::framing::rotation_advice(want, a.rotation_deg);
+                if self.has_rotator() {
+                    self.rotate_camera(&solver, target, &opts, want, a.rotation_deg)?;
+                } else if d.abs() > 3.0 && !after_flip {
                     self.warn(tr!(
                         "Camerahoek {a}° in plaats van {w}° ({d}° draaien); zonder rotator blijft hij zo.",
                         a = format!("{:.1}", a.rotation_deg),
@@ -1756,6 +1758,127 @@ impl<'a> Runner<'a> {
             }
         }
         self.note_side(f, fs);
+        Ok(())
+    }
+
+    /// Eén keer centreren volgens het foutbeleid; `None` = mislukt en het beleid zegt doorgaan.
+    fn centre_run(
+        &mut self,
+        solver: &Arc<SolveService>,
+        target: (f64, f64),
+        opts: &CentreOptions,
+    ) -> Flow<Option<nachtwacht_solve::CentreReport>> {
+        let hub = self.rig.hub.clone();
+        let p = self.plan.options.errors.centre;
+        self.with_policy(Step::Centre, p, tr!("Centreren"), |r| {
+            let (hub, solver, opts) = (hub.clone(), solver.clone(), opts.clone());
+            let rep = r.blocking(
+                |_| 1.0,
+                move |c| centre_on_target_and_wait(&hub, &solver, target, &opts, c),
+            );
+            if rep.ok() {
+                Ok(rep)
+            } else {
+                Err(rep.summary())
+            }
+        })
+    }
+
+    fn has_rotator(&self) -> bool {
+        self.rig
+            .hub
+            .snapshot()
+            .rotator
+            .is_some_and(|v| v.state.conn == ConnState::Connected && v.status.is_some())
+    }
+
+    /// Draai de camera met de rotator naar de gewenste hoek. De rotator krijgt eerst de
+    /// gemeten hoek als stand (sync), draait dan het verschil, en een nieuwe plate solve
+    /// (met opnieuw centreren) controleert het. Een kader op 180° verder is hetzelfde kader,
+    /// dus de draai is nooit meer dan 90°.
+    fn rotate_camera(
+        &mut self,
+        solver: &Arc<SolveService>,
+        target: (f64, f64),
+        opts: &CentreOptions,
+        want: f64,
+        measured: f64,
+    ) -> Flow {
+        use nachtwacht_solve::framing::{norm360, rotation_advice};
+        let mut measured = measured;
+        for round in 0..ROTATE_ROUNDS {
+            let d = rotation_advice(want, measured);
+            if d.abs() <= ROTATE_TOLERANCE_DEG {
+                if round > 0 {
+                    self.finished(
+                        Step::Rotator,
+                        tr!(
+                            "Camerahoek {a}° (gevraagd {w}°)",
+                            a = format!("{measured:.1}"),
+                            w = format!("{want:.1}")
+                        ),
+                    );
+                }
+                return Ok(());
+            }
+            self.started(
+                Step::Rotator,
+                tr!(
+                    "Camera draaien: {d}° (van {a}° naar {w}°)",
+                    d = format!("{d:+.1}"),
+                    a = format!("{measured:.1}"),
+                    w = format!("{want:.1}")
+                ),
+            );
+            let hub = self.rig.hub.clone();
+            let timeout = self.rig.move_timeout;
+            let (from, to) = (norm360(measured), norm360(measured + d));
+            let r = self.blocking(
+                |_| 1.0,
+                move |c| {
+                    hub.rotator_sync_and_wait(from, timeout, c)?;
+                    hub.rotate_and_wait(to, timeout, c)
+                },
+            );
+            self.control(false)?;
+            if let Err(e) = r {
+                self.failed(
+                    Step::Rotator,
+                    tr!("doorgaan").as_ref(),
+                    tr!("De rotator draaide niet: {e}", e = e.to_string()),
+                );
+                return Ok(());
+            }
+            // controleren (en opnieuw centreren: de draai-as ligt zelden precies in het midden)
+            let Some(rep) = self.centre_run(solver, target, opts)? else {
+                return Ok(());
+            };
+            let Some(a) = rep.attempts.last() else {
+                return Ok(());
+            };
+            measured = a.rotation_deg;
+        }
+        let d = rotation_advice(want, measured);
+        if d.abs() <= ROTATE_TOLERANCE_DEG {
+            self.finished(
+                Step::Rotator,
+                tr!(
+                    "Camerahoek {a}° (gevraagd {w}°)",
+                    a = format!("{measured:.1}"),
+                    w = format!("{want:.1}")
+                ),
+            );
+        } else {
+            self.failed(
+                Step::Rotator,
+                tr!("doorgaan").as_ref(),
+                tr!(
+                    "Camerahoek blijft {a}° in plaats van {w}°. Draait de rotator de goede kant op? Zet anders \"omkeren\" aan in zijn driver.",
+                    a = format!("{measured:.1}"),
+                    w = format!("{want:.1}")
+                ),
+            );
+        }
         Ok(())
     }
 
@@ -2517,7 +2640,16 @@ impl<'a> Runner<'a> {
             s.set = Some(set_label.clone());
             s.frame = Some((done + 1, planned_through(done + 1, total)));
         });
-        let flat_prompt = set.kind == FrameKind::Flat && done == 0;
+        // het flatpaneel: aan voor flats, klep dicht voor darks en bias, anders vrij
+        let panel_ready = match set.kind {
+            FrameKind::Flat => self.panel_for_flats()?,
+            FrameKind::Dark | FrameKind::Bias => self.panel_for_darks()?,
+            _ => {
+                self.panel_release()?;
+                false
+            }
+        };
+        let flat_prompt = set.kind == FrameKind::Flat && done == 0 && !panel_ready;
         if flat_prompt
             && !self.ask(
                 tr!(
@@ -3076,6 +3208,7 @@ impl<'a> Runner<'a> {
                 }
             }
         }
+        self.panel_off_at_end();
         // 4. camera
         if e.camera == CameraEnd::WarmUp {
             let can_cool = self.camera_caps().is_some_and(|c| c.can_cool);
@@ -3181,7 +3314,9 @@ impl<'a> Runner<'a> {
                 s = sets.len()
             ),
         );
-        if d.prompt_cover {
+        // met een klep op het flatpaneel hoeft niemand af te dekken
+        let covered = self.panel_for_darks()?;
+        if d.prompt_cover && !covered {
             let go = if self.unattended {
                 match d.unattended {
                     UnattendedDarks::Skip => {
@@ -3303,6 +3438,7 @@ impl<'a> Runner<'a> {
             }
         }
         self.finished(Step::Darks, tr!("Darks klaar").to_string());
+        self.panel_off_at_end();
         Ok(())
     }
 

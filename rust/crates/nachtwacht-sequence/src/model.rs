@@ -1070,6 +1070,9 @@ pub struct PlanOptions {
     pub autofocus: AutofocusPlan,
     #[serde(rename = "wolken")]
     pub clouds: CloudGuard,
+    /// Helderheid van het flatpaneel bij flats, in procenten van zijn maximum.
+    #[serde(rename = "flatpaneel_pct")]
+    pub flat_panel_pct: u8,
 }
 
 /// Wolkenwacht: zakt het aantal sterren in een opname ver onder wat gewoon is voor dit doel,
@@ -1120,6 +1123,7 @@ impl Default for PlanOptions {
             max_rms_arcsec: None,
             autofocus: AutofocusPlan::default(),
             clouds: CloudGuard::default(),
+            flat_panel_pct: 50,
         }
     }
 }

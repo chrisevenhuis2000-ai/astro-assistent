@@ -18,7 +18,8 @@ use nachtwacht_devices::phd2::{
     Guider, GuidingSettings, Phd2Client, Phd2Options, RecoverySettings,
 };
 use nachtwacht_devices::sim::{
-    SimCamera, SimClock, SimConfig, SimFilterWheel, SimFocuser, SimMount, World,
+    SimCamera, SimClock, SimConfig, SimFilterWheel, SimFlatPanel, SimFocuser, SimMount, SimRotator,
+    World,
 };
 use nachtwacht_devices::DeviceKind;
 use nachtwacht_i18n::tr;
@@ -65,6 +66,10 @@ pub struct SimOptions {
     /// Met een filterwiel (L, R, G, B, Ha, OIII, SII). [`dry_run`] zet het zelf aan als het
     /// plan filters noemt.
     pub filter_wheel: bool,
+    /// Met een flatpaneel met klep: flats en darks gaan dan zonder vraag.
+    pub flat_panel: bool,
+    /// Met een rotator, voor de camerahoek van een kadrering.
+    pub rotator: bool,
     /// Temperatuurverloop (°C per uur) van de gesimuleerde nacht.
     pub temp_drift_c_per_h: f64,
 }
@@ -87,6 +92,8 @@ impl Default for SimOptions {
             answer_prompts: true,
             focuser: false,
             filter_wheel: false,
+            flat_panel: false,
+            rotator: false,
             temp_drift_c_per_h: 0.0,
         }
     }
@@ -149,7 +156,21 @@ impl SimRig {
         if o.filter_wheel {
             hub.attach_filter_wheel(Box::new(SimFilterWheel::new(world.clone())));
         }
+        if o.flat_panel {
+            hub.attach_flat_panel(Box::new(SimFlatPanel::new(world.clone())));
+        }
+        if o.rotator {
+            hub.attach_rotator(Box::new(SimRotator::new(world.clone())));
+        }
         let t = StdDuration::from_secs(10);
+        if o.flat_panel {
+            hub.connect_and_wait(DeviceKind::FlatPanel, t)
+                .map_err(|e| e.to_string())?;
+        }
+        if o.rotator {
+            hub.connect_and_wait(DeviceKind::Rotator, t)
+                .map_err(|e| e.to_string())?;
+        }
         if o.filter_wheel {
             hub.connect_and_wait(DeviceKind::FilterWheel, t)
                 .map_err(|e| e.to_string())?;
@@ -167,6 +188,8 @@ impl SimRig {
             || hub.snapshot().mount.and_then(|m| m.status).is_none()
             || (o.focuser && hub.snapshot().focuser.and_then(|f| f.caps).is_none())
             || (o.filter_wheel && hub.snapshot().filter_wheel.and_then(|f| f.status).is_none())
+            || (o.flat_panel && hub.snapshot().flat_panel.and_then(|f| f.status).is_none())
+            || (o.rotator && hub.snapshot().rotator.and_then(|f| f.status).is_none())
         {
             if Instant::now() > end {
                 return Err(tr!("de simulator antwoordt niet").to_string());
