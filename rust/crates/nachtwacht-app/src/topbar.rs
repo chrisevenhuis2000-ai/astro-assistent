@@ -250,13 +250,18 @@ fn brand_area(
     let resp = ui.interact(r, egui::Id::unique("merk"), Sense::click());
     let painter = ui.painter_at(r);
     let red = crate::theme::is_red(p);
-    let tint = if red { p.ink } else { Color32::WHITE };
+    // alleen rood: het blauwe deel van het logo mag je nachtzicht niet storen
+    let tint = if red {
+        Color32::from_rgb(p.ink.r(), 0, 0)
+    } else {
+        Color32::WHITE
+    };
     match logo {
         Some(tex) => {
             // het woordmerk (oog + NIGHTGAZER + .space), op hoogte geschaald en verticaal gecentreerd
             let size = tex.resolution_vec2();
-            let h = 26.0;
-            let w = (size.x / size.y * h).min(r.width() - 32.0);
+            let h = 34.0;
+            let w = (size.x / size.y * h).min(r.width() - 30.0);
             let h = w * size.y / size.x;
             let img =
                 Rect::from_min_size(pos2(r.left() + 16.0, r.center().y - h / 2.0), vec2(w, h));

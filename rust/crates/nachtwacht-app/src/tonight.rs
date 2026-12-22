@@ -81,6 +81,16 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let dark = if dark.is_empty() { hours.clone() } else { dark };
 
     let best = weather::best_window(&dark);
+    // de nachtklok: één moment voor de ring, de koepel en alle grafieken
+    let t_sel = {
+        let now = chrono::Utc::now();
+        let t = if now > n.sunset && now < n.sunrise {
+            now
+        } else {
+            n.dark_start.unwrap_or(n.sunset) + Duration::hours(1)
+        };
+        crate::dome::tick(ui.ctx(), night_frac(&n, t).clamp(0.0, 1.0))
+    };
     ui.columns(2, |cols| {
         let (left, right) = cols.split_at_mut(1);
         let ui = &mut left[0];
@@ -136,11 +146,19 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     let avg = (!dark.is_empty()).then(|| {
                         dark.iter().map(|h| h.score() as f64).sum::<f64>() / dark.len() as f64
                     });
-                    score_ring(ui, p, avg, 150.0);
-                    ui.add_space(8.0);
+                    let ring: Vec<RingHour> = hours
+                        .iter()
+                        .map(|h| RingHour {
+                            from: night_frac(&n, h.time).max(0.0),
+                            to: night_frac(&n, h.time + Duration::hours(1)).min(1.0),
+                            score: h.score() as f64,
+                        })
+                        .collect();
+                    night_ring(ui, p, avg, &ring, t_sel, 160.0);
+                    ui.add_space(12.0);
                     ui.vertical(|ui| {
                         ui.add_space(18.0);
-                        section(ui, p, tr!("OORDEEL"));
+                        caption(ui, p, tr!("OORDEEL"));
                         if sh.weather.loading && sh.weather.hours.is_empty() {
                             ui.horizontal(|ui| {
                                 crate::fx::orbit_spinner(ui, p, 22.0);
@@ -241,32 +259,25 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                         tr!("op {a}", a = local_opt(n.moonrise))
                     };
                     card(p).show(ui, |ui| {
-                        ui.set_min_height(74.0);
+                        ui.set_min_height(78.0);
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            section(ui, p, tr!("MAAN"));
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    let (r, _) = ui.allocate_exact_size(
-                                        egui::vec2(30.0, 30.0),
-                                        egui::Sense::hover(),
-                                    );
-                                    crate::dome::moon_sphere(
-                                        ui.painter(),
-                                        p,
-                                        r.center(),
-                                        13.0,
-                                        n.moon_illum,
-                                        n.moon_waxing,
-                                    );
-                                },
+                            caption(ui, p, tr!("MAAN"));
+                            // los getekend, zodat deze kaart even hoog blijft als de andere
+                            let row = ui.max_rect();
+                            crate::dome::moon_sphere(
+                                ui.painter(),
+                                p,
+                                egui::pos2(row.right() - 15.0, row.top() + 15.0),
+                                14.0,
+                                n.moon_illum,
+                                n.moon_waxing,
                             );
                         });
                         ui.label(
                             RichText::new(format!("{:.0}%", n.moon_illum))
                                 .size(20.0)
-                                .strong(),
+                                .family(crate::theme::semibold()),
                         );
                         ui.label(
                             RichText::new(tr!(
@@ -371,35 +382,24 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         let ui = &mut right[0];
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
+            // de kop deelt zijn regel met de klok van de koepel (rechts)
             section(ui, p, tr!("DE HEMEL VANNACHT"));
             // 7 = wat de kaart onder de tijdschuif nog toevoegt; 40 + 2 × ruimte = de tijdschuif
             let gap = ui.spacing().item_spacing.y;
-            let room = left_bottom - 7.0 - ui.cursor().top() - 40.0 - 2.0 * gap;
-            let dome_h = room.clamp(318.0, 460.0);
+            let room = left_bottom - 7.0 - ui.cursor().top() - crate::dome::SCRUB_H - 2.0 * gap;
+            let dome_h = room.clamp(330.0, 480.0);
             let paths = dome_paths(p, sh, &n);
-            let id = egui::Id::unique("koepel-tijd");
-            let span = (n.sunrise - n.sunset).num_seconds().max(1) as f32;
-            let start_at = {
-                let now = chrono::Utc::now();
-                let t = if now > n.sunset && now < n.sunrise {
-                    now
-                } else {
-                    n.dark_start.unwrap_or(n.sunset) + Duration::hours(1)
-                };
-                ((t - n.sunset).num_seconds() as f32 / span).clamp(0.0, 1.0)
+            let horizon = sh.settings.horizon();
+            let sky = crate::dome::Sky {
+                lat: loc.lat,
+                lon: loc.lon,
+                elevation: loc.elevation,
+                horizon: &horizon,
+                hours: &hours,
+                paths: &paths,
             };
-            let mut t_sel: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(start_at);
-            crate::dome::sky_dome(
-                ui,
-                p,
-                &n,
-                &sh.settings.horizon(),
-                &paths,
-                &mut t_sel,
-                dome_h,
-            );
-            crate::dome::time_scrubber(ui, p, &n, &mut t_sel);
-            ui.data_mut(|d| d.insert_temp(id, t_sel));
+            crate::dome::sky_dome(ui, p, &n, &sky, t_sel, dome_h);
+            crate::dome::time_scrubber(ui, p, &n, t_sel);
         });
     });
 
@@ -433,9 +433,9 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     });
     ui.add_space(6.0);
     let open = egui::CollapsingHeader::new(
-        RichText::new(tr!("WEER PER UUR · OPEN-METEO"))
-            .size(10.5)
-            .family(egui::FontFamily::Monospace)
+        RichText::new(tr!("Weer per uur (Open-Meteo)"))
+            .size(13.0)
+            .family(crate::theme::medium())
             .color(p.muted),
     )
     .id_salt("weer-per-uur")
@@ -506,6 +506,11 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 });
             });
     });
+}
+
+/// Plek van een tijdstip in de nacht: 0 = zon onder, 1 = zon op.
+fn night_frac(n: &nachtwacht_core::astro::Night, t: chrono::DateTime<chrono::Utc>) -> f32 {
+    (t - n.sunset).num_seconds() as f32 / (n.sunrise - n.sunset).num_seconds().max(1) as f32
 }
 
 /// Banen voor de koepel: de doelen uit je nachtplan, anders de twee met de hoogste score.

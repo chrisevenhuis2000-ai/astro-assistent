@@ -1391,22 +1391,26 @@ fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         section(ui, p, tr!("WEERGAVE"));
         let fs = &mut sh.framing;
         let mut changed = false;
-        ui.horizontal(|ui| {
-            changed |= check(ui, p, &mut fs.photo.enabled, tr!("Hemelfoto"))
-                .on_hover_text(tr!(
-                    "Echte opname van de hemel (DSS2 in kleur) onder de kaart"
-                ))
-                .changed();
-            changed |= check(ui, p, &mut fs.show_stars, tr!("Sterpunten"))
-                .on_hover_text(tr!("Sterren uit de catalogus als punten, naar helderheid"))
-                .changed();
-            check(ui, p, &mut fs.show_dso, tr!("Objecten"));
-        });
-        ui.horizontal(|ui| {
-            check(ui, p, &mut fs.show_names, tr!("Namen"));
-            check(ui, p, &mut fs.show_grid, tr!("RA/Dec-net"));
-            check(ui, p, &mut fs.show_last, tr!("Laatste opname"));
-        });
+        egui::Grid::new("kadreren-weergave")
+            .num_columns(2)
+            .spacing([18.0, 4.0])
+            .show(ui, |ui| {
+                changed |= check(ui, p, &mut fs.photo.enabled, tr!("Hemelfoto"))
+                    .on_hover_text(tr!(
+                        "Echte opname van de hemel (DSS2 in kleur) onder de kaart"
+                    ))
+                    .changed();
+                check(ui, p, &mut fs.show_names, tr!("Namen"));
+                ui.end_row();
+                changed |= check(ui, p, &mut fs.show_stars, tr!("Sterpunten"))
+                    .on_hover_text(tr!("Sterren uit de catalogus als punten, naar helderheid"))
+                    .changed();
+                check(ui, p, &mut fs.show_grid, tr!("RA/Dec-net"));
+                ui.end_row();
+                check(ui, p, &mut fs.show_dso, tr!("Objecten"));
+                check(ui, p, &mut fs.show_last, tr!("Laatste opname"));
+                ui.end_row();
+            });
         if fs.photo.enabled {
             ui.horizontal(|ui| {
                 ui.label(

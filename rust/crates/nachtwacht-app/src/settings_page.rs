@@ -303,11 +303,14 @@ fn update_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             sh.settings.section_mut("update")["check_on_start"] = json!(auto);
             let _ = sh.settings.save();
         }
-        ui.label(
-            RichText::new(tr!(
-                "Automatisch naar updates zoeken (bij het starten en elke 6 uur)"
-            ))
-            .color(p.ink),
+        ui.add(
+            egui::Label::new(
+                RichText::new(tr!(
+                    "Automatisch naar updates zoeken (bij het starten en elke 6 uur)"
+                ))
+                .color(p.ink),
+            )
+            .wrap(),
         );
     });
     ui.add_space(10.0);
@@ -355,6 +358,21 @@ fn update_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             help_text(ui, p, m);
         }
     }
+    egui::CollapsingHeader::new(
+        RichText::new(tr!("Bronnen en licenties"))
+            .size(12.5)
+            .color(p.accent),
+    )
+    .id_salt("bronnen-licenties")
+    .show(ui, |ui| {
+        help_text(
+            ui,
+            p,
+            tr!("Weer: Open-Meteo. Hemelfoto's: DSS2 (STScI/NASA) via CDS Straatsburg. Objecten: OpenNGC © 2017 Mattia Verga (CC-BY-SA 4.0). Sterren voor plate solving: Big Sky © 2023 Steve Berardi (MIT). Heldere sterren en sterrenbeelden: d3-celestial, onder deze licentie:"),
+        );
+        ui.add_space(6.0);
+        help_text(ui, p, nachtwacht_core::stars::LICENSE);
+    });
 }
 
 /// Weergave: hoeveel er beweegt (animaties volledig, rustig of uit).

@@ -77,40 +77,138 @@ pub fn dot(ui: &mut Ui, c: Color32) {
     ui.painter().circle_filled(r.center(), 4.0, c);
 }
 
-/// Vinkvakje met een duidelijk zichtbare rand (het standaardvakje valt weg op de kaarten).
+/// Vinkvakje: gevuld als het aan staat, en het vinkje tekent zichzelf bij het aanklikken. De
+/// tekst mag over meer regels lopen; het vakje staat dan bij de eerste regel.
 pub fn check(
     ui: &mut Ui,
     p: &Palette,
     on: &mut bool,
     text: impl Into<egui::WidgetText>,
 ) -> egui::Response {
-    ui.scope(|ui| {
-        let v = &mut ui.visuals_mut().widgets;
-        v.inactive.bg_stroke = Stroke::new(1.5, p.muted);
-        v.inactive.bg_fill = p.page;
-        v.inactive.weak_bg_fill = p.page;
-        v.hovered.bg_stroke = Stroke::new(1.5, p.accent);
-        ui.spacing_mut().icon_width = 16.0;
-        ui.spacing_mut().icon_width_inner = 9.0;
-        ui.checkbox(on, text)
-    })
-    .inner
+    const BOX: f32 = 16.0;
+    let text: egui::WidgetText = text.into();
+    let gap = if text.is_empty() { 0.0 } else { 7.0 };
+    let wrap = (ui.available_width() - BOX - gap).max(40.0);
+    let galley = text.into_galley(ui, None, wrap, egui::TextStyle::Body);
+    let h = galley.size().y.max(BOX).max(24.0);
+    let (rect, mut resp) =
+        ui.allocate_exact_size(vec2(BOX + gap + galley.size().x, h), Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, galley.text())
+    });
+    if ui.is_rect_visible(rect) {
+        let t = ui
+            .ctx()
+            .animate_bool_with_time(resp.id.with("aan"), *on, 0.16);
+        let hot = ui.ctx().animate_bool_with_time(
+            resp.id.with("muis"),
+            resp.hovered() || resp.has_focus(),
+            0.10,
+        );
+        let line = galley.rows.first().map_or(BOX, |r| r.height());
+        let one_line = galley.rows.len() <= 1;
+        let top = if one_line {
+            rect.center().y - galley.size().y / 2.0
+        } else {
+            rect.top()
+        };
+        let b = Rect::from_center_size(
+            pos2(rect.left() + BOX / 2.0, top + line / 2.0),
+            vec2(BOX - 1.0, BOX - 1.0),
+        );
+        let painter = ui.painter();
+        let edge = p.faint.lerp_to_gamma(p.accent, hot.max(t));
+        painter.rect(
+            b,
+            CornerRadius::same(4),
+            p.page.lerp_to_gamma(p.accent, t),
+            Stroke::new(1.3, edge),
+            egui::StrokeKind::Inside,
+        );
+        if t > 0.0 {
+            let q = [vec2(-3.6, 0.2), vec2(-1.1, 2.8), vec2(3.8, -2.9)].map(|v| b.center() + v);
+            let st = Stroke::new(1.9, ON_ACCENT);
+            painter.line_segment([q[0], q[0] + (q[1] - q[0]) * (t / 0.4).min(1.0)], st);
+            if t > 0.4 {
+                painter.line_segment([q[1], q[1] + (q[2] - q[1]) * ((t - 0.4) / 0.6)], st);
+            }
+        }
+        painter.galley(pos2(rect.left() + BOX + gap, top), galley, p.ink);
+    }
+    resp
 }
+
+/// Afronding van een kaart.
+pub const CARD_RADIUS: u8 = 10;
 
 pub fn card(p: &Palette) -> egui::Frame {
     egui::Frame::new()
         .fill(p.surface)
-        .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(CornerRadius::same(6))
+        .stroke(Stroke::new(
+            1.0,
+            // het vlak zelf maakt de kaart; de rand is alleen een zachte afwerking
+            if crate::theme::is_red(p) {
+                p.border
+            } else {
+                p.surface.lerp_to_gamma(p.border, 0.55)
+            },
+        ))
+        .corner_radius(CornerRadius::same(CARD_RADIUS))
         .inner_margin(egui::Margin::symmetric(16, 14))
 }
 
-/// Sectielabel: klein, monospace, in hoofdletters (zoals op nightgazer.space).
+/// Kop van een kaart, in gewone letters. Teksten die in de bron in hoofdletters staan
+/// (`WEER PER UUR`) worden omgezet; afkortingen blijven zoals ze horen.
 pub fn section(ui: &mut Ui, p: &Palette, text: &str) {
     ui.label(
-        RichText::new(text.to_uppercase())
-            .size(10.5)
-            .family(egui::FontFamily::Monospace)
+        RichText::new(sentence_case(text))
+            .size(13.0)
+            .family(crate::theme::semibold())
+            .color(p.ink.lerp_to_gamma(p.muted, 0.25)),
+    );
+}
+
+/// `BEWOLKING PER UUR` → `Bewolking per uur`. Tekst met kleine letters erin blijft gelijk.
+pub fn sentence_case(text: &str) -> String {
+    const KEEP: [&str; 14] = [
+        "NINA", "PHD2", "HFR", "FWHM", "RMS", "CLI", "FITS", "HDR", "RA", "DEC", "ISO", "ASCOM",
+        "USB", "GPS",
+    ];
+    if text.chars().any(char::is_lowercase) {
+        return text.to_string();
+    }
+    let mut first = true;
+    let mut out = String::with_capacity(text.len());
+    for word in text.split_inclusive([' ', '-', '(', '/']) {
+        let bare = word.trim_matches(|c: char| !c.is_alphanumeric());
+        if KEEP.contains(&bare) {
+            out.push_str(word);
+        } else if first {
+            let mut c = word.chars();
+            out.extend(c.next());
+            out.push_str(&c.as_str().to_lowercase());
+        } else {
+            out.push_str(&word.to_lowercase());
+        }
+        first &= bare.is_empty();
+        // na een punt in het midden begint een nieuw deel
+        if word.trim() == "·" {
+            first = true;
+        }
+    }
+    out
+}
+
+/// Klein bijschrift boven een kerncijfer.
+pub fn caption(ui: &mut Ui, p: &Palette, text: &str) {
+    ui.label(
+        RichText::new(sentence_case(text))
+            .size(12.0)
+            .family(crate::theme::medium())
             .color(p.muted),
     );
 }
@@ -118,7 +216,7 @@ pub fn section(ui: &mut Ui, p: &Palette, text: &str) {
 pub fn page_header(ui: &mut Ui, p: &Palette, title: &str, sub: &str) {
     ui.label(
         RichText::new(title)
-            .size(22.0)
+            .size(24.0)
             .family(crate::theme::semibold())
             .color(p.ink),
     );
@@ -132,11 +230,13 @@ pub fn kpi(ui: &mut Ui, p: &Palette, label: &str, value: &str, sub: &str, dot: O
         ui.set_min_height(78.0);
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            section(ui, p, label);
+            caption(ui, p, label);
             if let Some(c) = dot {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-                    ui.painter().circle_filled(r.center(), 5.0, c);
+                    ui.painter()
+                        .circle_filled(r.center(), 7.0, c.gamma_multiply(0.18));
+                    ui.painter().circle_filled(r.center(), 4.0, c);
                 });
             }
         });
@@ -155,62 +255,104 @@ pub fn kpi_loading(ui: &mut Ui, p: &Palette, label: &str) {
     card(p).show(ui, |ui| {
         ui.set_min_height(78.0);
         ui.set_width(ui.available_width());
-        section(ui, p, label);
+        caption(ui, p, label);
         ui.add_space(4.0);
         crate::fx::skeleton(ui, p, vec2(90.0, 20.0));
         crate::fx::skeleton(ui, p, vec2((ui.available_width() * 0.8).min(200.0), 10.0));
     });
 }
 
-/// Ronde meter 0..100.
-pub fn score_ring(ui: &mut Ui, p: &Palette, score: Option<f64>, size: f32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
-    // de score telt op vanaf 0 als het scherm verschijnt of de score verandert
-    let id = ui.scope_id().with("score-ring");
-    let started: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
-    ui.data_mut(|d| d.insert_temp(id, true));
-    let score = score.map(|s| {
-        let target = if started { s as f32 } else { 0.0 };
-        ui.ctx().animate_value_with_time(id.with("v"), target, 0.9) as f64
+/// Eén uur in de nachtring: plek in de nacht (0 = zon onder, 1 = zon op) en de score.
+pub struct RingHour {
+    pub from: f32,
+    pub to: f32,
+    pub score: f64,
+}
+
+/// De nacht als ring, als een wijzerplaat van zonsondergang (linksonder) tot zonsopkomst
+/// (rechtsonder): elk uur een segment in de kleur van zijn score, met de gemiddelde score van
+/// het donker in het midden. `mark` is het moment dat de koepel toont.
+pub fn night_ring(
+    ui: &mut Ui,
+    p: &Palette,
+    score: Option<f64>,
+    hours: &[RingHour],
+    mark: f32,
+    size: f32,
+) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    let id = egui::Id::unique("nachtring");
+    let grow = crate::fx::appear(ui.ctx(), id.with(hours.is_empty()), 0.9);
+    let shown = score.map(|s| {
+        ui.ctx()
+            .animate_value_with_time(id.with("score"), s as f32, 0.6)
+            * grow
     });
     let painter = ui.painter_at(rect);
     let c = rect.center();
-    let r = size / 2.0 - 10.0;
-    let arc = |frac: f32| -> Vec<egui::Pos2> {
-        let start = 0.75 * PI; // linksonder, met de klok mee over 270°
-        let n = 64;
-        (0..=n)
-            .map(|i| {
-                let a = start + 1.5 * PI * frac * i as f32 / n as f32;
-                c + vec2(a.cos(), a.sin()) * r
-            })
-            .collect()
+    let r = size / 2.0 - 9.0;
+    const START: f32 = 0.75 * PI;
+    const SWEEP: f32 = 1.5 * PI;
+    let at = |f: f32, r: f32| {
+        let a = START + SWEEP * f;
+        c + vec2(a.cos(), a.sin()) * r
     };
-    painter.add(Shape::line(arc(1.0), Stroke::new(6.0, p.surface3)));
-    if let Some(s) = score {
-        let (col, _) = status(p, s);
+    let arc = |a: f32, b: f32, w: f32, col: Color32| {
+        let n = (((b - a) * 90.0).ceil() as usize).max(2);
         painter.add(Shape::line(
-            arc((s as f32 / 100.0).max(0.02)),
-            Stroke::new(6.0, col),
+            (0..=n)
+                .map(|i| at(a + (b - a) * i as f32 / n as f32, r))
+                .collect(),
+            Stroke::new(w, col),
         ));
+    };
+    if hours.is_empty() {
+        arc(0.0, 1.0, 7.0, p.surface3);
     }
-    let txt = score
-        .map(|s| format!("{s:.0}"))
-        .unwrap_or_else(|| "–".into());
+    let gap = 0.006;
+    let mut hover = None;
+    for h in hours {
+        let (a, b) = (h.from + gap, h.to - gap);
+        if b <= a {
+            continue;
+        }
+        arc(a, b, 7.0, p.surface3);
+        // de ring loopt vol van de avond naar de ochtend
+        let k = ((grow - a) / (b - a)).clamp(0.0, 1.0);
+        let (col, word) = status(p, h.score);
+        if k > 0.0 {
+            arc(a, a + (b - a) * k, 7.0, col);
+        }
+        if let Some(m) = resp.hover_pos() {
+            let d = m - c;
+            let f = (d.y.atan2(d.x) - START).rem_euclid(2.0 * PI) / SWEEP;
+            if (d.length() - r).abs() < 12.0 && f >= h.from && f < h.to {
+                hover = Some(format!("{word} · {:.0}", h.score));
+            }
+        }
+    }
+    // wijzer op het getoonde moment
+    painter.line_segment(
+        [at(mark, r - 9.0), at(mark, r + 7.0)],
+        Stroke::new(2.0, p.ink),
+    );
     painter.text(
-        c - vec2(0.0, 6.0),
+        c - vec2(0.0, 3.0),
         Align2::CENTER_CENTER,
-        txt,
-        FontId::proportional(34.0),
+        shown.map_or("–".into(), |s| format!("{s:.0}")),
+        FontId::new(38.0, crate::theme::semibold()),
         p.ink,
     );
     painter.text(
-        c + vec2(0.0, 22.0),
+        c + vec2(0.0, 25.0),
         Align2::CENTER_CENTER,
-        tr!("VAN 100"),
-        FontId::proportional(10.5),
+        tr!("van 100"),
+        FontId::proportional(12.0),
         p.muted,
     );
+    if let Some(t) = hover {
+        resp.on_hover_text(t);
+    }
 }
 
 fn x_of(t: DateTime<Utc>, n: &Night, r: Rect) -> f32 {
@@ -220,16 +362,67 @@ fn x_of(t: DateTime<Utc>, n: &Night, r: Rect) -> f32 {
 }
 
 fn night_background(painter: &egui::Painter, p: &Palette, n: &Night, r: Rect) {
-    painter.rect_filled(r, CornerRadius::same(8), p.twilight);
-    if let (Some(a), Some(b)) = (n.dark_start, n.dark_end) {
-        let x0 = x_of(a, n, r).max(r.left());
-        let x1 = x_of(b, n, r).min(r.right());
-        painter.rect_filled(
-            Rect::from_x_y_ranges(x0..=x1, r.y_range()),
-            CornerRadius::ZERO,
-            p.night,
-        );
+    let f = |t: DateTime<Utc>| ((x_of(t, n, r) - r.left()) / r.width()).clamp(0.0, 1.0);
+    let dark = n.dark_start.zip(n.dark_end).map(|(a, b)| (f(a), f(b)));
+    crate::sky_art::night_gradient(painter, p, r, dark);
+}
+
+/// Dunne lijn op het moment dat de hemelkoepel toont, door alle grafieken op Vannacht heen.
+fn playhead_line(painter: &egui::Painter, p: &Palette, r: Rect) {
+    let x = r.left() + crate::dome::playhead(painter.ctx()) * r.width();
+    painter.line_segment(
+        [pos2(x, r.top()), pos2(x, r.bottom())],
+        Stroke::new(1.0, p.ink.gamma_multiply(0.55)),
+    );
+}
+
+/// Klikken of slepen in een grafiek zet de nachtklok op dat moment.
+fn pick_time(resp: &egui::Response, r: Rect) {
+    if let Some(m) = resp.interact_pointer_pos() {
+        crate::dome::pick(&resp.ctx, (m.x - r.left()) / r.width());
     }
+}
+
+/// Vloeiende kromme door de punten (Catmull-Rom), `sub` stukjes per punt.
+fn smooth_curve(pts: &[egui::Pos2], sub: usize) -> Vec<egui::Pos2> {
+    if pts.len() < 3 {
+        return pts.to_vec();
+    }
+    let mut out = Vec::with_capacity(pts.len() * sub);
+    for i in 0..pts.len() - 1 {
+        let a = pts[i.saturating_sub(1)];
+        let (b, c) = (pts[i], pts[i + 1]);
+        let d = pts[(i + 2).min(pts.len() - 1)];
+        for k in 0..sub {
+            let t = k as f32 / sub as f32;
+            let (t2, t3) = (t * t, t * t * t);
+            let y = 0.5
+                * (2.0 * b.y
+                    + (c.y - a.y) * t
+                    + (2.0 * a.y - 5.0 * b.y + 4.0 * c.y - d.y) * t2
+                    + (3.0 * b.y - a.y - 3.0 * c.y + d.y) * t3);
+            // niet buiten de twee punten schieten
+            let y = y.clamp(b.y.min(c.y), b.y.max(c.y));
+            out.push(pos2(b.x + (c.x - b.x) * t, y));
+        }
+    }
+    out.push(pts[pts.len() - 1]);
+    out
+}
+
+/// Vlak onder een kromme, van `top` naar `bottom` verlopend.
+fn area(painter: &egui::Painter, pts: &[egui::Pos2], base: f32, top: Color32, bottom: Color32) {
+    let mut m = egui::Mesh::default();
+    for (i, q) in pts.iter().enumerate() {
+        m.colored_vertex(*q, top);
+        m.colored_vertex(pos2(q.x, base), bottom);
+        if i > 0 {
+            let k = i as u32 * 2;
+            m.add_triangle(k - 2, k - 1, k);
+            m.add_triangle(k - 1, k, k + 1);
+        }
+    }
+    painter.add(Shape::mesh(m));
 }
 
 fn hour_axis(painter: &egui::Painter, p: &Palette, n: &Night, r: Rect) {
@@ -251,24 +444,20 @@ fn hour_axis(painter: &egui::Painter, p: &Palette, n: &Night, r: Rect) {
     }
 }
 
-/// Bewolking per uur over de nacht, met schemering/donker en eronder de score per uur.
+/// Bewolking per uur over de nacht als wolkendek (laag, midden en hoog samen), met de score per
+/// uur eronder. Klikken of slepen zet de nachtklok.
 pub fn night_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: f32) {
-    let (outer, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let (outer, resp) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
     let painter = ui.painter_at(outer);
     let r = Rect::from_min_max(outer.min + vec2(44.0, 8.0), outer.max - vec2(8.0, 46.0));
+    pick_time(&resp, r);
     night_background(&painter, p, n, r);
-    painter.text(
-        pos2(r.left() - 8.0, r.bottom() + 27.0),
-        Align2::RIGHT_CENTER,
-        tr!("score"),
-        FontId::proportional(10.5),
-        p.muted,
-    );
     for v in [0.0, 50.0, 100.0] {
         let y = r.bottom() - v / 100.0 * r.height();
         painter.line_segment(
             [pos2(r.left(), y), pos2(r.right(), y)],
-            Stroke::new(1.0, p.grid),
+            Stroke::new(1.0, p.ink.gamma_multiply(0.07)),
         );
         painter.text(
             pos2(r.left() - 8.0, y),
@@ -278,35 +467,85 @@ pub fn night_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: 
             p.muted,
         );
     }
-    // staafjes bewolking
-    let mut hover: Option<&Hour> = None;
     let slot = r.width() * 3600.0 / (n.sunrise - n.sunset).num_seconds().max(1) as f32;
+    let grow = crate::fx::appear(
+        ui.ctx(),
+        egui::Id::unique(("wolkendek", hours.is_empty())),
+        0.7,
+    );
+    let mut hover: Option<&Hour> = None;
+    if !hours.is_empty() {
+        let y = |v: f64| r.bottom() - (v as f32 / 100.0 * grow).clamp(0.0, 1.0) * r.height();
+        // het punt staat midden in zijn uur; aan de randen loopt de waarde door
+        let line = |v: &dyn Fn(&Hour) -> f64| {
+            let mut pts: Vec<_> = hours
+                .iter()
+                .map(|h| pos2(x_of(h.time, n, r) + slot / 2.0, y(v(h))))
+                .collect();
+            pts.insert(0, pos2(pts[0].x.min(r.left()), pts[0].y));
+            let last = pts[pts.len() - 1];
+            pts.push(pos2(last.x.max(r.right()), last.y));
+            smooth_curve(&pts, 8)
+        };
+        let clip = ui.painter_at(r);
+        let all = line(&|h| h.cloud);
+        // lage en middelbare bewolking houdt het licht tegen: die is dichter getekend
+        let low = line(&|h| h.low.max(h.mid).min(h.cloud));
+        area(
+            &clip,
+            &all,
+            r.bottom(),
+            p.moon.gamma_multiply(0.34),
+            p.moon.gamma_multiply(0.10),
+        );
+        area(
+            &clip,
+            &low,
+            r.bottom(),
+            p.moon.gamma_multiply(0.42),
+            p.moon.gamma_multiply(0.16),
+        );
+        clip.add(Shape::line(
+            low,
+            Stroke::new(1.2, p.moon.gamma_multiply(0.45)),
+        ));
+        clip.add(Shape::line(all, Stroke::new(1.8, p.moon)));
+    }
+    painter.text(
+        pos2(r.left() - 8.0, r.bottom() + 33.0),
+        Align2::RIGHT_CENTER,
+        tr!("score"),
+        FontId::proportional(11.0),
+        p.muted,
+    );
     for h in hours {
-        let bw = (slot * 0.62).max(3.0);
-        // staafje midden in zijn uur; uren die buiten de nacht vallen niet tekenen
-        let x = x_of(h.time, n, r) + slot / 2.0 - bw / 2.0;
-        if x < r.left() - 1.0 || x + bw > r.right() + 1.0 {
+        let x0 = x_of(h.time, n, r).max(r.left());
+        let x1 = (x_of(h.time, n, r) + slot).min(r.right());
+        if x1 - x0 < 3.0 {
             continue;
         }
-        let x0 = x;
-        let top = r.bottom() - (h.cloud as f32 / 100.0) * r.height();
-        let bar = Rect::from_x_y_ranges(x0..=x0 + bw, top..=r.bottom());
         let (col, _) = status(p, h.score() as f64);
-        painter.rect_filled(bar, CornerRadius::same(3), p.series1.gamma_multiply(0.85));
         painter.rect_filled(
-            Rect::from_x_y_ranges(x0..=x0 + bw, (r.bottom() + 24.0)..=(r.bottom() + 30.0)),
+            Rect::from_x_y_ranges(
+                (x0 + 1.0)..=(x1 - 1.0),
+                (r.bottom() + 30.0)..=(r.bottom() + 36.0),
+            ),
             CornerRadius::same(2),
-            col,
+            col.gamma_multiply(grow),
         );
-        if resp
-            .hover_pos()
-            .is_some_and(|m| m.x >= x0 && m.x <= x0 + bw)
-        {
+        if resp.hover_pos().is_some_and(|m| m.x >= x0 && m.x < x1) {
             hover = Some(h);
         }
     }
     hour_axis(&painter, p, n, r);
+    playhead_line(&painter, p, r);
     if let Some(h) = hover {
+        let c = pos2(
+            (x_of(h.time, n, r) + slot / 2.0).clamp(r.left(), r.right()),
+            r.bottom() - h.cloud as f32 / 100.0 * r.height(),
+        );
+        painter.circle_filled(c, 5.5, p.night);
+        painter.circle_filled(c, 3.8, p.moon);
         let (_, w) = status(p, h.score() as f64);
         resp.on_hover_text(tr!("{a}: {w} (score {a2})\nBewolking {a3}% (laag {a4}, midden {a5}, hoog {a6})\n{a7}° / dauwpunt {a8}°, wind {a9} km/u", a = local(h.time), w = w, a2 = h.score(), a3 = format!("{:.0}", h.cloud), a4 = format!("{:.0}", h.low), a5 = format!("{:.0}", h.mid), a6 = format!("{:.0}", h.high), a7 = format!("{:.0}", h.temp), a8 = format!("{:.0}", h.dew), a9 = format!("{:.0}", h.wind)));
     }
@@ -321,7 +560,7 @@ pub fn altitude_chart(
     horizon: &[[f64; 2]],
     height: f32,
 ) {
-    let (outer, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let (outer, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let painter = ui.painter_at(outer);
     let r = Rect::from_min_max(outer.min + vec2(40.0, 10.0), outer.max - vec2(8.0, 48.0));
     night_background(&painter, p, n, r);
@@ -330,7 +569,7 @@ pub fn altitude_chart(
         let y = y_of(v);
         painter.line_segment(
             [pos2(r.left(), y), pos2(r.right(), y)],
-            Stroke::new(1.0, p.grid),
+            Stroke::new(1.0, p.ink.gamma_multiply(0.07)),
         );
         painter.text(
             pos2(r.left() - 8.0, y),
@@ -386,13 +625,44 @@ pub fn altitude_chart(
         ));
     }
     // doel
+    // de lijn tekent zich van avond naar ochtend; de bruikbare uren zijn ingekleurd
+    let grow = crate::fx::appear(
+        ui.ctx(),
+        egui::Id::unique(("hoogtelijn", &plan.target.name)),
+        0.7,
+    );
+    let curve = painter.with_clip_rect(Rect::from_min_max(
+        r.min - vec2(0.0, 4.0),
+        pos2(r.left() + r.width() * grow + 1.0, r.bottom()),
+    ));
+    let mut run: Vec<egui::Pos2> = Vec::new();
+    for ((t, a, _), ok) in plan
+        .curve
+        .iter()
+        .zip(&plan.usable)
+        .map(|(c, u)| (c, *u))
+        .chain(plan.curve.last().map(|c| (c, false)))
+    {
+        if ok {
+            run.push(pos2(x_of(*t, n, r), y_of(*a)));
+        } else if !run.is_empty() {
+            area(
+                &curve,
+                &run,
+                r.bottom(),
+                p.series1.gamma_multiply(0.38),
+                p.series1.gamma_multiply(0.04),
+            );
+            run.clear();
+        }
+    }
     let pts: Vec<_> = plan
         .curve
         .iter()
         .filter(|c| c.1 > 0.0)
         .map(|(t, a, _)| pos2(x_of(*t, n, r), y_of(*a)))
         .collect();
-    painter.add(Shape::line(pts, Stroke::new(2.5, p.series1)));
+    curve.add(Shape::line(pts, Stroke::new(2.4, p.series1)));
     if let Some(tr) = plan.transit.filter(|t| *t >= n.sunset && *t <= n.sunrise) {
         let x = x_of(tr, n, r);
         painter.add(Shape::dashed_line(
@@ -402,10 +672,20 @@ pub fn altitude_chart(
             3.0,
         ));
         let y = y_of(plan.transit_alt.min(plan.max_alt));
-        painter.circle_filled(pos2(x, y), 5.0, p.flip);
+        painter.circle_filled(pos2(x, y), 6.5, p.night);
+        painter.circle_filled(pos2(x, y), 4.5, p.flip);
+        // aan de rechterrand staat de tekst links van de lijn
+        let left = x > r.right() - 80.0;
         painter.text(
-            pos2(x + 8.0, y - 10.0),
-            Align2::LEFT_CENTER,
+            pos2(
+                x + if left { -10.0 } else { 10.0 },
+                (y - 10.0).max(r.top() + 8.0),
+            ),
+            if left {
+                Align2::RIGHT_CENTER
+            } else {
+                Align2::LEFT_CENTER
+            },
             tr!("flip {a}", a = local(tr)),
             FontId::proportional(11.0),
             p.ink,
@@ -431,6 +711,81 @@ pub fn altitude_chart(
         );
         x = g.right() + 18.0;
     }
+    // kruisdraad met de hoogte op dat moment
+    if let Some(m) = resp.hover_pos().filter(|m| r.contains(*m)) {
+        if let Some((t, a, az)) = plan.curve.iter().min_by(|a, b| {
+            (x_of(a.0, n, r) - m.x)
+                .abs()
+                .total_cmp(&(x_of(b.0, n, r) - m.x).abs())
+        }) {
+            let x = x_of(*t, n, r);
+            painter.line_segment(
+                [pos2(x, r.top()), pos2(x, r.bottom())],
+                Stroke::new(1.0, p.ink.gamma_multiply(0.4)),
+            );
+            if *a > 0.0 {
+                painter.circle_filled(pos2(x, y_of(*a)), 5.5, p.night);
+                painter.circle_filled(pos2(x, y_of(*a)), 3.8, p.series1);
+            }
+            resp.on_hover_text(tr!(
+                "{t}: {a}° hoog, richting {az}°",
+                t = local(*t),
+                a = format!("{a:.0}"),
+                az = format!("{az:.0}")
+            ));
+        }
+    }
+}
+
+/// Hoogteverloop in het klein, voor in een tabelrij: de bruikbare uren gevuld, de rest als dunne
+/// lijn, met het echte donker als donkerder vlak.
+pub fn altitude_spark(ui: &mut Ui, p: &Palette, n: &Night, plan: &TargetPlan) {
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width().min(84.0), 20.0), Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let painter = ui.painter_at(rect);
+    if let Some((a, b)) = n.dark_start.zip(n.dark_end) {
+        painter.rect_filled(
+            Rect::from_x_y_ranges(x_of(a, n, rect)..=x_of(b, n, rect), rect.y_range()),
+            CornerRadius::same(2),
+            p.night.gamma_multiply(0.8),
+        );
+    }
+    let at = |c: &(DateTime<Utc>, f64, f64)| {
+        pos2(
+            x_of(c.0, n, rect),
+            rect.bottom() - 1.0 - (c.1.clamp(0.0, 90.0) / 90.0) as f32 * (rect.height() - 3.0),
+        )
+    };
+    let mut run = Vec::new();
+    for (i, c) in plan.curve.iter().enumerate() {
+        let ok = plan.usable.get(i).copied().unwrap_or(false);
+        if ok {
+            run.push(at(c));
+        }
+        if !ok || i + 1 == plan.curve.len() {
+            if run.len() > 1 {
+                area(
+                    &painter,
+                    &run,
+                    rect.bottom(),
+                    p.series1.gamma_multiply(0.55),
+                    p.series1.gamma_multiply(0.15),
+                );
+                painter.add(Shape::line(
+                    std::mem::take(&mut run),
+                    Stroke::new(1.5, p.series1),
+                ));
+            }
+            run.clear();
+        }
+    }
+    painter.add(Shape::line(
+        plan.curve.iter().filter(|c| c.1 > 0.0).map(at).collect(),
+        Stroke::new(1.0, p.muted.gamma_multiply(0.45)),
+    ));
 }
 
 /// Beeldveld van de camera met de grootte van het doel erin (schematisch, noord boven).
@@ -538,7 +893,7 @@ pub fn horizon_editor(ui: &mut Ui, p: &Palette, horizon: &mut Vec<[f64; 2]>, hei
         let y = y_of(a);
         painter.line_segment(
             [pos2(plot.left(), y), pos2(plot.right(), y)],
-            Stroke::new(1.0, p.grid),
+            Stroke::new(1.0, p.ink.gamma_multiply(0.07)),
         );
         painter.text(
             pos2(plot.left() - 6.0, y),
@@ -552,7 +907,7 @@ pub fn horizon_editor(ui: &mut Ui, p: &Palette, horizon: &mut Vec<[f64; 2]>, hei
         let x = x_of(i as f64 * 45.0);
         painter.line_segment(
             [pos2(x, plot.top()), pos2(x, plot.bottom())],
-            Stroke::new(1.0, p.grid),
+            Stroke::new(1.0, p.ink.gamma_multiply(0.07)),
         );
         painter.text(
             pos2(x, plot.bottom() + 4.0),
@@ -826,7 +1181,7 @@ pub fn time_series(
         let y = y_of(v);
         painter.line_segment(
             [pos2(r.left(), y), pos2(r.right(), y)],
-            Stroke::new(1.0, p.grid),
+            Stroke::new(1.0, p.ink.gamma_multiply(0.07)),
         );
         painter.text(
             pos2(r.left() - 6.0, y),
@@ -877,9 +1232,11 @@ pub fn time_series(
 
 /// Temperatuur en dauwpunt per uur: één as in °C, twee lijnen met de naam aan het eind.
 pub fn temp_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: f32) {
-    let (outer, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let (outer, resp) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
     let painter = ui.painter_at(outer);
-    let r = Rect::from_min_max(outer.min + vec2(36.0, 8.0), outer.max - vec2(74.0, 26.0));
+    let r = Rect::from_min_max(outer.min + vec2(36.0, 8.0), outer.max - vec2(78.0, 26.0));
+    pick_time(&resp, r);
     night_background(&painter, p, n, r);
     if hours.is_empty() {
         painter.text(
@@ -910,7 +1267,7 @@ pub fn temp_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: f
         let y = y_of(v);
         painter.line_segment(
             [pos2(r.left(), y), pos2(r.right(), y)],
-            Stroke::new(1.0, p.grid),
+            Stroke::new(1.0, p.ink.gamma_multiply(0.07)),
         );
         painter.text(
             pos2(r.left() - 6.0, y),
@@ -947,10 +1304,10 @@ pub fn temp_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: f
             .map(|h| pos2(x_of(h.time, n, r).clamp(r.left(), r.right()), y_of(vals(h))))
             .collect()
     };
-    let temp = line(&|h| h.temp);
-    let dew = line(&|h| h.dew);
-    painter.add(Shape::line(temp.clone(), Stroke::new(2.0, p.series1)));
-    painter.add(Shape::line(dew.clone(), Stroke::new(2.0, p.moon)));
+    let temp = smooth_curve(&line(&|h| h.temp), 6);
+    let dew = smooth_curve(&line(&|h| h.dew), 6);
+    painter.add(Shape::line(temp.clone(), Stroke::new(2.2, p.series1)));
+    painter.add(Shape::line(dew.clone(), Stroke::new(1.8, p.moon)));
     // namen aan het eind van de lijnen (geen legenda nodig)
     if let (Some(a), Some(b)) = (temp.last(), dew.last()) {
         let (mut ya, mut yb) = (a.y, b.y);
@@ -976,6 +1333,7 @@ pub fn temp_chart(ui: &mut Ui, p: &Palette, n: &Night, hours: &[Hour], height: f
         );
     }
     hour_axis(&painter, p, n, r);
+    playhead_line(&painter, p, r);
     // kruisdraad met de waarden van dat uur
     if let Some(m) = resp.hover_pos().filter(|m| r.x_range().contains(m.x)) {
         if let Some(h) = hours.iter().min_by(|a, b| {
@@ -1015,10 +1373,12 @@ pub fn night_timeline(
     let row_h = 26.0;
     let (outer, resp) = ui.allocate_exact_size(
         vec2(ui.available_width(), rows as f32 * row_h + 26.0),
-        Sense::hover(),
+        Sense::click_and_drag(),
     );
     let painter = ui.painter_at(outer);
     let r = Rect::from_min_max(outer.min + vec2(118.0, 4.0), outer.max - vec2(8.0, 22.0));
+    pick_time(&resp, r);
+    let grow = crate::fx::appear(ui.ctx(), egui::Id::unique("nachtbalken"), 0.6);
     // uurlijnen
     {
         let mut t = n.sunset.with_timezone(&Local);
@@ -1028,7 +1388,7 @@ pub fn night_timeline(
             let x = x_of(t.with_timezone(&Utc), n, r);
             painter.line_segment(
                 [pos2(x, r.top()), pos2(x, r.bottom())],
-                Stroke::new(1.0, p.grid),
+                Stroke::new(1.0, p.ink.gamma_multiply(0.07)),
             );
             t += chrono::Duration::hours(1);
         }
@@ -1079,8 +1439,9 @@ pub fn night_timeline(
         }
         for (a, b) in spans.iter() {
             let (x0, x1) = (x_of(*a, n, r).max(r.left()), x_of(*b, n, r).min(r.right()));
-            let bar = Rect::from_x_y_ranges(x0..=x1.max(x0 + 2.0), (y + 7.0)..=(y + row_h - 7.0));
-            painter.rect_filled(bar, CornerRadius::same(2), *col);
+            let x1 = x0 + (x1 - x0).max(2.0) * grow;
+            let bar = Rect::from_x_y_ranges(x0..=x1, (y + 6.0)..=(y + row_h - 6.0));
+            painter.rect_filled(bar, CornerRadius::same(4), *col);
             if resp
                 .hover_pos()
                 .is_some_and(|m| bar.expand(3.0).contains(m))
@@ -1089,6 +1450,7 @@ pub fn night_timeline(
             }
         }
     }
+    playhead_line(&painter, p, r);
     if let Some(t) = hover {
         resp.on_hover_text(t);
     }
@@ -1256,10 +1618,13 @@ mod kit {
         text: &str,
     ) -> egui::Button<'a> {
         // hover van het vorige beeld, zodat ook gekleurde knoppen oplichten
-        let hovered = ui
+        let next = ui.next_auto_id();
+        let last = ui.ctx().read_response(next);
+        let over = last.as_ref().is_some_and(|r| r.hovered() && enabled);
+        let down = last.is_some_and(|r| r.is_pointer_button_down_on() && enabled);
+        let hot = ui
             .ctx()
-            .read_response(ui.next_auto_id())
-            .is_some_and(|r| r.hovered());
+            .animate_bool_with_time(next.with("knop"), over, 0.12);
         let base = |t: RichText| {
             egui::Button::new(t)
                 .min_size(vec2(0.0, BTN_H))
@@ -1275,14 +1640,17 @@ mod kit {
                     .color(ON_ACCENT)
                     .family(crate::theme::semibold()),
             )
-            .fill(if hovered {
-                p.accent.lerp_to_gamma(p.ink, 0.14)
+            .fill(if down {
+                p.accent.lerp_to_gamma(p.accent2, 0.5)
             } else {
-                p.accent
+                p.accent.lerp_to_gamma(p.ink, 0.16 * hot)
             })
             .stroke(Stroke::NONE),
             (BtnKind::Danger, true) => base(RichText::new(text).color(p.critical))
-                .fill(p.critical.gamma_multiply(if hovered { 0.26 } else { 0.14 }))
+                .fill(
+                    p.critical
+                        .gamma_multiply(if down { 0.34 } else { 0.14 + 0.12 * hot }),
+                )
                 .stroke(Stroke::new(1.0, p.critical.gamma_multiply(0.65))),
         }
     }
@@ -1398,13 +1766,19 @@ mod kit {
     ) -> bool {
         let mut changed = false;
         egui::Frame::new()
-            .fill(p.surface2)
+            .fill(p.page)
             .stroke(Stroke::new(1.0, p.border))
             .corner_radius(CornerRadius::same(RADIUS + 1))
             .inner_margin(egui::Margin::same(2))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
+                    // het gemarkeerde vlak schuift naar de nieuwe keuze; eerst een lege plek in
+                    // de tekenvolgorde, want de knoppen weten pas daarna waar ze staan
+                    let slot = ui.painter().add(Shape::Noop);
+                    let id = ui.scope_id().with("keuzevlak");
+                    let left = ui.cursor().left();
+                    let mut target: Option<Rect> = None;
                     for (v, label) in options {
                         let sel = *value == *v;
                         let b = egui::Button::new(RichText::new(*label).color(if sel {
@@ -1415,18 +1789,48 @@ mod kit {
                         .min_size(vec2(0.0, BTN_H_COMPACT))
                         .corner_radius(CornerRadius::same(RADIUS - 1));
                         let b = if sel {
-                            b.fill(p.accent_soft).stroke(Stroke::new(1.0, p.accent))
+                            b.fill(Color32::TRANSPARENT).stroke(Stroke::NONE)
                         } else {
                             b.frame_when_inactive(false)
                         };
-                        if ui.add(b).clicked() && !sel {
+                        let r = ui.add(b);
+                        if r.clicked() && !sel {
                             *value = *v;
                             changed = true;
                         }
+                        if sel {
+                            target = Some(r.rect);
+                        }
+                    }
+                    if let Some(t) = target {
+                        // plek ten opzichte van de strook, zodat scrollen niets laat schuiven
+                        let x = glide(ui.ctx(), id.with("x"), t.left() - left);
+                        let w = glide(ui.ctx(), id.with("w"), t.width());
+                        ui.painter().set(
+                            slot,
+                            egui::epaint::RectShape::new(
+                                Rect::from_min_size(pos2(left + x, t.top()), vec2(w, t.height())),
+                                CornerRadius::same(RADIUS - 1),
+                                p.accent_soft.lerp_to_gamma(p.accent, 0.18),
+                                Stroke::new(1.0, p.accent.gamma_multiply(0.75)),
+                                egui::StrokeKind::Inside,
+                            ),
+                        );
                     }
                 });
             });
         changed
+    }
+
+    /// Waarde die naar zijn doel glijdt (gemarkeerd vlak, streep in de zijbalk); meteen goed als
+    /// animaties uit staan.
+    pub fn glide(ctx: &egui::Context, id: egui::Id, target: f32) -> f32 {
+        let time = if crate::fx::level() == crate::fx::Level::Off {
+            0.0
+        } else {
+            0.16
+        };
+        ctx.animate_value_with_time(id, target, time)
     }
 
     /// Soort melding.
@@ -1646,18 +2050,18 @@ mod kit {
         }
     }
 
-    /// Tekening voor een lege toestand.
+    /// Tekening voor een lege toestand. Allemaal echte hemel: de sterren staan waar ze horen.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Illustration {
-        /// Planeet met ring en een maantje dat eromheen draait.
+        /// Grote en Kleine Beer rond de pool (plannen, welkom).
         Planet,
-        /// Stapel opnames.
+        /// Stapel opnames van hetzelfde stukje hemel.
         Frames,
-        /// Spiraalstelsel dat langzaam draait.
+        /// Spiraalstelsel in een sterrenveld.
         Galaxy,
-        /// Telescoop op een statief met een twinkelende ster.
+        /// Orion met zijn buren (apparatuur, een beeld openen).
         Telescope,
-        /// Sterrenbeeld waarvan de lijnen zich tekenen.
+        /// Zwaan, Lier en Arend: de Zomerdriehoek.
         Constellation,
     }
 
@@ -1675,11 +2079,9 @@ mod kit {
         let w = ui.available_width();
         ui.vertical_centered(|ui| {
             ui.add_space(14.0);
-            let (rect, _) = ui.allocate_exact_size(vec2(w.min(420.0), 150.0), Sense::hover());
+            let (rect, _) = ui.allocate_exact_size(vec2(w.min(620.0), 190.0), Sense::hover());
             if ui.is_rect_visible(rect) {
-                let painter = ui.painter_at(rect);
-                crate::fx::starfield_oval(&painter, p, rect, art as u64 + 11);
-                illustration(&painter, p, rect.center(), art);
+                illustration_in(ui, p, rect, art);
             }
             ui.add_space(8.0);
             ui.label(
@@ -1705,237 +2107,104 @@ mod kit {
         clicked
     }
 
-    /// Tekent een illustratie rond `c` (ongeveer 180 × 130 px). Beweegt zacht als het decor
-    /// mag bewegen (zie `fx`).
-    pub fn illustration(painter: &egui::Painter, p: &Palette, c: egui::Pos2, art: Illustration) {
+    /// Tekent een illustratie in `rect`, naar de randen toe uitdovend. De lijnen van het
+    /// sterrenbeeld tekenen zich één keer als hij verschijnt; daarna twinkelt hij alleen nog als
+    /// het decor mag bewegen (zie `fx`).
+    pub fn illustration_in(ui: &Ui, p: &Palette, rect: Rect, art: Illustration) {
+        let reveal = crate::fx::appear(ui.ctx(), egui::Id::unique(("illustratie", art as u8)), 1.6);
+        paint_illustration(&ui.painter_at(rect), p, rect, art, reveal, true);
+    }
+
+    /// [`illustration_in`] met een eigen painter: `reveal` is hoe ver de lijnen getekend zijn.
+    pub fn paint_illustration(
+        painter: &egui::Painter,
+        p: &Palette,
+        rect: Rect,
+        art: Illustration,
+        reveal: f32,
+        oval: bool,
+    ) {
+        use crate::sky_art::{field, galaxy, Field};
         let t = crate::fx::decor_clock(painter.ctx(), p);
+        let sky = |center: (f64, f64), width: f64, figures: &[&str], scale: f32| {
+            field(
+                painter,
+                p,
+                rect,
+                &Field {
+                    center,
+                    width: width * (rect.width() / rect.height()) as f64,
+                    figures,
+                    reveal,
+                    oval,
+                    scale,
+                },
+                t,
+            )
+        };
         match art {
-            Illustration::Planet => {
-                let tilt = -0.28f32;
-                let rot = |v: egui::Vec2| {
-                    vec2(
-                        v.x * tilt.cos() - v.y * tilt.sin(),
-                        v.x * tilt.sin() + v.y * tilt.cos(),
-                    )
-                };
-                let ellipse = |rx: f32, ry: f32, a0: f32, a1: f32| -> Vec<egui::Pos2> {
-                    (0..=40)
-                        .map(|i| {
-                            let a = a0 + (a1 - a0) * i as f32 / 40.0;
-                            c + rot(vec2(rx * a.cos(), ry * a.sin()))
-                        })
-                        .collect()
-                };
-                let ring = Stroke::new(1.6, p.accent.gamma_multiply(0.8));
-                let orbit = Stroke::new(1.0, p.border);
-                // achterkant van de ring en van de baan
-                painter.add(Shape::line(ellipse(50.0, 12.0, PI, 2.0 * PI), ring));
-                painter.add(Shape::line(ellipse(78.0, 24.0, PI, 2.0 * PI), orbit));
-                let a = 0.6 + t * 0.45;
-                let moon = c + rot(vec2(78.0 * a.cos(), 24.0 * a.sin()));
-                let front = a.sin() > 0.0;
-                if !front {
-                    painter.circle_filled(moon, 5.0, p.moon.gamma_multiply(0.7));
-                }
-                painter.circle_filled(c, 28.0, p.surface3);
-                painter.circle_stroke(c, 28.0, Stroke::new(1.5, p.accent));
-                // banden en een lichte kant
-                for dy in [-9.0f32, 4.0] {
-                    let half = (28.0f32.powi(2) - dy * dy).sqrt() - 3.0;
-                    painter.line_segment(
-                        [c + rot(vec2(-half, dy)), c + rot(vec2(half, dy))],
-                        Stroke::new(1.0, p.accent.gamma_multiply(0.35)),
-                    );
-                }
-                painter.add(Shape::line(
-                    (0..=12)
-                        .map(|i| {
-                            let a = PI * (1.1 + 0.35 * i as f32 / 12.0);
-                            c + vec2(a.cos(), a.sin()) * 23.0
-                        })
-                        .collect(),
-                    Stroke::new(1.2, p.ink.gamma_multiply(0.35)),
-                ));
-                painter.add(Shape::line(ellipse(50.0, 12.0, 0.0, PI), ring));
-                painter.add(Shape::line(ellipse(78.0, 24.0, 0.0, PI), orbit));
-                if front {
-                    painter.circle_filled(moon, 5.5, p.moon);
-                }
+            Illustration::Planet => sky((195.0, 67.0), 54.0, &["UMa", "UMi"], 1.25),
+            Illustration::Telescope => sky((83.5, 1.0), 32.0, &["Ori"], 1.4),
+            Illustration::Constellation => sky((294.0, 25.0), 52.0, &["Cyg", "Lyr", "Aql"], 1.25),
+            Illustration::Galaxy => {
+                sky((20.0, 33.0), 34.0, &[], 1.0);
+                galaxy(
+                    painter,
+                    p,
+                    rect.center(),
+                    (rect.height() * 0.62).min(rect.width() * 0.42),
+                    t * -0.02,
+                );
             }
             Illustration::Frames => {
-                let size = vec2(76.0, 54.0);
-                let lift = 3.0 * (t * 1.3).sin();
+                sky((56.8, 24.0), 40.0, &[], 0.9);
+                // de opnames schuiven bij het verschijnen op elkaar, de bovenste is het resultaat
+                let size = vec2(132.0, 88.0).min(rect.size() * 0.62);
                 for k in (0..4).rev() {
-                    let off = vec2(-14.0 + 9.0 * k as f32, 14.0 - 9.0 * k as f32);
-                    let off = if k == 0 { off + vec2(0.0, lift) } else { off };
-                    let r = Rect::from_center_size(c - off + vec2(10.0, -10.0), size);
+                    let spread = 9.0 + 9.0 * (1.0 - reveal);
+                    let off = vec2(k as f32 * spread, -(k as f32) * spread * 0.75);
+                    let r = Rect::from_center_size(rect.center() + vec2(-14.0, 10.0) + off, size);
+                    let top = k == 0;
+                    painter.rect_filled(r.expand(1.0), CornerRadius::same(5), p.surface);
                     painter.rect(
                         r,
-                        CornerRadius::same(5),
-                        if k == 0 { p.night } else { p.surface2 },
+                        CornerRadius::same(4),
+                        p.night,
                         Stroke::new(
-                            1.3,
-                            if k == 0 {
-                                p.accent
+                            1.0,
+                            if top {
+                                p.muted.gamma_multiply(0.8)
                             } else {
-                                p.border.lerp_to_gamma(p.muted, 0.2)
+                                p.border.lerp_to_gamma(p.muted, 0.25)
                             },
                         ),
                         egui::StrokeKind::Inside,
                     );
-                    if k == 0 {
-                        // een paar sterren en een nevel in de bovenste opname
-                        for (i, (x, y, s)) in [
-                            (-24.0, -12.0, 1.2),
-                            (18.0, -16.0, 1.6),
-                            (26.0, 10.0, 1.0),
-                            (-10.0, 14.0, 1.3),
-                            (-28.0, 8.0, 0.9),
-                        ]
-                        .iter()
-                        .enumerate()
-                        {
-                            let tw = 0.65 + 0.35 * (t * 1.7 + i as f32 * 1.3).sin();
-                            painter.circle_filled(
-                                r.center() + vec2(*x, *y),
-                                *s,
-                                p.ink.gamma_multiply(tw),
-                            );
-                        }
-                        painter.circle_filled(
-                            r.center() + vec2(2.0, 0.0),
-                            9.0,
-                            p.series3.gamma_multiply(0.12),
-                        );
-                        painter.circle_filled(
-                            r.center() + vec2(2.0, 0.0),
-                            4.5,
-                            p.series3.gamma_multiply(0.25),
-                        );
-                    }
-                }
-            }
-            Illustration::Galaxy => {
-                let tilt = -0.4f32;
-                painter.circle_filled(c, 18.0, p.accent.gamma_multiply(0.08));
-                painter.circle_filled(c, 9.0, p.accent.gamma_multiply(0.18));
-                painter.circle_filled(c, 3.5, p.ink.gamma_multiply(0.85));
-                let n = 64;
-                for arm in 0..2 {
-                    for i in 0..n {
-                        let k = i as f32 / n as f32;
-                        let a = k * 3.0 * PI + arm as f32 * PI + t * 0.12;
-                        let rad = 7.0 + k * 62.0;
-                        let v = vec2(rad * a.cos(), rad * a.sin() * 0.5);
-                        let v = vec2(
-                            v.x * tilt.cos() - v.y * tilt.sin(),
-                            v.x * tilt.sin() + v.y * tilt.cos(),
-                        );
-                        let col = if i % 5 == 0 {
-                            p.series3
-                        } else {
-                            p.accent.lerp_to_gamma(p.muted, k)
-                        };
-                        let tw = 0.7 + 0.3 * (t * 1.3 + i as f32).sin();
-                        painter.circle_filled(
-                            c + v,
-                            0.6 + 1.6 * (1.0 - k),
-                            col.gamma_multiply((1.0 - k * 0.8) * 0.85 * tw),
-                        );
-                    }
-                }
-            }
-            Illustration::Telescope => {
-                let dir = vec2((-38f32).to_radians().cos(), (-38f32).to_radians().sin());
-                let nrm = vec2(-dir.y, dir.x);
-                let base = c + vec2(-22.0, 10.0);
-                let len = 78.0;
-                let tube = |w0: f32, w1: f32, a: f32, b: f32| -> Vec<egui::Pos2> {
-                    vec![
-                        base + dir * a + nrm * w0,
-                        base + dir * b + nrm * w1,
-                        base + dir * b - nrm * w1,
-                        base + dir * a - nrm * w0,
-                    ]
-                };
-                // statief
-                let mount = base + dir * 26.0 + nrm * 8.0;
-                let st = Stroke::new(1.6, p.muted);
-                for foot in [vec2(-34.0, 48.0), vec2(26.0, 48.0), vec2(-4.0, 52.0)] {
-                    painter.line_segment([mount, mount + foot], st);
-                }
-                painter.circle_filled(mount, 4.0, p.muted);
-                painter.add(Shape::convex_polygon(
-                    tube(7.0, 9.0, -6.0, len),
-                    p.surface3,
-                    Stroke::new(1.5, p.accent),
-                ));
-                painter.add(Shape::convex_polygon(
-                    tube(9.5, 10.5, len - 10.0, len + 2.0),
-                    p.surface2,
-                    Stroke::new(1.5, p.accent),
-                ));
-                painter.add(Shape::convex_polygon(
-                    tube(3.0, 3.0, -16.0, -6.0),
-                    p.surface2,
-                    Stroke::new(1.3, p.muted),
-                ));
-                // de ster waar hij op richt
-                let star = base + dir * (len + 34.0);
-                let tw = 0.75 + 0.25 * (t * 2.1).sin();
-                let s = 7.0 * tw;
-                let sc = p.ink.gamma_multiply(0.9);
-                painter.line_segment(
-                    [star - vec2(s, 0.0), star + vec2(s, 0.0)],
-                    Stroke::new(1.3, sc),
-                );
-                painter.line_segment(
-                    [star - vec2(0.0, s), star + vec2(0.0, s)],
-                    Stroke::new(1.3, sc),
-                );
-                painter.circle_filled(star, 2.2, sc);
-                painter.circle_filled(star, 8.0 * tw, p.accent.gamma_multiply(0.12));
-            }
-            Illustration::Constellation => {
-                let pts: [egui::Vec2; 7] = [
-                    vec2(-74.0, -22.0),
-                    vec2(-44.0, -30.0),
-                    vec2(-16.0, -18.0),
-                    vec2(8.0, -4.0),
-                    vec2(14.0, 26.0),
-                    vec2(58.0, 30.0),
-                    vec2(66.0, -2.0),
-                ];
-                let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 3)];
-                // lijnen tekenen zich één voor één, dan blijft het beeld even staan
-                let drawn = if t > 0.0 {
-                    let f = crate::fx::phase(t, 9.0) * 9.0 / 5.0;
-                    f.min(1.0) * edges.len() as f32
-                } else {
-                    edges.len() as f32
-                };
-                for (i, (a, b)) in edges.iter().enumerate() {
-                    let f = (drawn - i as f32).clamp(0.0, 1.0);
-                    if f <= 0.0 {
-                        continue;
-                    }
-                    let (pa, pb) = (c + pts[*a], c + pts[*b]);
-                    painter.line_segment(
-                        [pa, pa + (pb - pa) * f],
-                        Stroke::new(1.2, p.accent.gamma_multiply(0.55)),
-                    );
-                }
-                for (i, v) in pts.iter().enumerate() {
-                    let tw = 0.7 + 0.3 * (t * 1.5 + i as f32 * 2.1).sin();
-                    painter.circle_filled(c + *v, 6.0, p.accent.gamma_multiply(0.10 * tw));
-                    painter.circle_filled(
-                        c + *v,
-                        2.4 + (i % 3) as f32 * 0.4,
-                        p.ink.gamma_multiply(tw),
+                    // de Plejaden, in elke opname op dezelfde plek
+                    let inner = r.shrink(2.0);
+                    field(
+                        &painter.with_clip_rect(inner.intersect(painter.clip_rect())),
+                        p,
+                        inner,
+                        &Field {
+                            center: (56.85, 24.1),
+                            width: 3.4,
+                            figures: &[],
+                            reveal: 1.0,
+                            oval: false,
+                            scale: if top { 1.7 } else { 0.9 },
+                        },
+                        0.0,
                     );
                 }
             }
         }
+    }
+
+    /// Kleine illustratie rond `c`, zonder eigen plek in de opmaak.
+    pub fn illustration(painter: &egui::Painter, p: &Palette, c: egui::Pos2, art: Illustration) {
+        let rect = Rect::from_center_size(c, vec2(300.0, 160.0));
+        paint_illustration(painter, p, rect, art, 1.0, true);
     }
 
     #[cfg(test)]
@@ -1969,6 +2238,33 @@ mod kit {
 #[cfg(test)]
 mod zoom_tests {
     use super::*;
+
+    #[test]
+    fn sentence_case_keeps_abbreviations() {
+        assert_eq!(sentence_case("BEWOLKING PER UUR"), "Bewolking per uur");
+        assert_eq!(sentence_case("HFR PER OPNAME"), "HFR per opname");
+        assert_eq!(
+            sentence_case("GUIDING-RMS (BOOGSECONDEN)"),
+            "Guiding-RMS (boogseconden)"
+        );
+        assert_eq!(sentence_case("MOZAÏEK"), "Mozaïek");
+        assert_eq!(sentence_case("Geleiden · PHD2"), "Geleiden · PHD2");
+        assert_eq!(sentence_case("NIGHT · OPEN"), "Night · Open");
+    }
+
+    #[test]
+    fn smooth_curve_stays_between_points() {
+        let pts: Vec<_> = [10.0, 80.0, 20.0, 20.0, 60.0]
+            .iter()
+            .enumerate()
+            .map(|(i, y)| pos2(i as f32 * 10.0, *y))
+            .collect();
+        let c = smooth_curve(&pts, 6);
+        assert_eq!(c.first(), pts.first());
+        assert_eq!(c.last(), pts.last());
+        assert!(c.iter().all(|q| (10.0..=80.0).contains(&q.y)));
+        assert!(c.windows(2).all(|w| w[1].x > w[0].x));
+    }
 
     #[test]
     fn zoom_keeps_point_under_mouse() {
