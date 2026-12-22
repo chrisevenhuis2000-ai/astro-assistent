@@ -436,7 +436,7 @@ pub fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     let id = ui.scope_id().with("scoop");
     section(ui, p, tr!("MET DE HAND"));
     egui::Grid::new(id.with("hand"))
-        .num_columns(3)
+        .num_columns(2)
         .spacing([10.0, 7.0])
         .show(ui, |ui| {
             let (alt, az) = w.polar_error_arcmin();
@@ -444,16 +444,6 @@ pub fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             let d_alt = ui
                 .horizontal(|ui| knob(ui, tr!("grof"), tr!("fijn"), tr!("lager"), tr!("hoger")))
                 .inner;
-            let ok = polar_total(&w) < POLAR_OK_ARCMIN;
-            let look = |on: bool| if on { p.good_text } else { p.muted };
-            ui.label(
-                RichText::new(tr!("poolas {a}′", a = format!("{:.1}", polar_total(&w))))
-                    .size(12.0)
-                    .color(look(ok)),
-            )
-            .on_hover_text(tr!(
-                "In het echt zie je dit getal niet; daarvoor is de meting bij Pooluitlijning."
-            ));
             ui.end_row();
             label(ui, p, tr!("Azimutknop"));
             let d_az = ui
@@ -467,7 +457,6 @@ pub fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                     )
                 })
                 .inner;
-            ui.label("");
             ui.end_row();
             if d_alt != 0.0 || d_az != 0.0 {
                 w.set_polar_error_arcmin(alt + 0.5 * d_alt, az + 0.5 * d_az);
@@ -487,18 +476,33 @@ pub fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             if d != 0.0 {
                 w.turn_focus(d * 10.0);
             }
-            let sharp = blur_um(&w) < 14.0;
-            ui.label(
-                RichText::new(if sharp {
-                    tr!("scherp")
-                } else {
-                    tr!("onscherp")
-                })
-                .size(12.0)
-                .color(look(sharp)),
-            );
             ui.end_row();
         });
+    ui.add_space(2.0);
+    // hoe het staat; op een eigen regel, zodat het ook in een smal venster past
+    ui.horizontal_wrapped(|ui| {
+        let look = |on: bool| if on { p.good_text } else { p.muted };
+        let total = polar_total(&w);
+        ui.label(
+            RichText::new(tr!("poolas {a}′", a = format!("{total:.1}")))
+                .size(12.0)
+                .color(look(total < POLAR_OK_ARCMIN)),
+        )
+        .on_hover_text(tr!(
+            "In het echt zie je dit getal niet; daarvoor is de meting bij Pooluitlijning."
+        ));
+        ui.label(RichText::new("·").size(12.0).color(p.faint));
+        let sharp = blur_um(&w) < 14.0;
+        ui.label(
+            RichText::new(if sharp {
+                tr!("scherp")
+            } else {
+                tr!("onscherp")
+            })
+            .size(12.0)
+            .color(look(sharp)),
+        );
+    });
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         let mut cap = cfg.lens_cap;
@@ -506,7 +510,7 @@ pub fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             w.set_lens_cap(cap);
         }
         let mut flat = cfg.flat.is_some();
-        if check(ui, p, &mut flat, tr!("Flatpaneel ervoor")).changed() {
+        if check(ui, p, &mut flat, tr!("Flatpaneel")).changed() {
             w.set_flat(flat.then(SimFlat::default));
         }
         let mut mask = cfg.bahtinov.is_some();
@@ -516,7 +520,7 @@ pub fn controls(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
     });
     ui.add_space(8.0);
     section(ui, p, tr!("WEER EN PECH"));
-    ui.spacing_mut().slider_width = (ui.available_width() - 170.0).clamp(80.0, 220.0);
+    ui.spacing_mut().slider_width = (ui.available_width() - 185.0).clamp(60.0, 220.0);
     egui::Grid::new(id.with("weer"))
         .num_columns(2)
         .spacing([10.0, 6.0])

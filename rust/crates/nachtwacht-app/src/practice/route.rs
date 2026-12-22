@@ -25,8 +25,10 @@ pub const POLAR_OK_ARCMIN: f64 = 5.0;
 const FOCUS_OK_UM: f64 = 14.0;
 /// Zo dicht (graden) bij het doel is gecentreerd.
 const CENTRE_OK_DEG: f64 = 0.12;
-/// Zoveel opnames maken een sequentie.
-const MIN_FRAMES: u32 = 4;
+/// Zoveel beelden lang blijft de pagina bij de kaart van een stap.
+const JUMP_FRAMES: u8 = 6;
+/// Zoveel lights maken een sequentie.
+const MIN_FRAMES: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -120,17 +122,17 @@ impl Step {
                 "Start bij de camera de scherpstelhulp of de autofocus. Draaien kan ook met de hand, aan de virtuele telescoop."
             ),
             Step::Polar => tr!(
-                "Start de meting bij Pooluitlijning. Draai daarna aan de knoppen van de virtuele telescoop tot de fout onder 5′ is."
+                "Zet bij Pooluitlijning het beginpunt op kies, want de telescoop wijst nu nog naar de pool, en start de meting. Draai daarna aan de knoppen van de virtuele telescoop tot de fout onder 5′ is, en klik op Klaar."
             ),
             Step::Centre => tr!(
-                "Zoek het doel op bij de montering en kies Centreren in de kaart Plate solving."
+                "Zoek het doel op bij de montering, onder Richten, en kies Richten en centreren."
             ),
             Step::Guide => tr!(
                 "Verbind PHD2 in de kaart Geleiden en klik op Geleiden. Hij kiest een ster en kalibreert zelf."
             ),
             Step::Test => tr!("Neem bij de camera één opname van 30 seconden."),
             Step::Sequence => tr!(
-                "In Sequentie staat een oefenplan klaar. Bekijk de controle, start de nacht en zet het tempo op 60×. Vraagt hij om darks, doe dan de dop erop."
+                "In Sequentie staat een oefenplan klaar. Bekijk de controle, start de nacht en zet het tempo op 60×. Vraagt hij om af te dekken voor de darks, klik dan op Gedaan: de dop gaat er vanzelf op."
             ),
             Step::Flats => tr!(
                 "Zet bij de virtuele telescoop het flatpaneel ervoor en start de flats-assistent bij Apparatuur."
@@ -230,6 +232,29 @@ impl Shared {
         ) < CENTRE_OK_DEG
     }
 
+    /// Ga naar de pagina van een stap; op Apparatuur meteen naar de goede kaart.
+    pub fn practice_goto(&mut self, s: Step) {
+        if let Some(pr) = &mut self.practice {
+            pr.jump = Some((s, JUMP_FRAMES));
+        }
+        self.goto = Some(s.page());
+    }
+
+    /// Boven een kaart: rol hierheen als de route om een van deze stappen vroeg.
+    pub fn practice_jump(&mut self, ui: &egui::Ui, steps: &[Step]) {
+        let Some(pr) = &mut self.practice else { return };
+        // een paar beelden lang: de kaarten erboven krijgen pas na het eerste beeld hun hoogte
+        let Some((step, left)) = pr.jump else { return };
+        if steps.contains(&step) {
+            pr.jump = (left > 1).then(|| (step, left - 1));
+            ui.scroll_to_cursor_animation(
+                Some(egui::Align::TOP),
+                egui::style::ScrollAnimation::none(),
+            );
+            ui.ctx().request_repaint();
+        }
+    }
+
     /// Is deze stap nu gelukt?
     fn step_done(&self, s: Step) -> bool {
         let Some(pr) = &self.practice else {
@@ -248,6 +273,7 @@ impl Shared {
             Step::Centre => {
                 // elk doel uit de lijst telt: je mag ook je eigen doel kiezen
                 self.mount_ready()
+                    && !d.solve.busy()
                     && !d
                         .snap
                         .mount
@@ -274,7 +300,7 @@ impl Shared {
             Step::Sequence => self.seq.run.as_ref().is_some_and(|r| {
                 !r.is_demo()
                     && !r.running()
-                    && r.snap.frames_saved >= MIN_FRAMES
+                    && r.snap.blocks.iter().map(|b| b.frames).sum::<usize>() >= MIN_FRAMES
                     && matches!(r.snap.outcome, Some(Outcome::Completed | Outcome::Stopped))
             }),
             Step::Flats => d
@@ -295,20 +321,52 @@ impl Shared {
     }
 
     /// Vink af wat gelukt is.
-    pub(super) fn practice_check(&mut self, _ctx: &egui::Context) {
+    pub(super) fn practice_check(&mut self) {
         for s in Step::ALL {
             let done = self.practice.as_ref().is_some_and(|p| p.done[s as usize]);
             if done || !self.step_done(s) {
                 continue;
             }
-            if s == Step::Flats {
-                World::shared().set_flat(None);
+            match s {
+                Step::Flats => World::shared().set_flat(None),
+                // na de darks gaat de dop er weer af, en de tijd weer gewoon
+                Step::Sequence => {
+                    World::shared().set_lens_cap(false);
+                    clock::set_rate(1.0);
+                }
+                _ => {}
             }
             if let Some(pr) = &mut self.practice {
                 pr.done[s as usize] = true;
                 pr.note(tr!("Klaar: {a}", a = s.title()));
             }
         }
+    }
+
+    /// Testhaak `vanzelf`: elke stap één keer voordoen, in volgorde.
+    pub(super) fn practice_auto(&mut self, ctx: &egui::Context) {
+        let Some(pr) = &self.practice else { return };
+        let (Some(next), Some(cur)) = (pr.auto, pr.current()) else {
+            return;
+        };
+        if cur as usize >= next && self.practice_can_show(cur).is_ok() {
+            eprintln!(
+                "oefenen: {} · {}",
+                clock::now().format("%H:%M:%S"),
+                cur.title()
+            );
+            if let Some(pr) = &mut self.practice {
+                pr.auto = Some(cur as usize + 1);
+            }
+            self.practice_show(ctx, cur);
+        }
+    }
+
+    /// Loopt er nu iets waar een stap op wacht?
+    pub fn practice_working(&self) -> bool {
+        self.busy_work().is_some()
+            || self.devices.solve.busy()
+            || self.practice.as_ref().is_some_and(|p| p.waiting())
     }
 
     /// Kan deze stap nu worden voorgedaan? Zo niet: waarom niet.
@@ -334,7 +392,7 @@ impl Shared {
         if s == Step::Finish && self.practice_result().is_none() {
             return Err(tr!("Stapel eerst de opnames."));
         }
-        if self.busy_work().is_some() || self.devices.solve.busy() || pr.waiting() {
+        if self.practice_working() {
             return Err(tr!("Er loopt nog iets."));
         }
         Ok(())
@@ -395,7 +453,6 @@ impl Shared {
                 c.light = true;
                 c.crop_pct = 100;
                 c.bin = 1;
-                c.gain = c.gain.or(Some(800));
                 if c.object.is_empty() {
                     c.object = target.name;
                 }

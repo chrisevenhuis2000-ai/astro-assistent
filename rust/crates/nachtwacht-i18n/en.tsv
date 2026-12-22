@@ -3880,3 +3880,135 @@ paneel {a}/{b} ({c}): plek aan de hemel zoeken	panel {a}/{b} ({c}): finding its 
 {a}: oplossen lukte niet ({e})	{a}: solving failed ({e})
 {a}: fijn uitlijnen op sterren	{a}: fine alignment on stars
 {a}: te weinig gezamenlijke sterren om fijn uit te lijnen; geplaatst op de plate solve alleen	{a}: too few shared stars for fine alignment; placed by plate solve only
+Niet in de oefenmodus: dit verandert je echte Taakplanner	Not in practice mode: this changes your real Task Scheduler
+Je bent aan het oefenen	You are practising
+Oefenen	Practice
+Eerst oefenen	Practise first
+Een hele nacht nadoen met een nagebootste telescoop	Go through a whole night with a simulated telescope
+In de oefenmodus werkt alleen de simulator. Stop met oefenen om je eigen apparatuur te gebruiken.	Only the simulator works in practice mode. Stop practising to use your own equipment.
+Een hele nacht nadoen zonder telescoop: verbinden, richten, scherpstellen, opnemen en bewerken	Go through a whole night without a telescope: connect, point, focus, capture and process
+Je eerste nacht, binnen op de bank	Your first night, from the sofa
+Alles werkt zoals buiten, alleen de telescoop is nagebootst.	Everything works as it does outside, only the telescope is simulated.
+WANNEER BEGIN JE?	WHEN DO YOU START?
+In de schemer	At dusk
+Rustig opbouwen; over een half uur is het donker.	Set up calmly; it will be dark in half an hour.
+Het is donker	It is dark
+Meteen aan de slag met sterren.	Start with stars right away.
+Midden in de nacht	Middle of the night
+Andere doelen, en minder tijd tot de ochtend.	Other targets, and less time until morning.
+HOE MOEILIJK?	HOW HARD?
+Rustige nacht	Calm night
+Kleine fouten in de opstelling en geen pech. Goed om te beginnen.	Small errors in the setup and no mishaps. Good for starting out.
+Gewone nacht	Ordinary night
+Poolas flink scheef, ver uit focus, en het koelt af.	Polar axis well off, far out of focus, and it is cooling down.
+Nacht met pech	Night with mishaps
+Ook wolken, een geleidester die wegvalt en een lege accu.	Also clouds, a guide star that drops out and an empty battery.
+Begin met oefenen	Start practising
+WAT JE DOET	WHAT YOU DO
+GOED OM TE WETEN	GOOD TO KNOW
+De camera ziet de echte hemel: sterren uit de catalogus en nevels uit de hemelfoto (DSS2). Zonder internet tekent de app de nevels zelf.	The camera sees the real sky: stars from the catalogue and nebulae from the sky survey (DSS2). Without internet the app draws the nebulae itself.
+Je eigen instellingen, plannen en opnames blijven zoals ze zijn. Oefenen heeft een eigen map.	Your own settings, plans and frames stay as they are. Practice has its own folder.
+Er wordt niets gemaild en er gaat niets naar echte apparatuur.	Nothing is e-mailed and nothing goes to real equipment.
+De klok kan 10 of 60 keer zo snel, dus een nacht past in een half uur.	The clock can run 10 or 60 times as fast, so a night fits in half an hour.
+Oefenopnames: {a}	Practice frames: {a}
+Ja, wissen	Yes, delete
+Wissen lukte niet: {a}	Could not delete: {a}
+Wissen…	Delete…
+Verbreek eerst de verbinding met je apparatuur.	Disconnect your equipment first.
+{a} van de {b} stappen klaar · doel van deze nacht: {c}	{a} of {b} steps done · target for this night: {c}
+DE NACHT IN STAPPEN	THE NIGHT IN STEPS
+VIRTUELE TELESCOOP	VIRTUAL TELESCOPE
+De sterrencatalogus is nog niet gedownload, dus de sterren zijn verzonnen. Ophalen kan bij Apparatuur, in de kaart Plate solving.	The star catalogue has not been downloaded yet, so the stars are made up. You can get it under Equipment, in the Plate solving card.
+Doe het voor	Show me
+De app doet deze stap; kijk mee hoe het gaat.	The app does this step; watch how it goes.
+Je hebt de hele nacht doorlopen	You have completed the whole night
+Buiten gaat het precies zo, in dezelfde volgorde. Oefen nog eens met een moeilijker nacht, of stop en verbind je eigen telescoop.	Outside it goes exactly like this, in the same order. Practise again with a harder night, or stop and connect your own telescope.
+Stoppen met oefenen	Stop practising
+WAT ER GEBEURDE	WHAT HAPPENED
+OEFENMODUS	PRACTICE MODE
+De telescoop is nagebootst. Je eigen instellingen en opnames blijven zoals ze zijn.	The telescope is simulated. Your own settings and frames stay as they are.
+De tijd in de oefennacht: {a}	The time in the practice night: {a}
+Naar het donker	Skip to dark
+Zet de klok op het begin van de nacht, {a}	Set the clock to the start of the night, {a}
+Oefening wordt afgesloten…	Closing the practice session…
+De virtuele telescoop: knoppen, dop, flatpaneel, weer en pech	The virtual telescope: knobs, cap, flat panel, weather and mishaps
+Stap {a}: {b}	Step {a}: {b}
+Alle stappen klaar	All steps done
+Ga erheen	Go there
+{a} (simulator)	{a} (simulator)
+De oefening begint	The practice session starts
+Er trekt een wolkenband over	A band of clouds passes over
+PHD2 raakt de geleidester kwijt	PHD2 loses the guide star
+De accu van de camera is bijna leeg	The camera battery is almost empty
+W	W
+hoogte {a}°  azimut {b}°	altitude {a}°  azimuth {b}°
+sleep om te draaien	drag to rotate
+Virtuele telescoop	Virtual telescope
+MET DE HAND	BY HAND
+Hoogteknop	Altitude knob
+grof	coarse
+fijn	fine
+lager	lower
+hoger	higher
+poolas {a}′	polar axis {a}′
+In het echt zie je dit getal niet; daarvoor is de meting bij Pooluitlijning.	In real life you do not see this number; that is what the measurement under Polar alignment is for.
+Azimutknop	Azimuth knob
+Focusknop	Focus knob
+onscherp	out of focus
+Dop erop	Cap on
+Flatpaneel	Flat panel
+WEER EN PECH	WEATHER AND MISHAPS
+Kouder of warmer: het scherpstelpunt loopt mee	Colder or warmer: the focus point moves along
+Wolkenband	Band of clouds
+Twintig minuten bewolking die overtrekt	Twenty minutes of clouds passing over
+Geleidester kwijt	Lose guide star
+PHD2 ziet zijn ster even niet meer	PHD2 cannot see its star for a while
+Camerakabel los	Unplug camera
+Camerakabel vast	Plug in camera
+De kabel van de camera zit los	The camera cable is loose
+Monteringkabel los	Unplug mount
+Monteringkabel vast	Plug in mount
+De kabel van de montering zit los	The mount cable is loose
+Montering laten volgen	Start the mount tracking
+Poolas uitlijnen	Align the polar axis
+Doel in beeld	Target in frame
+Proefopname	Test exposure
+De nacht laten lopen	Let the night run
+Eindbeeld bewerken	Edit the final image
+Zonder verbinding kan de app niets aansturen.	Without a connection the app cannot control anything.
+De hemel draait: alleen een montering die meedraait houdt sterren op hun plek.	The sky rotates: only a mount that turns with it keeps the stars in place.
+Een beetje onscherpte kost je de zwakste sterren en alle details.	A little blur costs you the faintest stars and all the detail.
+Staat de poolas scheef, dan draait het beeld langzaam weg en worden sterren streepjes.	If the polar axis is off, the image slowly rotates away and stars become streaks.
+Richten zit er vaak een halve graad naast. Plate solving leest de sterren en corrigeert.	Pointing is often half a degree off. Plate solving reads the stars and corrects it.
+De worm van de montering is nooit perfect. PHD2 volgt een ster en stuurt bij.	The worm gear of the mount is never perfect. PHD2 follows a star and corrects.
+Eén opname laat zien of scherpte, kader en volgen kloppen voordat de nacht begint.	One exposure shows whether focus, framing and tracking are right before the night begins.
+Veel opnames achter elkaar, met ditheren ertussen: zo komt het zwakke licht boven de ruis.	Many exposures in a row, with dithering in between: that lifts the faint light above the noise.
+Een foto van een egaal vlak legt stof en donkere hoeken vast, zodat ze eruit gerekend worden.	A picture of an even surface records dust and dark corners, so they can be removed.
+Alle opnames samen, op de sterren uitgelijnd: de ruis daalt, het doel blijft.	All exposures combined, aligned on the stars: the noise drops, the target stays.
+Het gestapelde beeld is nog donker en vlak. Hier haal je het tevoorschijn.	The stacked image is still dark and flat. This is where you bring it out.
+Klik op het tabblad Apparatuur bij montering, camera en focuser op Verbinden.	On the Equipment tab, click Connect for the mount, camera and focuser.
+Kies bij de montering Ontparkeren en zet Volgen aan.	For the mount, choose Unpark and turn on Tracking.
+Start bij de camera de scherpstelhulp of de autofocus. Draaien kan ook met de hand, aan de virtuele telescoop.	At the camera, start the focus aid or autofocus. You can also turn the knob by hand, on the virtual telescope.
+Zet bij Pooluitlijning het beginpunt op kies, want de telescoop wijst nu nog naar de pool, en start de meting. Draai daarna aan de knoppen van de virtuele telescoop tot de fout onder 5′ is, en klik op Klaar.	In Polar alignment set the start position to choose, because the telescope still points at the pole, and start the measurement. Then turn the knobs of the virtual telescope until the error is below 5′, and click Done.
+Zoek het doel op bij de montering, onder Richten, en kies Richten en centreren.	Look up the target at the mount, under Slew, and choose Slew and centre.
+Verbind PHD2 in de kaart Geleiden en klik op Geleiden. Hij kiest een ster en kalibreert zelf.	Connect PHD2 in the Guiding card and click Guide. It picks a star and calibrates by itself.
+Neem bij de camera één opname van 30 seconden.	Take one 30-second exposure with the camera.
+In Sequentie staat een oefenplan klaar. Bekijk de controle, start de nacht en zet het tempo op 60×. Vraagt hij om af te dekken voor de darks, klik dan op Gedaan: de dop gaat er vanzelf op.	A practice plan is ready under Sequence. Look at the check, start the night and set the speed to 60×. When it asks you to cover the telescope for the darks, click Done: the cap goes on by itself.
+Zet bij de virtuele telescoop het flatpaneel ervoor en start de flats-assistent bij Apparatuur.	Put the flat panel in front on the virtual telescope and start the flats assistant under Equipment.
+Kies in Stapelen de nachtmap, laat hem doorzoeken en start het stapelen.	Under Stacking, choose the night folder, have it scanned and start stacking.
+Open het resultaat in Bewerken en pas minstens één stap toe, bijvoorbeeld een stretch.	Open the result under Edit and apply at least one step, for example a stretch.
+Naar Pooluitlijning	To Polar alignment
+Naar Sequentie	To Sequence
+Naar Stapelen	To Stacking
+Naar Bewerken	To Edit
+Oefennacht {a}	Practice night {a}
+Klaar: {a}	Done: {a}
+Verbind eerst de apparatuur.	Connect the equipment first.
+Laat eerst de montering volgen.	Start the mount tracking first.
+Stel eerst scherp.	Focus first.
+Laat eerst de nacht lopen.	Let the night run first.
+Stapel eerst de opnames.	Stack the frames first.
+Er loopt nog iets.	Something is still running.
+De dop zit nog op de telescoop: de camera ziet niets.	The cap is still on the telescope: the camera sees nothing.
+Het flatpaneel staat nog voor de telescoop.	The flat panel is still in front of the telescope.
+Het Bahtinov-masker zit er nog op.	The Bahtinov mask is still on.

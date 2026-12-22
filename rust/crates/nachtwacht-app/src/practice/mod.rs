@@ -90,6 +90,8 @@ impl Level {
 pub struct StartOpts {
     pub moment: Moment,
     pub level: Level,
+    /// Testhaak: de app doet alle stappen zelf voor.
+    pub auto: bool,
 }
 
 impl StartOpts {
@@ -105,19 +107,23 @@ impl StartOpts {
                 .as_str()
                 .and_then(Level::from_key)
                 .unwrap_or(Level::Easy),
+            auto: false,
         }
     }
 
-    /// Uit de testhaak `NACHTWACHT_PRACTICE`: begin en niveau, bv. `donker,echt`.
+    /// Uit de testhaak `NACHTWACHT_PRACTICE`: begin en niveau, bv. `donker,echt`;
+    /// met `vanzelf` doet de app elke stap voor.
     pub fn from_hook(v: &str) -> Self {
         let mut o = Self {
             moment: Moment::Dusk,
             level: Level::Easy,
+            auto: false,
         };
         for w in v.split(',') {
             match w.trim() {
                 "donker" => o.moment = Moment::Dark,
                 "midden" => o.moment = Moment::Midnight,
+                "vanzelf" => o.auto = true,
                 w => o.level = Level::from_key(w).unwrap_or(o.level),
             }
         }
@@ -162,11 +168,20 @@ pub struct Practice {
     pub done: [bool; Step::ALL.len()],
     /// Een voorgedane stap die nog op iets wacht.
     pending: Option<Pending>,
-    mishaps: Vec<(DateTime<Utc>, Mishap)>,
+    /// Testhaak: tot en met deze stap is alles vanzelf voorgedaan.
+    auto: Option<usize>,
+    /// Pech die nog komt, in tijd sinds het begin van de sequentie.
+    mishaps: Vec<(Duration, Mishap)>,
+    /// Sinds wanneer de sequentie loopt.
+    running_since: Option<DateTime<Utc>>,
+    /// Het tempo van voor een vraag van de sequencer.
+    resume_rate: Option<f64>,
     /// Wat er in de nacht gebeurde, voor het tabblad Oefenen.
     pub journal: Vec<(DateTime<Utc>, String)>,
     /// Het venster Virtuele telescoop staat open.
     pub scope_open: bool,
+    /// Naar de kaart van deze stap rollen, zodra die getekend wordt.
+    pub jump: Option<(Step, u8)>,
     /// Kijkrichting van de tekening (graden).
     pub view_az: f32,
     /// Stoppen gevraagd; het lopende werk wordt nog afgerond (sinds).
@@ -310,6 +325,9 @@ fn world_config(s: &Settings, level: Level, sky: Arc<PracticeSky>) -> SimConfig 
     let base = SimConfig::from_settings(s);
     let easy = level == Level::Easy;
     SimConfig {
+        // even maten: het kleurpatroon van de sensor is 2 × 2
+        sensor_width: base.sensor_width & !1,
+        sensor_height: base.sensor_height & !1,
         camera_name: tr!("{a} (simulator)", a = s.equipment().camera),
         clock: SimClock::System,
         sky: Some(SkySource(sky)),
@@ -384,12 +402,11 @@ pub fn begin(
     sh.weather.hours = weather(&night, o.level);
     sh.weather.fetched = Some(Utc::now());
     let target = pick_target(&sh, start.max(night.dark_start.unwrap_or(start)));
-    let dark = night.dark_start.unwrap_or(start).max(start);
     let mishaps = if o.level == Level::Trouble {
         vec![
-            (dark + Duration::minutes(75), Mishap::LostStar),
-            (dark + Duration::minutes(110), Mishap::Clouds),
-            (dark + Duration::minutes(170), Mishap::Battery),
+            (Duration::minutes(6), Mishap::LostStar),
+            (Duration::minutes(15), Mishap::Clouds),
+            (Duration::minutes(26), Mishap::Battery),
         ]
     } else {
         vec![]
@@ -403,9 +420,13 @@ pub fn begin(
         target,
         done: Default::default(),
         pending: None,
+        auto: o.auto.then_some(0),
         mishaps,
+        running_since: None,
+        resume_rate: None,
         journal: vec![],
         scope_open: false,
+        jump: None,
         view_az: 200.0,
         leaving: None,
     };
@@ -458,8 +479,20 @@ impl Shared {
         }
         self.flats_tick(ctx);
         let now = clock::now();
+        let running = self
+            .seq
+            .run
+            .as_ref()
+            .is_some_and(|r| r.running() && !r.is_demo());
         if let Some(pr) = &mut self.practice {
-            while let Some(i) = pr.mishaps.iter().position(|m| m.0 <= now) {
+            if running && pr.running_since.is_none() {
+                pr.running_since = Some(now);
+            }
+            let ran = match pr.running_since {
+                Some(t) if running => now - t,
+                _ => Duration::zero(),
+            };
+            while let Some(i) = pr.mishaps.iter().position(|m| m.0 <= ran) {
                 let (_, m) = pr.mishaps.remove(i);
                 let w = World::shared();
                 match m {
@@ -478,7 +511,30 @@ impl Shared {
                 }
             }
         }
-        self.practice_check(ctx);
+        // vraagt de sequencer iets, dan staat de nacht even op gewone snelheid
+        let asks = self
+            .seq
+            .run
+            .as_ref()
+            .and_then(|r| r.snap.prompt.as_ref().map(|q| (q.id, r.engine.clone())));
+        if let Some((id, engine)) = asks {
+            if self.practice.as_ref().is_some_and(|p| p.auto.is_some()) {
+                World::shared().set_lens_cap(true);
+                engine.confirm(id, true);
+            } else if clock::rate() > 1.0 {
+                if let Some(pr) = &mut self.practice {
+                    pr.resume_rate = Some(clock::rate());
+                }
+                clock::set_rate(1.0);
+            }
+        } else if let Some(rate) = self.practice.as_mut().and_then(|p| p.resume_rate.take()) {
+            // beantwoord: weer verder in het oude tempo
+            if running {
+                clock::set_rate(rate);
+            }
+        }
+        self.practice_check();
+        self.practice_auto(ctx);
         self.practice_pending(ctx);
         // de klok in de strook loopt mee
         let ms = if clock::rate() > 1.0 { 200 } else { 500 };

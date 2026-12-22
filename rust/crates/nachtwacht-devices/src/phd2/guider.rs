@@ -480,9 +480,40 @@ impl Guider {
 
     /// Herstel na een verloren ster: eerst wachten tot PHD2 hem zelf terugvindt, daarna (als
     /// dat aan staat) opnieuw beginnen met lus, ster kiezen en geleiden, hoogstens zo vaak als
-    /// ingesteld.
+    /// ingesteld. Is de bewaker al aan het herstellen, dan wacht dit op zijn uitkomst.
     pub fn recover(&self, cancel: &CancelToken) -> Result<RecoveryOutcome> {
-        let _op = self.begin(GuiderOp::Recovering)?;
+        let mut joined = false;
+        let _op = loop {
+            {
+                let mut g = lock(&self.st);
+                match g.op {
+                    None if joined => {
+                        return match g.recovery.clone() {
+                            Some(RecoveryPhase::Failed(e)) => Err(DeviceError::Timeout(e)),
+                            Some(RecoveryPhase::Done(o)) => Ok(o),
+                            _ => Ok(RecoveryOutcome::Recovered),
+                        };
+                    }
+                    None => {
+                        g.op = Some(GuiderOp::Recovering);
+                        break OpGuard {
+                            g: self,
+                            op: GuiderOp::Recovering,
+                        };
+                    }
+                    Some(GuiderOp::Recovering) => joined = true,
+                    Some(_) => {
+                        return Err(DeviceError::Invalid(
+                            tr!("PHD2 is nog bezig met iets anders").to_string(),
+                        ))
+                    }
+                }
+            }
+            if cancel.is_cancelled() {
+                return Err(DeviceError::Cancelled(tr!("Afgebroken").to_string()));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
         let r = self.recover_inner(cancel);
         let mut g = lock(&self.st);
         g.recovery = Some(match &r {

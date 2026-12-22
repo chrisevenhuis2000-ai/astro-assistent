@@ -41,6 +41,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::practice::route::Step;
 use crate::theme::Palette;
 use crate::widgets::*;
 use crate::Shared;
@@ -1254,6 +1255,7 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
         }
     } else {
         if d.connected(DeviceKind::Mount) {
+            sh.practice_jump(ui, &[Step::Unpark, Step::Centre]);
             mount::panel(ui, p, sh);
             ui.add_space(10.0);
             if sh.devices.iopt.control.is_some() {
@@ -1262,14 +1264,17 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         }
         if sh.devices.connected(DeviceKind::Camera) {
+            sh.practice_jump(ui, &[Step::Test]);
             camera::panel(ui, p, sh);
             ui.add_space(10.0);
             if sh.devices.canon.control.is_some() {
                 canon_panel::panel(ui, p, sh);
                 ui.add_space(10.0);
             }
+            sh.practice_jump(ui, &[Step::Focus]);
             focus::aid_card(ui, p, sh);
             ui.add_space(10.0);
+            sh.practice_jump(ui, &[Step::Flats]);
             flats::card_ui(ui, p, sh);
             ui.add_space(10.0);
         }
@@ -1277,6 +1282,7 @@ fn main_area(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             platesolve::card_ui(ui, p, sh);
             ui.add_space(10.0);
         }
+        sh.practice_jump(ui, &[Step::Guide]);
         guiding::card_ui(ui, p, sh);
         ui.add_space(10.0);
         let foc = sh.devices.connected(DeviceKind::Focuser);

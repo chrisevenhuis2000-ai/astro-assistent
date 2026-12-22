@@ -480,6 +480,27 @@ de lettertypen (Inter, JetBrains Mono) en de vormen; `widgets.rs` de gedeelde on
 tekstkleuren, legenda of directe labels, geen overlap, en schermafbeeldingen in normale en
 rode modus.
 
+### Oefenmodus
+
+De oefenmodus is de gewone app op een andere wereld, geen apart scherm met nepknoppen. Vier dingen
+wisselen:
+
+- **Klok** (`core::clock`): alles vraagt de tijd aan `clock::now()`. In de oefenmodus begint die op een
+  gekozen moment en loopt 1×, 10× of 60×. Gebruik in app, devices, solve en sequence nooit `Utc::now()`
+  voor de nacht zelf.
+- **Map** (`core::settings::user_dir`): instellingen, plannen en geschiedenis staan in
+  `<gegevensmap>/oefenen`. `data_dir` blijft de echte map, voor wat gedeeld mag worden (sterrencatalogus,
+  hemelfoto).
+- **Hemel** (`solve::practice::PracticeSky`): vult de simulator met sterren uit de catalogus en nevels uit
+  de DSS2-tegels (de sterren eruit gefilterd), of met getekende objecten zonder internet.
+- **`Shared`** (`app::practice`): `begin` bewaart de echte `Shared` en maakt een nieuwe met
+  oefeninstellingen; `end` zet de echte terug en de wereld op nul. Drivers buiten de simulator worden
+  geweigerd.
+
+`practice/route.rs` leidt uit de toestand van de opstelling af of een stap klaar is, `practice/page.rs`
+tekent het tabblad en de strook, `practice/scope.rs` de virtuele telescoop. PHD2 is `FakePhd2` op een vrije
+poort, via `sim::guide::GuideLink` gekoppeld aan de poolfout en de periodieke fout van de simulator.
+
 ## nightgazer-cli
 
 Eén `main.rs` die de argumenten leest en de functies uit core en imaging aanroept (de apparaatcommando's staan in `devices_cmd.rs`, het geleiden met PHD2 in `guiding_cmd.rs`, plate solving en de sterrencatalogus in `solve_cmd.rs`, de sequencer in `sequence_cmd.rs`, scherpte meten en autofocus in `focus_cmd.rs`, de flats-assistent in `flats_cmd.rs`). Geen

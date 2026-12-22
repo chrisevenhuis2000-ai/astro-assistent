@@ -101,6 +101,14 @@ Kies een doel en je ziet:
 De beelden worden één keer gedownload en daarna uit de cache gehaald, dus ze werken ook
 zonder internet.
 
+## Oefenen
+
+Een hele nacht nadoen zonder apparatuur, met een nagebootste telescoop, camera en PHD2 onder de echte
+sterrenhemel. Kies wanneer de nacht begint en hoe lastig hij is, en volg de route van elf stappen; elke
+stap kun je zelf doen of laten voordoen. De gewone tabbladen werken dan op de oefenopstelling, met
+bovenaan een strook met de klok, het tempo (1×, 10×, 60×), de *Telescoop* en *Stoppen*. Je eigen
+instellingen en opnames blijven ongemoeid. Zie [Oefenen zonder telescoop](oefenmodus.md).
+
 ## Checklist
 
 Opbouw, uitlijnen, sequence en afbouw om af te vinken. Per nacht bewaard; *Alles uitvinken*

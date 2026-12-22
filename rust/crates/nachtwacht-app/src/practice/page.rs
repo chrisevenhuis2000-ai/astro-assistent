@@ -366,8 +366,8 @@ fn route(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             }
         });
     });
-    if let Some(pg) = go {
-        sh.goto = Some(pg);
+    if let Some(s) = go {
+        sh.practice_goto(s);
     }
     if let Some(s) = show_me {
         sh.practice_show(ui.ctx(), s);
@@ -383,7 +383,7 @@ fn step_row(
     s: Step,
     done: bool,
     open: bool,
-    go: &mut Option<Page>,
+    go: &mut Option<Step>,
     show_me: &mut Option<Step>,
 ) {
     let fill = if open {
@@ -442,7 +442,7 @@ fn step_row(
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
                         if primary(ui, p, s.page_label()).clicked() {
-                            *go = Some(s.page());
+                            *go = Some(s);
                         }
                         let can = sh.practice_can_show(s);
                         let r = btn(ui, p, BtnKind::Normal, can.is_ok(), tr!("Doe het voor"));
@@ -454,6 +454,10 @@ fn step_row(
                         };
                         if r.clicked() {
                             *show_me = Some(s);
+                        }
+                        if sh.practice_working() {
+                            ui.add(egui::Spinner::new().size(14.0));
+                            ui.label(RichText::new(tr!("Bezig…")).size(12.5).color(p.muted));
                         }
                     });
                 });
@@ -570,12 +574,11 @@ pub fn strip(ui: &mut Ui, p: &Palette, sh: &mut Shared, page: Page) {
                 sh.practice_ask = Some(Ask::Stop);
             }
             if page != Page::Practice {
-                let r = ui.add(
-                    egui::Button::selectable(scope_open, tr!("Telescoop"))
-                        .small()
-                        .min_size(vec2(24.0, 24.0))
-                        .corner_radius(RADIUS),
-                );
+                let mut t = RichText::new(tr!("Telescoop"));
+                if scope_open {
+                    t = t.color(p.accent);
+                }
+                let r = compact(ui, t);
                 if r.on_hover_text(tr!(
                     "De virtuele telescoop: knoppen, dop, flatpaneel, weer en pech"
                 ))
@@ -593,14 +596,14 @@ pub fn strip(ui: &mut Ui, p: &Palette, sh: &mut Shared, page: Page) {
             let (text, to) = match cur {
                 Some(s) => (
                     tr!("Stap {a}: {b}", a = s as usize + 1, b = s.title()),
-                    (page != s.page()).then(|| s.page()),
+                    Some(s),
                 ),
                 None => (tr!("Alle stappen klaar").to_string(), None),
             };
             if page != Page::Practice {
-                if let Some(pg) = to {
+                if let Some(s) = to {
                     if compact(ui, tr!("Ga erheen")).clicked() {
-                        sh.goto = Some(pg);
+                        sh.practice_goto(s);
                     }
                 }
                 let how = cur.map(|s| s.how()).unwrap_or_default();
