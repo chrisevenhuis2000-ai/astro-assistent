@@ -91,7 +91,7 @@ wolkenwacht zit in `sequence::engine` (`CloudTrack`, `wait_for_sky`, opties
 `model::CloudGuard`). Opdrachtregel: `extra_cmd.rs` (`belichting`, `live`, `melding`,
 `opstelling`).
 
-Werkruimte in Bewerken (0.42): `imaging::pixelmath` (ontleder en uitrekenen), `imaging::retouch`
+Werkruimte in Bewerken (0.43): `imaging::pixelmath` (ontleder en uitrekenen), `imaging::retouch`
 (vlekken, draaien en spiegelen), `imaging::xisf` (lezen en schrijven; `fits::read` en
 `fits::read_header` sturen een `.xisf` daarheen, dus elk scherm dat een FITS opent leest ook
 XISF), `imaging::icc` (sRGB-profiel, `save_png16`, `save_jpg`). `workflow::Step` heeft de
