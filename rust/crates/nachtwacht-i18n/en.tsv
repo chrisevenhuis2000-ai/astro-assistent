@@ -4343,7 +4343,6 @@ Het flatpaneel ging niet uit: {e}. Zet het zelf uit.	The flat panel did not swit
 {t}: de sets vragen {n} filters ({f}), maar er is geen filterwiel ingesteld. Je wisselt zelf; onbemand blijft het eerste filter zitten.	{t}: the sets ask for {n} filters ({f}), but no filter wheel is set up. You change them yourself; unattended, the first filter stays in.
 {t}: filter {f} zit niet in het filterwiel ({n}).	{t}: filter {f} is not in the filter wheel ({n}).
 Rotator	Rotator
-Flatpaneel	Flat panel
 Rotator staat op {a}°	Rotator is at {a}°
 De rotator kwam niet aan: hij staat op {a}° in plaats van {b}°	The rotator did not arrive: it is at {a}° instead of {b}°
 Rotator naar {a}°	Rotator to {a}°

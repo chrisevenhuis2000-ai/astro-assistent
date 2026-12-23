@@ -1014,20 +1014,28 @@ pub fn decode_fits(bytes: &[u8]) -> std::result::Result<FitsImage, String> {
     let data: Vec<u16> = match bitpix {
         8 => raw.iter().map(|b| conv(*b as f64 * 257.0)).collect(),
         16 if bscale == 1.0 && bzero == 32768.0 => raw
-            .chunks_exact(2)
-            .map(|c| (i16::from_be_bytes([c[0], c[1]]) as i32 + 32768) as u16)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| (i16::from_be_bytes(*c) as i32 + 32768) as u16)
             .collect(),
         16 => raw
-            .chunks_exact(2)
-            .map(|c| conv(i16::from_be_bytes([c[0], c[1]]) as f64))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| conv(i16::from_be_bytes(*c) as f64))
             .collect(),
         32 => raw
-            .chunks_exact(4)
-            .map(|c| conv(i32::from_be_bytes([c[0], c[1], c[2], c[3]]) as f64))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| conv(i32::from_be_bytes(*c) as f64))
             .collect(),
         -32 => raw
-            .chunks_exact(4)
-            .map(|c| conv(f32::from_be_bytes([c[0], c[1], c[2], c[3]]) as f64))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| conv(f32::from_be_bytes(*c) as f64))
             .collect(),
         _ => return Err(bad("BITPIX")),
     };
