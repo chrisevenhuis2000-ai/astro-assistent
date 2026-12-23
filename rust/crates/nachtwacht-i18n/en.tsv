@@ -4127,3 +4127,76 @@ hoog	high
 Subs keuren vóór het stapelen	Reject subs before stacking
 Bekijk in het tabblad Subs keuren welke opnamen hierdoor afvallen en waarom.	See in the Subframe selector tab which frames this rejects and why.
 Er worden subs gemeten	Subs are being measured
+Advies: subs van ongeveer {a} s. Daarmee verlies je 5% ten opzichte van oneindig lange subs; vanaf {b} s is het verlies al onder de 10%, en langer dan {c} s levert vrijwel niets meer op (2%).	Advice: subs of about {a} s. That costs you 5% compared with infinitely long subs; from {b} s the loss is already below 10%, and going beyond {c} s gains almost nothing (2%).
+De proefopname van {t} s: de hemel geeft {k} keer de uitleesruis (als variantie), verlies {p}%.	The test frame of {t} s: the sky gives {k} times the read noise (as variance), loss {p}%.
+Bij die sublengte komt de hemel boven de helft van het bereik van de camera: kies een lagere ISO of kortere subs, anders lopen sterren en de kern van heldere objecten vol.	At that sub length the sky rises above half the range of the camera: choose a lower ISO or shorter subs, otherwise stars and the cores of bright objects saturate.
+In de proefopname zit al {p}% van de pixels vol. Voor een helder object zijn extra korte subs voor de kern nuttig (HDR).	In the test frame {p}% of the pixels are already saturated. For a bright object, extra short subs for the core are useful (HDR).
+De hemel is hier zo licht dat de uitleesruis er nauwelijks toe doet: belicht zo lang als het volgen en de verzadiging toelaten.	The sky here is so bright that read noise hardly matters: expose as long as tracking and saturation allow.
+Het advies heeft ruwe opnamen nodig (niet gedebayerd): in een kleurenbeeld is de ruis al uitgesmeerd.	The advice needs raw frames (not debayered): in a colour image the noise has already been smeared out.
+De belichting van de proefopname is onbekend.	The exposure of the test frame is unknown.
+De twee bias-opnamen hebben niet hetzelfde formaat of zijn identiek.	The two bias frames do not have the same size or are identical.
+De proefopname is niet ruiziger dan een bias: hij is te kort (of afgedekt) om de hemel te meten. Neem een proefopname van minstens 30 s met dezelfde ISO.	The test frame is no noisier than a bias: it is too short (or covered) to measure the sky. Take a test frame of at least 30 s at the same ISO.
+te weinig sterren om mee te beginnen ({n})	too few stars to start with ({n})
+ander formaat dan de eerste opname	different size from the first frame
+niet uit te lijnen op de eerste opname ({n} sterren)	cannot be aligned to the first frame ({n} stars)
+Geen lights om het advies op te baseren.	No lights to base the advice on.
+Voor een belichtingsadvies zijn twee bias-opnamen met dezelfde ISO als de lights nodig in de map van de nacht (kortste sluitertijd; afdekken hoeft 's nachts niet).	Exposure advice needs two bias frames at the same ISO as the lights in the night's folder (shortest shutter time; no need to cover the telescope at night).
+Belichtingsadvies	Exposure advice
+sub	sub
+verlies	loss
+Verlies aan signaal/ruis door de uitleesruis, bij dezelfde totale belichtingstijd. Gemeten uit de bias en een light van deze nacht; geldt voor deze ISO en deze hemel.	Loss in signal-to-noise caused by read noise, for the same total exposure time. Measured from the bias and a light of this night; valid for this ISO and this sky.
+Opstelling	Setup
+nog niet bewaard	not saved yet
+Deze opstelling uit de lijst halen; de waarden hieronder blijven staan	Remove this setup from the list; the values below stay as they are
+naam, bijvoorbeeld Mak-Newt + 6D	name, for example Mak-Newt + 6D
+Overschrijven	Overwrite
+Bewaren als nieuwe opstelling	Save as new setup
+Een opstelling onthoudt de optiek hieronder en de gekozen apparaten van het tabblad Apparatuur. Handig als je wisselt tussen telescoop en lens, of tussen twee camera's. Verbreek de verbinding met de apparatuur voordat je wisselt.	A setup remembers the optics below and the devices chosen in the Equipment tab. Handy when you switch between telescope and lens, or between two cameras. Disconnect the equipment before you switch.
+Meldingen op je telefoon	Notifications on your phone
+Een melding sturen als er 's nachts iets gebeurt	Send a notification when something happens during the night
+Onderwerp	Topic
+Nieuw	New
+Een nieuw willekeurig onderwerp verzinnen	Make up a new random topic
+Toegangstoken	Access token
+alleen voor een afgeschermd onderwerp	only for a protected topic
+Melden bij	Notify on
+nacht klaar	night finished
+probleem	problem
+vraag aan jou	question for you
+wolken	clouds
+volgend doel	next target
+Proefmelding sturen	Send test notification
+Verstuurd. Komt hij niet aan, controleer dan of het onderwerp in de app precies hetzelfde is.	Sent. If it does not arrive, check that the topic in the app is exactly the same.
+Zet de gratis app ntfy op je telefoon (Android of iPhone), kies daar "Abonneren op onderwerp" en vul hetzelfde onderwerp in. Wie het onderwerp kent kan meelezen, dus houd de willekeurige naam. De berichten gaan via de server van ntfy; er staat alleen in wat er met de nacht gebeurt, geen locatie.	Install the free ntfy app on your phone (Android or iPhone), choose "Subscribe to topic" there and enter the same topic. Anyone who knows the topic can read along, so keep the random name. Messages go through the ntfy server; they only say what happens with the night, no location.
+Werkt ook buiten je wifi, anders dan de telefoonpagina: je krijgt een bericht bij wolken, een probleem, een vraag of als de nacht klaar is.	Also works outside your Wi-Fi, unlike the phone page: you get a message on clouds, a problem, a question or when the night is finished.
+Wolken	Clouds
+wachten bij bewolking	wait when clouded
+onder	below
+% van de sterren	% of the stars
+proef elke	test every
+doel opgeven na	give up target after
+Zakt het aantal sterren in een opname ver onder wat gewoon is voor dit doel, dan telt die opname niet mee (hij gaat naar .afgekeurd) en wacht de sequencer. Om de zoveel seconden volgt een proefopname; zodra er weer sterren zijn gaat de nacht vanzelf verder. Werkt vanaf de vierde opname van een set.	If the number of stars in a frame drops far below what is normal for this target, that frame does not count (it goes to .afgekeurd) and the sequencer waits. A test frame follows every so many seconds; as soon as the stars are back the night continues by itself. Works from the fourth frame of a set.
+Nog geen light om te stapelen	No light to stack yet
+{n} opnames · {m} min belicht · ruis ongeveer {g}× lager dan één opname	{n} frames · {m} min exposed · noise about {g}× lower than a single frame
+{n} opnames niet meegenomen{w}	{n} frames left out{w}
+Een snelle voorvertoning zonder kalibratie; het echte stapelen gebeurt na de nacht.	A quick preview without calibration; the real stacking happens after the night.
+Live stapel	Live stack
+wachten op helder weer	waiting for clear sky
+De nacht is gepauzeerd	The night is paused
+Volgende doel: {t}	Next target: {t}
+na {m} minuten nog steeds bewolkt	still clouded after {m} minutes
+Meridian flip klaar	Meridian flip done
+Bewolkt bij {t}: {a} sterren tegen gewoonlijk {b}. Wachten tot het opklaart; elke {s} s een proefopname.	Clouded at {t}: {a} stars against the usual {b}. Waiting for it to clear; a test frame every {s} s.
+Bewolkt: de nacht wacht	Clouded: the night is waiting
+Opgeklaard na {m} minuten: {t} gaat verder.	Cleared after {m} minutes: {t} continues.
+Opgeklaard: de nacht gaat verder	Cleared: the night continues
+Nightgazer wacht op jou	Nightgazer is waiting for you
+ · bewolkt, telt niet mee	 · clouded, does not count
+Het onderwerp mag alleen letters, cijfers, - en _ bevatten (hoogstens 64 tekens).	The topic may only contain letters, digits, - and _ (at most 64 characters).
+Het adres van de server moet met https:// beginnen.	The server address must start with https://.
+De meldingsserver is niet bereikbaar: {e}	The notification server cannot be reached: {e}
+De meldingsserver weigert het bericht: dit onderwerp is afgeschermd. Vul een toegangstoken in of kies een ander onderwerp.	The notification server refuses the message: this topic is protected. Enter an access token or choose another topic.
+Te veel meldingen achter elkaar; de server laat er even geen meer door.	Too many notifications in a row; the server is not letting any more through for a while.
+De meldingsserver antwoordt met fout {a}.	The notification server answers with error {a}.
+Proefmelding van Nightgazer	Test notification from Nightgazer
+Als je dit op je telefoon ziet, werken de meldingen.	If you see this on your phone, notifications work.

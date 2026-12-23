@@ -11,6 +11,7 @@ pub mod mail;
 pub mod nina;
 pub mod pipeline;
 pub mod plan;
+pub mod push;
 pub mod settings;
 pub mod sky;
 pub mod skyimages;

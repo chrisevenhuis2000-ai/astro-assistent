@@ -70,6 +70,8 @@ pub struct SubsState {
     pub skipped: Vec<String>,
     pub error: Option<String>,
     pub note: Option<String>,
+    /// Belichtingsadvies uit de bias en een light van deze nacht (`Err` = waarom niet).
+    pub advice: Option<Result<nachtwacht_imaging::exposure::Advice, String>>,
     started: bool,
 }
 
@@ -90,6 +92,7 @@ impl Default for SubsState {
             skipped: vec![],
             error: None,
             note: None,
+            advice: None,
             started: false,
         }
     }
@@ -124,6 +127,91 @@ fn list(dir: &Path) -> Vec<(PathBuf, bool)> {
     out
 }
 
+/// Belichtingsadvies uit twee bias-opnamen en een light van dezelfde ISO in de map van de
+/// nacht. `Err` zegt wat er ontbreekt.
+fn advice(
+    dir: &Path,
+    lights: &[(PathBuf, bool)],
+) -> Result<nachtwacht_imaging::exposure::Advice, String> {
+    let all = session::scan(dir);
+    let meta = |p: &Path| all.iter().find(|m| m.path == p);
+    // een light uit het midden van de nacht, niet opzij gezet
+    let usable: Vec<&PathBuf> = lights.iter().filter(|l| !l.1).map(|l| &l.0).collect();
+    let light = *usable
+        .get(usable.len() / 2)
+        .ok_or_else(|| tr!("Geen lights om het advies op te baseren.").to_string())?;
+    let lm = meta(light);
+    let iso = lm.and_then(|m| m.iso);
+    let seconds = lm.and_then(|m| m.exposure).unwrap_or(0.0) as f32;
+    let bias: Vec<&PathBuf> = all
+        .iter()
+        .filter(|m| m.kind == Some(FrameKind::Bias) && (iso.is_none() || m.iso == iso))
+        .map(|m| &m.path)
+        .collect();
+    if bias.len() < 2 {
+        return Err(tr!(
+            "Voor een belichtingsadvies zijn twee bias-opnamen met dezelfde ISO als de lights nodig in de map van de nacht (kortste sluitertijd; afdekken hoeft 's nachts niet)."
+        )
+        .to_string());
+    }
+    let read = |p: &Path| nachtwacht_imaging::fits::read(p).map_err(|e| e.to_string());
+    let ((a, _), (b, _), (l, _)) = (read(bias[0])?, read(bias[1])?, read(light)?);
+    nachtwacht_imaging::exposure::advise(&a, &b, &l, seconds)
+}
+
+fn advice_card(ui: &mut Ui, p: &Palette, sh: &Shared) {
+    let Some(a) = &sh.subs.advice else { return };
+    card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section(ui, p, tr!("Belichtingsadvies"));
+        match a {
+            Ok(a) => {
+                let lines = a.lines();
+                ui.label(RichText::new(&lines[0]).color(p.ink));
+                for l in &lines[1..] {
+                    ui.label(RichText::new(l).size(12.0).color(p.muted));
+                }
+                ui.add_space(4.0);
+                egui::Grid::new("subs-advies")
+                    .num_columns(8)
+                    .spacing([14.0, 4.0])
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(tr!("sub")).size(12.0).color(p.muted));
+                        for t in [30.0f32, 60.0, 120.0, 180.0, 300.0, 600.0] {
+                            ui.label(RichText::new(format!("{t:.0} s")).monospace());
+                        }
+                        ui.end_row();
+                        ui.label(RichText::new(tr!("verlies")).size(12.0).color(p.muted));
+                        for t in [30.0f32, 60.0, 120.0, 180.0, 300.0, 600.0] {
+                            let loss = a.loss_at(t);
+                            let col = if loss <= 0.05 {
+                                p.good
+                            } else if loss <= 0.10 {
+                                p.warning
+                            } else {
+                                p.critical
+                            };
+                            ui.label(
+                                RichText::new(format!("{:.0}%", loss * 100.0))
+                                    .monospace()
+                                    .color(col),
+                            );
+                        }
+                        ui.end_row();
+                    });
+                help_text(
+                    ui,
+                    p,
+                    tr!("Verlies aan signaal/ruis door de uitleesruis, bij dezelfde totale belichtingstijd. Gemeten uit de bias en een light van deze nacht; geldt voor deze ISO en deze hemel."),
+                );
+            }
+            Err(e) => {
+                help_text(ui, p, e);
+            }
+        }
+    });
+}
+
 /// Kleine weergave als RGBA, met de stretch `stf` (per kanaal).
 fn to_rgba(img: &nachtwacht_imaging::Image, stf: &[StfParams]) -> Vec<u8> {
     let n = img.width * img.height;
@@ -151,6 +239,7 @@ impl Shared {
             return;
         }
         st.rows.clear();
+        st.advice = None;
         st.skipped.clear();
         st.selected = 0;
         st.playing = false;
@@ -202,6 +291,7 @@ impl Shared {
                 let _ = tx.send(Msg::SubsProgress(k + 1, files.len()));
                 c.request_repaint();
             }
+            let _ = tx.send(Msg::SubsAdvice(advice(&dir, &files)));
             Msg::SubsDone(Ok(()))
         });
     }
@@ -1008,6 +1098,8 @@ pub fn show(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
             blink_card(ui, p, sh, &v, &idx);
             ui.add_space(8.0);
             rules_card(ui, p, sh);
+            ui.add_space(8.0);
+            advice_card(ui, p, sh);
         });
     });
 }

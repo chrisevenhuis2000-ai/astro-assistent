@@ -534,12 +534,96 @@ fn controls(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
     }
 }
 
-fn frame_card(ui: &mut Ui, p: &Palette, run: &RunCtx) {
+/// De live stapel van het doel dat nu loopt.
+fn live_view(ui: &mut Ui, p: &Palette, run: &RunCtx) {
+    let lv = &run.live;
+    let w = ui.available_width();
+    match &lv.tex {
+        Some((tex, (tw, th))) => {
+            let h = (w * *th as f32 / (*tw).max(1) as f32).min(300.0);
+            let wd = h * *tw as f32 / (*th).max(1) as f32;
+            let tint = if crate::theme::is_red(p) {
+                Color32::from_rgb(255, 70, 50)
+            } else {
+                Color32::WHITE
+            };
+            ui.vertical_centered(|ui| {
+                ui.add(
+                    egui::Image::new(tex)
+                        .fit_to_exact_size(vec2(wd, h))
+                        .tint(tint)
+                        .corner_radius(4),
+                );
+            });
+        }
+        None => {
+            let (r, _) = ui.allocate_exact_size(vec2(w, 200.0), egui::Sense::hover());
+            ui.painter().rect_filled(r, 4.0, p.surface2);
+            ui.painter().text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                tr!("Nog geen light om te stapelen"),
+                egui::FontId::proportional(12.5),
+                p.muted,
+            );
+        }
+    }
+    ui.add_space(6.0);
+    if lv.frames == 0 {
+        if let Some(n) = &lv.note {
+            ui.label(RichText::new(n).size(12.0).color(p.warning));
+        }
+        return;
+    }
+    ui.label(RichText::new(&lv.key).strong().color(p.ink));
+    ui.label(
+        RichText::new(tr!(
+            "{n} opnames · {m} min belicht · ruis ongeveer {g}× lager dan één opname",
+            n = lv.frames,
+            m = format!("{:.0}", lv.exposure_s / 60.0),
+            g = format!("{:.1}", lv.gain)
+        ))
+        .size(12.0)
+        .color(p.muted),
+    );
+    if lv.skipped > 0 {
+        let why = lv.note.clone().unwrap_or_default();
+        ui.label(
+            RichText::new(tr!(
+                "{n} opnames niet meegenomen{w}",
+                n = lv.skipped,
+                w = if why.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({why})")
+                }
+            ))
+            .size(12.0)
+            .color(p.warning),
+        );
+    }
+    help_text(
+        ui,
+        p,
+        tr!("Een snelle voorvertoning zonder kalibratie; het echte stapelen gebeurt na de nacht."),
+    );
+}
+
+fn frame_card(ui: &mut Ui, p: &Palette, run: &mut RunCtx) {
     let o = run.offset_min;
     card(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        section(ui, p, tr!("Laatste opname"));
+        segmented(
+            ui,
+            p,
+            &mut run.show_live,
+            &[(false, tr!("Laatste opname")), (true, tr!("Live stapel"))],
+        );
         ui.add_space(4.0);
+        if run.show_live {
+            live_view(ui, p, run);
+            return;
+        }
         let w = ui.available_width();
         match &run.thumb {
             Some((path, tex, (tw, th))) => {

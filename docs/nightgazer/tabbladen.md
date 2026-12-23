@@ -310,6 +310,16 @@ staat het oordeel:
 Er zijn minstens 40 sterren per sub nodig. Een nevel die een deel van het veld vult kan de
 kaart vertekenen; kijk dan naar een nacht op een sterrenveld.
 
+**Belichtingsadvies.** Staan er in de map van de nacht ook minstens twee bias-opnamen met
+dezelfde ISO als de lights, dan komt er rechts een kaart *Belichtingsadvies*. Nightgazer meet
+de uitleesruis uit het verschil van de twee bias-opnamen en de ruis van de hemelachtergrond
+uit een light, en rekent daaruit uit vanaf welke sublengte de uitleesruis er niet meer toe
+doet. Je krijgt één advies (5% verlies ten opzichte van oneindig lange subs), de ondergrens
+(10%) en de lengte waarboven langer niets meer oplevert (2%), met een tabel van het verlies
+bij 30 s tot 10 min. Het advies geldt voor deze ISO en deze hemel: bij een donkerdere hemel
+of een smalbandfilter horen langere subs. Twee bias-opnamen maak je in een paar seconden met
+de kortste sluitertijd; de flats-assistent en de sequencer doen dat al als je bias aanzet.
+
 ## Projecten
 
 Een doel over meerdere nachten. In Nederland haal je zelden genoeg uren in één nacht; hier zie
@@ -1378,6 +1388,26 @@ staan, dus de volgende keer kun je hervatten.
 controle vooraf). Het verwerken loopt via dezelfde weg als het tabblad *Automatisch*, dat het
 logboek en het resultaat ook toont en zegt dat de nacht van de sequencer kwam.
 
+**Live stapel.** Boven het beeld in *Nacht* kies je tussen *Laatste opname* en *Live stapel*.
+De live stapel legt elke goede light meteen op de eerste: sterren zoeken, uitlijnen (verschuiven
+en draaien, dus ook na een dither of de meridiaanflip) en middelen. Onder het beeld staat
+hoeveel opnames erin zitten, hoeveel minuten dat is en hoeveel de ruis ongeveer gezakt is.
+Het is bedoeld om te zien of het doel goed in beeld staat en of de nacht iets oplevert: er
+is geen kalibratie, geen verwerping van satellieten en het rekent op halve resolutie. Het
+echte stapelen gebeurt na de nacht in *Stapelen* of *Automatisch*. Een opname die niet uit te
+lijnen is (wolk, te weinig sterren) wordt overgeslagen en geteld. Bij een nieuw doel, een
+nieuw veld van een mozaïek of een andere opnameset begint de stapel opnieuw.
+
+**Wachten bij wolken.** In *Plan › Opties van het plan › Algemeen* staat de regel *Wolken* (standaard aan).
+De sequencer onthoudt per doel hoeveel sterren een gewone opname heeft. Zakt een opname onder
+40% daarvan, dan gaat hij naar de map `.afgekeurd` (hij telt niet mee voor het aantal), de
+stand wordt *wachten op helder weer* en elke twee minuten volgt een proefopname met dezelfde
+belichting. Zijn de sterren terug, dan gaat de nacht verder waar hij was. Na een uur wachten
+wordt het doel opgegeven en gaat het plan door met het volgende. De grens, de tussentijd en
+het opgeven stel je in dezelfde regel in. De wacht begint pas vanaf de vierde opname van een
+set en alleen bij een veld met minstens 25 sterren, zodat een dun sterrenveld geen vals alarm
+geeft. Geleiden en de montering blijven gewoon doorlopen.
+
 ## NINA
 
 Alleen zichtbaar met de NINA-koppeling aan (*Instellingen › NINA*). Live status via de Advanced API-plugin: camera, montering, guiding en focuser, elke 5 seconden
@@ -1421,6 +1451,28 @@ apparatuur en het weer. Er zitten geen knoppen op: alleen kijken. Met *Rood* rec
 pagina rood (onthouden op de telefoon). Windows vraagt de eerste keer om netwerktoegang: kies
 *Particuliere netwerken*. Voor eigen koppelingen staat dezelfde informatie als JSON op
 `/status.json`.
+
+### Meldingen op je telefoon
+
+De telefoonpagina werkt alleen op je eigen wifi en je moet er zelf naar kijken. Met
+*Instellingen › Meldingen op je telefoon* stuurt Nightgazer je een bericht, waar je ook bent:
+
+1. Zet de gratis app **ntfy** op je telefoon (Android of iPhone).
+2. Zet in Nightgazer *Een melding sturen als er 's nachts iets gebeurt* aan. Er staat al een
+   willekeurig onderwerp klaar, zoals `nightgazer-k3v9x2pq7mhw4t`; *Nieuw* verzint een ander.
+3. Kies in de app *Abonneren op onderwerp* en vul precies hetzelfde onderwerp in.
+4. Klik *Proefmelding sturen*.
+
+Per soort kies je of je een melding wilt: *nacht klaar*, *probleem*, *vraag aan jou* en
+*wolken* staan aan, *volgend doel* en *meridian flip* staan uit. Een probleem en een vraag
+komen met hoge prioriteit binnen (ze gaan ook door een stille telefoon heen als je dat in de
+app toestaat).
+
+Goed om te weten: de berichten gaan via de openbare server `ntfy.sh`. Wie het onderwerp kent
+kan meelezen, daarom de willekeurige naam. Er staat alleen in wat er met de nacht gebeurt
+(doel, aantal opnames, de foutmelding), geen locatie. Wil je dat niet, vul dan bij *Server*
+het adres van een eigen ntfy-server in, eventueel met een toegangstoken. De meldingen komen
+van de sequencer; mail na afloop blijft werken zoals het was.
 
 ## Automatisch
 
@@ -1514,6 +1566,13 @@ pipeline staat (*Bladeren…* opent een mapkiezer).
   (`localhost` als het dezelfde is). Uitzetten wist niets: adres en poort blijven bewaard.
 - **Bewaking**: grenzen voor de meldingen (guiding-RMS, dikkere sterren, dauwmarge, bewolking)
   en de telefoonpagina met poort (standaard 8642).
+  Daaronder **Meldingen op je telefoon**: zie [hierboven](#meldingen-op-je-telefoon).
+- **Opstelling** (bovenaan de kaart *Uitrusting*): bewaar de optiek en de gekozen apparaten
+  van het tabblad *Apparatuur* onder een naam (*Bewaren als nieuwe opstelling*) en wissel
+  daarna met de keuzelijst, bijvoorbeeld tussen de Mak-Newt en een telelens of tussen twee
+  camera's. Wat je daarna wijzigt hoort bij de actieve opstelling zodra je *Overschrijven*
+  kiest. Verbreek eerst de verbinding met de apparatuur. Horizon, locatie en de overige
+  instellingen zijn voor alle opstellingen gelijk.
 - **Rode modus**: helderheid van 20 tot 100%.
 - **Taal · Language**: Nederlands of English, voor de hele app en de telefoonpagina. De wissel
   werkt direct; `nightgazer-cli` blijft Nederlands.
