@@ -101,6 +101,14 @@ beeldcoördinaten. In de app houdt `edit/docs.rs` de open beelden bij: één `Ed
 actief (`Shared::edit`), de rest staat geparkeerd in `Shared::edit_docs` en wisselt van plaats.
 Opdrachtregel: `extra_cmd.rs` (`omzetten`, `draai`, `pixelmath`).
 
+Eigen AI-model (0.45): `imaging::onnx` leest een ONNX-bestand met `tract-onnx` (zuiver Rust,
+MIT/Apache-2.0, geen losse bibliotheek nodig), bepaalt uit de invoervorm de volgorde van de
+assen en het aantal kanalen, en draait het model in overlappende tegels (`run`); het laatst
+geladen model blijft in het geheugen. `workflow::Step::AiModel` gebruikt dat, met
+`AiRol::Sterloos` voor de sterrenlaag van *Sterren terug*. De proefmodellen in
+`crates/nachtwacht-imaging/tests/data` komen uit `tools/make_test_onnx.py`. Er zit bewust
+geen model en geen download in de app.
+
 Grote stappen rekenen parallel via `par`, een eigen hulp op `std::thread::scope` (geen
 rayon) met vaste stukken, zodat de uitkomst bij elk aantal threads bit voor bit gelijk is; de
 regels staan in [ontwikkelen.md](ontwikkelen.md#parallel-rekenen). Het aantal threads komt

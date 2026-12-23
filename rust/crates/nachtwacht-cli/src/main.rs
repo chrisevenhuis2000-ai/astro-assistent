@@ -168,6 +168,14 @@ Gebruik:
   Sterren apart (klassiek, zonder neuraal netwerk):
   nightgazer-cli sterren-weg IN.fits STERLOOS.fits STERREN.fits
       [--drempel 5] [--groei 1.15] [--rand 2] [--max 80] [--geen-ruis] [--gestretcht]
+
+  Een eigen AI-model draaien (ONNX-bestand; Nightgazer levert geen model mee):
+  nightgazer-cli ai-model info MODEL.onnx         wat het model als invoer verwacht
+  nightgazer-cli ai-model IN.fits UIT.fits --model MODEL.onnx
+      [--sterren STERREN.fits]         het model geeft het beeld zonder sterren; bewaar de sterren
+      [--tegel 256] [--overlap 32] [--bereik 0..1|-1..1] [--hoeveelheid 1]
+      [--niet-rekken]                  lineair beeld niet tijdelijk stretchen voor het model
+      [--gestretcht]                   het beeld is al gestretcht (standaard: lineair)
   nightgazer-cli sterren-terug STERLOOS.fits STERREN.fits UIT.fits
       [--hoeveelheid 1] [--menging automatisch|optellen|screen]
       [--gestretcht]                   beide bestanden gestretcht (automatisch = screen)
@@ -452,6 +460,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("deconvolutie") => deconv_cmd(&args[1..])?,
         Some("ruis-nlm") => nlm_cmd(&args[1..])?,
         Some("sterren-weg") => stars_out_cmd(&args[1..])?,
+        Some("ai-model") => ai_model_cmd(&args[1..])?,
         Some("sterren-terug") => stars_back_cmd(&args[1..])?,
         Some("kanalen") => channels_cmd(&args[1..])?,
         Some("palet") => palette_cmd(&args[1..])?,
@@ -1895,6 +1904,75 @@ fn nlm_cmd(args: &[String]) -> Result<(), String> {
     }
     fits::write(&out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
     println!("Klaar: {out}");
+    Ok(())
+}
+
+/// `nightgazer-cli ai-model IN.fits UIT.fits --model MODEL.onnx` en `ai-model info MODEL.onnx`
+fn ai_model_cmd(args: &[String]) -> Result<(), String> {
+    use nachtwacht_imaging::onnx;
+    if let [cmd, model] = args {
+        if cmd == "info" {
+            let i = onnx::inspect(std::path::Path::new(model))?;
+            println!("Invoer: {}", i.shape);
+            println!(
+                "Assen: {}",
+                match i.layout {
+                    onnx::Layout::Nchw => "1 × kanalen × hoogte × breedte",
+                    onnx::Layout::Nhwc => "1 × hoogte × breedte × kanalen",
+                }
+            );
+            println!(
+                "Kanalen: {}",
+                if i.channels == 1 {
+                    "1 (een kleurenbeeld gaat per kanaal)"
+                } else {
+                    "3"
+                }
+            );
+            match i.fixed {
+                Some((h, w)) => println!("Tegels: vast, {w} × {h} px"),
+                None => println!("Tegels: vrij te kiezen met --tegel"),
+            }
+            return Ok(());
+        }
+    }
+    let (pos, fl) = split_flags(args, &["niet-rekken", "gestretcht"], &[])?;
+    let usage = "ai-model IN.fits UIT.fits --model MODEL.onnx";
+    let (inp, out) = two_paths(&pos, usage)?;
+    let model = fl
+        .get("model")
+        .cloned()
+        .ok_or_else(|| format!("gebruik: {usage}"))?;
+    let bereik = match fl.get("bereik").map(|s| s.as_str()) {
+        None | Some("0..1") => onnx::Range::NulEen,
+        Some("-1..1") => onnx::Range::MinEen,
+        Some(o) => return Err(format!("--bereik {o}: kies 0..1 of -1..1")),
+    };
+    let stars = fl.get("sterren");
+    let step = workflow::Step::AiModel {
+        model,
+        rol: if stars.is_some() {
+            workflow::AiRol::Sterloos
+        } else {
+            workflow::AiRol::Beeld
+        },
+        tegel: usize_flag(&fl, "tegel")?.unwrap_or(256),
+        overlap: usize_flag(&fl, "overlap")?.unwrap_or(32),
+        bereik,
+        rekken: !fl.contains_key("niet-rekken"),
+        hoeveelheid: fnum(&fl, "hoeveelheid")?.unwrap_or(1.0),
+    };
+    let (img, hdr) = read_rgb(&inp)?;
+    let mut st = workflow::FlowState::new(!fl.contains_key("gestretcht"));
+    let res = run_step(&step, &img, &mut st)?;
+    fits::write(&out, &res, Some(&hdr)).map_err(|e| e.to_string())?;
+    if let Some(path) = stars {
+        let layer = st.stars.ok_or("geen sterrenlaag")?;
+        fits::write(path, &layer.image, Some(&hdr)).map_err(|e| e.to_string())?;
+        println!("Klaar: {out} (sterloos) en {path} (sterren)");
+    } else {
+        println!("Klaar: {out}");
+    }
     Ok(())
 }
 

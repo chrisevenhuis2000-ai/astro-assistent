@@ -158,6 +158,8 @@ pub fn footprint(task: &Task) -> Footprint {
         }
         Step::RuisNlm { .. } => Footprint { px: 32, tile: 0 },
         Step::Deconvolutie { .. } => Footprint { px: 128, tile: 0 },
+        // genoeg omgeving voor het netwerk; de tegels zelf liggen op een preview anders
+        Step::AiModel { .. } => Footprint { px: 64, tile: 0 },
         Step::SterrenWeg {
             rand, max_grootte, ..
         } => Footprint {
@@ -213,6 +215,7 @@ pub fn approximate(step: &Step) -> bool {
             | Step::Orientatie { .. }
             | Step::Retoucheren { .. }
             | Step::PixelMath { .. }
+            | Step::AiModel { .. }
     )
 }
 
@@ -768,6 +771,7 @@ mod tests {
                     | Kind::Orientatie
                     | Kind::Retoucheren
                     | Kind::PixelMath
+                    | Kind::AiModel
             ) {
                 continue;
             }

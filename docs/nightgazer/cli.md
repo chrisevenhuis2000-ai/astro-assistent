@@ -218,6 +218,17 @@ nightgazer-cli ruis-nlm sterloos.fits sterloos-nlm.fits                    # rui
 nightgazer-cli sterren-terug sterloos-nlm.fits sterren.fits terug.fits     # lineair: optellen
 ```
 
+Met een eigen AI-model (een ONNX-bestand dat je zelf hebt; Nightgazer levert er geen mee):
+
+```bash
+nightgazer-cli ai-model info model.onnx                                    # wat verwacht het model
+nightgazer-cli ai-model stapel.fits schoon.fits --model ruis.onnx          # uitkomst vervangt het beeld
+nightgazer-cli ai-model stapel.fits sterloos.fits --model sterren.onnx --sterren sterren.fits
+```
+
+Opties: `--tegel 256`, `--overlap 32`, `--bereik 0..1` of `-1..1`, `--hoeveelheid 1`,
+`--niet-rekken` (een lineair beeld niet tijdelijk stretchen) en `--gestretcht`.
+
 Wil je tussen *sterren-weg* en *sterren-terug* stretchen, doe dat dan in één werkstroom
 (`werkstroom`), zodat de sterrenlaag precies dezelfde stretch krijgt. Met losse commando's
 moet je beide bestanden zelf op dezelfde manier stretchen en `--gestretcht` meegeven.
@@ -710,6 +721,14 @@ Gebruik:
   Sterren apart (klassiek, zonder neuraal netwerk):
   nightgazer-cli sterren-weg IN.fits STERLOOS.fits STERREN.fits
       [--drempel 5] [--groei 1.15] [--rand 2] [--max 80] [--geen-ruis] [--gestretcht]
+
+  Een eigen AI-model draaien (ONNX-bestand; Nightgazer levert geen model mee):
+  nightgazer-cli ai-model info MODEL.onnx         wat het model als invoer verwacht
+  nightgazer-cli ai-model IN.fits UIT.fits --model MODEL.onnx
+      [--sterren STERREN.fits]         het model geeft het beeld zonder sterren; bewaar de sterren
+      [--tegel 256] [--overlap 32] [--bereik 0..1|-1..1] [--hoeveelheid 1]
+      [--niet-rekken]                  lineair beeld niet tijdelijk stretchen voor het model
+      [--gestretcht]                   het beeld is al gestretcht (standaard: lineair)
   nightgazer-cli sterren-terug STERLOOS.fits STERREN.fits UIT.fits
       [--hoeveelheid 1] [--menging automatisch|optellen|screen]
       [--gestretcht]                   beide bestanden gestretcht (automatisch = screen)

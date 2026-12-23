@@ -4398,3 +4398,39 @@ Flatpaneel uit en klep dicht voor de {w}.	Flat panel off and cover closed for th
 Zelf bedienen	Operate it for me
 Nightgazer zet de lamp aan voor de flats, doet hem uit en sluit de klep voor de bias of dark-flats, en zet alles daarna terug.	Nightgazer switches the lamp on for the flats, switches it off and closes the cover for the bias or dark flats, and puts everything back afterwards.
 Helderheid van de lamp. Is het ook op de kortste sluitertijd te licht, dan dimt Nightgazer zelf verder.	Brightness of the lamp. If it is still too bright at the shortest shutter time, Nightgazer dims it further by itself.
+AI-model: het bestand {a} bestaat niet	AI model: the file {a} does not exist
+AI-model: {a} is geen leesbaar ONNX-model ({e})	AI model: {a} is not a readable ONNX model ({e})
+AI-model: het model heeft {n} invoeren; alleen modellen met één beeld als invoer werken	AI model: the model has {n} inputs; only models with one image as input work
+AI-model: de invoer heeft de vorm {a}; nodig is 1 × kanalen × hoogte × breedte of 1 × hoogte × breedte × kanalen, met 1 of 3 kanalen	AI model: the input has shape {a}; it must be 1 × channels × height × width or 1 × height × width × channels, with 1 or 3 channels
+AI-model: {a} kan niet gedraaid worden ({e}). Niet elk ONNX-model wordt ondersteund.	AI model: {a} cannot be run ({e}). Not every ONNX model is supported.
+AI-model: de uitkomst van {a} heeft de vorm {a2}, niet de grootte van de invoer. Alleen modellen die een beeld van dezelfde grootte teruggeven werken.	AI model: the output of {a} has shape {a2}, not the size of the input. Only models that return an image of the same size work.
+AI-model: het beeld is te klein of heeft een vreemd aantal kanalen	AI model: the image is too small or has an odd number of channels
+AI-model: het rekenen is mislukt ({e})	AI model: the computation failed ({e})
+AI-model: de uitkomst heeft een onverwachte grootte	AI model: the output has an unexpected size
+AI-model: gestopt	AI model: stopped
+AI-model	AI model
+Ruis of scherpte (uitkomst vervangt het beeld)	Noise or sharpness (output replaces the image)
+Sterren weg (uitkomst is het beeld zonder sterren)	Remove stars (output is the image without stars)
+AI-model (geen bestand gekozen)	AI model (no file chosen)
+AI-model: {a}	AI model: {a}
+AI-model: {a}, sterren weg	AI model: {a}, stars removed
+AI-model: kies eerst een modelbestand (.onnx). Nightgazer levert geen model mee.	AI model: choose a model file (.onnx) first. Nightgazer does not ship a model.
+{a} · tegel {a2} van {a3}	{a} · tile {a2} of {a3}
+Draait een AI-model dat je zelf hebt: een ONNX-bestand (.onnx), bijvoorbeeld voor ruis of om sterren weg te halen. Nightgazer levert geen model mee; let zelf op de licentie van het model dat je gebruikt.	Runs an AI model of your own: an ONNX file (.onnx), for example for noise or to remove stars. Nightgazer does not ship a model; mind the licence of the model you use.
+modelbestand (.onnx)	model file (.onnx)
+ONNX-model	ONNX model
+mono (kleur gaat per kanaal)	mono (colour runs per channel)
+vaste tegels van {a} × {a2}	fixed tiles of {a} × {a2}
+vrije tegelgrootte	free tile size
+Invoer {a}: {a2}, {a3}.	Input {a}: {a2}, {a3}.
+Uitkomst is	Output is
+het beeld	the image
+Het model geeft het bewerkte beeld terug (minder ruis, scherper)	The model returns the processed image (less noise, sharper)
+het beeld zonder sterren	the image without stars
+Het model geeft het beeld zonder sterren terug. De sterren gaan apart, zodat "Sterren terug" ze later terugzet.	The model returns the image without stars. The stars are set aside, so "Stars back" can restore them later.
+Tegel (px)	Tile (px)
+Overlap (px)	Overlap (px)
+Model rekent in	Model works in
+Lineair beeld tijdelijk stretchen voor het model	Stretch a linear image temporarily for the model
+De meeste modellen zijn getraind op gestretchte beelden. Staat dit aan, dan wordt een lineair beeld voor het model gestretcht en daarna teruggerekend, zodat het lineair blijft.	Most models were trained on stretched images. With this on, a linear image is stretched for the model and converted back afterwards, so it stays linear.
+Het model rekent op de processor, in tegels. Een groot beeld met een groot model kan minuten tot veel langer duren; probeer het eerst op een preview. Afbreken stopt na de tegels die bezig zijn.	The model runs on the processor, in tiles. A large image with a large model can take minutes or much longer; try it on a preview first. Abort stops after the tiles in progress.

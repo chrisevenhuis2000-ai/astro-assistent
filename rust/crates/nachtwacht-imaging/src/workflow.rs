@@ -47,6 +47,17 @@ pub enum StarBlend {
     Screen,
 }
 
+/// Wat de uitkomst van een AI-model voorstelt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AiRol {
+    /// Het bewerkte beeld (ruis weg, scherper): het vervangt het beeld.
+    #[default]
+    Beeld,
+    /// Het beeld zonder sterren: de sterren gaan apart, voor "Sterren terug".
+    Sterloos,
+}
+
 /// Soort stretch.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "soort", rename_all = "kebab-case")]
@@ -262,6 +273,25 @@ pub enum Step {
         bronnen: Vec<MathSource>,
         #[serde(default)]
         bereik: crate::pixelmath::Range,
+    },
+    /// Een eigen AI-model (ONNX-bestand) over het beeld draaien ([`crate::onnx`]).
+    AiModel {
+        /// Het modelbestand (.onnx).
+        #[serde(default)]
+        model: String,
+        #[serde(default)]
+        rol: AiRol,
+        /// Zijde van een tegel in pixels (als het model geen vaste grootte heeft).
+        tegel: usize,
+        /// Overlap tussen de tegels in pixels.
+        overlap: usize,
+        /// De waarden die het model verwacht.
+        #[serde(default)]
+        bereik: crate::onnx::Range,
+        /// Een lineair beeld tijdelijk stretchen voor het model.
+        rekken: bool,
+        /// 0..1: hoeveel van de uitkomst gebruikt wordt.
+        hoeveelheid: f32,
     },
     /// Gradiënt wegwerken met steunpunten en een thin-plate spline ([`bgspline`]).
     GradientPunten {
@@ -571,10 +601,11 @@ pub enum Kind {
     Orientatie,
     Retoucheren,
     PixelMath,
+    AiModel,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 24] = [
+    pub const ALL: [Kind; 25] = [
         Kind::Combineren,
         Kind::Dualband,
         Kind::PixelMath,
@@ -588,6 +619,7 @@ impl Kind {
         Kind::RuisNlm,
         Kind::Verscherpen,
         Kind::SterrenWeg,
+        Kind::AiModel,
         Kind::Stretch,
         Kind::Histogram,
         Kind::LokaalContrast,
@@ -627,6 +659,7 @@ impl Kind {
             Kind::Orientatie => tr!("Draaien en spiegelen"),
             Kind::Retoucheren => tr!("Retoucheren"),
             Kind::PixelMath => "PixelMath",
+            Kind::AiModel => tr!("AI-model"),
         }
     }
 
@@ -656,6 +689,7 @@ impl Kind {
             Kind::Orientatie => "orientatie",
             Kind::Retoucheren => "retoucheren",
             Kind::PixelMath => "pixel-math",
+            Kind::AiModel => "ai-model",
         }
     }
 
@@ -685,7 +719,8 @@ impl Kind {
             | Kind::SterrenTerug
             | Kind::Orientatie
             | Kind::Retoucheren
-            | Kind::PixelMath => None,
+            | Kind::PixelMath
+            | Kind::AiModel => None,
         }
     }
 
@@ -915,6 +950,27 @@ impl Kind {
                     ),
                 ]
             }
+            Kind::AiModel => {
+                let m = |rol, rekken| Step::AiModel {
+                    model: String::new(),
+                    rol,
+                    tegel: 256,
+                    overlap: 32,
+                    bereik: crate::onnx::Range::NulEen,
+                    rekken,
+                    hoeveelheid: 1.0,
+                };
+                vec![
+                    (
+                        tr!("Ruis of scherpte (uitkomst vervangt het beeld)"),
+                        m(AiRol::Beeld, true),
+                    ),
+                    (
+                        tr!("Sterren weg (uitkomst is het beeld zonder sterren)"),
+                        m(AiRol::Sterloos, true),
+                    ),
+                ]
+            }
             Kind::Bijsnijden => vec![(
                 tr!("Randen 3%"),
                 Step::Bijsnijden {
@@ -1129,6 +1185,7 @@ impl Step {
             Step::Orientatie { .. } => Kind::Orientatie,
             Step::Retoucheren { .. } => Kind::Retoucheren,
             Step::PixelMath { .. } => Kind::PixelMath,
+            Step::AiModel { .. } => Kind::AiModel,
         }
     }
 
@@ -1395,6 +1452,17 @@ impl Step {
                     format!("PixelMath: {short}…")
                 } else {
                     format!("PixelMath: {f}")
+                }
+            }
+            Step::AiModel { model, rol, .. } => {
+                let name = std::path::Path::new(model.trim())
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                match (name.is_empty(), rol) {
+                    (true, _) => tr!("AI-model (geen bestand gekozen)").to_string(),
+                    (false, AiRol::Beeld) => tr!("AI-model: {a}", a = name),
+                    (false, AiRol::Sterloos) => tr!("AI-model: {a}, sterren weg", a = name),
                 }
             }
         }
@@ -2178,6 +2246,62 @@ impl Step {
                     st.stars = None;
                 }
             }
+            Step::AiModel {
+                model,
+                rol,
+                tegel,
+                overlap,
+                bereik,
+                rekken,
+                hoeveelheid,
+            } => {
+                if model.trim().is_empty() {
+                    return Err(tr!(
+                        "AI-model: kies eerst een modelbestand (.onnx). Nightgazer levert geen model mee."
+                    )
+                    .into());
+                }
+                let result = crate::onnx::run(
+                    img,
+                    std::path::Path::new(model.trim()),
+                    &crate::onnx::Options {
+                        tile: *tegel,
+                        overlap: *overlap,
+                        range: *bereik,
+                        stretch: *rekken && st.linear,
+                    },
+                )?;
+                let k = hoeveelheid.clamp(0.0, 1.0);
+                out = img.clone();
+                for (o, r) in out.data.iter_mut().zip(&result.data) {
+                    *o += k * (r - *o);
+                }
+                if *rol == AiRol::Sterloos {
+                    // wat het model weghaalde zijn de sterren; nooit donkerder dan sterloos
+                    let mut stars = img.clone();
+                    for (s, o) in stars.data.iter_mut().zip(out.data.iter_mut()) {
+                        *o = o.min(*s);
+                        let d = (*s - *o).max(0.0);
+                        *s = if st.linear {
+                            d
+                        } else {
+                            // screen-laag: sterloos + laag·(1 − sterloos) = origineel
+                            let room = 1.0 - o.clamp(0.0, 1.0);
+                            if room > 1e-6 {
+                                (d / room).clamp(0.0, 1.0)
+                            } else {
+                                0.0
+                            }
+                        };
+                    }
+                    st.stars = Some(StarLayer {
+                        image: stars,
+                        linear: st.linear,
+                        blocked: None,
+                    });
+                    st.info = None;
+                }
+            }
         }
         if !all_finite(&out.data) {
             return Err(tr!("{a}: ongeldige uitkomst", a = self.kind().label()));
@@ -2649,6 +2773,10 @@ mod tests {
             }
             if let Step::Lrgb { l, .. } = &mut s {
                 *l = CURRENT.into();
+            }
+            // AI-model: een proefmodel uit de testgegevens
+            if let Step::AiModel { model, .. } = &mut s {
+                *model = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/blur_nchw.onnx").into();
             }
             let s = &s;
             let mut st = FlowState::new(s.kind().wants_linear().unwrap_or(true));
