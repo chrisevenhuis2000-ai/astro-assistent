@@ -4,6 +4,7 @@ De Rust-versie van Nightgazer verschijnt als pre-release met tag `rust-v<versie>
 
 | Versie | Wat er bij kwam |
 |---|---|
+| 0.44.0 | **Zuiniger en sneller, met precies dezelfde uitkomst.** **Zuiniger 's nachts**: tien tabbladen (onder andere *Sequentie*, *Apparatuur*, *Bewerken*, *Stapelen* en *Oefenen*) tekenden het twinkelende decor zolang het venster de focus had, 15 keer per seconde, ook als er niemand naar keek. Nu staat het decor stil na een halve minuut zonder muis of toetsenbord en loopt het bij de volgende beweging zonder sprong verder. Op de testmachine (software-tekenen, 4 kernen) ging een open venster daarmee van 25 tot 40 % rekentijd naar 0 %. **Sneller stapelen**: het zoeken van sterren in elke sub (meer dan de helft van de stapeltijd) verfijnt nu alleen de sterren die echt gebruikt worden en rekent het meetvenster slimmer uit; stapelen 1,4 tot 1,6× zo snel, en ook *Subs keuren*, de live stapel en het sterrenmasker winnen. **Ruis (NLM)** 1,9× zo snel (op 20 MP 14,0 → 7,3 s). Alle beelden zijn bit voor bit gelijk aan die van de vorige versie (gecontroleerd per meting). Zie [hieronder](#0440-voor-en-na). |
 | 0.42.0 | **Kadreren: de hemelfoto zit vast aan de hemel.** Bij slepen en zoomen schoof tot nu toe een oud plaatje mee dat daarna werd vervangen, waardoor stukken foto leken te verspringen. Nu wordt elke tegel als een gebogen net op zijn echte plek aan de hemel getekend (zoals Aladin en Stellarium): slepen en zoomen zijn naadloos en er verspringt niets meer. Ontbrekende stukken worden met een grovere tegel opgevuld tot de scherpe er is. |
 | 0.41.0 | **Slimmer tijdens de nacht: live stapel, meldingen op je telefoon, wachten bij wolken, belichtingsadvies en opstellingen.** **Live stapel**: in *Sequentie › Nacht* schakel je boven het beeld tussen *Laatste opname* en *Live stapel*. Elke goede light wordt meteen uitgelijnd op de eerste en bij de stapel gelegd, zodat je het doel in de loop van de nacht uit de ruis ziet komen. Het is een snelle voorvertoning zonder kalibratie; het echte stapelen gebeurt na de nacht. **Meldingen op je telefoon** (*Instellingen › Meldingen op je telefoon*): via de gratis app ntfy krijg je een bericht bij wolken, een probleem, een vraag van de sequencer of als de nacht klaar is, ook buiten je wifi. Met een willekeurig onderwerp dat Nightgazer voor je verzint, een knop *Proefmelding sturen* en een keuze per soort melding. **Wolkenwacht** in de sequencer (standaard aan): zakt het aantal sterren in een opname onder 40% van wat gewoon is voor dat doel, dan telt die opname niet mee, wacht de nacht en volgt elke twee minuten een proefopname; zodra het opklaart gaat hij vanzelf verder, en na een uur geeft hij het doel op. **Belichtingsadvies**: staan er twee bias-opnamen bij de lights, dan zegt *Subs keuren* hoe lang een sub bij deze hemel en ISO moet zijn om de uitleesruis te laten verdwijnen in de hemelachtergrond, met het verlies per sublengte. **Opstellingen** (*Instellingen › Uitrusting*): bewaar optiek en gekozen apparaten onder een naam en wissel met één keuze tussen bijvoorbeeld de Mak-Newt en een lens. Opdrachtregel: `nightgazer-cli belichting`, `live`, `melding` en `opstelling`. Getest met de simulator en nagemaakte opnamen; de meldingen zijn tegen een nagemaakte server getest, nog niet tegen ntfy zelf en niet op een echte telefoon. |
 | 0.40.0 | **Subs keuren, blink, tilt en meer manieren om uitschieters te verwerpen.** Nieuw tabblad *Subs keuren* (onder Verwerken): Nightgazer meet van elke opname van een nacht het aantal sterren, de FWHM, de rondheid van de sterren (eccentriciteit), de hemelachtergrond en de ruis, en zegt welke subs afvallen en waarom. **Blink**: blader met de pijltjes door de subs of speel ze af als filmpje, allemaal met dezelfde stretch, zodat een wolk of dauw meteen opvalt; met X keur je er zelf een af of goed. **Regels**: *standaard* (alleen wazige subs, zoals voorheen), *streng* of je eigen grenzen; dezelfde regels gelden bij het stapelen, in *Projecten* en in *Automatisch*. *Afgekeurde opzijzetten* verplaatst ze naar een map `afgekeurd` (niets wordt weggegooid; het stapelen slaat die map over). **Scherpte over het veld**: een kaart van 5 × 5 vakken met de FWHM, de tilt in procenten met de richting, en of de hoeken dikker zijn dan het midden (veldkromming, coma), met uitleg wat je eraan doet. **Verwerping**: naast winsorized sigma, sigma en percentiel nu ook *lineaire fit*, de *ESD-toets* (generalized ESD, Rosner 1983) en *min/max*, te kiezen onderaan de kaart *Stapelopties*. De standaard verandert niet. Opdrachtregel: `nightgazer-cli keur` (met `--opzij` en `--veld`), `--keur` en de nieuwe waarden van `--afwijzen` bij `sessie`, `nacht`, `project` en `stapel`. Getest op nagemaakte nachten (wazige, bewolkte en uitgerekte subs, een ingebouwde tilt van 22% werd teruggevonden), nog niet op eigen opnames. |
@@ -48,6 +49,41 @@ De Rust-versie van Nightgazer verschijnt als pre-release met tag `rust-v<versie>
 | 0.3.0 | NINA-bediening, pooluitlijning, checklist, pipeline; Multiscale Gradient Correction. |
 | 0.2.0 | Eerste venster (Vannacht, Doelen, Instellingen) en automatische updates. |
 | 0.1.0 | Rekenkern en eerste beeldstappen, opdrachtregel. |
+
+## 0.44.0: voor en na
+
+Gemeten met `nightgazer-cli snelheid` (20 MP, 5472×3648, drie kanalen; stapelen met 6 frames
+van 5 MP) op een Linux-machine met 4 kernen, zonder GPU, release-build. *Voor* is 0.41.0, *na*
+deze versie. Alle uitkomsten zijn bit voor bit gelijk (de `controle` in de JSON). Alleen de
+metingen boven de 0,3 s; de tijden schommelen van run tot run met zo'n 10 %, dus alleen
+*stapelen* en *ruis-nlm* zijn echte verschillen.
+
+| Meting | Voor (s) | Na (s) | Sneller |
+|---|---:|---:|---:|
+| `stap:combineren` | 1,83 | 1,70 | 1,1× |
+| `stap:dualband` | 1,31 | 1,09 | 1,2× |
+| `stap:banding` | 2,91 | 2,80 | 1,0× |
+| `stap:achtergrond` | 0,66 | 0,63 | 1,0× |
+| `stap:gradient-punten` | 0,37 | 0,33 | 1,1× |
+| `stap:deconvolutie` | 7,61 | 7,11 | 1,1× |
+| `stap:ruis` | 11,50 | 11,20 | 1,0× |
+| `stap:ruis-nlm` | 14,00 | 7,35 | 1,9× |
+| `stap:verscherpen` | 2,30 | 2,21 | 1,0× |
+| `stap:sterren-weg` | 2,17 | 1,88 | 1,2× |
+| `stap:lokaal-contrast` | 0,31 | 0,27 | 1,1× |
+| `stap:sterren-kleiner` | 1,78 | 1,67 | 1,1× |
+| `stap:lrgb` | 1,50 | 1,41 | 1,1× |
+| `masker:sterren` | 1,45 | 1,38 | 1,0× |
+| `masker:kleur` | 0,32 | 0,31 | 1,0× |
+| `preview:venster` | 1,30 | 1,21 | 1,1× |
+| `cr2:decoderen` | 0,37 | 0,37 | 1,0× |
+| `kalibreren` | 0,43 | 0,45 | 0,9× |
+| `stapelen` | 5,09 | 3,59 | 1,4× |
+
+Beelden per seconde van het venster met de focus en zonder invoer (Xvfb, `NACHTWACHT_FPS_LOG`,
+gemeten 40 tot 60 s na de start): voor 15 op *Collimatie*, *Beeld*, *Bewerken*, *Apparatuur*,
+*Stapelen*, *Subs keuren*, *Projecten*, *Combineren*, *Sequentie* en *Oefenen*; na 0 op alle
+tabbladen.
 
 ## 0.22.0: voor en na
 
