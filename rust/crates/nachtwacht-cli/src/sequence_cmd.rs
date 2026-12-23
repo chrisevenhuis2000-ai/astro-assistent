@@ -29,7 +29,8 @@ pub const HELP: &str =
   nightgazer-cli sequentie controleer PLAN vensters, opnames die passen, flip, schijfruimte,
                                        weer (advies) en fouten in het plan
       [--datum JJJJ-MM-DD] [--volgorde] (doelen op volgorde van ondergaan zetten en bewaren)
-  nightgazer-cli sequentie proef PLAN  de hele nacht versneld tegen de simulator (tijdlijn)
+  nightgazer-cli sequentie proef PLAN  de hele nacht versneld tegen de simulator (tijdlijn);
+                                       met --flatpaneel en --rotator doet de simulator die erbij
       [--datum JJJJ-MM-DD] [--uit MAP] (standaard een tijdelijke map)
   nightgazer-cli sequentie start PLAN  echt draaien met de apparatuur uit de app
       [--sim] (de simulator, versneld) [--opnieuw] (niet hervatten) [--onbemand]
@@ -231,7 +232,7 @@ fn new_plan(a: &Args, s: &Settings) -> Result<(), String> {
     println!("Plan bewaard: {}", path.display());
     print!("{}", describe_plan(&plan));
     println!(
-        "Controleren: nachtwacht sequentie controleer {}",
+        "Controleren: nightgazer-cli sequentie controleer {}",
         path.display()
     );
     Ok(())
@@ -245,7 +246,7 @@ fn show(a: &Args) -> Result<(), String> {
         let plans = list_plans(&dir);
         if plans.is_empty() {
             println!(
-                "Nog geen plannen in {}. Maak er een met: nachtwacht sequentie nieuw NAAM --doel M42",
+                "Nog geen plannen in {}. Maak er een met: nightgazer-cli sequentie nieuw NAAM --doel M42",
                 dir.display()
             );
         }
@@ -546,6 +547,8 @@ fn proef(a: &Args, s: &Settings) -> Result<(), String> {
         site,
         night: Some(date),
         output_root: a.value("--uit").map(PathBuf::from),
+        flat_panel: a.flag("--flatpaneel"),
+        rotator: a.flag("--rotator"),
         ..SimOptions::default()
     };
     println!("Proefnacht van {date} tegen de simulator (versneld)…");
@@ -647,7 +650,7 @@ fn start(a: &Args, s: &Settings, resume: bool) -> Result<(), String> {
     if resume {
         if found.is_none() {
             return Err(format!(
-                "Geen onderbroken nacht voor dit plan in {}. Start hem met: nachtwacht sequentie start {}",
+                "Geen onderbroken nacht voor dit plan in {}. Start hem met: nightgazer-cli sequentie start {}",
                 dir.display(),
                 path.display()
             ));

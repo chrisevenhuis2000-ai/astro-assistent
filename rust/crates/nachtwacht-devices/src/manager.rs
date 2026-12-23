@@ -33,16 +33,17 @@ use nachtwacht_core::astro::horizon_alt;
 use nachtwacht_core::ephem::{self, Equatorial, Observer};
 use nachtwacht_i18n::tr;
 
-use drivers::{CameraDriver, FocuserDriver, MountDriver, WheelDriver};
+use drivers::{CameraDriver, FocuserDriver, MountDriver, PanelDriver, RotatorDriver, WheelDriver};
 use worker::{
     answer, kind_idx, lock, run, CameraCmd, Cmd, Ctx, Envelope, FocuserCmd, HubState, MountCmd,
-    Queue, Reply, Shared,
+    PanelCmd, Queue, Reply, RotatorCmd, Shared,
 };
 
 use crate::{
     Axis, Camera, CameraCaps, CameraStatus, DeviceError, DeviceInfo, DeviceKind, Exposure,
-    FilterWheel, FilterWheelStatus, Focuser, FocuserCaps, FocuserStatus, Frame, GuideDirection,
-    Mount, MountCaps, MountStatus, Result, TrackingRate,
+    FilterWheel, FilterWheelStatus, FlatPanel, FlatPanelStatus, Focuser, FocuserCaps,
+    FocuserStatus, Frame, GuideDirection, Mount, MountCaps, MountStatus, Result, Rotator,
+    RotatorStatus, TrackingRate,
 };
 
 /// Grootte van het logboek.
@@ -136,6 +137,12 @@ pub enum Activity {
     MovingFilter {
         target: usize,
     },
+    /// De rotator draait naar deze stand (graden).
+    Rotating {
+        target: f64,
+    },
+    /// De klep van het flatpaneel beweegt of de lamp komt op sterkte.
+    PanelBusy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,6 +210,8 @@ pub struct HubSnapshot {
     pub focuser: Option<DeviceView<FocuserCaps, FocuserStatus>>,
     /// Het filterwiel heeft geen aparte mogelijkheden; namen staan in de status.
     pub filter_wheel: Option<DeviceView<(), FilterWheelStatus>>,
+    pub rotator: Option<DeviceView<(), RotatorStatus>>,
+    pub flat_panel: Option<DeviceView<(), FlatPanelStatus>>,
     /// Aantal opgehaalde beelden sinds de start van de hub.
     pub frame_count: u64,
     /// De laatste (hoogstens [`SNAPSHOT_EVENTS`]) logregels, oudste eerst.
@@ -220,6 +229,8 @@ impl HubSnapshot {
             DeviceKind::Camera => self.camera.as_ref().map(|v| &v.state),
             DeviceKind::Focuser => self.focuser.as_ref().map(|v| &v.state),
             DeviceKind::FilterWheel => self.filter_wheel.as_ref().map(|v| &v.state),
+            DeviceKind::Rotator => self.rotator.as_ref().map(|v| &v.state),
+            DeviceKind::FlatPanel => self.flat_panel.as_ref().map(|v| &v.state),
         }
     }
 
@@ -386,6 +397,8 @@ pub fn kind_label(kind: DeviceKind) -> &'static str {
         DeviceKind::Camera => tr!("Camera"),
         DeviceKind::Focuser => tr!("Focuser"),
         DeviceKind::FilterWheel => tr!("Filterwiel"),
+        DeviceKind::Rotator => tr!("Rotator"),
+        DeviceKind::FlatPanel => tr!("Flatpaneel"),
     }
 }
 
@@ -401,7 +414,7 @@ struct SlotHandle {
 /// deel hem met een `Arc` tussen interface, CLI en sequencer.
 pub struct DeviceHub {
     shared: Arc<Shared>,
-    slots: Mutex<[Option<SlotHandle>; 4]>,
+    slots: Mutex<[Option<SlotHandle>; 6]>,
     retired: Mutex<Vec<JoinHandle<()>>>,
     gen: AtomicU64,
 }
@@ -424,7 +437,7 @@ impl DeviceHub {
                 frame: Mutex::new(None),
                 opts,
             }),
-            slots: Mutex::new([None, None, None, None]),
+            slots: Mutex::new([None, None, None, None, None, None]),
             retired: Mutex::new(Vec::new()),
             gen: AtomicU64::new(0),
         }
@@ -488,6 +501,26 @@ impl DeviceHub {
         });
     }
 
+    pub fn attach_rotator(&self, dev: Box<dyn Rotator>) {
+        self.attach(DeviceKind::Rotator, |cx, q| {
+            run(RotatorDriver { dev, job: None }, q, cx)
+        });
+    }
+
+    pub fn attach_flat_panel(&self, dev: Box<dyn FlatPanel>) {
+        self.attach(DeviceKind::FlatPanel, |cx, q| {
+            run(
+                PanelDriver {
+                    dev,
+                    job: None,
+                    last: None,
+                },
+                q,
+                cx,
+            )
+        });
+    }
+
     fn attach(&self, kind: DeviceKind, body: impl FnOnce(Ctx, Arc<Queue>) + Send + 'static) {
         self.detach(kind);
         let gen = self.gen.fetch_add(1, Ordering::SeqCst) + 1;
@@ -502,6 +535,8 @@ impl DeviceHub {
                 DeviceKind::Camera => st.camera = Some(DeviceView::default()),
                 DeviceKind::Focuser => st.focuser = Some(DeviceView::default()),
                 DeviceKind::FilterWheel => st.wheel = Some(DeviceView::default()),
+                DeviceKind::Rotator => st.rotator = Some(DeviceView::default()),
+                DeviceKind::FlatPanel => st.panel = Some(DeviceView::default()),
             }
         }
         let queue = Arc::new(Queue::default());
@@ -557,6 +592,8 @@ impl DeviceHub {
                 DeviceKind::Camera => st.camera = None,
                 DeviceKind::Focuser => st.focuser = None,
                 DeviceKind::FilterWheel => st.wheel = None,
+                DeviceKind::Rotator => st.rotator = None,
+                DeviceKind::FlatPanel => st.panel = None,
             }
         }
     }
@@ -584,6 +621,8 @@ impl DeviceHub {
             camera: st.camera.clone(),
             focuser: st.focuser.clone(),
             filter_wheel: st.wheel.clone(),
+            rotator: st.rotator.clone(),
+            flat_panel: st.panel.clone(),
             frame_count: st.frame_count,
             events: st.events.iter().skip(skip).cloned().collect(),
             event_seq: st.seq,
@@ -841,6 +880,70 @@ impl DeviceHub {
         self.send(DeviceKind::FilterWheel, Cmd::Wheel(index), None, false);
     }
 
+    // ── rotator ──
+
+    /// Draai de rotator naar deze stand (graden).
+    pub fn rotate_to(&self, position_deg: f64) {
+        self.send(
+            DeviceKind::Rotator,
+            Cmd::Rotator(RotatorCmd::MoveTo(position_deg)),
+            None,
+            false,
+        );
+    }
+
+    /// Stop de rotator. Gaat voor in de wachtrij.
+    pub fn rotator_halt(&self) {
+        self.send(
+            DeviceKind::Rotator,
+            Cmd::Rotator(RotatorCmd::Halt),
+            None,
+            true,
+        );
+    }
+
+    /// Zeg dat de huidige stand deze hoek aan de hemel is.
+    pub fn rotator_sync(&self, position_deg: f64) {
+        self.send(
+            DeviceKind::Rotator,
+            Cmd::Rotator(RotatorCmd::Sync(position_deg)),
+            None,
+            false,
+        );
+    }
+
+    // ── flatpaneel ──
+
+    /// Lamp van het flatpaneel aan op deze helderheid, of uit met `None`.
+    pub fn panel_light(&self, brightness: Option<i32>) {
+        self.send(
+            DeviceKind::FlatPanel,
+            Cmd::Panel(PanelCmd::Light(brightness)),
+            None,
+            false,
+        );
+    }
+
+    /// Klep van het flatpaneel open of dicht.
+    pub fn panel_cover(&self, open: bool) {
+        self.send(
+            DeviceKind::FlatPanel,
+            Cmd::Panel(PanelCmd::Cover(open)),
+            None,
+            false,
+        );
+    }
+
+    /// Stop de klep. Gaat voor in de wachtrij.
+    pub fn panel_halt(&self) {
+        self.send(
+            DeviceKind::FlatPanel,
+            Cmd::Panel(PanelCmd::HaltCover),
+            None,
+            true,
+        );
+    }
+
     // ── alles ──
 
     /// Noodstop: richten afbreken, assen stoppen, belichting afbreken, focuser stoppen. Kan
@@ -855,6 +958,8 @@ impl DeviceHub {
             (DeviceKind::Mount, Cmd::Mount(MountCmd::Stop)),
             (DeviceKind::Camera, Cmd::Camera(CameraCmd::Abort)),
             (DeviceKind::Focuser, Cmd::Focuser(FocuserCmd::Halt)),
+            (DeviceKind::Rotator, Cmd::Rotator(RotatorCmd::Halt)),
+            (DeviceKind::FlatPanel, Cmd::Panel(PanelCmd::HaltCover)),
         ] {
             if self.is_attached(kind) {
                 self.send(kind, cmd, None, true);
@@ -881,6 +986,8 @@ impl DeviceHub {
                     DeviceKind::Camera => h.camera.as_ref().map(|v| &v.state),
                     DeviceKind::Focuser => h.focuser.as_ref().map(|v| &v.state),
                     DeviceKind::FilterWheel => h.wheel.as_ref().map(|v| &v.state),
+                    DeviceKind::Rotator => h.rotator.as_ref().map(|v| &v.state),
+                    DeviceKind::FlatPanel => h.panel.as_ref().map(|v| &v.state),
                 };
                 let Some(s) = s else {
                     return Err(not_attached(kind));
@@ -973,6 +1080,61 @@ impl DeviceHub {
             Cmd::Focuser(FocuserCmd::MoveTo(position)),
         );
         self.wait_or(rx, timeout, cancel, || self.focus_halt())
+            .map(|_| ())
+    }
+
+    /// Rotator naar een stand en wachten. Afbreken stopt de rotator.
+    pub fn rotate_and_wait(
+        &self,
+        position_deg: f64,
+        timeout: Duration,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        let rx = self.send_wait(
+            DeviceKind::Rotator,
+            Cmd::Rotator(RotatorCmd::MoveTo(position_deg)),
+        );
+        self.wait_or(rx, timeout, cancel, || self.rotator_halt())
+            .map(|_| ())
+    }
+
+    /// Sync van de rotator en wachten op het antwoord.
+    pub fn rotator_sync_and_wait(
+        &self,
+        position_deg: f64,
+        timeout: Duration,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        let rx = self.send_wait(
+            DeviceKind::Rotator,
+            Cmd::Rotator(RotatorCmd::Sync(position_deg)),
+        );
+        self.wait_or(rx, timeout, cancel, || {}).map(|_| ())
+    }
+
+    /// Lamp van het flatpaneel zetten en wachten tot hij stabiel brandt (of uit is).
+    pub fn panel_light_and_wait(
+        &self,
+        brightness: Option<i32>,
+        timeout: Duration,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        let rx = self.send_wait(
+            DeviceKind::FlatPanel,
+            Cmd::Panel(PanelCmd::Light(brightness)),
+        );
+        self.wait_or(rx, timeout, cancel, || {}).map(|_| ())
+    }
+
+    /// Klep van het flatpaneel open of dicht en wachten. Afbreken stopt de klep.
+    pub fn panel_cover_and_wait(
+        &self,
+        open: bool,
+        timeout: Duration,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        let rx = self.send_wait(DeviceKind::FlatPanel, Cmd::Panel(PanelCmd::Cover(open)));
+        self.wait_or(rx, timeout, cancel, || self.panel_halt())
             .map(|_| ())
     }
 

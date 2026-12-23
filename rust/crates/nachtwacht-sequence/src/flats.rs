@@ -41,6 +41,8 @@ pub const LEVEL_TOLERANCE: f64 = 0.05;
 pub const USABLE: (f64, f64) = (0.30, 0.62);
 /// Pixels op of boven dit deel van het bereik tellen als afgekapt.
 const CLIP: f64 = 0.98;
+/// Zo lang mag het flatpaneel over een opdracht doen (een klep is traag).
+const PANEL_TIMEOUT: Duration = Duration::from_secs(60);
 
 // ───────────────────────────── keuzes ─────────────────────────────
 
@@ -166,6 +168,11 @@ pub struct FlatOptions {
     pub info: CaptureInfo,
     /// Om afdekken vragen (bias, dark-flats). `false` = niet vragen (tests, of al afgedekt).
     pub ask_cover: bool,
+    /// Een verbonden flatpaneel zelf bedienen als de bron het lichtpaneel is: lamp aan voor
+    /// de flats, lamp uit (en de klep dicht) voor bias en dark-flats.
+    pub use_panel: bool,
+    /// Helderheid van het paneel in procenten van zijn hoogste stand.
+    pub panel_pct: u32,
 }
 
 impl Default for FlatOptions {
@@ -192,6 +199,8 @@ impl Default for FlatOptions {
             sky_wait_s: 1200.0,
             info: CaptureInfo::default(),
             ask_cover: true,
+            use_panel: true,
+            panel_pct: 50,
         }
     }
 }
@@ -944,6 +953,10 @@ struct Shared {
     snap: Mutex<FlatSnapshot>,
     cancel: CancelToken,
     answer: Mutex<Option<bool>>,
+    /// De assistent heeft de lamp van het paneel aangezet.
+    lit: std::sync::atomic::AtomicBool,
+    /// De assistent heeft de klep van het paneel dichtgedaan.
+    closed_cover: std::sync::atomic::AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -989,6 +1002,8 @@ impl FlatRun {
             snap: Mutex::new(snap),
             cancel: CancelToken::new(),
             answer: Mutex::new(None),
+            lit: Default::default(),
+            closed_cover: Default::default(),
         });
         let s2 = shared.clone();
         let th = std::thread::Builder::new()
@@ -1085,8 +1100,117 @@ impl Worker {
         self.snap(|s| s.phase = p);
     }
 
+    /// Het verbonden flatpaneel, als de assistent het mag bedienen.
+    fn panel(&self) -> Option<nachtwacht_devices::FlatPanelStatus> {
+        if !self.o.use_panel || self.o.source != FlatSource::Panel {
+            return None;
+        }
+        self.hub
+            .snapshot()
+            .flat_panel
+            .filter(|v| v.state.conn == nachtwacht_devices::manager::ConnState::Connected)
+            .and_then(|v| v.status)
+    }
+
+    fn panel_cmd(&self, what: &str, r: nachtwacht_devices::Result<()>) -> Result<(), Stop> {
+        r.map_err(|e| {
+            if self.sh.cancel.is_cancelled() {
+                Stop::Cancelled
+            } else {
+                Stop::Failed(tr!("{w} mislukt: {e}", w = what, e = e.to_string()))
+            }
+        })
+    }
+
+    /// Lamp van het paneel aan op `level` (klep eerst dicht als die er is). `false` = er is
+    /// geen paneel met een lamp; dan zorgt de gebruiker zelf voor het licht.
+    fn panel_on(&self, level: i32) -> Result<bool, Stop> {
+        use nachtwacht_devices::{CoverState, LightState};
+        let Some(st) = self.panel() else {
+            return Ok(false);
+        };
+        if st.light == LightState::NotPresent {
+            return Ok(false);
+        }
+        if st.cover != CoverState::NotPresent && st.cover != CoverState::Closed {
+            self.log(EventLevel::Info, tr!("Klep van het flatpaneel sluiten."));
+            self.panel_cmd(
+                tr!("Klep sluiten"),
+                self.hub
+                    .panel_cover_and_wait(false, PANEL_TIMEOUT, &self.sh.cancel),
+            )?;
+            self.sh
+                .closed_cover
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        self.panel_cmd(
+            tr!("Lamp aanzetten"),
+            self.hub
+                .panel_light_and_wait(Some(level), PANEL_TIMEOUT, &self.sh.cancel),
+        )?;
+        self.sh.lit.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.log(
+            EventLevel::Info,
+            tr!(
+                "Flatpaneel aan op {a} van {b}.",
+                a = level,
+                b = st.max_brightness.max(1)
+            ),
+        );
+        Ok(true)
+    }
+
+    /// Lamp uit voor bias en dark-flats. `true` = het paneel dekt de telescoop ook af (klep
+    /// dicht), dus de vraag om af te dekken is niet nodig.
+    fn panel_dark(&self) -> Result<bool, Stop> {
+        use nachtwacht_devices::{CoverState, LightState};
+        let Some(st) = self.panel() else {
+            return Ok(false);
+        };
+        if st.light != LightState::NotPresent && st.light != LightState::Off {
+            self.panel_cmd(
+                tr!("Lamp uitzetten"),
+                self.hub
+                    .panel_light_and_wait(None, PANEL_TIMEOUT, &self.sh.cancel),
+            )?;
+            self.sh
+                .lit
+                .store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+        match st.cover {
+            CoverState::NotPresent => Ok(false),
+            CoverState::Closed => Ok(true),
+            _ => {
+                self.panel_cmd(
+                    tr!("Klep sluiten"),
+                    self.hub
+                        .panel_cover_and_wait(false, PANEL_TIMEOUT, &self.sh.cancel),
+                )?;
+                self.sh
+                    .closed_cover
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(true)
+            }
+        }
+    }
+
+    /// Na afloop (ook na een fout of afbreken): lamp uit, en de klep weer open als de
+    /// assistent hem zelf dicht deed.
+    fn panel_release(&self) {
+        use std::sync::atomic::Ordering;
+        let fresh = CancelToken::new();
+        if self.sh.lit.swap(false, Ordering::SeqCst) {
+            let _ = self.hub.panel_light_and_wait(None, PANEL_TIMEOUT, &fresh);
+        }
+        if self.sh.closed_cover.swap(false, Ordering::SeqCst) {
+            let _ = self.hub.panel_cover_and_wait(true, PANEL_TIMEOUT, &fresh);
+            self.log(EventLevel::Info, tr!("Flatpaneel uit, klep weer open."));
+        }
+    }
+
     fn run(&self) {
         let r = self.run_inner();
+        self.panel_release();
         match r {
             Ok(()) => self.phase(FlatPhase::Done),
             Err(Stop::Cancelled) => {
@@ -1202,6 +1326,15 @@ impl Worker {
                 p = format!("{:.0}", self.o.target_level * 100.0)
             ),
         );
+        // een verbonden flatpaneel gaat vanzelf aan
+        let panel_max = self.panel().map(|p| p.max_brightness.max(1));
+        let mut panel_level =
+            panel_max.map(|m| ((m * self.o.panel_pct.clamp(1, 100) as i32 + 50) / 100).max(1));
+        if let Some(level) = panel_level {
+            if !self.panel_on(level)? {
+                panel_level = None;
+            }
+        }
         // zoeken (schemer: wachten zolang het te licht is)
         self.phase(FlatPhase::Finding);
         let wait_until =
@@ -1244,6 +1377,17 @@ impl Worker {
                     }
                     start = min;
                     self.phase(FlatPhase::Finding);
+                }
+                // het paneel is te fel voor de kortste sluitertijd: dimmen en opnieuw
+                Err(FindError::TooBright(_)) if panel_level.is_some_and(|l| l > 1) => {
+                    let level = (panel_level.unwrap_or(2) / 2).max(1);
+                    panel_level = Some(level);
+                    self.log(
+                        EventLevel::Info,
+                        tr!("Te licht bij de kortste sluitertijd: het paneel gaat zachter."),
+                    );
+                    self.panel_on(level)?;
+                    start = min;
                 }
                 Err(e) => return Err(Stop::Failed(e.to_string())),
             }
@@ -1423,7 +1567,14 @@ impl Worker {
         match self.o.calibration {
             FlatCalibration::Nothing => {}
             c => {
-                if self.o.ask_cover {
+                let covered = self.panel_dark()?;
+                if covered {
+                    self.log(
+                        EventLevel::Info,
+                        tr!("Flatpaneel uit en klep dicht voor de {w}.", w = c.label()),
+                    );
+                }
+                if self.o.ask_cover && !covered {
                     let q = tr!(
                         "Dek de telescoop af (dop erop, paneel uit) voor de {w}, en bevestig.",
                         w = c.label()

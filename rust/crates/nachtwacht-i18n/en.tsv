@@ -4287,3 +4287,114 @@ Als beeld in de formule gebruiken	Use as an image in the formula
 Aparte formule voor rood, groen en blauw	Separate formula for red, green and blue
 Wat kan er in een formule	What can go into a formula
 Maat veranderd	Size changed
+Mechanische stand	Mechanical position
+Omgekeerd	Reversed
+Lamp	Lamp
+Klep	Cover
+Hoogste helderheid	Maximum brightness
+draaien naar {a}°	rotating to {a}°
+flatpaneel bezig	flat panel busy
+ROTATOR	ROTATOR
+naar {a}°	to {a}°
+mechanisch {a}°	mechanical {a}°
+Draai	Rotate
+Gelijkzetten	Sync
+Zeg dat de huidige stand de ingevulde hoek is, bijvoorbeeld de camerahoek uit plate solving. Er draait niets.	Tell the rotator that its current position is the angle you entered, for example the camera angle from plate solving. Nothing moves.
+De sequencer draait naar de camerahoek van een kadrering en controleert die met plate solving.	The sequencer rotates to the camera angle of a framing and checks it with plate solving.
+FLATPANEEL	FLAT PANEL
+Lamp aan	Lamp on
+Lamp komt op	Lamp warming up
+Lamp: fout	Lamp: error
+Klep open	Cover open
+Klep dicht	Cover closed
+Klep beweegt	Cover moving
+Klep: fout	Cover: error
+Lamp uit	Lamp off
+Bij flats zet de sequencer de lamp zelf aan en weer uit; met een klep maakt hij ook de darks zonder dat je hoeft af te dekken.	For flats the sequencer switches the lamp on and off by itself; with a cover it also takes the darks without you having to cover the telescope.
+Met een filterwiel draait de sequencer dit filter voor de camera en stelt hij de focus bij; zonder wiel gaat alleen de naam de header in.	With a filter wheel the sequencer puts this filter in front of the camera and adjusts the focus; without a wheel only the name goes into the header.
+flatpaneel	flat panel
+camerahoek	camera angle
+Camerahoek {a}° (gevraagd {w}°)	Camera angle {a}° (asked {w}°)
+Camera draaien: {d}° (van {a}° naar {w}°)	Rotating the camera: {d}° (from {a}° to {w}°)
+De rotator draaide niet: {e}	The rotator did not move: {e}
+Camerahoek blijft {a}° in plaats van {w}°. Draait de rotator de goede kant op? Zet anders "omkeren" aan in zijn driver.	Camera angle stays at {a}° instead of {w}°. Does the rotator turn the right way? If not, switch on "reverse" in its driver.
+Er is geen filterwiel verbonden: het filter ({f}) wissel je zelf; de naam gaat wel de header in.	No filter wheel is connected: change the filter ({f}) yourself; the name still goes into the header.
+Filter {f} zit niet in het filterwiel ({n}): set {s} van {t} overgeslagen	Filter {f} is not in the filter wheel ({n}): set {s} of {t} skipped
+Filter {f}	Filter {f}
+Filter wisselen naar {f}	Changing filter to {f}
+Filter wisselen mislukt: set {s} van {t} overgeslagen	Changing the filter failed: set {s} of {t} skipped
+Filter {f} staat voor de camera	Filter {f} is in front of the camera
+Focus bijgesteld voor het filter: {s} stappen, nu {p}	Focus adjusted for the filter: {s} steps, now {p}
+Focus bijstellen voor het filter mislukt: {e}	Adjusting the focus for the filter failed: {e}
+{w} mislukt: {e}	{w} failed: {e}
+Flatpaneel klaarzetten voor de flats	Preparing the flat panel for the flats
+Klep sluiten	Closing the cover
+Lamp aanzetten	Switching the lamp on
+Flatpaneel aan op {p}% ({b} van {m})	Flat panel on at {p}% ({b} of {m})
+Klep dicht voor de darks	Closing the cover for the darks
+Lamp uitzetten	Switching the lamp off
+Klep dicht, lamp uit	Cover closed, lamp off
+Klep openen	Opening the cover
+Flatpaneel uit, klep open	Flat panel off, cover open
+Flatpaneel uit	Flat panel off
+Het flatpaneel ging niet uit: {e}. Zet het zelf uit.	The flat panel did not switch off: {e}. Switch it off yourself.
+{t}: er is een camerahoek gevraagd, maar centreren staat uit. De rotator draait alleen na het centreren (met plate solving).	{t}: a camera angle is asked, but centring is off. The rotator only turns after centring (with plate solving).
+{t}: onbemand worden de flats overgeslagen, want er is geen flatpaneel ingesteld.	{t}: unattended, the flats are skipped because no flat panel is set up.
+{t}: de sets vragen {n} filters ({f}), maar er is geen filterwiel ingesteld. Je wisselt zelf; onbemand blijft het eerste filter zitten.	{t}: the sets ask for {n} filters ({f}), but no filter wheel is set up. You change them yourself; unattended, the first filter stays in.
+{t}: filter {f} zit niet in het filterwiel ({n}).	{t}: filter {f} is not in the filter wheel ({n}).
+Rotator	Rotator
+Rotator staat op {a}°	Rotator is at {a}°
+De rotator kwam niet aan: hij staat op {a}° in plaats van {b}°	The rotator did not arrive: it is at {a}° instead of {b}°
+Rotator naar {a}°	Rotator to {a}°
+Rotator gestopt	Rotator stopped
+Rotator gelijkgezet: de stand is nu {a}°	Rotator synced: the position is now {a}°
+Het flatpaneel meldt een fout van de lamp	The flat panel reports a lamp error
+Het flatpaneel meldt een fout van de klep	The flat panel reports a cover error
+Het flatpaneel reageerde niet op tijd	The flat panel did not respond in time
+Flatpaneel aan op {b} van {m}	Flat panel on at {b} of {m}
+Dit paneel heeft geen lamp	This panel has no lamp
+Dit paneel heeft geen klep	This panel has no cover
+Klep gestopt	Cover stopped
+Simulatorrotator	Simulator rotator
+Ongeldige hoek	Invalid angle
+Simulatorflatpaneel	Simulator flat panel
+Helderheid {b} kan niet (0 tot {m})	Brightness {b} is not possible (0 to {m})
+Naam of IP-adres van de computer waar indiserver draait, met :poort erachter als dat niet 7624 is	Name or IP address of the computer running indiserver, followed by :port if that is not 7624
+Zoek	Search
+Vraag de INDI-server welke apparaten hij heeft	Ask the INDI server which devices it has
+Apparaat	Device
+Kies een apparaat	Choose a device
+De server heeft geen apparaat van deze soort	The server has no device of this kind
+Klik eerst op Zoek	Click Search first
+INDI (netwerk)	INDI (network)
+Apparaat van een INDI-server, bijvoorbeeld een Raspberry Pi bij de telescoop	Device of an INDI server, for example a Raspberry Pi at the telescope
+INDI-server {a}: {e}	INDI server {a}: {e}
+Geen INDI-server op {a} ({e}). Draait indiserver daar, en klopt het adres?	No INDI server at {a} ({e}). Is indiserver running there, and is the address right?
+de server heeft de verbinding gesloten	the server closed the connection
+Deze INDI-driver kan dit niet: {w}	This INDI driver cannot do this: {w}
+De verbinding met de INDI-server {a} is weg	The connection to the INDI server {a} is gone
+{d}: niet verbonden	{d}: not connected
+{d}: geen antwoord op {p}	{d}: no answer to {p}
+{d}: {m}	{d}: {m}
+Kies eerst een apparaat van de INDI-server	Choose a device of the INDI server first
+De INDI-server {a} heeft geen apparaat "{d}". Wel: {l}	The INDI server {a} has no device "{d}". It has: {l}
+niets	nothing
+Ongeldige coördinaten	Invalid coordinates
+thuisstand zoeken	finding home
+De camera is nog bezig met een opname	The camera is still busy with an exposure
+Deze ISO-stand bestaat niet	This ISO setting does not exist
+eerder stoppen met beeld	stopping early with an image
+Er is geen opname om op te halen	There is no exposure to download
+Het beeld is nog niet binnen	The image has not arrived yet
+De INDI-driver stuurt "{f}" in plaats van FITS. Zet in de driver het formaat op FITS en de compressie uit.	The INDI driver sends "{f}" instead of FITS. Set the format to FITS and switch compression off in the driver.
+Onleesbaar FITS-beeld van de INDI-driver: {m}	Unreadable FITS image from the INDI driver: {m}
+temperatuurcompensatie	temperature compensation
+klep stoppen	stopping the cover
+Klep van het flatpaneel sluiten.	Closing the cover of the flat panel.
+Flatpaneel aan op {a} van {b}.	Flat panel on at {a} of {b}.
+Flatpaneel uit, klep weer open.	Flat panel off, cover open again.
+Te licht bij de kortste sluitertijd: het paneel gaat zachter.	Too bright at the shortest shutter time: dimming the panel.
+Flatpaneel uit en klep dicht voor de {w}.	Flat panel off and cover closed for the {w}.
+Zelf bedienen	Operate it for me
+Nightgazer zet de lamp aan voor de flats, doet hem uit en sluit de klep voor de bias of dark-flats, en zet alles daarna terug.	Nightgazer switches the lamp on for the flats, switches it off and closes the cover for the bias or dark flats, and puts everything back afterwards.
+Helderheid van de lamp. Is het ook op de kortste sluitertijd te licht, dan dimt Nightgazer zelf verder.	Brightness of the lamp. If it is still too bright at the shortest shutter time, Nightgazer dims it further by itself.

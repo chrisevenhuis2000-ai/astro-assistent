@@ -40,6 +40,8 @@ pub const HELP: &str =
   nightgazer-cli apparaten zoek        Alpaca-servers en hun apparaten op het netwerk zoeken
   nightgazer-cli apparaten poorten     seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
   nightgazer-cli apparaten ascom       geïnstalleerde ASCOM-drivers per soort (alleen Windows)
+  nightgazer-cli apparaten indi [HOST[:POORT]]
+                                       de apparaten van een INDI-server (standaard localhost:7624)
   nightgazer-cli apparaten camera's    aangesloten Canon-camera's (USB) voor de driver Canon
   nightgazer-cli richt DOEL | RA DEC   richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens
@@ -54,11 +56,13 @@ pub const HELP: &str =
   Gemeenschappelijk: [--sim] de ingebouwde simulator in plaats van de drivers uit de app
 ";
 
-const KEYS: [(DeviceKind, &str); 4] = [
+const KEYS: [(DeviceKind, &str); 6] = [
     (DeviceKind::Mount, "montering"),
     (DeviceKind::Camera, "camera"),
     (DeviceKind::Focuser, "focuser"),
     (DeviceKind::FilterWheel, "filterwiel"),
+    (DeviceKind::Rotator, "rotator"),
+    (DeviceKind::FlatPanel, "flatpaneel"),
 ];
 
 fn key(kind: DeviceKind) -> &'static str {
@@ -111,6 +115,10 @@ impl<'a> Rig<'a> {
             DeviceKind::FilterWheel => {
                 config::open_filter_wheel(&c).map(|d| self.hub.attach_filter_wheel(d))
             }
+            DeviceKind::Rotator => config::open_rotator(&c).map(|d| self.hub.attach_rotator(d)),
+            DeviceKind::FlatPanel => {
+                config::open_flat_panel(&c).map(|d| self.hub.attach_flat_panel(d))
+            }
         };
         ok.ok_or_else(none)?;
         self.hub
@@ -133,6 +141,10 @@ impl<'a> Rig<'a> {
                     .filter_wheel
                     .as_ref()
                     .is_some_and(|v| v.status.is_some()),
+                DeviceKind::Rotator => snap.rotator.as_ref().is_some_and(|v| v.status.is_some()),
+                DeviceKind::FlatPanel => {
+                    snap.flat_panel.as_ref().is_some_and(|v| v.status.is_some())
+                }
             };
             if have {
                 break;
@@ -160,6 +172,7 @@ pub fn run(cmd: &str, args: &[String], s: &Settings) -> Result<(), String> {
         "apparaten" if pos.first() == Some(&"zoek") => search(),
         "apparaten" if pos.first() == Some(&"poorten") => ports(),
         "apparaten" if pos.first() == Some(&"ascom") => ascom_drivers(),
+        "apparaten" if pos.first() == Some(&"indi") => indi_devices(pos.get(1).copied()),
         "apparaten" if matches!(pos.first(), Some(&"camera's" | &"cameras" | &"canon")) => {
             print!("{}", cameras_text(&canon_cameras()));
             Ok(())
@@ -214,6 +227,11 @@ fn status(r: &Rig) -> Result<(), String> {
             DriverChoice::Ioptron { poort, baud } => format!("iOptron op {poort}, {baud} baud"),
             DriverChoice::Ascom { progid } => format!("ASCOM {progid}"),
             DriverChoice::Sim => "simulator".to_string(),
+            DriverChoice::Indi {
+                host,
+                poort,
+                apparaat,
+            } => format!("INDI {apparaat} op {host}:{poort}"),
             DriverChoice::Canon { id } if id.is_empty() => "Canon over USB".to_string(),
             DriverChoice::Canon { id } => format!("Canon over USB, {id}"),
             DriverChoice::Alpaca {
@@ -347,6 +365,42 @@ fn status(r: &Rig) -> Result<(), String> {
                     println!("  filters: {}", list.join("  "));
                 }
             }
+            DeviceKind::Rotator => {
+                if let Some(st) = snap.rotator.as_ref().and_then(|v| v.status.as_ref()) {
+                    println!(
+                        "  stand {:.1}°{}",
+                        st.position_deg,
+                        st.mechanical_deg
+                            .map(|m| format!(", mechanisch {m:.1}°"))
+                            .unwrap_or_default()
+                    );
+                }
+            }
+            DeviceKind::FlatPanel => {
+                if let Some(st) = snap.flat_panel.as_ref().and_then(|v| v.status.as_ref()) {
+                    use nachtwacht_devices::{CoverState as C, LightState as L};
+                    let light = match st.light {
+                        L::NotPresent => "geen",
+                        L::Off => "uit",
+                        L::NotReady => "komt op",
+                        L::Ready => "aan",
+                        L::Unknown => "onbekend",
+                        L::Error => "fout",
+                    };
+                    let cover = match st.cover {
+                        C::NotPresent => "geen",
+                        C::Closed => "dicht",
+                        C::Moving => "beweegt",
+                        C::Open => "open",
+                        C::Unknown => "onbekend",
+                        C::Error => "fout",
+                    };
+                    println!(
+                        "  lamp {light}, helderheid {} van {}, klep {cover}",
+                        st.brightness, st.max_brightness
+                    );
+                }
+            }
         }
     }
     Ok(())
@@ -436,6 +490,38 @@ fn cameras_text(list: &[PtpDeviceEntry]) -> String {
          neemt Nightgazer de eerste Canon die hij vindt.\n",
     );
     out
+}
+
+/// `apparaten indi [host[:poort]]`: wat een INDI-server aan apparaten heeft.
+fn indi_devices(addr: Option<&str>) -> Result<(), String> {
+    let addr = addr.unwrap_or("localhost");
+    let (host, port) = match addr.rsplit_once(':') {
+        Some((h, p)) => (
+            h,
+            p.parse::<u16>()
+                .map_err(|_| format!("Ongeldige poort in {addr}"))?,
+        ),
+        None => (addr, nachtwacht_devices::indi::DEFAULT_PORT),
+    };
+    let list = nachtwacht_devices::indi::list_devices(host, port).map_err(|e| e.to_string())?;
+    if list.is_empty() {
+        println!("De INDI-server op {host}:{port} meldt geen apparaten.");
+        return Ok(());
+    }
+    println!("INDI-server {host}:{port}:");
+    for (name, kinds) in list {
+        let k: Vec<&str> = kinds.iter().map(|k| kind_label(*k)).collect();
+        println!(
+            "  {name}  ({})",
+            if k.is_empty() {
+                "soort onbekend".to_string()
+            } else {
+                k.join(", ").to_lowercase()
+            }
+        );
+    }
+    println!("Kies het apparaat in de app: Apparatuur, Verbinding INDI (netwerk).");
+    Ok(())
 }
 
 fn ascom_drivers() -> Result<(), String> {

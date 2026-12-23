@@ -238,6 +238,7 @@ nightgazer-cli apparaten                    # wat is er, wat kan het, waar staat
 nightgazer-cli apparaten zoek               # Alpaca-servers op het netwerk
 nightgazer-cli apparaten poorten            # seriële poorten (voor een iOptron-montering)
 nightgazer-cli apparaten ascom              # geïnstalleerde ASCOM-drivers per soort (Windows)
+nightgazer-cli apparaten indi pi.local      # de apparaten van een INDI-server (poort 7624)
 nightgazer-cli apparaten camera's           # aangesloten Canon-camera's (USB)
 nightgazer-cli unpark
 nightgazer-cli richt M42                    # of: richt 05:35:17 -05:23:28 (J2000)
@@ -440,6 +441,7 @@ nightgazer-cli sequentie toon winter             # wat dit plan doet
 nightgazer-cli sequentie controleer winter       # vensters, wat past, flip, schijf, weer, fouten
 nightgazer-cli sequentie controleer winter --volgorde   # doelen op volgorde van ondergaan
 nightgazer-cli sequentie proef winter            # de hele nacht versneld tegen de simulator
+nightgazer-cli sequentie proef winter --flatpaneel --rotator   # met die apparaten erbij
 nightgazer-cli sequentie start winter            # echt, met de apparatuur uit de app
 nightgazer-cli sequentie hervat winter           # na een crash of stroomstoring verder
 ```
@@ -527,6 +529,8 @@ exit-code is 1 als het niet lukt (te veel of te weinig licht, gestopt).
       [--kalibratie bias|darkflats|geen]  wat erna komt (standaard bias)
       [--kalibratie-aantal N]          aantal bias of dark-flats (standaard 25)
       [--niveau PCT]                   doelniveau in procent (standaard 45)
+      [--paneel PCT | --geen-paneel]   helderheid van een verbonden flatpaneel (standaard 50),
+                                       of het paneel met rust laten
       [--map MAP] [--nacht JJJJ-MM-DD] waar de nachtmap staat (standaard die van Automatisch)
       [--sim]                          met de ingebouwde simulator (een lichtpaneel)
 ```
@@ -759,6 +763,8 @@ Gebruik:
   nightgazer-cli apparaten zoek        Alpaca-servers en hun apparaten op het netwerk zoeken
   nightgazer-cli apparaten poorten     seriële poorten (COM3, /dev/ttyUSB0) voor een iOptron-montering
   nightgazer-cli apparaten ascom       geïnstalleerde ASCOM-drivers per soort (alleen Windows)
+  nightgazer-cli apparaten indi [HOST[:POORT]]
+                                       de apparaten van een INDI-server (standaard localhost:7624)
   nightgazer-cli apparaten camera's    aangesloten Canon-camera's (USB) voor de driver Canon
   nightgazer-cli richt DOEL | RA DEC   richten (M42, NGC 7000 of 05:35:17 -05:23:28, J2000) en
                                        wachten tot hij er staat; weigert onder de veiligheidsgrens
@@ -795,6 +801,8 @@ Gebruik:
       [--kalibratie bias|darkflats|geen]  wat erna komt (standaard bias)
       [--kalibratie-aantal N]          aantal bias of dark-flats (standaard 25)
       [--niveau PCT]                   doelniveau in procent (standaard 45)
+      [--paneel PCT | --geen-paneel]   helderheid van een verbonden flatpaneel (standaard 50),
+                                       of het paneel met rust laten
       [--map MAP] [--nacht JJJJ-MM-DD] waar de nachtmap staat (standaard die van Automatisch)
       [--sim]                          met de ingebouwde simulator (een lichtpaneel)
   Geleiden met PHD2 (PHD2 moet draaien met Tools › Enable Server):
@@ -839,7 +847,8 @@ Gebruik:
   nightgazer-cli sequentie controleer PLAN vensters, opnames die passen, flip, schijfruimte,
                                        weer (advies) en fouten in het plan
       [--datum JJJJ-MM-DD] [--volgorde] (doelen op volgorde van ondergaan zetten en bewaren)
-  nightgazer-cli sequentie proef PLAN  de hele nacht versneld tegen de simulator (tijdlijn)
+  nightgazer-cli sequentie proef PLAN  de hele nacht versneld tegen de simulator (tijdlijn);
+                                       met --flatpaneel en --rotator doet de simulator die erbij
       [--datum JJJJ-MM-DD] [--uit MAP] (standaard een tijdelijke map)
   nightgazer-cli sequentie start PLAN  echt draaien met de apparatuur uit de app
       [--sim] (de simulator, versneld) [--opnieuw] (niet hervatten) [--onbemand]

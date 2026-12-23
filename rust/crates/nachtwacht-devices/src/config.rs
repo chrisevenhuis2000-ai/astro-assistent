@@ -33,6 +33,14 @@ pub enum DriverChoice {
         #[serde(default)]
         id: String,
     },
+    /// Een apparaat van een INDI-server (`indiserver`, standaard poort 7624).
+    Indi {
+        host: String,
+        poort: u16,
+        /// Naam van het apparaat bij de server (bv. `Telescope Simulator`).
+        #[serde(default)]
+        apparaat: String,
+    },
 }
 
 impl DriverChoice {
@@ -46,6 +54,11 @@ impl DriverChoice {
 pub fn open_mount(c: &DriverChoice) -> Option<Box<dyn crate::Mount>> {
     Some(match c {
         DriverChoice::Geen => return None,
+        DriverChoice::Indi {
+            host,
+            poort,
+            apparaat,
+        } => Box::new(crate::indi::IndiMount::new(host, *poort, apparaat)),
         DriverChoice::Sim => Box::new(crate::sim::SimMount::new(crate::sim::World::shared())),
         DriverChoice::Alpaca {
             host,
@@ -95,6 +108,11 @@ pub fn open_camera_with_control(
 pub fn open_camera(c: &DriverChoice) -> Option<Box<dyn crate::Camera>> {
     Some(match c {
         DriverChoice::Geen => return None,
+        DriverChoice::Indi {
+            host,
+            poort,
+            apparaat,
+        } => Box::new(crate::indi::IndiCamera::new(host, *poort, apparaat)),
         DriverChoice::Sim => Box::new(crate::sim::SimCamera::new(crate::sim::World::shared())),
         DriverChoice::Alpaca {
             host,
@@ -110,6 +128,11 @@ pub fn open_camera(c: &DriverChoice) -> Option<Box<dyn crate::Camera>> {
 pub fn open_focuser(c: &DriverChoice) -> Option<Box<dyn crate::Focuser>> {
     Some(match c {
         DriverChoice::Geen => return None,
+        DriverChoice::Indi {
+            host,
+            poort,
+            apparaat,
+        } => Box::new(crate::indi::IndiFocuser::new(host, *poort, apparaat)),
         DriverChoice::Sim => Box::new(crate::sim::SimFocuser::new(crate::sim::World::shared())),
         DriverChoice::Alpaca {
             host,
@@ -124,6 +147,11 @@ pub fn open_focuser(c: &DriverChoice) -> Option<Box<dyn crate::Focuser>> {
 pub fn open_filter_wheel(c: &DriverChoice) -> Option<Box<dyn crate::FilterWheel>> {
     Some(match c {
         DriverChoice::Geen => return None,
+        DriverChoice::Indi {
+            host,
+            poort,
+            apparaat,
+        } => Box::new(crate::indi::IndiFilterWheel::new(host, *poort, apparaat)),
         DriverChoice::Sim => Box::new(crate::sim::SimFilterWheel::new(crate::sim::World::shared())),
         DriverChoice::Alpaca {
             host,
@@ -131,6 +159,44 @@ pub fn open_filter_wheel(c: &DriverChoice) -> Option<Box<dyn crate::FilterWheel>
             nummer,
         } => Box::new(crate::alpaca::AlpacaFilterWheel::new(host, *poort, *nummer)),
         DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomFilterWheel::new(progid)),
+        DriverChoice::Ioptron { .. } | DriverChoice::Canon { .. } => return None,
+    })
+}
+
+pub fn open_rotator(c: &DriverChoice) -> Option<Box<dyn crate::Rotator>> {
+    Some(match c {
+        DriverChoice::Geen => return None,
+        DriverChoice::Indi {
+            host,
+            poort,
+            apparaat,
+        } => Box::new(crate::indi::IndiRotator::new(host, *poort, apparaat)),
+        DriverChoice::Sim => Box::new(crate::sim::SimRotator::new(crate::sim::World::shared())),
+        DriverChoice::Alpaca {
+            host,
+            poort,
+            nummer,
+        } => Box::new(crate::alpaca::AlpacaRotator::new(host, *poort, *nummer)),
+        DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomRotator::new(progid)),
+        DriverChoice::Ioptron { .. } | DriverChoice::Canon { .. } => return None,
+    })
+}
+
+pub fn open_flat_panel(c: &DriverChoice) -> Option<Box<dyn crate::FlatPanel>> {
+    Some(match c {
+        DriverChoice::Geen => return None,
+        DriverChoice::Indi {
+            host,
+            poort,
+            apparaat,
+        } => Box::new(crate::indi::IndiFlatPanel::new(host, *poort, apparaat)),
+        DriverChoice::Sim => Box::new(crate::sim::SimFlatPanel::new(crate::sim::World::shared())),
+        DriverChoice::Alpaca {
+            host,
+            poort,
+            nummer,
+        } => Box::new(crate::alpaca::AlpacaFlatPanel::new(host, *poort, *nummer)),
+        DriverChoice::Ascom { progid } => Box::new(crate::ascom::AscomFlatPanel::new(progid)),
         DriverChoice::Ioptron { .. } | DriverChoice::Canon { .. } => return None,
     })
 }

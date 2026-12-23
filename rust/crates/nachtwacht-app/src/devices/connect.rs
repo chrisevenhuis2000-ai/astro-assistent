@@ -97,6 +97,7 @@ enum Driver {
     Ioptron,
     Ascom,
     Canon,
+    Indi,
 }
 
 impl Driver {
@@ -108,6 +109,7 @@ impl Driver {
             DriverChoice::Ioptron { .. } => Driver::Ioptron,
             DriverChoice::Ascom { .. } => Driver::Ascom,
             DriverChoice::Canon { .. } => Driver::Canon,
+            DriverChoice::Indi { .. } => Driver::Indi,
         }
     }
 
@@ -121,6 +123,7 @@ impl Driver {
                 Driver::Alpaca,
                 Driver::Ioptron,
                 Driver::Ascom,
+                Driver::Indi,
             ],
             DeviceKind::Camera => &[
                 Driver::Geen,
@@ -128,8 +131,15 @@ impl Driver {
                 Driver::Alpaca,
                 Driver::Canon,
                 Driver::Ascom,
+                Driver::Indi,
             ],
-            _ => &[Driver::Geen, Driver::Sim, Driver::Alpaca, Driver::Ascom],
+            _ => &[
+                Driver::Geen,
+                Driver::Sim,
+                Driver::Alpaca,
+                Driver::Ascom,
+                Driver::Indi,
+            ],
         }
     }
 
@@ -141,6 +151,7 @@ impl Driver {
             Driver::Ioptron => tr!("iOptron (seriële poort)"),
             Driver::Ascom => tr!("ASCOM (Windows)"),
             Driver::Canon => tr!("Canon (USB)"),
+            Driver::Indi => tr!("INDI (netwerk)"),
         }
     }
 
@@ -157,6 +168,9 @@ impl Driver {
             Driver::Ascom => tr!("Een ASCOM-driver die op deze Windows-computer geïnstalleerd is"),
             Driver::Canon => {
                 tr!("Canon EOS-camera rechtstreeks via USB, zonder EOS Utility, SDK of ASCOM")
+            }
+            Driver::Indi => {
+                tr!("Apparaat van een INDI-server, bijvoorbeeld een Raspberry Pi bij de telescoop")
             }
         }
     }
@@ -218,6 +232,7 @@ pub fn device_card(ui: &mut Ui, p: &Palette, sh: &mut Shared, kind: DeviceKind) 
                 super::native::ascom_fields(ui, p, sh, kind, &ctx, locked)
             }
             DriverChoice::Canon { .. } => super::native::canon_fields(ui, p, sh, &ctx, locked),
+            DriverChoice::Indi { .. } => super::indi_ui::indi_fields(ui, p, sh, kind, &ctx, locked),
             _ => {}
         }
         // naam en driver
@@ -385,6 +400,14 @@ fn driver_combo(ui: &mut Ui, sh: &mut Shared, kind: DeviceKind) {
             Driver::Canon => DriverChoice::Canon {
                 id: sh.devices.canon_id.trim().to_string(),
             },
+            Driver::Indi => {
+                let (host, poort) = super::indi_ui::parse_address(&sh.devices.indi.address);
+                DriverChoice::Indi {
+                    host,
+                    poort,
+                    apparaat: sh.devices.indi.last[i].clone(),
+                }
+            }
         };
         sh.dev_choice_changed(kind);
     }
@@ -444,6 +467,19 @@ pub fn kind_icon(ui: &mut Ui, kind: DeviceKind, col: Color32) {
                 let a = std::f32::consts::FRAC_PI_2 * k as f32 + 0.4;
                 painter.circle_stroke(c + vec2(a.cos(), a.sin()) * 3.8, 1.8, st);
             }
+        }
+        DeviceKind::Rotator => {
+            // ring met een pijl langs de rand
+            painter.circle_stroke(c, 7.0, st);
+            painter.line_segment([c + vec2(7.0, 0.0), c + vec2(4.0, -3.0)], st);
+            painter.line_segment([c + vec2(7.0, 0.0), c + vec2(9.5, -3.0)], st);
+            painter.circle_filled(c, 1.5, col);
+        }
+        DeviceKind::FlatPanel => {
+            // egaal verlicht vlak met stralen
+            let r = egui::Rect::from_center_size(c, vec2(11.0, 11.0));
+            painter.rect_stroke(r, 2.0, st, egui::StrokeKind::Inside);
+            painter.circle_filled(c, 2.2, col);
         }
     }
 }
@@ -769,6 +805,39 @@ fn details(ui: &mut Ui, p: &Palette, sh: &Shared, kind: DeviceKind) {
                     };
                     kv(ui, p, tr!("Filters"), s.names.len().to_string());
                     kv(ui, p, tr!("Namen"), s.names.join(", "));
+                }
+                DeviceKind::Rotator => {
+                    let Some(s) = snap.rotator.as_ref().and_then(|m| m.status.as_ref()) else {
+                        return;
+                    };
+                    kv(ui, p, tr!("Stand"), format!("{:.1}°", s.position_deg));
+                    if let Some(m) = s.mechanical_deg {
+                        kv(ui, p, tr!("Mechanische stand"), format!("{m:.1}°"));
+                    }
+                    kv(ui, p, tr!("Omgekeerd"), yes_no(s.reverse));
+                }
+                DeviceKind::FlatPanel => {
+                    let Some(s) = snap.flat_panel.as_ref().and_then(|m| m.status.as_ref()) else {
+                        return;
+                    };
+                    kv(
+                        ui,
+                        p,
+                        tr!("Lamp"),
+                        yes_no(s.light != nachtwacht_devices::LightState::NotPresent),
+                    );
+                    kv(
+                        ui,
+                        p,
+                        tr!("Klep"),
+                        yes_no(s.cover != nachtwacht_devices::CoverState::NotPresent),
+                    );
+                    kv(
+                        ui,
+                        p,
+                        tr!("Hoogste helderheid"),
+                        s.max_brightness.to_string(),
+                    );
                 }
             }
         });

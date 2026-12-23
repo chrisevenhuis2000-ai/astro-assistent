@@ -1,6 +1,7 @@
 use super::*;
 use crate::sim::{SimCamera, SimConfig, SimFilterWheel, SimFocuser, SimMount, World};
 use crate::{CameraState, Device, FocuserCaps, PierSide};
+use crate::{CoverState, LightState};
 
 fn fast_opts() -> HubOptions {
     HubOptions {
@@ -501,6 +502,8 @@ fn camera_hub(w: &World) -> DeviceHub {
     hub.attach_camera(Box::new(SimCamera::new(w.clone())));
     hub.attach_focuser(Box::new(SimFocuser::new(w.clone())));
     hub.attach_filter_wheel(Box::new(SimFilterWheel::new(w.clone())));
+    hub.attach_rotator(Box::new(crate::sim::SimRotator::new(w.clone())));
+    hub.attach_flat_panel(Box::new(crate::sim::SimFlatPanel::new(w.clone())));
     for k in DeviceKind::ALL {
         hub.connect_and_wait(k, T).unwrap();
     }
@@ -690,4 +693,111 @@ fn hub_and_world_are_shareable_between_threads() {
     shareable::<HubSnapshot>();
     shareable::<World>();
     shareable::<CancelToken>();
+}
+
+#[test]
+fn rotator_turns_the_image_and_sync_sets_the_sky_angle() {
+    let w = world(20.0);
+    let hub = camera_hub(&w);
+    let cancel = CancelToken::new();
+    let rot0 = w.true_pointing().image_rotation_deg;
+    hub.rotate_and_wait(40.0, T, &cancel).unwrap();
+    let st = hub.snapshot().rotator.unwrap().status.unwrap();
+    assert!((st.position_deg - 40.0).abs() < 0.5, "{st:?}");
+    assert!(!st.moving);
+    // het beeld draait mee
+    let turned = crate::angle_diff(w.true_pointing().image_rotation_deg, rot0);
+    assert!((turned - 40.0).abs() < 0.5, "{turned}");
+    // de kortste weg: van 40° naar 350° is 50° terug, niet 310° vooruit
+    hub.rotate_and_wait(350.0, T, &cancel).unwrap();
+    let st = hub.snapshot().rotator.unwrap().status.unwrap();
+    assert!(
+        crate::angle_diff(st.position_deg, 350.0).abs() < 0.5,
+        "{st:?}"
+    );
+    // sync: de stand heet voortaan 100°, mechanisch verandert er niets
+    hub.rotator_sync_and_wait(100.0, T, &cancel).unwrap();
+    wait_for("sync", T, || {
+        let s = hub.snapshot().rotator.unwrap().status.unwrap();
+        (s.position_deg - 100.0).abs() < 0.5
+    });
+    let st = hub.snapshot().rotator.unwrap().status.unwrap();
+    assert!(
+        crate::angle_diff(st.mechanical_deg.unwrap(), 350.0).abs() < 0.5,
+        "{st:?}"
+    );
+    // stoppen breekt een lopende draai af
+    quick(|| hub.rotate_to(280.0));
+    wait_for("draaien", T, || {
+        matches!(
+            hub.snapshot().rotator.unwrap().state.activity,
+            Activity::Rotating { .. }
+        )
+    });
+    hub.rotator_halt();
+    wait_for("gestopt", T, || {
+        let v = hub.snapshot().rotator.unwrap();
+        v.state.activity == Activity::Idle && !v.status.unwrap().moving
+    });
+    let st = hub.snapshot().rotator.unwrap().status.unwrap();
+    assert!(
+        crate::angle_diff(st.position_deg, 280.0).abs() > 1.0,
+        "{st:?}"
+    );
+}
+
+#[test]
+fn flat_panel_lights_the_frame_and_the_cover_makes_it_dark() {
+    let w = world(20.0);
+    let hub = camera_hub(&w);
+    let cancel = CancelToken::new();
+    let median = |hub: &DeviceHub| {
+        let f = hub
+            .expose_and_wait(
+                Exposure {
+                    seconds: 0.01,
+                    ..Exposure::default()
+                },
+                &cancel,
+            )
+            .unwrap();
+        let mut v: Vec<u16> = f.data.iter().copied().step_by(7).collect();
+        v.sort_unstable();
+        v[v.len() / 2] as f64
+    };
+    let st = hub.snapshot().flat_panel.unwrap().status.unwrap();
+    assert_eq!(st.cover, CoverState::Open);
+    assert_eq!(st.light, LightState::Off);
+    // klep dicht: donker (alleen de bias)
+    hub.panel_cover_and_wait(false, T, &cancel).unwrap();
+    assert_eq!(
+        hub.snapshot().flat_panel.unwrap().status.unwrap().cover,
+        CoverState::Closed
+    );
+    let dark = median(&hub);
+    // lamp aan: veel licht, en de helft van de helderheid geeft ongeveer de helft
+    hub.panel_light_and_wait(Some(200), T, &cancel).unwrap();
+    let st = hub.snapshot().flat_panel.unwrap().status.unwrap();
+    assert_eq!((st.light, st.brightness), (LightState::Ready, 200));
+    let bright = median(&hub);
+    hub.panel_light_and_wait(Some(100), T, &cancel).unwrap();
+    let half = median(&hub);
+    assert!(bright - dark > 200.0, "{dark} {bright}");
+    let ratio = (half - dark) / (bright - dark);
+    assert!((ratio - 0.5).abs() < 0.1, "{dark} {half} {bright}");
+    // te fel gevraagd: begrensd op het maximum
+    hub.panel_light_and_wait(Some(100_000), T, &cancel).unwrap();
+    assert_eq!(
+        hub.snapshot()
+            .flat_panel
+            .unwrap()
+            .status
+            .unwrap()
+            .brightness,
+        crate::sim::SIM_PANEL_MAX
+    );
+    // uit en open: de hemel is terug
+    hub.panel_light_and_wait(None, T, &cancel).unwrap();
+    hub.panel_cover_and_wait(true, T, &cancel).unwrap();
+    assert!(w.flat_brightness().is_none());
 }

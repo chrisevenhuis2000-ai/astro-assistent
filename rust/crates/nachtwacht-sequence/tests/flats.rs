@@ -302,3 +302,83 @@ fn too_much_light_is_explained_and_cancel_works() {
     assert_eq!(s.phase, FlatPhase::Cancelled);
     assert!(s.done < 400);
 }
+
+#[test]
+fn a_connected_flat_panel_is_driven_by_the_assistant() {
+    use nachtwacht_devices::sim::SimFlatPanel;
+    use nachtwacht_devices::{CoverState, LightState};
+    let tmp = tempfile::tempdir().unwrap();
+    let night = tmp.path().join("2026-10-03");
+    // geen licht van zichzelf: alleen het paneel verlicht de sensor
+    let w = World::new(SimConfig {
+        clock: SimClock::running_from(start()),
+        sensor_width: 600,
+        sensor_height: 400,
+        pixel_um: 15.0,
+        time_scale: 60.0,
+        seed: 5,
+        ..SimConfig::default()
+    });
+    let hub = rig(&w);
+    hub.attach_flat_panel(Box::new(SimFlatPanel::new(w.clone())));
+    hub.connect_and_wait(DeviceKind::FlatPanel, Duration::from_secs(20))
+        .unwrap();
+    let before = hub.snapshot().flat_panel.unwrap().status.unwrap();
+    assert_eq!(before.light, LightState::Off);
+
+    // ask_cover staat aan, maar met een klep komt er geen vraag
+    let run = FlatRun::start(hub.clone(), options(&night));
+    let s = finished(&run);
+    assert_eq!(s.phase, FlatPhase::Done, "{:#?}", s.log);
+    assert!(s.prompt.is_none());
+    assert_eq!(s.done, 5);
+    for (_, lvl) in &s.frames {
+        assert!((USABLE.0..=USABLE.1).contains(lvl), "{lvl}");
+    }
+    assert!(
+        s.log.iter().any(|l| l.text.contains("Flatpaneel aan")),
+        "{:#?}",
+        s.log
+    );
+    // de bias is donker: lamp uit en klep dicht
+    let bias = fits_in(&options(&night).bias_dir());
+    assert_eq!(bias.len(), 3);
+    let (img, _) = nachtwacht_imaging::fits::read(bias[0].to_str().unwrap()).unwrap();
+    let flat = fits_in(&options(&night).flat_dir());
+    let (fimg, _) = nachtwacht_imaging::fits::read(flat[0].to_str().unwrap()).unwrap();
+    let mean = |d: &[f32]| d.iter().sum::<f32>() / d.len() as f32;
+    assert!(
+        mean(&fimg.data) > 3.0 * mean(&img.data),
+        "flat {} bias {}",
+        mean(&fimg.data),
+        mean(&img.data)
+    );
+    // na afloop: lamp uit, klep weer zoals hij was
+    let after = hub.snapshot().flat_panel.unwrap().status.unwrap();
+    assert_eq!(after.light, LightState::Off);
+    assert_eq!(after.cover, before.cover);
+    assert_ne!(after.cover, CoverState::Moving);
+}
+
+#[test]
+fn the_panel_is_left_alone_when_asked() {
+    use nachtwacht_devices::sim::SimFlatPanel;
+    use nachtwacht_devices::LightState;
+    let tmp = tempfile::tempdir().unwrap();
+    let night = tmp.path().join("2026-10-03");
+    let w = world(SimClock::running_from(start()), SimFlat::default());
+    let hub = rig(&w);
+    hub.attach_flat_panel(Box::new(SimFlatPanel::new(w.clone())));
+    hub.connect_and_wait(DeviceKind::FlatPanel, Duration::from_secs(20))
+        .unwrap();
+    let mut o = options(&night);
+    o.use_panel = false;
+    o.calibration = FlatCalibration::Nothing;
+    let s = finished(&FlatRun::start(hub.clone(), o));
+    assert_eq!(s.phase, FlatPhase::Done, "{:#?}", s.log);
+    assert!(!s.log.iter().any(|l| l.text.contains("Flatpaneel aan")));
+    assert_eq!(
+        hub.snapshot().flat_panel.unwrap().status.unwrap().light,
+        LightState::Off
+    );
+}

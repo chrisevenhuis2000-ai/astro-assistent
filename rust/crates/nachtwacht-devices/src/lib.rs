@@ -22,6 +22,7 @@ pub mod canon;
 pub mod capture;
 pub mod config;
 pub mod focus;
+pub mod indi;
 pub mod ioptron;
 pub mod manager;
 pub mod phd2;
@@ -70,15 +71,34 @@ pub enum DeviceKind {
     Mount,
     Focuser,
     FilterWheel,
+    /// Rotator: draait de camera om de optische as.
+    Rotator,
+    /// Flatpaneel met of zonder klep (ASCOM: CoverCalibrator).
+    #[serde(rename = "flatpaneel")]
+    FlatPanel,
 }
 
 impl DeviceKind {
-    pub const ALL: [DeviceKind; 4] = [
+    pub const ALL: [DeviceKind; 6] = [
         DeviceKind::Mount,
         DeviceKind::Camera,
         DeviceKind::Focuser,
         DeviceKind::FilterWheel,
+        DeviceKind::Rotator,
+        DeviceKind::FlatPanel,
     ];
+
+    /// Plaats in [`DeviceKind::ALL`].
+    pub fn index(self) -> usize {
+        match self {
+            DeviceKind::Mount => 0,
+            DeviceKind::Camera => 1,
+            DeviceKind::Focuser => 2,
+            DeviceKind::FilterWheel => 3,
+            DeviceKind::Rotator => 4,
+            DeviceKind::FlatPanel => 5,
+        }
+    }
 }
 
 /// Wat een driver over zichzelf vertelt.
@@ -416,4 +436,80 @@ pub struct FilterWheelStatus {
 pub trait FilterWheel: Device {
     fn status(&mut self) -> Result<FilterWheelStatus>;
     fn set_position(&mut self, position: usize) -> Result<()>;
+}
+
+// ───────────────────────────── Rotator ─────────────────────────────
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RotatorStatus {
+    /// Stand in graden (0..360). Na een sync is dit de hoek aan de hemel.
+    pub position_deg: f64,
+    /// Mechanische stand, als de driver die apart geeft.
+    pub mechanical_deg: Option<f64>,
+    pub moving: bool,
+    /// De draairichting is omgekeerd ingesteld.
+    pub reverse: bool,
+}
+
+pub trait Rotator: Device {
+    fn status(&mut self) -> Result<RotatorStatus>;
+    /// Start het draaien naar deze stand (graden, 0..360) en keer direct terug.
+    fn move_to(&mut self, position_deg: f64) -> Result<()>;
+    fn halt(&mut self) -> Result<()>;
+    /// Zeg dat de huidige stand deze hoek aan de hemel is (na plate solving).
+    fn sync(&mut self, position_deg: f64) -> Result<()>;
+}
+
+/// Kleinste draai van `from` naar `to` in graden (−180..180).
+pub fn angle_diff(to: f64, from: f64) -> f64 {
+    (to - from + 180.0).rem_euclid(360.0) - 180.0
+}
+
+// ───────────────────────────── Flatpaneel ─────────────────────────────
+
+/// De klep voor de telescoop (ASCOM `CoverStatus`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CoverState {
+    /// Het paneel heeft geen klep.
+    #[default]
+    NotPresent,
+    Closed,
+    Moving,
+    Open,
+    Unknown,
+    Error,
+}
+
+/// De lamp van het paneel (ASCOM `CalibratorStatus`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LightState {
+    /// Alleen een klep, geen lamp.
+    #[default]
+    NotPresent,
+    Off,
+    /// Aan het opwarmen of stabiliseren.
+    NotReady,
+    /// Aan en stabiel.
+    Ready,
+    Unknown,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FlatPanelStatus {
+    pub cover: CoverState,
+    pub light: LightState,
+    /// Huidige helderheid (0 = uit).
+    pub brightness: i32,
+    /// Hoogste helderheid die het paneel aanneemt.
+    pub max_brightness: i32,
+}
+
+pub trait FlatPanel: Device {
+    fn status(&mut self) -> Result<FlatPanelStatus>;
+    /// Lamp aan op deze helderheid (1..max), of uit met `None`. Keert direct terug.
+    fn set_light(&mut self, brightness: Option<i32>) -> Result<()>;
+    /// Klep open (`true`) of dicht. Keert direct terug.
+    fn set_cover(&mut self, open: bool) -> Result<()>;
+    fn halt_cover(&mut self) -> Result<()>;
 }

@@ -135,12 +135,18 @@ beeld (per pixel en lokaal contrast: exact gelijk).
 Eigen aansturing van de apparatuur, zonder NINA (tabblad *Apparatuur* en de CLI-commando's
 `apparaten`, `richt`, `belicht`, `parkeer`, `unpark`, `focus`, `filter`).
 
-- `lib.rs`: de traits `Device`, `Mount`, `Camera`, `Focuser` en `FilterWheel`, met de betekenis
+- `lib.rs`: de traits `Device`, `Mount`, `Camera`, `Focuser`, `FilterWheel`, `Rotator` en
+  `FlatPanel` (ASCOM *CoverCalibrator*), met de betekenis
   van de openbare ASCOM-interfaces, plus de gedeelde typen (`DeviceError`, `MountStatus`,
   `Exposure`, `Frame`, `CameraCaps`, ...). Hoeken: RA in uren, de rest in graden.
 - `sim` (met `sky`, `render`, `frame`, `devices`): de simulator. Eén gedeelde `World` waarin
   montering, camera, focuser en filterwiel op elkaar reageren; de camera tekent echte sterren
   uit de catalogus op de plek waar de montering werkelijk heen wijst.
+- `indi` (met `xml`, `devices`): een eigen client voor het INDI-protocol (XML over TCP, één
+  gedeelde verbinding per server met een leesthread die alle eigenschappen bijhoudt) en de zes
+  soorten apparaat op de standaardeigenschappen van INDI. `indi/fake.rs` is een nagebootste
+  server voor de tests; met `NACHTWACHT_INDI_LIVE=host:poort` draaien de `live_…`-tests
+  tegen een echte `indiserver` met de simulators van INDI.
 - `alpaca`: de Alpaca-driver (HTTP/JSON via `ureq`, beelden als *ImageBytes*) en het zoeken
   naar servers (UDP-broadcast op poort 32227, `/management/v1/...`).
 - `ioptron` (met `protocol`, `transport`, `fake`): iOptron-monteringen rechtstreeks over de
@@ -243,7 +249,7 @@ belichten). `mod.rs` heeft de toestand en de kop, `connect.rs` de apparaatkaarte
 zoeken, `native.rs` de velden voor iOptron (poorten zoeken), ASCOM (drivers zoeken, het venster
 van de driver) en Canon (camera's zoeken), `mount.rs`, `ioptron_panel.rs`, `camera.rs`,
 `canon_panel.rs` (instellingen en live view van een Canon; keuzes in `CanonPrefs`, bewaard onder
-`apparatuur.canon`) en `other.rs` (focuser, filterwiel, veiligheid, simulator, logboek) de
+`apparatuur.canon`) en `other.rs` (focuser, filterwiel, rotator, flatpaneel, veiligheid, simulator, logboek) de
 bediening. Poorten en camera's opsommen, het register lezen, het venster van een ASCOM-driver
 en elke `IoptronControl`- en `CanonControl`-aanroep (ook het lezen van de toestand en elk
 zoekerbeeld, dat in de werkthread ook als JPEG ontcijferd wordt) lopen in een werkthread.
@@ -396,6 +402,9 @@ de sequencer. De app (later) en de CLI zijn de enige gebruikers.
   springen) en `free_bytes` (statvfs / `GetDiskFreeSpaceExW`).
 - `hooks`: `EndHooks` voor de automatische verwerking en de mail (`SettingsHooks` zoals
   *Automatisch*; `RecordingHooks` voor tests en proefdraaien).
+- `engine_panel.rs`: het flatpaneel in de nacht (lamp aan voor flats, klep dicht voor darks en
+  bias, weer vrij voor lights); het draaien naar de camerahoek met de rotator staat bij het
+  centreren in `engine.rs` (`rotate_camera`).
 - `engine_af.rs`: scherpstellen in de nacht (`PlanOptions::autofocus`, sleutel
   `scherpstellen`): de triggers (begin van een doel, na een flip, elke N lights of minuten,
   temperatuur, stijgende HFR), de run zelf via `focus::autofocus::run` (met live V-curve in

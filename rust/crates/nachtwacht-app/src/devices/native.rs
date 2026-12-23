@@ -99,6 +99,11 @@ fn ascom_scan(kind: DeviceKind) -> (Option<String>, Vec<AscomDriverEntry>) {
                         "Filter Wheel Simulator",
                     )]
                 }
+                DeviceKind::Rotator => vec![entry("ASCOM.Simulator.Rotator", "Rotator Simulator")],
+                DeviceKind::FlatPanel => vec![entry(
+                    "ASCOM.Simulator.CoverCalibrator",
+                    "CoverCalibrator Simulator",
+                )],
             };
             (Some("7.0".into()), list)
         }

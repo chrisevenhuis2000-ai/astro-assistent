@@ -333,7 +333,8 @@ pub struct CaptureSet {
     pub count: u32,
     #[serde(rename = "binning")]
     pub bin: u8,
-    /// Filternaam (voor later gebruik met een monocamera en filterwiel).
+    /// Filternaam: met een filterwiel draait de sequencer dit filter voor de camera; de naam
+    /// gaat altijd de header in (`FILTER`).
     #[serde(rename = "filter", skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
     /// `fits`, `cr2` of `beide`. Standaard FITS: alleen daarin staat het doel (OBJECT), en de
@@ -982,7 +983,7 @@ pub struct AutofocusPlan {
     pub hfr_rise_pct: Option<f64>,
     #[serde(rename = "hfr_mediaan_van")]
     pub hfr_median_of: u32,
-    /// Na een filterwissel (voor later: de engine wisselt nu nog geen filters).
+    /// Na een filterwissel (de sequencer zet eerst het filter en stelt dan scherp).
     #[serde(rename = "bij_filterwissel")]
     pub on_filter_change: bool,
     /// Het geleiden pauzeren tijdens de run (standaard blijft PHD2 doorgeleiden).
@@ -1069,6 +1070,9 @@ pub struct PlanOptions {
     pub autofocus: AutofocusPlan,
     #[serde(rename = "wolken")]
     pub clouds: CloudGuard,
+    /// Helderheid van het flatpaneel bij flats, in procenten van zijn maximum.
+    #[serde(rename = "flatpaneel_pct")]
+    pub flat_panel_pct: u8,
 }
 
 /// Wolkenwacht: zakt het aantal sterren in een opname ver onder wat gewoon is voor dit doel,
@@ -1119,6 +1123,7 @@ impl Default for PlanOptions {
             max_rms_arcsec: None,
             autofocus: AutofocusPlan::default(),
             clouds: CloudGuard::default(),
+            flat_panel_pct: 50,
         }
     }
 }

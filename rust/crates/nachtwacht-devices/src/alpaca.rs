@@ -362,6 +362,8 @@ pub fn configured_devices(host: &str, port: u16) -> Result<Vec<AlpacaDeviceEntry
                 "camera" => DeviceKind::Camera,
                 "focuser" => DeviceKind::Focuser,
                 "filterwheel" => DeviceKind::FilterWheel,
+                "rotator" => DeviceKind::Rotator,
+                "covercalibrator" => DeviceKind::FlatPanel,
                 _ => return None,
             };
             Some(AlpacaDeviceEntry {
@@ -1086,6 +1088,117 @@ impl FilterWheel for AlpacaFilterWheel {
     fn set_position(&mut self, position: usize) -> Result<()> {
         self.c
             .put("position", &[("Position", position.to_string())])
+    }
+}
+
+// ───────────────────────────── Rotator ─────────────────────────────
+
+pub struct AlpacaRotator {
+    c: Client,
+}
+
+alpaca_device!(AlpacaRotator, DeviceKind::Rotator, "rotator", {});
+
+impl Rotator for AlpacaRotator {
+    fn status(&mut self) -> Result<RotatorStatus> {
+        let c = &self.c;
+        Ok(RotatorStatus {
+            position_deg: c.get("position")?,
+            mechanical_deg: opt(c.get("mechanicalposition"))?,
+            moving: c.get("ismoving")?,
+            reverse: opt(c.get("reverse"))?.unwrap_or(false),
+        })
+    }
+
+    fn move_to(&mut self, position_deg: f64) -> Result<()> {
+        self.c.put(
+            "moveabsolute",
+            &[("Position", format!("{:.3}", position_deg.rem_euclid(360.0)))],
+        )
+    }
+
+    fn halt(&mut self) -> Result<()> {
+        self.c.put("halt", &[])
+    }
+
+    fn sync(&mut self, position_deg: f64) -> Result<()> {
+        self.c.put(
+            "sync",
+            &[("Position", format!("{:.3}", position_deg.rem_euclid(360.0)))],
+        )
+    }
+}
+
+// ───────────────────────────── Flatpaneel ─────────────────────────────
+
+pub struct AlpacaFlatPanel {
+    c: Client,
+}
+
+alpaca_device!(AlpacaFlatPanel, DeviceKind::FlatPanel, "covercalibrator", {
+});
+
+/// ASCOM `CoverStatus`: 0 geen, 1 dicht, 2 beweegt, 3 open, 4 onbekend, 5 fout.
+pub(crate) fn cover_state(n: i64) -> CoverState {
+    match n {
+        0 => CoverState::NotPresent,
+        1 => CoverState::Closed,
+        2 => CoverState::Moving,
+        3 => CoverState::Open,
+        5 => CoverState::Error,
+        _ => CoverState::Unknown,
+    }
+}
+
+/// ASCOM `CalibratorStatus`: 0 geen, 1 uit, 2 niet klaar, 3 klaar, 4 onbekend, 5 fout.
+pub(crate) fn light_state(n: i64) -> LightState {
+    match n {
+        0 => LightState::NotPresent,
+        1 => LightState::Off,
+        2 => LightState::NotReady,
+        3 => LightState::Ready,
+        5 => LightState::Error,
+        _ => LightState::Unknown,
+    }
+}
+
+impl FlatPanel for AlpacaFlatPanel {
+    fn status(&mut self) -> Result<FlatPanelStatus> {
+        let c = &self.c;
+        let light = light_state(c.get("calibratorstate")?);
+        let has_light = light != LightState::NotPresent;
+        Ok(FlatPanelStatus {
+            cover: cover_state(c.get("coverstate")?),
+            light,
+            brightness: if has_light {
+                opt(c.get("brightness"))?.unwrap_or(0)
+            } else {
+                0
+            },
+            max_brightness: if has_light {
+                opt(c.get("maxbrightness"))?.unwrap_or(0)
+            } else {
+                0
+            },
+        })
+    }
+
+    fn set_light(&mut self, brightness: Option<i32>) -> Result<()> {
+        match brightness {
+            Some(b) => self
+                .c
+                .put("calibratoron", &[("Brightness", b.max(0).to_string())]),
+            None => self.c.put("calibratoroff", &[]),
+        }
+    }
+
+    fn set_cover(&mut self, open: bool) -> Result<()> {
+        self.c
+            .put(if open { "opencover" } else { "closecover" }, &[])
+    }
+
+    fn halt_cover(&mut self) -> Result<()> {
+        self.c.put("haltcover", &[])
     }
 }
 

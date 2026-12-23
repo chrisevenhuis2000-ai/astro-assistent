@@ -52,6 +52,14 @@ pub struct Equipment {
     pub german_mount: bool,
     /// Een focuser met motor bij Apparatuur (anders handmatig scherpstellen).
     pub motor_focuser: bool,
+    /// Er is een filterwiel ingesteld bij Apparatuur.
+    pub filter_wheel: bool,
+    /// De filters in het verbonden wiel, als die bekend zijn (leeg = niet verbonden of onbekend).
+    pub filter_names: Vec<String>,
+    /// Er is een rotator ingesteld bij Apparatuur.
+    pub rotator: bool,
+    /// Er is een flatpaneel ingesteld bij Apparatuur.
+    pub flat_panel: bool,
 }
 
 impl Equipment {
@@ -91,6 +99,10 @@ impl Equipment {
             has_solver: true,
             german_mount: true,
             motor_focuser: set("focuser"),
+            filter_wheel: set("filterwiel"),
+            filter_names: vec![],
+            rotator: set("rotator"),
+            flat_panel: set("flatpaneel"),
         }
     }
 
@@ -106,6 +118,10 @@ impl Equipment {
             has_solver: true,
             german_mount: true,
             motor_focuser: true,
+            filter_wheel: false,
+            filter_names: vec![],
+            rotator: false,
+            flat_panel: false,
         }
     }
 
@@ -427,7 +443,10 @@ pub fn analyse_with(
     }
     if plan.options.unattended {
         if let Some(d) = &plan.end.darks {
-            if d.prompt_cover && d.unattended == crate::model::UnattendedDarks::Skip {
+            if d.prompt_cover
+                && !equip.flat_panel
+                && d.unattended == crate::model::UnattendedDarks::Skip
+            {
                 issues.push(Issue::new(
                     IssueLevel::Info,
                     None,
@@ -475,6 +494,69 @@ pub fn analyse_with(
                 Some(i),
                 tr!("{t}: geen opnamesets.", t = label.clone()),
             ));
+        }
+        // de camerahoek van een kadrering: de rotator draait alleen na een plate solve
+        if equip.rotator && b.target.camera_angle_deg.is_some() && !b.options.centre {
+            issues.push(Issue::new(
+                IssueLevel::Warning,
+                Some(i),
+                tr!(
+                    "{t}: er is een camerahoek gevraagd, maar centreren staat uit. De rotator draait alleen na het centreren (met plate solving).",
+                    t = label.clone()
+                ),
+            ));
+        }
+        // flats onbemand: alleen met een flatpaneel
+        if plan.options.unattended
+            && !equip.flat_panel
+            && sets.iter().any(|s| s.kind == crate::model::FrameKind::Flat)
+        {
+            issues.push(Issue::new(
+                IssueLevel::Warning,
+                Some(i),
+                tr!(
+                    "{t}: onbemand worden de flats overgeslagen, want er is geen flatpaneel ingesteld.",
+                    t = label.clone()
+                ),
+            ));
+        }
+        // filters: zitten ze in het wiel, en is er wel een wiel?
+        let mut wanted: Vec<&str> = sets
+            .iter()
+            .filter_map(|s| s.filter.as_deref().map(str::trim).filter(|f| !f.is_empty()))
+            .collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        if !wanted.is_empty() {
+            if !equip.filter_wheel {
+                if wanted.len() > 1 {
+                    issues.push(Issue::new(
+                        IssueLevel::Warning,
+                        Some(i),
+                        tr!(
+                            "{t}: de sets vragen {n} filters ({f}), maar er is geen filterwiel ingesteld. Je wisselt zelf; onbemand blijft het eerste filter zitten.",
+                            t = label.clone(),
+                            n = wanted.len(),
+                            f = wanted.join(", ")
+                        ),
+                    ));
+                }
+            } else if !equip.filter_names.is_empty() {
+                for f in &wanted {
+                    if crate::engine::find_filter(&equip.filter_names, f).is_none() {
+                        issues.push(Issue::new(
+                            IssueLevel::Error,
+                            Some(i),
+                            tr!(
+                                "{t}: filter {f} zit niet in het filterwiel ({n}).",
+                                t = label.clone(),
+                                f = *f,
+                                n = equip.filter_names.join(", ")
+                            ),
+                        ));
+                    }
+                }
+            }
         }
         for s in &sets {
             if s.count == 0 {

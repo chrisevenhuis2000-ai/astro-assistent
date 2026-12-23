@@ -31,6 +31,8 @@ pub const HELP: &str = "  Flats (zoals Apparatuur › Flats):
       [--kalibratie bias|darkflats|geen]  wat erna komt (standaard bias)
       [--kalibratie-aantal N]          aantal bias of dark-flats (standaard 25)
       [--niveau PCT]                   doelniveau in procent (standaard 45)
+      [--paneel PCT | --geen-paneel]   helderheid van een verbonden flatpaneel (standaard 50),
+                                       of het paneel met rust laten
       [--map MAP] [--nacht JJJJ-MM-DD] waar de nachtmap staat (standaard die van Automatisch)
       [--sim]                          met de ingebouwde simulator (een lichtpaneel)
 ";
@@ -94,6 +96,8 @@ pub fn options(args: &[String], s: &Settings) -> Result<FlatOptions, String> {
         calibration,
         calibration_count: num(args, "--kalibratie-aantal")?
             .map_or(d.calibration_count, |v| v.max(1.0) as u32),
+        use_panel: !args.iter().any(|a| a == "--geen-paneel"),
+        panel_pct: num(args, "--paneel")?.map_or(d.panel_pct, |v| v.clamp(1.0, 100.0) as u32),
         ..d
     })
 }

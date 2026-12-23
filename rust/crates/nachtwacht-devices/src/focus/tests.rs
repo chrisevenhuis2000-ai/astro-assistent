@@ -76,6 +76,8 @@ fn hub(w: &World) -> DeviceHub {
     hub.attach_camera(Box::new(SimCamera::new(w.clone())));
     hub.attach_focuser(Box::new(SimFocuser::new(w.clone())));
     hub.attach_filter_wheel(Box::new(SimFilterWheel::new(w.clone())));
+    hub.attach_rotator(Box::new(crate::sim::SimRotator::new(w.clone())));
+    hub.attach_flat_panel(Box::new(crate::sim::SimFlatPanel::new(w.clone())));
     for k in DeviceKind::ALL {
         hub.connect_and_wait(k, T).unwrap();
     }
