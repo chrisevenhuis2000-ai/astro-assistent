@@ -18,6 +18,8 @@ pub struct Formats {
     pub fits: bool,
     pub png: bool,
     pub jpg: bool,
+    /// Ook als XISF (het formaat van PixInsight).
+    pub xisf: bool,
 }
 
 impl Default for Formats {
@@ -26,6 +28,7 @@ impl Default for Formats {
             fits: true,
             png: true,
             jpg: true,
+            xisf: false,
         }
     }
 }
@@ -558,6 +561,8 @@ fn batch_window(ctx: &egui::Context, p: &Palette, sh: &mut Shared) {
                         check(ui, p, &mut f.fits, RichText::new("FITS").color(p.ink));
                         check(ui, p, &mut f.png, RichText::new("PNG 16-bit").color(p.ink));
                         check(ui, p, &mut f.jpg, RichText::new("JPG").color(p.ink));
+                        check(ui, p, &mut f.xisf, RichText::new("XISF").color(p.ink))
+                            .on_hover_text(tr!("Het open formaat van PixInsight, met dezelfde 32-bits gegevens als de FITS"));
                     });
                     ui.end_row();
                 });

@@ -559,6 +559,8 @@ pub struct Shared {
     pub coll: collimation_page::CollState,
     pub image: image_page::ImageState,
     pub edit: edit::EditState,
+    /// De andere open beelden van Bewerken.
+    pub edit_docs: edit::docs::Docs,
     pub stack: stack_page::StackState,
     pub projects: projects_page::ProjectsState,
     pub mosaic: mosaic_page::MosaicState,
@@ -633,6 +635,7 @@ impl Shared {
             coll: Default::default(),
             image: Default::default(),
             edit: Default::default(),
+            edit_docs: Default::default(),
             stack: Default::default(),
             projects: Default::default(),
             mosaic: Default::default(),
