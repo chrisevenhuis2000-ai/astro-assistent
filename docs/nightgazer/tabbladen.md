@@ -511,6 +511,18 @@ Hier maak je van een gestapeld beeld een eindbeeld, stap voor stap, met direct e
 Het scherm heeft drie kolommen met de procesconsole eronder. Alles wat je ziet kun je ook
 typen of als script draaien.
 
+### Meerdere beelden
+
+Zodra er een beeld open is, staat boven het pad een rij **tabjes**: één per open beeld, met
+achter de naam het aantal stappen in de historie. *+ Beeld* opent een leeg tabje waarin je een
+ander beeld of project opent; `×` sluit het actieve beeld (de bestanden blijven staan). Elk
+beeld houdt zijn eigen historie, masker, previews, console en weergave; iconen en de
+STF-keuze gaan mee naar een nieuw tabje. Wisselen kan zodra het rekenwerk van het actieve
+beeld klaar is. In de console doet `erbij <pad>` hetzelfde als *+ Beeld* en openen.
+
+De andere open beelden kun je in **PixelMath** met één klik als beeld in de formule
+gebruiken (zie hieronder).
+
 ### Werkbalk
 
 - **Zoom**: `−`, `+`, *Passend* (`Ctrl+0`), *1:1* (`Ctrl+1`, één beeldpixel per schermpixel);
@@ -524,7 +536,7 @@ typen of als script draaien.
 
 ### Links: procesverkenner en iconen
 
-- Alle processen per groep (*Kanalen*, *Lineair*, *Detail*, *Sterren*, *Stretch*, *Na de
+- Alle processen per groep (*Kanalen* met onder meer *PixelMath*, *Lineair*, *Detail*, *Sterren*, *Stretch*, *Na de
   stretch*, *Afwerken*), met
   een zoekveld. Met het sterretje zet je een proces bij je **favorieten** bovenaan.
   Kies je een stap op het verkeerde moment (bijvoorbeeld ruis op een al gestretcht beeld), dan
@@ -563,7 +575,14 @@ typen of als script draaien.
   - *Helderheid*: zwartpunt, witpunt en middentonen van de helderheid (nevel, niet de achtergrond);
   - *Sterren*: sterren gevonden met de wavelets, met groeien en vervagen;
   - *Bereik*: een helderheidsband met zachte randen;
-  - *Kleur*: een tint met breedte, bijvoorbeeld rood voor Hα-gebieden.
+  - *Kleur*: een tint met breedte, bijvoorbeeld rood voor Hα-gebieden;
+  - *Getekend*: je tekent hem zelf. Kies **Penseel** en sleep over het beeld: waar je tekent
+    werkt de stap. Met **Gum** haal je weer weg, *Leegmaken* begint opnieuw. *Grootte* is de
+    straal van het penseel in procenten van de beeldbreedte, *Vervagen* maakt de rand zacht.
+    Zet *Tonen* aan om te zien wat je tekent. Het masker ligt vast op het beeld (niet op het
+    scherm), dus het klopt ook op volle resolutie, in previews en na inzoomen. Na
+    *Bijsnijden* of *Draaien en spiegelen* past een eerder getekend masker niet meer: teken
+    daarna opnieuw.
 
   Met *Omkeren* (`Ctrl+Shift+I`) beschermt hij juist het andere deel, *Sterkte* maakt hem zwakker.
   *Masker aan* (`Ctrl+Shift+M`) schakelt hem tijdelijk uit, *Masker tonen* (`Alt+K`) legt een
@@ -575,6 +594,9 @@ typen of als script draaien.
 - **Werkstroom**: bewaar de stappen onder een naam en pas ze later toe op een ander beeld.
 - **Opslaan op volle resolutie** draait alle stappen op het hele beeld en schrijft naast het
   origineel `.bewerkt.fits`, `.bewerkt.png` (16 bit), `.bewerkt.jpg` en `.werkstroom.json`.
+  Vink bij de formaten **XISF** aan voor ook een `.bewerkt.xisf` (het open formaat van
+  PixInsight, met dezelfde 32-bits gegevens als de FITS). PNG en JPG krijgen het
+  **sRGB-kleurprofiel** mee, zodat andere programma's de kleuren hetzelfde tonen.
   Die JSON kun je ook zonder venster draaien met `nightgazer-cli werkstroom` (zie [cli.md](cli.md)).
 
 ### Gradiënt, kleur, deconvolutie, ruis en sterren
@@ -659,6 +681,42 @@ In de console: `proces combineren`, `zet ha D:\pad\Ha.fits`, `zet modus hoo`,
 
 Onder *Werkstroom* staat het voorbeeld **Voorbeeld: nevel apart bewerken** (gradiënt,
 deconvolutie, sterren weg, NLM, stretch, lokaal contrast, verzadiging, curven, sterren terug).
+
+### PixelMath, retoucheren en draaien
+
+**PixelMath** (groep *Kanalen*) rekent elke pixel uit met een formule die je zelf typt.
+
+- `T` is het beeld zelf (per kanaal), `R`, `G` en `B` zijn de kanalen. Andere beelden zet je
+  onder *Andere beelden* met een eigen naam en een bestand (FITS of XISF); ze moeten even
+  groot en uitgelijnd zijn. Onder *Open beelden* staan de andere tabjes klaar om toe te voegen.
+- Eén formule voor alle kanalen, of met *Aparte formule voor rood, groen en blauw* drie.
+- Rekenen met `+ - * / ^` en haakjes; vergelijken met `< <= > >= == !=` (geeft 1 of 0) en
+  `&& || !`; `~x` is `1 - x`; `naam[0]` kiest een kanaal.
+- Functies: `min`, `max`, `abs`, `sqrt`, `exp`, `ln`, `log`, `pow`, `clamp`, `iif(voorwaarde,
+  dan, anders)`, `mtf(m, x)` (de middentonenfunctie van de stretch), `sin`, `cos`, `floor`,
+  `round`. Over een heel kanaal: `mean(T)`, `med(T)`, `sdev(T)`, `min(T)`, `max(T)`. Plaats in
+  het beeld: `X()` en `Y()` van 0 tot 1 en `r()`, de afstand tot het midden.
+- *Buiten 0..1*: *afkappen*, *herschalen* (het hele bereik terug naar 0..1) of *laten staan*.
+
+Voorbeelden: `T - med(T)` (achtergrond naar nul), `max(T, ha)` (Hα erbij waar die helderder
+is), `R + 0.4 * ha` als formule voor rood, `iif(T > 0.8, 0.8, T)` (kernen begrenzen),
+`T * (1 - 0.3 * r()^2)` (een vignet). Een fout in de formule staat in rood onder het beeld,
+met wat er ontbreekt.
+
+**Retoucheren** (groep *Afwerken*): klik op een vlek in het beeld en er komt een cirkel
+omheen; de vlek wordt opgevuld uit de ring eromheen, met ruis die bij de omgeving past.
+**Shift+klik** daarna op een schone plek en die plek wordt erheen gekopieerd (klonen); een
+lijntje wijst van de bron naar de vlek. Klik op een cirkel om hem weer weg te halen. In het
+paneel stel je per vlek de grootte bij; *Zachte rand* bepaalt hoe geleidelijk de vulling
+overgaat in het beeld. Bedoeld voor kleine dingen: een rest van een satellietspoor, een hete
+pixel, een stofkring. Het is geen manier om sterren weg te halen (daarvoor is *Sterren weg*).
+
+**Draaien en spiegelen** (groep *Afwerken*): kwartslagen met de klok mee en spiegelen
+links-rechts of boven-onder. Er wordt niets herberekend, elke pixel blijft precies zichzelf.
+Zet de stap het liefst vooraan: previews en een getekend masker van daarvoor passen niet meer.
+
+PixelMath, retoucheren, draaien en bijsnijden hebben het hele beeld nodig. Een preview op
+volle resolutie slaat ze over; je ziet ze op het hoofdbeeld en in het opgeslagen resultaat.
 
 ### Scripts en batch
 

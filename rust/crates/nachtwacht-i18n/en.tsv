@@ -4200,3 +4200,90 @@ Te veel meldingen achter elkaar; de server laat er even geen meer door.	Too many
 De meldingsserver antwoordt met fout {a}.	The notification server answers with error {a}.
 Proefmelding van Nightgazer	Test notification from Nightgazer
 Als je dit op je telefoon ziet, werken de meldingen.	If you see this on your phone, notifications work.
++ Beeld	+ Image
+Achtergrond aftrekken	Subtract the background
+Andere beelden	Other images
+Buiten 0..1	Outside 0..1
+Dit beeld sluiten (de bestanden blijven staan)	Close this image (the files stay where they are)
+Draaien	Rotate
+Draaien en spiegelen	Rotate and mirror
+Draaien en spiegelen: niets	Rotate and mirror: nothing
+Draaien is met de klok mee, na het spiegelen. Er wordt niets herberekend: elke pixel blijft precies zichzelf. Zet deze stap het liefst vooraan; previews van daarvoor passen niet meer.	Rotation is clockwise, after mirroring. Nothing is resampled: every pixel stays exactly itself. Preferably put this step first; previews from before it no longer fit.
+Draaien kan in stappen van 90 graden	Rotation works in steps of 90 degrees
+Getekend	Painted
+Grootte (%)	Size (%)
+Gum	Eraser
+Halve slag	Half turn
+Het open formaat van PixInsight, met dezelfde 32-bits gegevens als de FITS	PixInsight's open format, with the same 32-bit data as the FITS
+Kies Penseel en sleep over het beeld: waar je tekent werkt de stap. Zet Tonen aan om het masker te zien. Het masker ligt vast op het beeld, ook op volle resolutie en in previews.	Choose Brush and drag over the image: the step works where you paint. Turn on Show to see the mask. The mask is fixed to the image, also at full resolution and in previews.
+Klik op een vlek in het beeld om hem weg te werken: hij wordt opgevuld uit de omgeving. Shift+klik daarna op een schone plek om die plek erheen te kopiëren (klonen). Klik op een cirkel om hem weer weg te halen.	Click a blemish in the image to remove it: it is filled in from its surroundings. Then Shift+click a clean spot to copy that spot onto it (clone). Click a circle to take it away again.
+Kwartslag linksom	Quarter turn left
+Kwartslag rechtsom	Quarter turn right
+Leegmaken	Clear
+Naar 0..1 brengen	Bring to 0..1
+Niets doen	Do nothing
+Nog een beeld openen naast dit; elk beeld houdt zijn eigen historie	Open another image next to this one; each image keeps its own history
+Open beelden:	Open images:
+Penseel	Brush
+PixelMath: kies een bestand voor {a}	PixelMath: choose a file for {a}
+PixelMath: {a} kan geen naam van een beeld zijn (letters, cijfers en _, niet T, R, G of B)	PixelMath: {a} cannot be the name of an image (letters, digits and _, not T, R, G or B)
+Rekenen: + - * / ^ en haakjes. Vergelijken: < <= > >= == != (geeft 1 of 0), && || !. ~x is 1 - x. Kanaal kiezen: naam[0], naam[1], naam[2]. Functies: min, max, abs, sqrt, exp, ln, log, pow, clamp(x) of clamp(x, laag, hoog), iif(voorwaarde, dan, anders), mtf(m, x), sin, cos, floor, round. Over een heel kanaal: mean(T), med(T), sdev(T), min(T), max(T). Plaats in het beeld: X() en Y() van 0 tot 1, r() de afstand tot het midden.	Arithmetic: + - * / ^ and brackets. Comparing: < <= > >= == != (gives 1 or 0), && || !. ~x is 1 - x. Choosing a channel: name[0], name[1], name[2]. Functions: min, max, abs, sqrt, exp, ln, log, pow, clamp(x) or clamp(x, low, high), iif(condition, then, else), mtf(m, x), sin, cos, floor, round. Over a whole channel: mean(T), med(T), sdev(T), min(T), max(T). Position in the image: X() and Y() from 0 to 1, r() the distance to the centre.
+Retoucheren	Retouch
+Retoucheren, {n} vlek(ken)	Retouch, {n} spot(s)
+Sleep over het beeld om het masker wit te maken	Drag over the image to make the mask white
+Sleep over het beeld om weer weg te halen	Drag over the image to remove again
+Spiegelen boven-onder	Flip top-bottom
+Spiegelen links-rechts	Mirror left-right
+T is dit beeld, R, G en B zijn de kanalen; andere beelden heten zoals je ze hierboven noemt en moeten even groot en uitgelijnd zijn. Voorbeelden: T - med(T) · max(T, ha) · R + 0.4 * ha · iif(T > 0.8, 0.8, T) · T * (1 - 0.3 * r()^2).	T is this image, R, G and B are its channels; other images go by the name you give them above and must be the same size and aligned. Examples: T - med(T) · max(T, ha) · R + 0.4 * ha · iif(T > 0.8, 0.8, T) · T * (1 - 0.3 * r()^2).
+Verwacht beelden als naam=bestand	Expected images as name=file
+Verwacht vlekken als x y straal (0..1)	Expected spots as x y radius (0..1)
+Vignet (donkere rand)	Vignette (dark edge)
+Wacht tot het rekenen klaar is	Wait until the processing has finished
+Weer opvullen uit de omgeving	Fill in from the surroundings again
+Wisselen kan zodra het rekenwerk van dit beeld klaar is	You can switch once this image has finished processing
+afkappen	clip
+alleen tweedimensionale beelden worden gelezen (geometry {a})	only two-dimensional images are read (geometry {a})
+beschadigd LZ4-blok in het XISF-bestand	damaged LZ4 block in the XISF file
+bestand	file
+de beelden zijn niet even groot ({a} × {b} tegen {c} × {d}); lijn ze eerst uit	the images differ in size ({a} × {b} against {c} × {d}); align them first
+de compressie {a} van dit XISF-bestand wordt niet gelezen; bewaar het zonder compressie of met zlib of lz4	the compression {a} of this XISF file is not read; save it without compression or with zlib or lz4
+de formule is leeg	the formula is empty
+de formule is niet af	the formula is not finished
+de formule loopt door na het einde (haakje te veel?)	the formula continues past its end (one bracket too many?)
+deze plaats van het pixelblok wordt niet gelezen: {a}	this location of the pixel block is not read: {a}
+draaien {a}°	rotate {a}°
+een XISF-bestand met een in stukken gecomprimeerd blok wordt niet gelezen	an XISF file with a block compressed in pieces is not read
+een beeld erbij openen, in een nieuw tabje	open another image, in a new tab
+er staat geen beeld in het XISF-bestand	there is no image in the XISF file
+geen XISF-bestand	not an XISF file
+herschalen	rescale
+het XISF-bestand is afgebroken	the XISF file is cut short
+het XISF-bestand is afgebroken: het pixelblok past er niet in	the XISF file is cut short: the pixel block does not fit in it
+het beeld in het XISF-bestand heeft geen pixelblok	the image in the XISF file has no pixel block
+het beeld in het XISF-bestand is leeg	the image in the XISF file is empty
+het getalformaat {a} van dit XISF-bestand wordt niet gelezen	the sample format {a} of this XISF file is not read
+het ingesloten pixelblok ontbreekt	the embedded pixel block is missing
+het pixelblok in het XISF-bestand heeft niet de aangegeven lengte	the pixel block in the XISF file does not have the stated length
+het pixelblok in het XISF-bestand is te kort voor {w} × {h} × {c}	the pixel block in the XISF file is too short for {w} × {h} × {c}
+in de formule ontbreekt {a}	the formula is missing {a}
+kanaal {a} bestaat niet in dat beeld (het heeft er {n})	channel {a} does not exist in that image (it has {n})
+klonen ↺	clone ↺
+laten staan	leave as is
+nieuw	new
+onbekend teken in de formule: {a}	unknown character in the formula: {a}
+onbekende functie in de formule: {a}	unknown function in the formula: {a}
+onbekende naam in de formule: {a}. Beelden: T, R, G, B{b}	unknown name in the formula: {a}. Images: T, R, G, B{b}
+ongeldige Base64 in de XISF-header	invalid Base64 in the XISF header
+opvullen	fill
+spiegelen boven-onder	flip top-bottom
+spiegelen links-rechts	mirror left-right
+tussen [ ] hoort een kanaalnummer (0, 1 of 2)	between [ ] goes a channel number (0, 1 or 2)
+{a} is geen getal	{a} is not a number
+{f} verwacht {n} argument(en)	{f} expects {n} argument(s)
+{f} werkt op een heel beeld of kanaal, bijvoorbeeld {f}(T) of {f}(R)	{f} works on a whole image or channel, for example {f}(T) or {f}(R)
+{n} penseeltikken	{n} brush dabs
+{n} stap(pen) in de historie	{n} step(s) in the history
+Als beeld in de formule gebruiken	Use as an image in the formula
+Aparte formule voor rood, groen en blauw	Separate formula for red, green and blue
+Wat kan er in een formule	What can go into a formula
+Maat veranderd	Size changed

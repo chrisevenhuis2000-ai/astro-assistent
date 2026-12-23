@@ -64,6 +64,24 @@ nightgazer-cli keur lights --veld                                 # scherpte ove
 nightgazer-cli sessie D:\Astro\2026-12-17 --keur streng --afwijzen esd   # stapelen met strenge regels en de ESD-toets
 ```
 
+Beelden omzetten en doorrekenen zonder venster. FITS en XISF lees je door elkaar; de uitvoer
+volgt de extensie (`.fits`, `.xisf`, `.png` of `.jpg`, de laatste twee met het sRGB-profiel).
+Een bestaand bestand wordt niet overschreven.
+
+```
+nightgazer-cli omzetten stapel.xisf stapel.fits               # XISF van PixInsight naar FITS, of andersom
+nightgazer-cli draai stapel.fits rechtop.fits 90              # kwartslag met de klok mee (90, 180 of 270)
+nightgazer-cli draai stapel.fits gespiegeld.fits 0 --spiegel h   # alleen spiegelen: h, v of hv
+nightgazer-cli pixelmath rgb.fits uit.fits "T - med(T)"       # één formule voor alle kanalen
+nightgazer-cli pixelmath rgb.fits uit.xisf --r "max(R, ha)" --g G --b B ha=ha_uitgelijnd.fits
+nightgazer-cli pixelmath a.fits uit.fits "(T + b) / 2" b=b.fits --bereik vrij
+```
+
+Bij `pixelmath` geef je andere beelden als `naam=BESTAND`; ze moeten even groot zijn als het
+eerste. `--bereik` is `afkappen` (standaard), `herschalen` of `vrij`. De schrijfwijze van de
+formule staat bij *PixelMath* in [tabbladen.md](tabbladen.md). Een PNG of JPG van een lineair
+beeld is donker: bewerk het eerst (`werkstroom`).
+
 Rond de nacht: belichtingsadvies, een snelle stapel, een proefmelding en wisselen van opstelling:
 
 ```

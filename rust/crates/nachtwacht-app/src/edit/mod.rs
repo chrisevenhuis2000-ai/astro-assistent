@@ -9,6 +9,7 @@
 //! krijgt.
 
 pub mod console;
+pub mod docs;
 pub mod params;
 pub mod project;
 pub mod scripts;
@@ -593,6 +594,11 @@ pub fn save_full(
             written.push(stars_out.display().to_string());
         }
     }
+    if formats.xisf {
+        let out = base.with_extension("bewerkt.xisf");
+        nachtwacht_imaging::xisf::write(&out, &res, Some(&hdr))?;
+        written.push(out.display().to_string());
+    }
     std::fs::write(base.with_extension("werkstroom.json"), wf.to_json())
         .map_err(|e| e.to_string())?;
     if formats.png || formats.jpg {
@@ -600,33 +606,15 @@ pub fn save_full(
         if linear {
             nachtwacht_imaging::stretch::auto_stretch(&mut png, false, 0.2);
         }
-        let n = png.plane_len();
-        let mut buf: Vec<u16> = Vec::with_capacity(n * 3);
-        for i in 0..n {
-            for c in 0..3 {
-                let ch = c.min(png.channels - 1);
-                buf.push((png.plane(ch)[i].clamp(0.0, 1.0) * 65535.0 + 0.5) as u16);
-            }
-        }
-        let rgb16 = image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(
-            png.width as u32,
-            png.height as u32,
-            buf,
-        )
-        .ok_or(tr!("kan het beeld niet maken"))?;
         if formats.png {
             let png_out = base.with_extension("bewerkt.png");
-            rgb16.save(&png_out).map_err(|e| e.to_string())?;
+            nachtwacht_imaging::icc::save_png16(&png_out, &png)?;
             written.push(png_out.display().to_string());
         }
         if formats.jpg {
-            // JPG om te delen of te mailen (8 bit, kwaliteit 92)
-            let rgb8 = image::DynamicImage::ImageRgb16(rgb16).to_rgb8();
+            // JPG om te delen of te mailen (8 bit, kwaliteit 92); beide met het sRGB-profiel
             let jpg_out = base.with_extension("bewerkt.jpg");
-            let file = std::fs::File::create(&jpg_out).map_err(|e| e.to_string())?;
-            image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), 92)
-                .encode_image(&rgb8)
-                .map_err(|e| e.to_string())?;
+            nachtwacht_imaging::icc::save_jpg(&jpg_out, &png, 92)?;
             written.push(jpg_out.display().to_string());
         }
     }
@@ -867,8 +855,15 @@ impl Shared {
                 } else if let Some(wf) = s.auto_replay.take() {
                     self.edit_replay(ctx, wf);
                 }
-                for c in std::mem::take(&mut self.edit.pending_cmds) {
+                let mut cmds = std::mem::take(&mut self.edit.pending_cmds).into_iter();
+                while let Some(c) = cmds.next() {
+                    let tabs = self.edit_docs.count();
                     self.edit_command(ctx, &c);
+                    if self.edit_docs.count() != tabs {
+                        // een nieuw tabje: de rest hoort bij het beeld dat daar nu laadt
+                        self.edit.pending_cmds = cmds.collect();
+                        break;
+                    }
                 }
             }
             Err(e) => {
@@ -1404,6 +1399,7 @@ impl Shared {
             Command::Help
                 | Command::Clear
                 | Command::Open(_)
+                | Command::OpenTab(_)
                 | Command::ProjectOpen(_)
                 | Command::Abort
                 | Command::Status
@@ -1429,6 +1425,14 @@ impl Shared {
             Command::Open(p) => {
                 self.edit.path = crate::files::clean(&p);
                 self.edit_open(ctx);
+            }
+            Command::OpenTab(p) => {
+                if self.edit_doc_new() {
+                    self.edit.path = crate::files::clean(&p);
+                    self.edit_open(ctx);
+                } else {
+                    self.edit_log(Level::Warn, tr!("Wacht tot het rekenen klaar is"));
+                }
             }
             Command::Apply => self.edit_apply(ctx),
             Command::Undo => self.edit.undo(),

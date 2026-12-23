@@ -292,9 +292,10 @@ pub fn write_jpeg(
     };
     let f = std::fs::File::create(path).map_err(|e| e.to_string())?;
     let mut w = std::io::BufWriter::new(f);
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut w, quality)
-        .encode_image(&rgb)
-        .map_err(|e| e.to_string())
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut w, quality);
+    // met het sRGB-profiel, zodat telefoon en browser de kleuren goed tonen
+    let _ = image::ImageEncoder::set_icc_profile(&mut enc, crate::icc::srgb_profile());
+    enc.encode_image(&rgb).map_err(|e| e.to_string())
 }
 
 /// 16-bit TIFF (RGB; mono wordt grijs herhaald).

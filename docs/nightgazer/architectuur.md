@@ -91,6 +91,16 @@ wolkenwacht zit in `sequence::engine` (`CloudTrack`, `wait_for_sky`, opties
 `model::CloudGuard`). Opdrachtregel: `extra_cmd.rs` (`belichting`, `live`, `melding`,
 `opstelling`).
 
+Werkruimte in Bewerken (0.43): `imaging::pixelmath` (ontleder en uitrekenen), `imaging::retouch`
+(vlekken, draaien en spiegelen), `imaging::xisf` (lezen en schrijven; `fits::read` en
+`fits::read_header` sturen een `.xisf` daarheen, dus elk scherm dat een FITS opent leest ook
+XISF), `imaging::icc` (sRGB-profiel, `save_png16`, `save_jpg`). `workflow::Step` heeft de
+stappen `Orientatie`, `Retoucheren` en `PixelMath`; `Step::whole_image_only()` zegt welke
+stappen een preview overslaat. `mask::MaskKind::Getekend` bewaart penseeltikken in
+beeldcoördinaten. In de app houdt `edit/docs.rs` de open beelden bij: één `EditState` is
+actief (`Shared::edit`), de rest staat geparkeerd in `Shared::edit_docs` en wisselt van plaats.
+Opdrachtregel: `extra_cmd.rs` (`omzetten`, `draai`, `pixelmath`).
+
 Grote stappen rekenen parallel via `par`, een eigen hulp op `std::thread::scope` (geen
 rayon) met vaste stukken, zodat de uitkomst bij elk aantal threads bit voor bit gelijk is; de
 regels staan in [ontwikkelen.md](ontwikkelen.md#parallel-rekenen). Het aantal threads komt

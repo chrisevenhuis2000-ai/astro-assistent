@@ -81,6 +81,8 @@ pub enum Command {
     Help,
     Clear,
     Open(String),
+    /// Een beeld erbij openen, in een nieuw tabje.
+    OpenTab(String),
     Apply,
     Undo,
     Redo,
@@ -114,6 +116,10 @@ pub fn help() -> Vec<(&'static str, &'static str)> {
         ("help", tr!("deze lijst")),
         ("wis", tr!("console leegmaken (clear)")),
         ("open <pad>", tr!("een FITS-beeld openen")),
+        (
+            "erbij <pad>",
+            tr!("een beeld erbij openen, in een nieuw tabje"),
+        ),
         ("proces <naam>", tr!("proces kiezen, bv. proces ruis")),
         (
             "zet <instelling> <waarde>",
@@ -176,6 +182,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "help" | "hulp" | "?" => Command::Help,
         "wis" | "clear" | "cls" => Command::Clear,
         "open" | "openen" => Command::Open(need(1, tr!("Pad"))?),
+        "erbij" | "tab" => Command::OpenTab(need(1, tr!("Pad"))?),
         "toepassen" | "apply" | "f5" => Command::Apply,
         "ongedaan" | "undo" => Command::Undo,
         "opnieuw" | "redo" => Command::Redo,
@@ -292,6 +299,48 @@ pub fn set_param(
         }
         serde_json::Value::Number(_) => {
             serde_json::json!(num(value).map_err(|_| tr!("Verwacht een getal"))?)
+        }
+        // retouchevlekken: "x y straal" of "x y straal bronx brony", gescheiden door | of ;
+        serde_json::Value::Array(_) if key == "vlekken" => {
+            let v = value.trim().to_lowercase();
+            if v == "geen" || v == "leeg" {
+                serde_json::json!([])
+            } else {
+                let spots: Result<Vec<serde_json::Value>, String> = value
+                    .split([';', '|'])
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|one| {
+                        let n: Vec<f64> = one
+                            .split_whitespace()
+                            .map(num)
+                            .collect::<Result<_, _>>()
+                            .map_err(|_| {
+                                tr!("Verwacht vlekken als x y straal (0..1)").to_string()
+                            })?;
+                        match n.as_slice() {
+                            [x, y, r] => Ok(serde_json::json!({"x": x, "y": y, "straal": r})),
+                            [x, y, r, bx, by] => Ok(
+                                serde_json::json!({"x": x, "y": y, "straal": r, "bron": [bx, by]}),
+                            ),
+                            _ => Err(tr!("Verwacht vlekken als x y straal (0..1)").into()),
+                        }
+                    })
+                    .collect();
+                serde_json::json!(spots?)
+            }
+        }
+        // beelden voor PixelMath: naam=bestand, gescheiden door ;
+        serde_json::Value::Array(_) if key == "bronnen" => {
+            let list: Result<Vec<serde_json::Value>, String> = value
+                .split(';')
+                .filter(|s| !s.trim().is_empty())
+                .map(|one| {
+                    one.split_once('=')
+                        .map(|(n, f)| serde_json::json!({"naam": n.trim(), "pad": f.trim()}))
+                        .ok_or_else(|| tr!("Verwacht beelden als naam=bestand").to_string())
+                })
+                .collect();
+            serde_json::json!(list?)
         }
         // matrix (formule van een palet, dualbandrespons): rijen R; G; B, getallen met spaties
         serde_json::Value::Array(a) if key == "formule" || key == "matrix" => {

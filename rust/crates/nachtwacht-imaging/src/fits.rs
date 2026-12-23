@@ -14,6 +14,9 @@ pub enum FitsError {
     Io(#[from] std::io::Error),
     #[error("geen geldig FITS-bestand: {0}")]
     Invalid(String),
+    /// Een ander formaat dat via dezelfde ingang gelezen wordt (XISF).
+    #[error("{0}")]
+    Other(String),
 }
 
 /// Header als lijst van (sleutel, waarde, commentaar); waarden zonder aanhalingstekens.
@@ -81,6 +84,9 @@ pub fn read(path: impl AsRef<Path>) -> Result<(Image, Header), FitsError> {
     if crate::cr2::is_cr2(path.as_ref()) {
         return crate::cr2::read(path).map_err(|e| FitsError::Invalid(e.to_string()));
     }
+    if crate::xisf::is_xisf(path.as_ref()) {
+        return crate::xisf::read(path).map_err(FitsError::Other);
+    }
     // in blokken lezen en meteen omzetten: niet eerst het hele bestand als bytes in het
     // geheugen (dat kostte bij 20 MP 240 MB extra)
     let mut f = std::fs::File::open(path)?;
@@ -125,6 +131,9 @@ pub fn read_header(path: impl AsRef<Path>) -> Result<Header, FitsError> {
         return crate::cr2::read_info(path)
             .map(|i| i.header())
             .map_err(|e| FitsError::Invalid(e.to_string()));
+    }
+    if crate::xisf::is_xisf(path) {
+        return crate::xisf::read_header(path).map_err(FitsError::Other);
     }
     let mut f = std::fs::File::open(path)?;
     let (h, _) = parse_header(|_| {
