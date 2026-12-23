@@ -26,6 +26,13 @@ en komt in de stappen terug met **→ noteer**.
 
 ## B. Met een lichtpaneel of T-shirt
 
+Heb je een flatpaneel dat Nightgazer kan bedienen (verbonden op *Apparatuur*, via ASCOM, Alpaca
+of INDI), dan staat er bij *Licht: lichtpaneel* een regel **Flatpaneel** met *Zelf bedienen* en
+de helderheid. De assistent zet dan zelf de lamp aan, dimt hem als het op de kortste sluitertijd
+nog te licht is, doet hem uit en sluit de klep voor de bias of dark-flats (de vraag om af te
+dekken vervalt bij een paneel met klep) en zet de lamp en de klep na afloop terug. Dit is alleen
+tegen de simulator getest.
+
 **Voorbereiding.** Het liefst na de nacht, met dezelfde focus en camerastand als de lights
 (niets aan de camera of focuser veranderen). 6D op **M**, verbonden op *Apparatuur*. Kies bij
 *Doel* hetzelfde doel als de lights, zodat de flats in dezelfde nachtmap komen.

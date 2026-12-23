@@ -529,6 +529,8 @@ exit-code is 1 als het niet lukt (te veel of te weinig licht, gestopt).
       [--kalibratie bias|darkflats|geen]  wat erna komt (standaard bias)
       [--kalibratie-aantal N]          aantal bias of dark-flats (standaard 25)
       [--niveau PCT]                   doelniveau in procent (standaard 45)
+      [--paneel PCT | --geen-paneel]   helderheid van een verbonden flatpaneel (standaard 50),
+                                       of het paneel met rust laten
       [--map MAP] [--nacht JJJJ-MM-DD] waar de nachtmap staat (standaard die van Automatisch)
       [--sim]                          met de ingebouwde simulator (een lichtpaneel)
 ```
@@ -799,6 +801,8 @@ Gebruik:
       [--kalibratie bias|darkflats|geen]  wat erna komt (standaard bias)
       [--kalibratie-aantal N]          aantal bias of dark-flats (standaard 25)
       [--niveau PCT]                   doelniveau in procent (standaard 45)
+      [--paneel PCT | --geen-paneel]   helderheid van een verbonden flatpaneel (standaard 50),
+                                       of het paneel met rust laten
       [--map MAP] [--nacht JJJJ-MM-DD] waar de nachtmap staat (standaard die van Automatisch)
       [--sim]                          met de ingebouwde simulator (een lichtpaneel)
   Geleiden met PHD2 (PHD2 moet draaien met Tools › Enable Server):

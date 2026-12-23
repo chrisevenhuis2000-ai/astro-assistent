@@ -4390,3 +4390,11 @@ De INDI-driver stuurt "{f}" in plaats van FITS. Zet in de driver het formaat op 
 Onleesbaar FITS-beeld van de INDI-driver: {m}	Unreadable FITS image from the INDI driver: {m}
 temperatuurcompensatie	temperature compensation
 klep stoppen	stopping the cover
+Klep van het flatpaneel sluiten.	Closing the cover of the flat panel.
+Flatpaneel aan op {a} van {b}.	Flat panel on at {a} of {b}.
+Flatpaneel uit, klep weer open.	Flat panel off, cover open again.
+Te licht bij de kortste sluitertijd: het paneel gaat zachter.	Too bright at the shortest shutter time: dimming the panel.
+Flatpaneel uit en klep dicht voor de {w}.	Flat panel off and cover closed for the {w}.
+Zelf bedienen	Operate it for me
+Nightgazer zet de lamp aan voor de flats, doet hem uit en sluit de klep voor de bias of dark-flats, en zet alles daarna terug.	Nightgazer switches the lamp on for the flats, switches it off and closes the cover for the bias or dark flats, and puts everything back afterwards.
+Helderheid van de lamp. Is het ook op de kortste sluitertijd te licht, dan dimt Nightgazer zelf verder.	Brightness of the lamp. If it is still too bright at the shortest shutter time, Nightgazer dims it further by itself.

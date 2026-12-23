@@ -94,6 +94,11 @@ impl Shared {
             calibration_count: cfg_f64(self, "kalibratie_aantal")
                 .map_or(d.calibration_count, |v| v as u32),
             info: CaptureInfo::default().with_settings(&self.settings),
+            use_panel: self.settings.data["apparatuur"]["flats"]["paneel"]
+                .as_bool()
+                .unwrap_or(d.use_panel),
+            panel_pct: cfg_f64(self, "paneel_pct")
+                .map_or(d.panel_pct, |v| v.clamp(1.0, 100.0) as u32),
             ..d
         }
     }
@@ -269,6 +274,35 @@ fn setup_view(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                 }
             });
             ui.end_row();
+            if sh.devices.connected(DeviceKind::FlatPanel) && o.source == FlatSource::Panel {
+                ui.label(tr!("Flatpaneel"));
+                ui.horizontal(|ui| {
+                    let mut on = o.use_panel;
+                    if ui
+                        .checkbox(&mut on, tr!("Zelf bedienen"))
+                        .on_hover_text(tr!("Nightgazer zet de lamp aan voor de flats, doet hem uit en sluit de klep voor de bias of dark-flats, en zet alles daarna terug."))
+                        .changed()
+                    {
+                        set(sh, "paneel", json!(on));
+                    }
+                    if on {
+                        let mut pct = o.panel_pct as f64;
+                        if ui
+                            .add(
+                                egui::DragValue::new(&mut pct)
+                                    .range(1.0..=100.0)
+                                    .speed(1.0)
+                                    .suffix(" %"),
+                            )
+                            .on_hover_text(tr!("Helderheid van de lamp. Is het ook op de kortste sluitertijd te licht, dan dimt Nightgazer zelf verder."))
+                            .changed()
+                        {
+                            set(sh, "paneel_pct", json!(pct));
+                        }
+                    }
+                });
+                ui.end_row();
+            }
             ui.label(tr!("Aantal"));
             let mut n = o.count as f64;
             if ui
