@@ -197,44 +197,49 @@ pub fn detect(p: &[f32], w: usize, h: usize, o: &DetectOptions) -> Vec<Star> {
                 if !is_max {
                     continue;
                 }
-                if let Some(s) = measure(&res, w, h, x, y, sigma, o.min_fwhm) {
-                    if p[y * w + x] >= 0.98 * sat && sat > 0.0 {
-                        continue; // verzadigd: positie onbetrouwbaar
-                    }
+                if p[y * w + x] >= 0.98 * sat && sat > 0.0 {
+                    continue; // verzadigd: positie onbetrouwbaar
+                }
+                if let Some(s) = measure_rough(&res, w, h, x, y, sigma) {
                     found.push(s);
                 }
             }
         }
         found
     });
-    let mut stars: Vec<Star> = parts.into_iter().flatten().collect();
-    stars.sort_by(|a, b| b.flux.total_cmp(&a.flux));
+    // Helderste eerst (stabiel: bij gelijke flux de volgorde van het beeld). De flux komt uit
+    // de ruwe meting; het verfijnen gebeurt pas hieronder, in porties en alleen tot er
+    // `max_stars` zijn. Een beeld met duizenden kandidaten verfijnt er zo maar een paar
+    // honderd. De uitkomst is gelijk aan eerst alles verfijnen en dan kiezen.
+    let mut rough: Vec<Star> = parts.into_iter().flatten().collect();
+    rough.sort_by(|a, b| b.flux.total_cmp(&a.flux));
     // dubbele detecties van één ster weg (binnen 2 px)
     let mut out: Vec<Star> = vec![];
-    for s in stars {
-        if out
-            .iter()
-            .all(|t| (t.x - s.x).powi(2) + (t.y - s.y).powi(2) > 4.0)
-        {
-            out.push(s);
-            if out.len() >= o.max_stars {
-                break;
+    let batch = REFINE_BATCH.max(o.max_stars.min(rough.len()) / 4);
+    'all: for part in rough.chunks(batch) {
+        let refined: Vec<Option<Star>> = crate::par::map(part.len(), part.len() * 2000, |i| {
+            refine(&res, w, h, part[i], o.min_fwhm)
+        });
+        for s in refined.into_iter().flatten() {
+            if out
+                .iter()
+                .all(|t| (t.x - s.x).powi(2) + (t.y - s.y).powi(2) > 4.0)
+            {
+                out.push(s);
+                if out.len() >= o.max_stars {
+                    break 'all;
+                }
             }
         }
     }
     out
 }
 
-/// Zwaartepunt en momenten rond (x, y) in het beeld zonder achtergrond.
-fn measure(
-    res: &[f32],
-    w: usize,
-    h: usize,
-    x: usize,
-    y: usize,
-    sigma: f32,
-    min_fwhm: f32,
-) -> Option<Star> {
+/// Zoveel kandidaten worden minstens tegelijk verfijnd (parallel).
+const REFINE_BATCH: usize = 256;
+
+/// Eerste deel van de meting: zwaartepunt, flux en ruwe vorm met momenten boven 1σ.
+fn measure_rough(res: &[f32], w: usize, h: usize, x: usize, y: usize, sigma: f32) -> Option<Star> {
     let peak = res[y * w + x];
     let (mut cx, mut cy) = (x as f32, y as f32);
     let mut r = 3.0f32;
@@ -296,7 +301,109 @@ fn measure(
         });
         r = (1.5 * fwhm as f32).clamp(3.0, 20.0);
     }
-    let rough = out?;
+    out
+}
+
+/// Tweede deel van de meting: positie en vorm met een Gaussisch venster rond de ruwe meting
+/// van [`measure_rough`]. Het duurste deel van het zoeken (een `exp` per pixel, tot acht
+/// rondes), daarom alleen voor de sterren die er echt toe doen (zie [`detect`]).
+fn refine(res: &[f32], w: usize, h: usize, rough: Star, min_fwhm: f32) -> Option<Star> {
+    // verfijnen met een Gaussisch venster (zoals "windowed" posities in SExtractor): geen
+    // drempel, dus geen vertekening bij zwakke sterren. Bij een Gauss met variantie s² en
+    // een venster met variantie v² meet je s²v²/(s² + v²); dat terugrekenen geeft s².
+    let mut s2 = ((rough.fwhm / 2.3548).powi(2)).max(0.25) as f64;
+    let (mut cx, mut cy) = (rough.x as f64, rough.y as f64);
+    let (mut l1c, mut l2c) = (s2, s2);
+    let mut gx: Vec<f64> = Vec::new();
+    for _ in 0..8 {
+        let v2 = s2;
+        let ri = (4.0 * v2.sqrt()).ceil().max(3.0) as isize;
+        let (x0, y0) = (cx.round() as isize, cy.round() as isize);
+        if x0 - ri < 0 || y0 - ri < 0 || x0 + ri >= w as isize || y0 + ri >= h as isize {
+            return None;
+        }
+        // Het Gaussische venster is scheidbaar: exp(−(dx²+dy²)/2v²) = gx(dx)·gy(dy). Eerst per
+        // rij de sommen met gx, dan de rijen met gy: 2·(2r+1) keer `exp` in plaats van (2r+1)².
+        let n = (2 * ri + 1) as usize;
+        gx.clear();
+        gx.resize(n, 0.0);
+        for (i, g) in gx.iter_mut().enumerate() {
+            let dx = (x0 - ri + i as isize) as f64 - cx;
+            *g = (-(dx * dx) / (2.0 * v2)).exp();
+        }
+        let (mut s, mut sx, mut sy) = (0f64, 0f64, 0f64);
+        let (mut sxx, mut syy, mut sxy) = (0f64, 0f64, 0f64);
+        for yy in y0 - ri..=y0 + ri {
+            let dy = yy as f64 - cy;
+            let gy = (-(dy * dy) / (2.0 * v2)).exp();
+            let row = &res[yy as usize * w + (x0 - ri) as usize..][..n];
+            let (mut r0, mut r1, mut r2) = (0f64, 0f64, 0f64);
+            for (i, (v, g)) in row.iter().zip(&gx).enumerate() {
+                let dx = (x0 - ri + i as isize) as f64 - cx;
+                let v = *v as f64 * g;
+                r0 += v;
+                r1 += v * dx;
+                r2 += v * dx * dx;
+            }
+            s += gy * r0;
+            sx += gy * r1;
+            sy += gy * dy * r0;
+            sxx += gy * r2;
+            syy += gy * dy * dy * r0;
+            sxy += gy * dy * r1;
+        }
+        if s <= 0.0 {
+            return None;
+        }
+        // venster-zwaartepunt: verschuiving ×2 convergeert sneller (Gauss op Gauss)
+        let (mx, my) = (sx / s, sy / s);
+        cx += 2.0 * mx;
+        cy += 2.0 * my;
+        let vxx = sxx / s - mx * mx;
+        let vyy = syy / s - my * my;
+        let vxy = sxy / s - mx * my;
+        let tr = vxx + vyy;
+        let det = (tr * tr / 4.0 - (vxx * vyy - vxy * vxy)).max(0.0).sqrt();
+        let (m1, m2) = (tr / 2.0 + det, (tr / 2.0 - det).max(1e-6));
+        let back = |m: f64| {
+            if m < 0.95 * v2 {
+                m * v2 / (v2 - m)
+            } else {
+                4.0 * v2
+            }
+        };
+        l1c = back(m1);
+        l2c = back(m2);
+        let next = 0.5 * (l1c + l2c);
+        let done = (next - s2).abs() < 1e-3 * s2 && mx.abs() < 1e-3 && my.abs() < 1e-3;
+        s2 = next.clamp(0.1, 100.0);
+        if done {
+            break;
+        }
+    }
+    // Uitgebreide objecten (de kern van een nevel of sterrenstelsel, ruispieken daarop)
+    // convergeren niet: het venster blijft groeien tot de bovengrens, of één as "ontploft"
+    // (gemeten moment ≥ 95 % van het venster). Dat is geen ster.
+    if s2 >= 99.0 || l1c >= 4.0 * s2 || l2c >= 4.0 * s2 || l1c <= 0.0 || l2c <= 0.0 {
+        return None;
+    }
+    let s = Star {
+        x: cx as f32,
+        y: cy as f32,
+        flux: rough.flux,
+        peak: rough.peak,
+        fwhm: (2.3548 * s2.sqrt()) as f32,
+        roundness: (l1c.min(l2c) / l1c.max(l2c)).sqrt() as f32,
+    };
+    (s.fwhm >= min_fwhm && s.roundness >= 0.5).then_some(s)
+}
+
+/// De oude [`refine`] met een `exp` per pixel, als maatstaf voor de tests.
+#[cfg(test)]
+/// Tweede deel van de meting (oud): positie en vorm met een Gaussisch venster rond de ruwe meting
+/// van [`measure_rough`]. Het duurste deel van het zoeken (een `exp` per pixel, tot acht
+/// rondes), daarom alleen voor de sterren die er echt toe doen (zie [`detect`]).
+fn refine_reference(res: &[f32], w: usize, h: usize, rough: Star, min_fwhm: f32) -> Option<Star> {
     // verfijnen met een Gaussisch venster (zoals "windowed" posities in SExtractor): geen
     // drempel, dus geen vertekening bij zwakke sterren. Bij een Gauss met variantie s² en
     // een venster met variantie v² meet je s²v²/(s² + v²); dat terugrekenen geeft s².
@@ -395,6 +502,54 @@ pub fn add_gaussian(p: &mut [f32], w: usize, h: usize, x: f32, y: f32, amp: f32,
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// Het scheidbare venster in [`refine`] meet hetzelfde als het oude venster met een `exp`
+    /// per pixel: zelfde sterren, posities en vorm tot op afrondingsruis. Op sterren van
+    /// verschillende helderheid en breedte en op ruispieken in een nevel (die niet convergeren).
+    #[test]
+    fn separable_refine_matches_reference() {
+        let (w, h) = (400usize, 300usize);
+        let mut img: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let (x, y) = ((i % w) as f32, (i / w) as f32);
+                let neb = 0.3 * (-((x - 280.0).powi(2) + (y - 150.0).powi(2)) / 3000.0).exp();
+                neb + 0.01 * gauss(i, 7)
+            })
+            .collect();
+        for k in 0..120 {
+            let (x, y) = (
+                10.0 + (k as f32 * 37.3) % (w as f32 - 20.0),
+                10.0 + (k as f32 * 21.7) % (h as f32 - 20.0),
+            );
+            let fwhm = 2.0 + (k % 5) as f32;
+            add_gaussian(&mut img, w, h, x, y, 0.05 + 0.01 * (k % 11) as f32, fwhm);
+        }
+        let sigma = 0.01;
+        let (mut both, mut none) = (0, 0);
+        for y in (8..h - 8).step_by(3) {
+            for x in (8..w - 8).step_by(3) {
+                let Some(r) = measure_rough(&img, w, h, x, y, sigma) else {
+                    continue;
+                };
+                let a = refine(&img, w, h, r, 1.0);
+                let b = refine_reference(&img, w, h, r, 1.0);
+                match (a, b) {
+                    (Some(a), Some(b)) => {
+                        both += 1;
+                        assert!(
+                            (a.x - b.x).abs() < 1e-5 && (a.y - b.y).abs() < 1e-5,
+                            "{a:?} {b:?}"
+                        );
+                        assert!((a.fwhm - b.fwhm).abs() < 1e-5 * b.fwhm, "{a:?} {b:?}");
+                        assert!((a.roundness - b.roundness).abs() < 1e-5);
+                    }
+                    (None, None) => none += 1,
+                    (a, b) => panic!("verschil bij ({x}, {y}): {a:?} tegen {b:?}"),
+                }
+            }
+        }
+        assert!(both > 100 && none > 100, "{both} gemeten, {none} afgewezen");
+    }
 
     /// Deterministische ruis ≈ N(0, 1).
     pub fn gauss(i: usize, seed: u64) -> f32 {
