@@ -4,7 +4,7 @@
 //! - Decor (sterrenveld, illustraties, vallende sterren, pulserende bolletjes) loopt alleen op
 //!   niveau "volledig", alleen als het venster de focus heeft, met hooguit ~15 beelden per
 //!   seconde, en staat stil zodra er een nacht, stapeling of verwerking loopt
-//!   ([`set_night_running`]).
+//!   ([`set_night_running`]) of als er [`DECOR_IDLE_S`] seconden geen invoer was.
 //! - Laadindicatoren (spinner, schimmer, voortgangsbalk, radar) lopen op "volledig" en
 //!   "rustig", met hooguit ~30 beelden per seconde, en alleen zolang ze getekend worden.
 //! - Op "uit" is alles een stilstaande tekening.
@@ -116,12 +116,56 @@ pub fn time(ctx: &egui::Context) -> f64 {
     frozen_time().unwrap_or_else(|| ctx.input(|i| i.time))
 }
 
-/// Mag decor nu bewegen?
-fn decor_moves(ctx: &egui::Context) -> bool {
+/// Na zoveel seconden zonder muis of toetsenbord staat het decor stil, tot de volgende invoer.
+/// Zo tekent een venster dat de hele nacht open en in beeld staat niet steeds opnieuw.
+pub const DECOR_IDLE_S: f64 = 30.0;
+
+/// Klok van het decor: loopt alleen zolang het decor beweegt, zodat het na een pauze verder
+/// gaat waar het stilstond in plaats van te verspringen.
+struct DecorClock {
+    /// Laatste invoer (egui-tijd).
+    last_input: f64,
+    /// Decor-tijd = egui-tijd − `offset`.
+    offset: f64,
+    /// Stilgezet wegens geen invoer, op deze decor-tijd.
+    paused_at: Option<f64>,
+}
+
+static DECOR: std::sync::Mutex<DecorClock> = std::sync::Mutex::new(DecorClock {
+    last_input: 0.0,
+    offset: 0.0,
+    paused_at: None,
+});
+
+fn decor_clock_state() -> std::sync::MutexGuard<'static, DecorClock> {
+    DECOR.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Eén keer per beeld: onthoud of er invoer was (muis, toetsen, scrollen, focus).
+pub fn note_input(ctx: &egui::Context) {
+    let (now, active) = ctx.input(|i| (i.time, !i.events.is_empty() || i.pointer.is_moving()));
+    let mut c = decor_clock_state();
+    if active || c.last_input == 0.0 {
+        c.last_input = now;
+    }
+}
+
+/// Is het lang genoeg stil geweest om het decor stil te zetten?
+fn input_idle(now: f64, last_input: f64) -> bool {
+    now - last_input > DECOR_IDLE_S
+}
+
+/// Mag decor nu bewegen (los van invoer)?
+fn decor_allowed(ctx: &egui::Context) -> bool {
     level() == Level::Full
         && !night_running()
         && frozen_time().is_none()
         && ctx.input(|i| i.focused)
+}
+
+/// Mag decor nu bewegen?
+fn decor_moves(ctx: &egui::Context) -> bool {
+    decor_allowed(ctx) && !input_idle(ctx.input(|i| i.time), decor_clock_state().last_input)
 }
 
 /// Mogen laadindicatoren en overgangen nu bewegen?
@@ -129,17 +173,28 @@ fn loaders_move() -> bool {
     level() != Level::Off && frozen_time().is_none()
 }
 
-/// Tijd voor decor: stil op 0 als het decor niet beweegt (maar wel met de vaste tijd).
+/// Tijd voor decor: stil op 0 als het decor niet beweegt (maar wel met de vaste tijd). Staat
+/// het alleen stil omdat er even geen invoer was, dan blijft het staan waar het was.
 fn decor_time(ctx: &egui::Context) -> f32 {
     if let Some(t) = frozen_time() {
         if level() == Level::Full && !night_running() {
             return t as f32;
         }
     }
-    if decor_moves(ctx) {
-        time(ctx) as f32
+    if !decor_allowed(ctx) {
+        return 0.0;
+    }
+    let now = ctx.input(|i| i.time);
+    let mut c = decor_clock_state();
+    if input_idle(now, c.last_input) {
+        let off = c.offset;
+        let t = *c.paused_at.get_or_insert(now - off);
+        t as f32
     } else {
-        0.0
+        if let Some(t) = c.paused_at.take() {
+            c.offset = now - t;
+        }
+        (now - c.offset) as f32
     }
 }
 
@@ -659,6 +714,46 @@ pub fn start_fps_log() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Het decor staat stil na een halve minuut zonder invoer, gaat bij de volgende invoer
+    /// verder waar het stond (zonder sprong) en vraagt in de stilte geen beelden meer.
+    #[test]
+    fn decor_pauses_without_input_and_resumes_smoothly() {
+        fn frame(ctx: &egui::Context, t: f64, input: bool) -> (f32, bool) {
+            let mut raw = egui::RawInput {
+                time: Some(t),
+                focused: true,
+                ..Default::default()
+            };
+            if input {
+                raw.events.push(egui::Event::PointerMoved(pos2(10.0, 10.0)));
+            }
+            let mut out = (0.0, false);
+            let _ = ctx.run_ui(raw, |ui| {
+                note_input(ui.ctx());
+                out = (decor_time(ui.ctx()), decor_moves(ui.ctx()));
+            });
+            out
+        }
+        set_level_from_setting(Some("volledig"));
+        set_night_running(false);
+        let ctx = egui::Context::default();
+        let (t0, m0) = frame(&ctx, 1.0, true);
+        assert!(m0);
+        let (t1, m1) = frame(&ctx, 20.0, false);
+        assert!(m1 && t1 > t0);
+        // 40 s na de laatste invoer: stil, en dat blijft zo
+        let (t2, m2) = frame(&ctx, 41.0, false);
+        assert!(!m2);
+        let (t3, _) = frame(&ctx, 300.0, false);
+        assert_eq!(t2, t3);
+        // invoer: verder vanaf dezelfde stand
+        let (t4, m4) = frame(&ctx, 301.0, true);
+        assert!(m4);
+        assert!((t4 - t3).abs() < 1e-3, "sprong van {t3} naar {t4}");
+        let (t5, _) = frame(&ctx, 302.0, false);
+        assert!((t5 - t4 - 1.0).abs() < 1e-3);
+    }
 
     #[test]
     fn level_keys_and_env_override() {
