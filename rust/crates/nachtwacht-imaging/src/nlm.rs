@@ -251,8 +251,9 @@ impl Transform {
     }
 }
 
-/// `exp(−z)` voor `z ≥ 0`, snel (relatieve fout ≈ 1,5·10⁻⁴).
-#[inline(always)]
+/// `exp(−z)` voor `z ≥ 0`, snel (relatieve fout ≈ 1,5·10⁻⁴). De oorspronkelijke vorm, als
+/// maatstaf voor [`exp_neg_fast`] in de tests.
+#[cfg(test)]
 fn exp_neg(z: f32) -> f32 {
     // 2^t met t = −z·log2(e) ≥ −115,5
     if z > 80.0 {
@@ -266,6 +267,26 @@ fn exp_neg(z: f32) -> f32 {
         + f * (std::f32::consts::LN_2
             + f * (0.240_226_5 + f * (0.055_504_1 + f * (0.009_618_1 + f * 0.001_333_4))));
     f32::from_bits(((k + 1) as u32) << 23) * p
+}
+
+/// Als [`exp_neg`] (bit voor bit dezelfde uitkomst), zonder sprong: zo kan een lus erover
+/// gevectoriseerd worden.
+#[inline(always)]
+fn exp_neg_fast(z: f32) -> f32 {
+    let zc = z.min(80.0);
+    let t = -zc * std::f32::consts::LOG2_E;
+    let tt = t + 126.0;
+    let k = tt as i32;
+    let f = tt - k as f32;
+    let p = 1.0
+        + f * (std::f32::consts::LN_2
+            + f * (0.240_226_5 + f * (0.055_504_1 + f * (0.009_618_1 + f * 0.001_333_4))));
+    let v = f32::from_bits(((k + 1) as u32) << 23) * p;
+    if z > 80.0 {
+        0.0
+    } else {
+        v
+    }
 }
 
 /// Gefilterde vlakken van één tegel.
@@ -334,6 +355,8 @@ impl Filter<'_> {
         let mut v_c = vec![0f32; lw];
         let mut w_l = vec![0f32; lw];
         let mut w_c = vec![0f32; lw];
+        let mut d_y = vec![0f32; lw];
+        let mut d_c = vec![0f32; lw];
         let patch = ((2 * rp + 1) * (2 * rp + 1)) as f32;
         let inv_p = 1.0 / patch;
         let inv_pc = 1.0 / (patch * np as f32);
@@ -393,21 +416,32 @@ impl Filter<'_> {
                             }
                         }
                     }
-                    // horizontaal optellen en gewichten
-                    for i in 0..wn {
-                        let mut dsum = 0f32;
+                    // horizontaal optellen en gewichten, in aparte lussen zonder sprongen
+                    // zodat de compiler ze over i vectoriseert (zelfde volgorde per pixel)
+                    let d = &mut d_y[..wn];
+                    d.copy_from_slice(&v_y[..wn]);
+                    for j in 1..=2 * rp {
+                        for (o, v) in d.iter_mut().zip(&v_y[j..j + wn]) {
+                            *o += v;
+                        }
+                    }
+                    if lum_on {
+                        let k = self.inv_kl2;
+                        for (o, ds) in w_l[..wn].iter_mut().zip(d.iter()) {
+                            *o = exp_neg_fast((ds * inv_p - 2.0).max(0.0) * k);
+                        }
+                    }
+                    if chroma_on {
+                        let c = &mut d_c[..wn];
+                        c.copy_from_slice(d);
                         for j in 0..=2 * rp {
-                            dsum += v_y[i + j];
-                        }
-                        if lum_on {
-                            w_l[i] = exp_neg((dsum * inv_p - 2.0).max(0.0) * self.inv_kl2);
-                        }
-                        if chroma_on {
-                            let mut csum = dsum;
-                            for j in 0..=2 * rp {
-                                csum += v_c[i + j];
+                            for (o, v) in c.iter_mut().zip(&v_c[j..j + wn]) {
+                                *o += v;
                             }
-                            w_c[i] = exp_neg((csum * inv_pc - 2.0).max(0.0) * self.inv_kc2);
+                        }
+                        let k = self.inv_kc2;
+                        for (o, cs) in w_c[..wn].iter_mut().zip(c.iter()) {
+                            *o = exp_neg_fast((cs * inv_pc - 2.0).max(0.0) * k);
                         }
                     }
                     // p in de tegel: buur q = p + o
@@ -732,6 +766,18 @@ pub fn denoise_with_report(img: &Image, o: &NlmOptions) -> (Image, NlmReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exp_neg_fast_equals_exp_neg() {
+        let mut z = 0f32;
+        while z < 90.0 {
+            assert_eq!(exp_neg_fast(z).to_bits(), exp_neg(z).to_bits(), "z = {z}");
+            z += 0.0007;
+        }
+        for z in [80.0f32, 80.000_01, 1e9, f32::INFINITY] {
+            assert_eq!(exp_neg_fast(z).to_bits(), exp_neg(z).to_bits(), "z = {z}");
+        }
+    }
     use crate::stars::add_gaussian;
     use crate::stars::tests::gauss;
 
