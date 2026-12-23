@@ -1539,6 +1539,37 @@ fn options_card(ui: &mut Ui, p: &Palette, sh: &mut Shared) {
                             ui.label(RichText::new(tr!("daarboven telt een opname als slecht geleid")).size(12.0).color(p.muted));
                         });
                         ui.end_row();
+                        ui.label(tr!("Wolken"));
+                        ui.horizontal(|ui| {
+                            let c = &mut o.clouds;
+                            check(ui, p, &mut c.enabled, tr!("wachten bij bewolking"));
+                            if c.enabled {
+                                let mut pct = (c.star_fraction * 100.0).round();
+                                ui.label(RichText::new(tr!("onder")).size(12.0).color(p.muted));
+                                if ui.add(egui::DragValue::new(&mut pct).range(10.0..=80.0).speed(1.0).suffix(tr!("% van de sterren"))).changed() {
+                                    c.star_fraction = pct / 100.0;
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text(tr!("Zakt het aantal sterren in een opname ver onder wat gewoon is voor dit doel, dan telt die opname niet mee (hij gaat naar .afgekeurd) en wacht de sequencer. Om de zoveel seconden volgt een proefopname; zodra er weer sterren zijn gaat de nacht vanzelf verder. Werkt vanaf de vierde opname van een set."));
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            let c = &mut o.clouds;
+                            if c.enabled {
+                                ui.label(RichText::new(tr!("proef elke")).size(12.0).color(p.muted));
+                                ui.add(egui::DragValue::new(&mut c.probe_every_s).range(30.0..=900.0).speed(5.0).suffix(" s"));
+                                let mut on = c.give_up_min.is_some();
+                                if check(ui, p, &mut on, tr!("doel opgeven na")).changed() {
+                                    c.give_up_min = on.then_some(60.0);
+                                }
+                                if let Some(v) = c.give_up_min.as_mut() {
+                                    ui.add(egui::DragValue::new(v).range(5.0..=600.0).speed(1.0).suffix(tr!(" min")));
+                                }
+                            }
+                        });
+                        ui.end_row();
                         ui.label(tr!("Tijdzone"));
                         ui.horizontal(|ui| {
                             let mut on = o.utc_offset_min.is_some();

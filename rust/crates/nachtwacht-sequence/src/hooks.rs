@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use nachtwacht_core::mail::{self, MailConfig};
+use nachtwacht_core::push;
 use nachtwacht_core::settings::Settings;
 use nachtwacht_i18n::tr;
 use nachtwacht_imaging::{night, session};
@@ -17,6 +18,9 @@ pub trait EndHooks: Send + Sync {
     fn process_night(&self, night_dir: &Path, say: &mut dyn FnMut(&str)) -> Result<String, String>;
     /// Een korte mail (zonder shell of extern programma).
     fn notify(&self, subject: &str, body: &str) -> Result<(), String>;
+    /// Een melding op de telefoon, als de gebruiker die voor deze soort wil. Mag even duren:
+    /// de engine roept dit op een eigen draad aan.
+    fn push(&self, _event: push::Event, _title: &str, _body: &str) {}
 }
 
 /// De echte eindacties met de instellingen van de gebruiker: `night::run` uit
@@ -81,6 +85,14 @@ impl EndHooks for SettingsHooks {
         let mc = self.mail_config()?;
         mail::send(&mc, subject, body, Vec::new())
     }
+
+    fn push(&self, event: push::Event, title: &str, body: &str) {
+        let cfg = push::PushConfig::from_settings(&self.settings.data["meldingen"]);
+        if cfg.wants(event) {
+            // een mislukte melding mag de nacht niet storen
+            let _ = push::send(&cfg, event, title, body);
+        }
+    }
 }
 
 /// Doet niets en onthoudt wat er gevraagd is (proefdraaien en tests).
@@ -88,6 +100,8 @@ impl EndHooks for SettingsHooks {
 pub struct RecordingHooks {
     pub processed: Mutex<Vec<std::path::PathBuf>>,
     pub mails: Mutex<Vec<(String, String)>>,
+    /// Meldingen voor de telefoon: soort, titel, tekst.
+    pub pushes: Mutex<Vec<(push::Event, String, String)>>,
     /// Laat de verwerking mislukken met deze tekst.
     pub fail_processing: Option<String>,
 }
@@ -114,5 +128,13 @@ impl EndHooks for RecordingHooks {
             .unwrap_or_else(|e| e.into_inner())
             .push((subject.to_string(), body.to_string()));
         Ok(())
+    }
+
+    fn push(&self, event: push::Event, title: &str, body: &str) {
+        self.pushes.lock().unwrap_or_else(|e| e.into_inner()).push((
+            event,
+            title.to_string(),
+            body.to_string(),
+        ));
     }
 }

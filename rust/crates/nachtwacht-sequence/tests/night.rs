@@ -497,3 +497,130 @@ fn low_disk_space_pauses_when_the_policy_says_so() {
     assert_eq!(out, Outcome::Completed, "{}", dump(&ev));
     assert_eq!(frames(&ev).len(), 4);
 }
+
+/// Halverwege trekt er bewolking over: de bewolkte opnames tellen niet mee, de sequencer
+/// wacht met proefopnames en gaat vanzelf verder als het opklaart, met een melding bij beide.
+#[test]
+fn clouds_pause_the_night_and_it_resumes_when_they_clear() {
+    use nachtwacht_core::push::Event;
+    let t0 = dusk();
+    let o = sim_options(true, false);
+    let run = rig(&o, t0 - CDuration::minutes(5));
+    let mut plan = base_plan("wolken")
+        .block(
+            TargetBlock::new(Target::new("Doel W", ra_at(t0, -3.0), 40.0))
+                .set(CaptureSet::lights(120.0, 10).iso(800))
+                .options(TargetOptions {
+                    centre: false,
+                    guide: false,
+                    dither_every: None,
+                    ..TargetOptions::default()
+                }),
+        )
+        .build();
+    plan.options.clouds = CloudGuard {
+        probe_every_s: 60.0,
+        ..CloudGuard::default()
+    };
+    let e = run.start(plan);
+    let end = std::time::Instant::now() + Duration::from_secs(120);
+    let (mut clouded, mut cleared) = (false, false);
+    while !e.is_finished() && std::time::Instant::now() < end {
+        let fr = frames(&e.events_since(0));
+        let good = fr.iter().filter(|f| !f.clouded).count();
+        let bad = fr.iter().filter(|f| f.clouded).count();
+        if !clouded && good >= 4 {
+            run.sim.world.set_clouds(0.97);
+            clouded = true;
+        }
+        if clouded && !cleared && bad >= 3 {
+            run.sim.world.set_clouds(0.0);
+            cleared = true;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let (out, ev) = finish(&e, 30);
+    let log = dump(&ev);
+    assert_eq!(out, Outcome::Completed, "{log}");
+    assert!(clouded && cleared, "{log}");
+    let fr = frames(&ev);
+    assert_eq!(fr.iter().filter(|f| !f.clouded).count(), 10, "{log}");
+    let bad: Vec<_> = fr.iter().filter(|f| f.clouded).collect();
+    assert!(bad.len() >= 3, "{log}");
+    // bewolkte opnames staan opzij, niet tussen de lights
+    for f in &bad {
+        assert!(
+            f.paths
+                .iter()
+                .all(|p| p.to_string_lossy().contains("afgekeurd")),
+            "{:?}",
+            f.paths
+        );
+    }
+    assert!(
+        log.contains("Bewolkt bij Doel W") && log.contains("Opgeklaard na"),
+        "{log}"
+    );
+    assert!(
+        ev.iter()
+            .any(|x| x.kind == EventKind::State(nachtwacht_sequence::RunState::Clouds)),
+        "{log}"
+    );
+    // meldingen: wolken (wachten en verder) en klaar; de draadjes krijgen even de tijd
+    std::thread::sleep(Duration::from_millis(200));
+    let pushes = run.sim.hooks.pushes.lock().unwrap().clone();
+    let kinds: Vec<Event> = pushes.iter().map(|p| p.0).collect();
+    assert_eq!(
+        kinds.iter().filter(|k| **k == Event::Clouds).count(),
+        2,
+        "{pushes:?}"
+    );
+    assert!(
+        kinds.contains(&Event::Finished) && kinds.contains(&Event::Target),
+        "{pushes:?}"
+    );
+}
+
+/// Blijft het bewolkt, dan geeft de sequencer het doel na de ingestelde tijd op.
+#[test]
+fn lasting_clouds_give_up_on_the_target() {
+    let t0 = dusk();
+    let o = sim_options(true, false);
+    let run = rig(&o, t0 - CDuration::minutes(5));
+    let mut plan = base_plan("blijvend bewolkt")
+        .block(
+            TargetBlock::new(Target::new("Doel X", ra_at(t0, -3.0), 40.0))
+                .set(CaptureSet::lights(120.0, 30).iso(800))
+                .options(TargetOptions {
+                    centre: false,
+                    guide: false,
+                    dither_every: None,
+                    ..TargetOptions::default()
+                }),
+        )
+        .build();
+    plan.options.clouds = CloudGuard {
+        probe_every_s: 60.0,
+        give_up_min: Some(15.0),
+        ..CloudGuard::default()
+    };
+    let e = run.start(plan);
+    let end = std::time::Instant::now() + Duration::from_secs(120);
+    let mut clouded = false;
+    while !e.is_finished() && std::time::Instant::now() < end {
+        if !clouded && frames(&e.events_since(0)).len() >= 4 {
+            run.sim.world.set_clouds(0.97);
+            clouded = true;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let (_, ev) = finish(&e, 30);
+    let log = dump(&ev);
+    assert!(log.contains("nog steeds bewolkt"), "{log}");
+    let fr = frames(&ev);
+    let good = fr.iter().filter(|f| !f.clouded).count();
+    assert!((4..30).contains(&good), "{good}\n{log}");
+    // ongeveer een kwartier wachten met een proef per drie minuten: een handvol, geen tientallen
+    let bad = fr.iter().filter(|f| f.clouded).count();
+    assert!((2..=8).contains(&bad), "{bad}\n{log}");
+}

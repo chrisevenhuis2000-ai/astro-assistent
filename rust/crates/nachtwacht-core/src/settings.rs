@@ -396,7 +396,122 @@ impl Settings {
     pub fn file(&self) -> &Path {
         &self.path
     }
+
+    /// Namen van de bewaarde opstellingen, op alfabet.
+    pub fn profile_names(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.data["profielen"]["lijst"]
+            .as_object()
+            .map(|o| o.keys().cloned().collect())
+            .unwrap_or_default();
+        v.sort_by_key(|n| n.to_lowercase());
+        v
+    }
+
+    /// De opstelling die nu in gebruik is (`None` = er zijn nog geen opstellingen bewaard).
+    pub fn active_profile(&self) -> Option<String> {
+        let name = self.data["profielen"]["actief"].as_str()?;
+        self.data["profielen"]["lijst"]
+            .get(name)
+            .map(|_| name.to_string())
+    }
+
+    fn profile_snapshot(&self) -> Value {
+        let mut m = Map::new();
+        for k in PROFILE_SECTIONS {
+            if let Some(v) = self.data.get(k) {
+                m.insert(k.to_string(), v.clone());
+            }
+        }
+        Value::Object(m)
+    }
+
+    /// Bewaar de huidige optiek, namen en apparatuur als opstelling `name` (nieuw of
+    /// overschrijven) en maak die de actieve.
+    pub fn save_profile(&mut self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        let snap = self.profile_snapshot();
+        let p = self.section_mut("profielen");
+        if !p["lijst"].is_object() {
+            p["lijst"] = Value::Object(Map::new());
+        }
+        p["lijst"][name] = snap;
+        p["actief"] = Value::String(name.to_string());
+    }
+
+    /// Wissel naar opstelling `name`: de huidige waarden gaan eerst terug in de actieve
+    /// opstelling, daarna komen die van `name` ervoor in de plaats. `false` als hij niet bestaat.
+    pub fn switch_profile(&mut self, name: &str) -> bool {
+        let Some(next) = self.data["profielen"]["lijst"].get(name).cloned() else {
+            return false;
+        };
+        if let Some(cur) = self.active_profile() {
+            if cur != name {
+                let snap = self.profile_snapshot();
+                self.section_mut("profielen")["lijst"][cur] = snap;
+            }
+        }
+        if let (Some(o), Some(n)) = (self.data.as_object_mut(), next.as_object()) {
+            for k in PROFILE_SECTIONS {
+                match n.get(k) {
+                    Some(v) => {
+                        o.insert(k.to_string(), v.clone());
+                    }
+                    None => {
+                        o.remove(k);
+                    }
+                }
+            }
+        }
+        // ontbrekende delen weer aanvullen met de standaard
+        let mut base = defaults();
+        merge(&mut base, std::mem::take(&mut self.data));
+        self.data = base;
+        self.section_mut("profielen")["actief"] = Value::String(name.to_string());
+        true
+    }
+
+    /// Geef een opstelling een andere naam. `false` als de oude niet bestaat of de nieuwe al wel.
+    pub fn rename_profile(&mut self, old: &str, new: &str) -> bool {
+        let new = new.trim();
+        if new.is_empty() || old == new {
+            return false;
+        }
+        let active = self.active_profile();
+        let Some(list) = self.section_mut("profielen")["lijst"].as_object_mut() else {
+            return false;
+        };
+        if list.contains_key(new) {
+            return false;
+        }
+        let Some(v) = list.remove(old) else {
+            return false;
+        };
+        list.insert(new.to_string(), v);
+        if active.as_deref() == Some(old) {
+            self.section_mut("profielen")["actief"] = Value::String(new.to_string());
+        }
+        true
+    }
+
+    /// Verwijder een opstelling. De huidige waarden blijven staan; was het de actieve, dan is
+    /// er daarna geen actieve meer.
+    pub fn delete_profile(&mut self, name: &str) {
+        let active = self.active_profile();
+        if let Some(list) = self.section_mut("profielen")["lijst"].as_object_mut() {
+            list.remove(name);
+        }
+        if active.as_deref() == Some(name) {
+            self.section_mut("profielen")["actief"] = Value::Null;
+        }
+    }
 }
+
+/// De delen van de instellingen die bij een opstelling horen: optiek (brandpunt, sensor),
+/// de namen van telescoop, camera en montering, en de gekozen apparaten met hun instellingen.
+pub const PROFILE_SECTIONS: [&str; 3] = ["optics", "equipment", "apparatuur"];
 
 #[cfg(test)]
 mod tests {
@@ -414,6 +529,46 @@ mod tests {
         let s2 = Settings::load(dir.path().join("s.json"));
         assert_eq!(s2.own_targets(), vec![t]);
         assert_eq!(s2.night_plan(), ["M42", "NGC 6888"]);
+    }
+
+    #[test]
+    fn profiles_keep_their_own_optics_and_devices() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Settings::load(dir.path().join("s.json"));
+        assert!(s.profile_names().is_empty() && s.active_profile().is_none());
+        let mak = s.optics();
+        s.save_profile("Mak-Newt + 6D");
+        // tweede opstelling: een lens
+        s.section_mut("optics")["focal_length_mm"] = serde_json::json!(135.0);
+        s.section_mut("equipment")["telescope"] = serde_json::json!("Samyang 135");
+        s.section_mut("apparatuur")["camera"] = serde_json::json!({"driver": "canon"});
+        s.save_profile("Samyang");
+        assert_eq!(s.profile_names(), ["Mak-Newt + 6D", "Samyang"]);
+        assert_eq!(s.active_profile().as_deref(), Some("Samyang"));
+        // terug: de optiek van de Mak-Newt, zonder de camera-instelling van de lens
+        assert!(s.switch_profile("Mak-Newt + 6D"));
+        assert_eq!(s.optics(), mak);
+        assert_ne!(s.equipment().telescope, "Samyang 135");
+        assert!(s.data["apparatuur"]["camera"]["driver"].as_str() != Some("canon"));
+        // een wijziging in de actieve opstelling gaat mee bij het wisselen
+        s.section_mut("optics")["focal_length_mm"] = serde_json::json!(740.0);
+        assert!(s.switch_profile("Samyang"));
+        assert_eq!(s.optics().focal_length_mm, 135.0);
+        assert_eq!(s.data["apparatuur"]["camera"]["driver"], "canon");
+        assert!(s.switch_profile("Mak-Newt + 6D"));
+        assert_eq!(s.optics().focal_length_mm, 740.0);
+        assert!(!s.switch_profile("bestaat niet"));
+        // hernoemen en verwijderen
+        assert!(s.rename_profile("Mak-Newt + 6D", "Mak"));
+        assert!(!s.rename_profile("Mak", "Samyang"));
+        assert_eq!(s.active_profile().as_deref(), Some("Mak"));
+        s.delete_profile("Mak");
+        assert_eq!(s.profile_names(), ["Samyang"]);
+        assert!(s.active_profile().is_none());
+        assert_eq!(s.optics().focal_length_mm, 740.0, "waarden blijven staan");
+        s.save().unwrap();
+        let again = Settings::load(dir.path().join("s.json"));
+        assert_eq!(again.profile_names(), ["Samyang"]);
     }
 
     #[test]

@@ -62,6 +62,19 @@ nightgazer-cli keur D:\Astro\2026-12-17\lights --keur streng   # strengere regel
 nightgazer-cli keur lights --max-fwhm 1.4 --max-ecc 0.55 --opzij  # eigen grenzen; afgekeurde subs naar lights\afgekeurd
 nightgazer-cli keur lights --veld                                 # scherpte over het veld: tilt en veldkromming
 nightgazer-cli sessie D:\Astro\2026-12-17 --keur streng --afwijzen esd   # stapelen met strenge regels en de ESD-toets
+```
+
+Rond de nacht: belichtingsadvies, een snelle stapel, een proefmelding en wisselen van opstelling:
+
+```
+nightgazer-cli belichting bias1.fits bias2.fits proef.fits    # hoe lang moet een sub zijn? (ruwe opnamen, zelfde ISO)
+nightgazer-cli belichting bias1.fits bias2.fits proef.fits --seconden 30   # als de belichting niet in de header staat
+nightgazer-cli live snel.fits D:\Astro\2026-12-17\lights      # snelle stapel zonder kalibratie, zoals de live stapel
+nightgazer-cli melding                                        # proefmelding naar je telefoon
+nightgazer-cli melding "Dak is dicht"                         # eigen tekst
+nightgazer-cli opstelling                                     # bewaarde opstellingen; * is de actieve
+nightgazer-cli opstelling bewaar "Mak-Newt + 6D"
+nightgazer-cli opstelling kies "Samyang 135 + 6D"
 nightgazer-cli stapel uit.fits gekal --afwijzen lineair --laag 5 --hoog 3.5
 ```
 

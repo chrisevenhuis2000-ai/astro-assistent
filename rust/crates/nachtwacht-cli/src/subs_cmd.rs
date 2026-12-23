@@ -21,7 +21,7 @@ pub const HELP: &str =
 
 const EXT: [&str; 5] = ["fits", "fit", "fts", "cr2", "CR2"];
 
-fn files(args: &[String]) -> Result<Vec<PathBuf>, String> {
+pub fn files(args: &[String]) -> Result<Vec<PathBuf>, String> {
     let mut out = vec![];
     for a in args {
         let p = PathBuf::from(a);
