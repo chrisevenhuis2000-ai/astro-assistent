@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/nachtwacht-i18n", "crates/nachtwacht-core", "crates/nachtwacht-imaging", "crates/nachtwacht-update", "crates/nachtwacht-devices", "crates/nachtwacht-solve", "crates/nachtwacht-sequence", "crates/nachtwacht-cli", "crates/nachtwacht-app"]
 
 [workspace.package]
-version = "0.43.0"
+version = "0.44.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/chrisevenhuis2000-ai/astro-assistent"
