@@ -1740,6 +1740,7 @@ impl eframe::App for App {
         };
         theme::apply(ctx, &p);
         fx::count_frame();
+        fx::note_input(ctx);
         fx::set_level_from_setting(self.sh.settings.data["ui"]["animaties"].as_str());
         // tijdens een nacht, een stapeling of verwerking staat al het decor stil
         fx::set_night_running(

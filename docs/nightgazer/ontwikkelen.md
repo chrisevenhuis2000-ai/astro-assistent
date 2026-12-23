@@ -324,6 +324,7 @@ updates of instellingen van bestaande gebruikers:
 - `NACHTWACHT_ANIM=volledig|rustig|uit` gaat voor op de instelling `ui.animaties`.
 - `NACHTWACHT_ANIM_T=<seconden>` zet de animatieklok stil, voor schermafbeeldingen die elke keer gelijk zijn.
 - `NACHTWACHT_FPS_LOG=1` schrijft elke 2 seconden naar stderr hoeveel beelden er getekend zijn. Een scherm waarop niets beweegt hoort op 0 te staan; decor mag hooguit 15 beelden per seconde vragen, laadanimaties 30.
+- Decor (twinkelende sterren, tekeningen op lege schermen, pulserende bolletjes) loopt alleen zolang het venster de focus heeft en er in de laatste 30 s (`fx::DECOR_IDLE_S`) muis- of toetsenbordinvoer was. Daarna staat het stil tot de volgende invoer en gaat het zonder sprong verder. Zo tekent een venster dat de hele nacht open staat niet onnodig. Meten: start onder Xvfb, geef het venster de focus (`xdotool windowfocus --sync`) en kijk na 40 s met `NACHTWACHT_FPS_LOG=1`: elk tabblad hoort dan op 0 te staan.
 - Een debug-build meldt op stderr `opmaak: pagina <sleutel> is N px te breed` als een tabblad breder is dan het venster.
 - De bouwstenen staan in `fx.rs` (animaties), `icons.rs` (iconen) en `widgets.rs` (knoppen, meldingen, lege schermen, stappenbalk). Gebruik die in plaats van eigen knoppen of kleuren.
 - `sky_art.rs` tekent alles wat hemel is: sterren met hun kleur, Melkweg, wolken, het sterrenveld en het stelsel op lege schermen. `dome.rs` bevat de koepel en de nachtklok (`tick`, `playhead`, `pick`).
