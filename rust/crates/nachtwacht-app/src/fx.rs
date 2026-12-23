@@ -729,10 +729,11 @@ mod tests {
                 raw.events.push(egui::Event::PointerMoved(pos2(10.0, 10.0)));
             }
             let mut out = (0.0, false);
-            let _ = ctx.run_ui(raw, |ui| {
+            let mut full = ctx.run_ui(raw, |ui| {
                 note_input(ui.ctx());
                 out = (decor_time(ui.ctx()), decor_moves(ui.ctx()));
             });
+            full.textures_delta.clear();
             out
         }
         set_level_from_setting(Some("volledig"));
